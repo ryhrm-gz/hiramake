@@ -18,14 +18,15 @@ public enum NoticeKind: String, Decodable, CaseIterable, Sendable {
   case approval, question, completed, failed
   case checksPassed, checksFailed
 
-  public var label: String {
-    switch self {
-    case .approval: "承認待ち"
-    case .question: "質問"
-    case .completed: "完了"
-    case .failed: "エラー"
-    case .checksPassed: "CI 成功"
-    case .checksFailed: "CI 失敗"
+  public func label(in language: AppLanguage) -> String {
+    let s = language.strings.notices
+    return switch self {
+    case .approval: s.approval
+    case .question: s.question
+    case .completed: s.completed
+    case .failed: s.failed
+    case .checksPassed: s.checksPassed
+    case .checksFailed: s.checksFailed
     }
   }
 

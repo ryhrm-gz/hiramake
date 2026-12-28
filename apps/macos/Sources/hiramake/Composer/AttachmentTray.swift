@@ -20,11 +20,12 @@ struct AttachmentTray: View {
     .padding([.horizontal, .top], 12)
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)
-    .accessibilityLabel("添付ファイル")
+    .accessibilityLabel(model.preferences.language.strings.composer.attachments)
   }
 }
 
 private struct DraftFileView: View {
+  @Environment(Preferences.self) private var preferences
   let file: ComposerState.Draft.File
   let image: CGImage?
   let onEnlarge: () -> Void
@@ -39,7 +40,7 @@ private struct DraftFileView: View {
       } else {
         FileChip(name: file.name)
           .modifier(Pulsing(isOn: file.attachment == nil))
-          .accessibilityValue(file.attachment == nil ? "アップロード中" : "")
+          .accessibilityValue(file.attachment == nil ? preferences.language.strings.composer.uploading : "")
       }
     }
     .overlay(alignment: .topTrailing) {
@@ -52,11 +53,13 @@ private struct DraftFileView: View {
 }
 
 private struct RemoveButton: View {
+  @Environment(Preferences.self) private var preferences
   let name: String
   let action: () -> Void
   @State private var isHovered = false
 
   var body: some View {
+    let s = preferences.language.strings.composer
     Button(action: action) {
       PageIcon.close.image(size: 12)
         .foregroundStyle(isHovered ? Flexoki.tx : Flexoki.tx2)
@@ -67,8 +70,8 @@ private struct RemoveButton: View {
     }
     .buttonStyle(.plain)
     .onHover { isHovered = $0 }
-    .accessibilityLabel("\(name) を外す")
-    .help("外す")
+    .accessibilityLabel(s.removeAttachment(name: name))
+    .help(s.remove)
   }
 }
 
@@ -92,6 +95,7 @@ private struct FileChip: View {
 
 /// An image as itself, which a click enlarges.
 private struct Thumbnail: View {
+  @Environment(Preferences.self) private var preferences
   let name: String
   let image: CGImage
   let action: () -> Void
@@ -108,7 +112,7 @@ private struct Thumbnail: View {
         .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("\(name) を拡大")
+    .accessibilityLabel(preferences.language.strings.composer.enlargeImage(name: name))
     .help(name)
   }
 }

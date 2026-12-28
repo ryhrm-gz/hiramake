@@ -5,55 +5,60 @@ import HiramakeCore
 /// only because they are in here. Those of the `ShortcutCommand`s are the user's own (`show`).
 @MainActor
 enum MainMenu {
-  static func make() -> NSMenu {
-    menu(
+  static func make(language: AppLanguage) -> NSMenu {
+    let s = language.strings
+    let m = s.menu
+    return menu(
       "",
       [
         submenu(
           "hiramake",
           [
-            item("hiramake について", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            item(m.about, #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
-            item("設定…", #selector(AppDelegate.openSettings), ","),
-            item("はじめの設定…", #selector(AppDelegate.openOnboarding)),
+            item(m.settings, #selector(AppDelegate.openSettings), ","),
+            item(m.onboarding, #selector(AppDelegate.openOnboarding)),
             .separator(),
-            item("hiramake を隠す", #selector(NSApplication.hide), "h"),
-            item("ほかを隠す", #selector(NSApplication.hideOtherApplications), "h", [.command, .option]),
-            item("すべてを表示", #selector(NSApplication.unhideAllApplications)),
+            item(m.hide, #selector(NSApplication.hide), "h"),
+            item(m.hideOthers, #selector(NSApplication.hideOtherApplications), "h", [.command, .option]),
+            item(m.showAll, #selector(NSApplication.unhideAllApplications)),
             .separator(),
-            item("hiramake を終了", #selector(NSApplication.terminate), "q"),
+            item(m.quit, #selector(NSApplication.terminate), "q"),
           ]),
-        submenu("ファイル", [item(.newTab), item(.replaceThread), .separator(), item(.closeTab)]),
         submenu(
-          "編集",
+          m.file,
+          [item(.newTab, language: language), item(.replaceThread, language: language), .separator(),
+           item(.closeTab, language: language)]),
+        submenu(
+          m.edit,
           [
-            item("取り消す", #selector(PromptTextView.undo), "z"),
-            item("やり直す", #selector(PromptTextView.redo), "z", [.command, .shift]),
+            item(m.undo, #selector(PromptTextView.undo), "z"),
+            item(m.redo, #selector(PromptTextView.redo), "z", [.command, .shift]),
             .separator(),
-            item("カット", #selector(NSText.cut), "x"),
-            item("コピー", #selector(NSText.copy(_:)), "c"),
-            item("ペースト", #selector(NSText.paste), "v"),
-            item("すべてを選択", #selector(NSText.selectAll), "a"),
+            item(m.cut, #selector(NSText.cut), "x"),
+            item(s.common.copy, #selector(NSText.copy(_:)), "c"),
+            item(m.paste, #selector(NSText.paste), "v"),
+            item(m.selectAll, #selector(NSText.selectAll), "a"),
           ]),
         submenu(
-          "表示",
+          m.view,
           [
-            item(.toggleSidebar), item(.toggleTerminal),
+            item(.toggleSidebar, language: language), item(.toggleTerminal, language: language),
             .separator(),
-            item(.toggleRun),
+            item(.toggleRun, language: language),
             .separator(),
-            item(.reload),
-            item("フルスクリーンにする", #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),
+            item(.reload, language: language),
+            item(m.fullScreen, #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),
           ]),
         submenu(
-          "ウィンドウ",
+          m.window,
           [
             // Every window takes this one.
-            item(.closeWindow, #selector(NSWindow.performClose)),
-            item("しまう", #selector(NSWindow.performMiniaturize), "m"),
-            item("拡大／縮小", #selector(NSWindow.performZoom)),
+            item(.closeWindow, #selector(NSWindow.performClose), language: language),
+            item(m.minimize, #selector(NSWindow.performMiniaturize), "m"),
+            item(m.zoom, #selector(NSWindow.performZoom)),
             .separator(),
-            item(.nextTab), item(.previousTab),
+            item(.nextTab, language: language), item(.previousTab, language: language),
           ]),
       ])
   }
@@ -93,9 +98,9 @@ enum MainMenu {
   }
 
   private static func item(
-    _ command: ShortcutCommand, _ action: Selector = #selector(MainWindow.runCommand)
+    _ command: ShortcutCommand, _ action: Selector = #selector(MainWindow.runCommand), language: AppLanguage
   ) -> NSMenuItem {
-    let item = item(command.title, action)
+    let item = item(command.title(in: language), action)
     item.representedObject = command
     return item
   }

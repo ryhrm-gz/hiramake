@@ -21,10 +21,11 @@ struct TabItem: Identifiable, Equatable {
 
   fileprivate var hasMark: Bool { approvals > 0 || isRunning || isUnread }
 
-  fileprivate var accessibilityLabel: String {
-    if approvals > 0 { return "\(title)、承認待ち \(approvals)" }
-    if isRunning { return "\(title)、実行中" }
-    return isUnread ? "\(title)、未読" : title
+  fileprivate func accessibilityLabel(in language: AppLanguage) -> String {
+    let s = language.strings.tabs
+    if approvals > 0 { return s.accessibilityApprovals(count: "\(approvals)", title: title) }
+    if isRunning { return s.accessibilityRunning(title: title) }
+    return isUnread ? s.accessibilityUnread(title: title) : title
   }
 
   /// How wide its tab is with the whole title and no more, also while it is selected.
@@ -141,6 +142,7 @@ struct TabStrip<NewTab: View>: View {
 /// What stands in for a `TabStrip` with a single tab: its title, by which the window can be dragged, and the buttons.
 /// All are where the strip has them.
 struct OnlyTab<Buttons: View>: View {
+  @Environment(Preferences.self) private var preferences
   let item: TabItem
   @ViewBuilder let buttons: Buttons
 
@@ -153,7 +155,7 @@ struct OnlyTab<Buttons: View>: View {
         .contentShape(.rect)
         .gesture(WindowDragGesture())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.accessibilityLabel)
+        .accessibilityLabel(item.accessibilityLabel(in: preferences.language))
         .accessibilityAddTraits(.isStaticText)
         .help(item.title)
       buttons
@@ -219,8 +221,10 @@ private struct TabRow: View {
   @State private var drag: Drag?
   @Namespace private var mark
   @Environment(HostSpace.self) private var space
+  @Environment(Preferences.self) private var preferences
 
   var body: some View {
+    let closeTabLabel = preferences.language.strings.shortcuts.closeTab
     HStack(spacing: 0) {
       ForEach(Array(zip(items, layout.widths)), id: \.0.id) { item, width in
         let isDragged = drag?.id == item.id
@@ -232,7 +236,7 @@ private struct TabRow: View {
         .contentShape(.capsule)
         .gesture(press(item))
         .accessibilityAction { onSelect(item.id) }
-        .accessibilityAction(named: "タブを閉じる") { onClose(item.id) }
+        .accessibilityAction(named: closeTabLabel) { onClose(item.id) }
         .offset(x: offset(of: item))
         .opacity(isDragged && drag?.isOut == true ? 0.4 : 1)
         .animation(isDragged ? nil : .smooth(duration: 0.22), value: target)
@@ -314,6 +318,7 @@ struct TabGhost: View {
 }
 
 private struct TabButton: View {
+  @Environment(Preferences.self) private var preferences
   let item: TabItem
   let isSelected: Bool
   let isDimmed: Bool
@@ -330,6 +335,8 @@ private struct TabButton: View {
   private var isStartUnderClose: Bool { (width - titleWidth) / 2 < closeWidth }
 
   var body: some View {
+    let language = preferences.language
+    let closeTabLabel = language.strings.shortcuts.closeTab
     // The shown tab of a pane the user is not in is no brighter than the others.
     TabTitle(item: item, isSelected: isSelected && !isDimmed, isStartHidden: isHovered && isStartUnderClose)
       .font(.system(size: 12, weight: isSelected ? .medium : .regular))
@@ -345,12 +352,12 @@ private struct TabButton: View {
         }
       }
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(item.accessibilityLabel)
+      .accessibilityLabel(item.accessibilityLabel(in: language))
       .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
       .overlay(alignment: .leading) {
         Button(action: onClose) {
           // Pressed also beside the circle, at the whole end of the tab, where a miss would pick the tab instead.
-          Label("タブを閉じる", icon: .close, size: 12)
+          Label(closeTabLabel, icon: .close, size: 12)
             .labelStyle(.iconOnly)
             .foregroundStyle(.secondary)
             .frame(width: 18, height: 18)
@@ -360,7 +367,7 @@ private struct TabButton: View {
         }
         .buttonStyle(.plain)
         .opacity(isHovered ? 1 : 0)
-        .help("タブを閉じる")
+        .help(closeTabLabel)
       }
       .onHover { isHovered = $0 }
       .help(item.title)

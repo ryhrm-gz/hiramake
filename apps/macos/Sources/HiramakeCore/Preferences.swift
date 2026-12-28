@@ -6,11 +6,12 @@ public enum Theme: String, CaseIterable, Identifiable, Sendable {
 
   public var id: Self { self }
 
-  public var label: String {
-    switch self {
-    case .light: "ライト"
-    case .dark: "ダーク"
-    case .system: "システム"
+  public func label(in language: AppLanguage) -> String {
+    let s = language.strings.preferences
+    return switch self {
+    case .light: s.themeLight
+    case .dark: s.themeDark
+    case .system: s.themeSystem
     }
   }
 }
@@ -56,32 +57,36 @@ public enum FollowUp: String, CaseIterable, Identifiable, Sendable {
 
   public var other: Self { self == .steer ? .queue : .steer }
 
-  public var label: String {
-    switch self {
-    case .steer: "追加指示"
-    case .queue: "キュー"
+  public func label(in language: AppLanguage) -> String {
+    let s = language.strings.preferences
+    return switch self {
+    case .steer: s.followUpSteer
+    case .queue: s.followUpQueue
     }
   }
 
   /// What sending a message does, to end a sentence with, to go on from, and on a button.
-  public var effect: String {
-    switch self {
-    case .steer: "追加指示として送ります"
-    case .queue: "キューに追加します"
+  public func effect(in language: AppLanguage) -> String {
+    let s = language.strings.preferences
+    return switch self {
+    case .steer: s.followUpSteerEffect
+    case .queue: s.followUpQueueEffect
     }
   }
 
-  public var action: String {
-    switch self {
-    case .steer: "追加指示として送る"
-    case .queue: "キューに追加する"
+  public func action(in language: AppLanguage) -> String {
+    let s = language.strings.preferences
+    return switch self {
+    case .steer: s.followUpSteerAction
+    case .queue: s.followUpQueueAction
     }
   }
 
-  public var title: String {
-    switch self {
-    case .steer: "追加指示として送信"
-    case .queue: "キューに追加"
+  public func title(in language: AppLanguage) -> String {
+    let s = language.strings.preferences
+    return switch self {
+    case .steer: s.followUpSteerTitle
+    case .queue: s.followUpQueueTitle
     }
   }
 }
@@ -92,10 +97,11 @@ public enum UsageDisplay: String, CaseIterable, Identifiable, Sendable {
 
   public var id: Self { self }
 
-  public var label: String {
-    switch self {
-    case .used: "使用済み"
-    case .remaining: "残り"
+  public func label(in language: AppLanguage) -> String {
+    let s = language.strings.preferences
+    return switch self {
+    case .used: s.usageUsed
+    case .remaining: s.usageRemaining
     }
   }
 
@@ -107,10 +113,10 @@ public enum UsageDisplay: String, CaseIterable, Identifiable, Sendable {
   }
 
   /// The percentage where there is room to say which one it is.
-  public func text(of window: UsageWindow) -> String {
+  public func text(of window: UsageWindow, in language: AppLanguage) -> String {
     switch self {
     case .used: "\(percent(of: window))%"
-    case .remaining: "残り \(percent(of: window))%"
+    case .remaining: language.strings.preferences.usageRemainingText(percent: "\(percent(of: window))")
     }
   }
 }
@@ -121,6 +127,9 @@ public enum UsageDisplay: String, CaseIterable, Identifiable, Sendable {
 public final class Preferences {
   public var theme: Theme {
     didSet { save(theme.rawValue, "theme") }
+  }
+  public var language: AppLanguage {
+    didSet { save(language.rawValue, "language") }
   }
   public var sendKey: SendKey {
     didSet { save(sendKey.rawValue, "sendKey") }
@@ -180,6 +189,7 @@ public final class Preferences {
     self.defaults = defaults
     hasOnboarded = defaults.bool(forKey: "hasOnboarded")
     theme = defaults.string(forKey: "theme").flatMap(Theme.init) ?? .system
+    language = defaults.string(forKey: "language").flatMap(AppLanguage.init) ?? .systemDefault
     sendKey = defaults.string(forKey: "sendKey").flatMap(SendKey.init) ?? .modEnter
     followUp = defaults.string(forKey: "followUp").flatMap(FollowUp.init) ?? .steer
     usageDisplay = defaults.string(forKey: "usageDisplay").flatMap(UsageDisplay.init) ?? .used

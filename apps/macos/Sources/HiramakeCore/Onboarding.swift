@@ -36,15 +36,17 @@ public enum ProjectError: LocalizedError, Equatable, Decodable {
       }
   }
 
-  public var errorDescription: String? {
-    switch self {
-    case .invalidPath(let cwd): "無効なプロジェクトフォルダです (\(cwd))"
-    case .needsGit(let cwd, _): "Git リポジトリではありません (\(cwd))"
-    case .folderExists(let cwd):
-      "同じ名前のフォルダかファイルがすでにあります。別の名前にするか、「既存のフォルダを選択」から追加してください (\(cwd))"
-    case .setupFailed(let message): "プロジェクトを追加できませんでした: \(message)"
+  public func message(in language: AppLanguage) -> String {
+    let s = language.strings.project
+    return switch self {
+    case .invalidPath(let cwd): s.errorInvalidPath(cwd: cwd)
+    case .needsGit(let cwd, _): s.errorNeedsGit(cwd: cwd)
+    case .folderExists(let cwd): s.errorFolderExists(cwd: cwd)
+    case .setupFailed(let message): s.errorSetupFailed(message: message)
     }
   }
+
+  public var errorDescription: String? { message(in: .fallback) }
 }
 
 /// What the user sets when they first open the app, one step after the other. The settings themselves are in the

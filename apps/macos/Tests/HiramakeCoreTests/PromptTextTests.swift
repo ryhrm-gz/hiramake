@@ -39,7 +39,7 @@ func whatIsNoMentionStaysText(value: String) {
   let named = PromptMention(.model(.antigravity, name: "Gemini 4"), "@model:antigravity/gemini-4")
   let unknown = PromptMention(.model(.claude, name: "opus[1m]"), "@model:claude/opus[1m]")
   #expect(parts == [.text("次に "), .mention(named), .text(" と "), .mention(unknown), .text("、@a.ts")])
-  #expect(named.name == "Gemini 4" && named.title == "Gemini 4（Antigravity）")
+  #expect(named.name() == "Gemini 4" && named.title() == "Gemini 4 (Antigravity)")
   #expect(PromptText.format([.text("次に"), .mention(named), .text("が")]) == "次に @model:antigravity/gemini-4 が")
   #expect(PromptText.parse("@model:other/x x@model:claude/opus") == [.text("@model:other/x x@model:claude/opus")])
 }
@@ -50,7 +50,7 @@ private let login = ThreadName(threadId: "t-1", title: "Fix the login", provider
   let parts = PromptText.parse("@thread:t-1を見て、 @thread:t-2, x@thread:t-1", threads: [login])
   let (known, gone) = (PromptMention(login), PromptMention(.thread(nil), "@thread:t-2"))
   #expect(parts == [.mention(known), .text("を見て、 "), .mention(gone), .text(", x@thread:t-1")])
-  #expect(known.text == "@thread:t-1" && known.name == "Fix the login" && gone.name == "スレッド")
+  #expect(known.text == "@thread:t-1" && known.name() == "Fix the login" && gone.name(in: .en) == "Thread" && gone.name(in: .ja) == "スレッド")
 }
 
 @Test func aForwardedReplyIsAQuoteThatSaysWhereItIsFrom() {
@@ -60,12 +60,14 @@ private let login = ThreadName(threadId: "t-1", title: "Fix the login", provider
   let reply = PromptMention(.reply(of: login), quote)
   #expect(parts == [.mention(reply), .text("これで合ってる？")])
   #expect(PromptText.format(parts) == value)
-  #expect(reply.name == "Fix the login")
-  #expect(reply.title == "「Fix the login」から転送\n\nDone.\n\nSee スレッド")
+  #expect(reply.name() == "Fix the login")
+  #expect(reply.title(in: .en) == "Forwarded from \"Fix the login\"\n\nDone.\n\nSee Thread")
+  #expect(reply.title(in: .ja) == "「Fix the login」から転送\n\nDone.\n\nSee スレッド")
 }
 
 @Test func mentionsAreShortToRead() {
-  #expect(PromptText.shorten("`@model:claude/opus` と @thread:t-1 で") == "`@opus` と スレッド で")
+  #expect(PromptText.shorten("`@model:claude/opus` と @thread:t-1 で", in: .en) == "`@opus` と Thread で")
+  #expect(PromptText.shorten("`@model:claude/opus` と @thread:t-1 で", in: .ja) == "`@opus` と スレッド で")
 }
 
 @Test func aMessageIsWrittenAsItWasRead() {
@@ -100,14 +102,14 @@ private let login = ThreadName(threadId: "t-1", title: "Fix the login", provider
 
 @Test func aQuoteIsNamedByItsTextOnOneLine() {
   let mention = PromptMention(.quote, "> a  b\n>\n> c")
-  #expect(mention.name == "“a b c”")
-  #expect(mention.title == "a  b\n\nc")
+  #expect(mention.name() == "“a b c”")
+  #expect(mention.title() == "a  b\n\nc")
 }
 
 @Test func aMentionIsNamedByTheLastPartOfItsPath() {
   let names = [PromptMention(.file, "@\"docs/a b.md\""), PromptMention(.directory, "@apps/server/"), PromptMention(.skill, "/review")]
-  #expect(names.map(\.name) == ["a b.md", "server", "review"])
-  #expect(names.map(\.title) == ["docs/a b.md", "apps/server/", "/review"])
+  #expect(names.map { $0.name() } == ["a b.md", "server", "review"])
+  #expect(names.map { $0.title() } == ["docs/a b.md", "apps/server/", "/review"])
 }
 
 @Test func aPathIsWrittenAsTheServerReadsIt() {

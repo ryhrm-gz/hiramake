@@ -67,7 +67,14 @@ final class PromptTextView: NSTextView {
     // It would write over the chips.
     writingToolsBehavior = .none
     typingAttributes = Self.attributes
-    setAccessibilityLabel("メッセージ")
+    setAccessibilityLabel(language.strings.composer.messageLabel)
+  }
+
+  private var language: AppLanguage { model?.preferences.language ?? .fallback }
+
+  func updateLanguage(_ language: AppLanguage) {
+    setAccessibilityLabel(language.strings.composer.messageLabel)
+    if let composer { placeholder = composer.state.placeholder(in: language) }
   }
 
   // MARK: The message
@@ -139,8 +146,8 @@ final class PromptTextView: NSTextView {
       switch part {
       case .text(let string): text.append(NSAttributedString(string: string, attributes: Self.attributes))
       case .mention(let mention):
-        let chip = NSMutableAttributedString(attachment: MentionChip(mention))
-        let title: [NSAttributedString.Key: Any] = [.toolTip: mention.title]
+        let chip = NSMutableAttributedString(attachment: MentionChip(mention, language: language))
+        let title: [NSAttributedString.Key: Any] = [.toolTip: mention.title(in: language)]
         chip.addAttributes(Self.attributes.merging(title) { $1 }, range: NSRange(location: 0, length: chip.length))
         text.append(chip)
       }
@@ -385,10 +392,11 @@ final class PromptTextView: NSTextView {
 
   /// The system's has the fonts and more, which a message has not.
   override func menu(for event: NSEvent) -> NSMenu? {
+    let s = language.strings
     let menu = NSMenu()
-    menu.addItem(withTitle: "カット", action: #selector(cut), keyEquivalent: "")
-    menu.addItem(withTitle: "コピー", action: #selector(copy(_:)), keyEquivalent: "")
-    menu.addItem(withTitle: "ペースト", action: #selector(paste), keyEquivalent: "")
+    menu.addItem(withTitle: s.menu.cut, action: #selector(cut), keyEquivalent: "")
+    menu.addItem(withTitle: s.common.copy, action: #selector(copy(_:)), keyEquivalent: "")
+    menu.addItem(withTitle: s.menu.paste, action: #selector(paste), keyEquivalent: "")
     return menu
   }
 
@@ -534,7 +542,7 @@ struct PromptEditor: NSViewRepresentable {
 
   func updateNSView(_ scrollView: NSScrollView, context: Context) {
     guard let textView = scrollView.documentView as? PromptTextView else { return }
-    textView.placeholder = composer.state.placeholder
+    textView.placeholder = composer.state.placeholder(in: model.preferences.language)
     textView.update(composer)
     // Not while the view is being updated.
     let message = textView.message

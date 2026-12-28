@@ -4,6 +4,7 @@ import SwiftUI
 /// How much of the agent's context the thread takes, as a ring that fills up. The number is beside it only once there is
 /// little left. A press tells what takes it, and has the conversation compacted.
 struct ContextRing: View {
+  @Environment(Preferences.self) private var preferences
   let context: ContextUsage
   let canCompact: Bool
   let compact: () -> Void
@@ -12,6 +13,8 @@ struct ContextRing: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings.context
     Button {
       isOpen.toggle()
     } label: {
@@ -33,14 +36,14 @@ struct ContextRing: View {
     .buttonStyle(.plain)
     .fixedSize()
     .onHover { isHovered = $0 }
-    .help("コンテキスト \(context.percent)%")
+    .help(s.percent(percent: "\(context.percent)"))
     .instantPopover(isPresented: $isOpen, edge: .minY) {
-      ContextDetails(context: context, canCompact: canCompact) {
+      ContextDetails(context: context, canCompact: canCompact, language: language) {
         isOpen = false
         compact()
       }
     }
-    .accessibilityLabel("コンテキスト")
+    .accessibilityLabel(s.label)
     .accessibilityValue("\(context.percent)%")
   }
 
@@ -81,6 +84,7 @@ extension ContextUsage.Level {
 private struct ContextDetails: View {
   let context: ContextUsage
   let canCompact: Bool
+  let language: AppLanguage
   let compact: () -> Void
 
   private struct Part: Identifiable {
@@ -96,24 +100,26 @@ private struct ContextDetails: View {
     guard let parts = context.parts else {
       return []
     }
+    let s = language.strings.context
     return [
-      Part(label: "ツールの結果", tokens: parts.tools, color: Flexoki.tx),
-      Part(label: "会話", tokens: parts.conversation, color: Flexoki.tx2),
-      Part(label: "システムとツールの定義", tokens: parts.system, color: Flexoki.tx2.opacity(0.6)),
-      Part(label: "メモリとスキル", tokens: parts.memory, color: Flexoki.tx2.opacity(0.35)),
+      Part(label: s.partTools, tokens: parts.tools, color: Flexoki.tx),
+      Part(label: s.partConversation, tokens: parts.conversation, color: Flexoki.tx2),
+      Part(label: s.partSystem, tokens: parts.system, color: Flexoki.tx2.opacity(0.6)),
+      Part(label: s.partMemory, tokens: parts.memory, color: Flexoki.tx2.opacity(0.35)),
     ]
   }
 
   var body: some View {
+    let s = language.strings.context
     VStack(alignment: .leading, spacing: 12) {
       VStack(alignment: .leading, spacing: 2) {
         HStack {
-          Text("コンテキスト")
+          Text(s.label)
           Spacer(minLength: 0)
           Text("\(context.percent)%").monospacedDigit().foregroundStyle(context.level.textColor ?? Flexoki.tx)
         }
         .font(.system(size: 13, weight: .medium))
-        Text(context.limitText).font(.system(size: 11)).monospacedDigit().foregroundStyle(Flexoki.tx2)
+        Text(context.limitText(in: language)).font(.system(size: 11)).monospacedDigit().foregroundStyle(Flexoki.tx2)
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
@@ -121,7 +127,7 @@ private struct ContextDetails: View {
       if !parts.isEmpty {
         VStack(spacing: 6) { ForEach(parts) { row($0) } }
       }
-      CompactButton(action: compact).disabled(!canCompact)
+      CompactButton(language: language, action: compact).disabled(!canCompact)
     }
     .foregroundStyle(Flexoki.tx)
     .padding(16)
@@ -159,13 +165,15 @@ private struct ContextDetails: View {
 }
 
 private struct CompactButton: View {
+  let language: AppLanguage
   let action: () -> Void
   @Environment(\.isEnabled) private var isEnabled
   @State private var isHovered = false
 
   var body: some View {
+    let s = language.strings.context
     Button(action: action) {
-      Text("今すぐ圧縮")
+      Text(s.compactNow)
         .font(.system(size: 12))
         .padding(.horizontal, 10)
         .frame(height: 26)
@@ -176,6 +184,6 @@ private struct CompactButton: View {
     }
     .buttonStyle(.plain)
     .onHover { isHovered = $0 }
-    .help(isEnabled ? "これまでの会話を要約に置き換えます" : "応答中は圧縮できません")
+    .help(isEnabled ? s.compactHint : s.compactDisabledHint)
   }
 }

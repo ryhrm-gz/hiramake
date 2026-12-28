@@ -26,6 +26,7 @@ public final class ServerProcess: @unchecked Sendable {
   private let command: Command
   /// How long it may take to end its threads before it is killed, with everything it started.
   private let stopTimeout: TimeInterval
+  private let language: AppLanguage
   private let onEvent: @MainActor @Sendable (Event) -> Void
   private let token = ServerProcess.randomToken()
 
@@ -37,10 +38,12 @@ public final class ServerProcess: @unchecked Sendable {
   public init(
     _ command: Command,
     stopTimeout: TimeInterval = 10,
+    language: AppLanguage = .fallback,
     onEvent: @escaping @MainActor @Sendable (Event) -> Void
   ) {
     self.command = command
     self.stopTimeout = stopTimeout
+    self.language = language
     self.onEvent = onEvent
   }
 
@@ -84,7 +87,8 @@ public final class ServerProcess: @unchecked Sendable {
       DispatchQueue.global().async {
         _ = drained.wait(timeout: .now() + 1)
         self.queue.async {
-          let status = code.map { "終了コード \($0)" } ?? "シグナルで終了しました"
+          let s = self.language.strings.server
+          let status = code.map { s.exitCode(code: "\($0)") } ?? s.terminatedBySignal
           self.report(.ended(reason: ([status] + self.lines).joined(separator: "\n")))
         }
       }

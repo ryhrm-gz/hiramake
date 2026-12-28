@@ -4,12 +4,14 @@ import SwiftUI
 /// Does the next thing git can do in the shown worktree. The chevron at its end opens a menu of all that can be done.
 /// While something is on its way it only says so.
 struct GitButtonView: View {
+  @Environment(Preferences.self) private var preferences
   let state: GitButtonState
   /// Only the icon, where there is no room for the label too.
   let isShort: Bool
   let onPick: (String) -> Void
 
   var body: some View {
+    let language = preferences.language
     HStack(spacing: 0) {
       Button {
         onPick(state.main.value)
@@ -18,7 +20,7 @@ struct GitButtonView: View {
       }
       .modifier(GitButtonPart())
       .allowsHitTesting(!state.running)
-      .help(state.main.note.map { "\(state.main.label)（\($0)）" } ?? state.main.label)
+      .help(state.main.note.map { language.strings.shortcuts.tipFormat(shortcut: $0, title: state.main.label) } ?? state.main.label)
       .accessibilityLabel(state.main.label)
       if !state.others.isEmpty {
         Rectangle().fill(.quaternary).frame(width: 1, height: 18)
@@ -29,7 +31,7 @@ struct GitButtonView: View {
     .clipShape(.capsule)
     .glassEffect(hasConflicts ? .regular.tint(Flexoki.orBg2).interactive() : .regular.interactive(), in: .capsule)
     .accessibilityElement(children: .contain)
-    .accessibilityLabel("Git の操作")
+    .accessibilityLabel(language.strings.git.actions)
   }
 
   /// They come first only when there are some.
@@ -64,11 +66,13 @@ private struct MainLabel: View {
 }
 
 private struct GitMenuButton: View {
+  @Environment(Preferences.self) private var preferences
   let items: [GitButtonState.Item]
   let onPick: (String) -> Void
   @State private var menu = ListMenu(width: ModelMenuLayout.menuWidth)
 
   var body: some View {
+    let chooseLabel = preferences.language.strings.git.chooseAction
     // The keys and VoiceOver press this one, the pointer what lies over it.
     Button(action: toggle) {
       PageIcon.chevronDown.image(size: 14).frame(width: 32, height: 36).contentShape(.rect)
@@ -77,8 +81,8 @@ private struct GitMenuButton: View {
     .modifier(GitButtonPart(isOpen: menu.popup.isOpen))
     .onChange(of: items) { menu.update([rows], onPick: pick) }
     .onDisappear { menu.popup.close() }
-    .help("Git の操作を選ぶ")
-    .accessibilityLabel("Git の操作を選ぶ")
+    .help(chooseLabel)
+    .accessibilityLabel(chooseLabel)
   }
 
   /// First what the button itself does, which is marked.

@@ -4,6 +4,7 @@ import SwiftUI
 /// The picked model in short, with a menu of others and of the effort, which opens as it is pressed. Everywhere
 /// a model is picked, it is with this.
 struct ModelPicker: View {
+  @Environment(Preferences.self) private var preferences
   /// What the model is for.
   let label: String
   let menu: ModelMenu
@@ -24,7 +25,7 @@ struct ModelPicker: View {
       [menu.provider?.label, menu.modelLabel, menu.effortLabel].compactMap(\.self).joined(separator: " "))
   }
 
-  private func toggle() { picker.toggle(menu, onPick: onPick) }
+  private func toggle() { picker.toggle(menu, language: preferences.language, onPick: onPick) }
 }
 
 struct ProviderLogo: View {

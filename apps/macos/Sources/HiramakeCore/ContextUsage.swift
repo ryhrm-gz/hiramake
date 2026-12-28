@@ -39,12 +39,13 @@ public struct ContextUsage: Decodable, Equatable, Sendable {
   public var showsPercent: Bool { percent >= 75 }
 
   /// What `maxTokens` stands for.
-  public var limitText: String {
+  public func limitText(in language: AppLanguage) -> String {
+    let s = language.strings.context
     let amount = "\(Self.tokenText(usedTokens)) / \(Self.tokenText(maxTokens))"
     return switch autoCompact {
-    case true?: "\(amount) で自動圧縮"
-    case false?: "\(amount)（自動圧縮はオフ）"
-    case nil: "\(amount) トークン"
+    case true?: s.autoCompactAt(amount: amount)
+    case false?: s.autoCompactOff(amount: amount)
+    case nil: s.tokens(amount: amount)
     }
   }
 

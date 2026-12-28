@@ -3,13 +3,15 @@ import SwiftUI
 
 struct ProjectsSettings: View {
   @Environment(SettingsStore.self) private var store
+  @Environment(Preferences.self) private var preferences
 
   var body: some View {
+    let s = preferences.language.strings.settings
     if store.projects.isEmpty {
       ContentUnavailableView {
-        Label("プロジェクトがまだありません", icon: .folder, size: 32)
+        Label(s.projectsEmptyTitle, icon: .folder, size: 32)
       } description: {
-        Text("メインウィンドウのサイドバーからプロジェクトを追加すると、Worktree のセットアップ・実行・クリーンアップのコマンドをここで設定できます。")
+        Text(s.projectsEmptyDescription)
           .foregroundStyle(Flexoki.tx2)
       }
       .frame(maxWidth: .infinity)
@@ -20,19 +22,20 @@ struct ProjectsSettings: View {
 
 /// The commands of the project.
 private struct ProjectSection: View {
+  @Environment(Preferences.self) private var preferences
   let project: Project
 
   var body: some View {
+    let s = preferences.language.strings.settings
     Section {
       CommandSetting(
-        project: project, command: \.setup, title: "セットアップコマンド",
-        description:
-          "Worktree を作成した直後に、そのフォルダで実行します。環境変数 HIRAMAKE_PROJECT_DIR・HIRAMAKE_WORKTREE_DIR・HIRAMAKE_WORKTREE_BRANCH は、どのコマンドでも使えます。",
+        project: project, command: \.setup, title: s.projectsSetupCommand,
+        description: s.projectsSetupDescription,
         example: "cp \"$HIRAMAKE_PROJECT_DIR/.env\" .\nbun install")
       RunSettings(project: project)
       CommandSetting(
-        project: project, command: \.teardown, title: "クリーンアップコマンド",
-        description: "Worktree を削除する直前に、そのフォルダで実行します。失敗したときや 5 分以内に終わらないときは、そのまま削除するかを確認します。",
+        project: project, command: \.teardown, title: s.projectsTeardownCommand,
+        description: s.projectsTeardownDescription,
         example: "docker compose down --volumes")
     } header: {
       SettingHeading(project.name, (project.cwd as NSString).abbreviatingWithTildeInPath)
@@ -63,17 +66,17 @@ private struct CommandSetting: View {
 /// The run commands, of which a project can have any number.
 private struct RunSettings: View {
   @Environment(SettingsStore.self) private var store
+  @Environment(Preferences.self) private var preferences
   let project: Project
 
   var body: some View {
+    let s = preferences.language.strings.settings
     VStack(alignment: .leading, spacing: 8) {
-      SettingHeading(
-        "実行コマンド",
-        "開発サーバーの起動などに使います。いくつでも設定でき、ツールバーの実行ボタンで 1 つずつ開始・停止します。出力は「実行」タブに表示されます。")
+      SettingHeading(s.projectsRunCommands, s.projectsRunDescription)
       ForEach(store.commands(of: project).runs) { run in
         RunEditor(project: project, run: run)
       }
-      Button("実行コマンドを追加", icon: .plus) {
+      Button(s.projectsAddRun, icon: .plus) {
         store.editCommands(of: project) { $0.runs.append(RunCommand()) }
       }
     }
@@ -82,30 +85,32 @@ private struct RunSettings: View {
 
 private struct RunEditor: View {
   @Environment(SettingsStore.self) private var store
+  @Environment(Preferences.self) private var preferences
   let project: Project
   let run: RunCommand
 
   var body: some View {
+    let s = preferences.language.strings.settings
     VStack(spacing: 6) {
       HStack(spacing: 8) {
         TextField(
-          "実行コマンドの名前", text: text(\.name),
-          prompt: Text("名前（省略するとコマンドを表示）").foregroundStyle(Flexoki.tx3)
+          s.projectsRunNameLabel, text: text(\.name),
+          prompt: Text(s.projectsRunNamePrompt).foregroundStyle(Flexoki.tx3)
         )
         .labelsHidden()
         .textFieldStyle(.plain)
         .font(.callout.weight(.regular))
         .fieldBox()
         .modifier(SavesCommands())
-        Button("実行コマンドを削除", icon: .trash) {
+        Button(s.projectsDeleteRun, icon: .trash) {
           store.editCommands(of: project) { $0.runs.removeAll { $0.id == run.id } }
           Task { await store.saveCommands() }
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
-        .help("実行コマンドを削除")
+        .help(s.projectsDeleteRun)
       }
-      CommandEditor(text: text(\.command), label: "実行コマンド", example: "bun run dev")
+      CommandEditor(text: text(\.command), label: s.projectsRunCommandLabel, example: "bun run dev")
     }
     .padding(.bottom, 6)
   }

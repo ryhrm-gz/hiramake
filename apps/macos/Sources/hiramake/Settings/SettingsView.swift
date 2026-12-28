@@ -5,13 +5,16 @@ import SwiftUI
 struct SettingsView: View {
   @Environment(SettingsNavigation.self) private var navigation
   @Environment(SettingsStore.self) private var store
+  @Environment(Preferences.self) private var preferences
   @State private var search = ""
   let setTitle: (String) -> Void
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings.settings
     NavigationSplitView(columnVisibility: .constant(.all)) {
       SettingsSidebar(search: search)
-        .searchable(text: $search, placement: .sidebar, prompt: "設定を検索")
+        .searchable(text: $search, placement: .sidebar, prompt: s.searchPrompt)
         .toolbar(removing: .sidebarToggle)
         .navigationSplitViewColumnWidth(220)
     } detail: {
@@ -20,12 +23,13 @@ struct SettingsView: View {
         .id(navigation.category)
         .toolbar { HistoryButtons() }
     }
-    .onChange(of: navigation.category, initial: true) { setTitle($1.title) }
+    .onChange(of: navigation.category, initial: true) { setTitle($1.title(in: preferences.language)) }
+    .onChange(of: preferences.language) { _, next in setTitle(navigation.category.title(in: next)) }
     // Menus and buttons; what is on, or the main thing to do, is `cy`.
     .tint(Flexoki.tx)
     .foregroundStyle(Flexoki.tx)
     .alert(
-      "設定を保存できませんでした",
+      s.saveFailed,
       isPresented: Binding(get: { store.saveError != nil }, set: { if !$0 { store.saveError = nil } }),
       presenting: store.saveError
     ) { _ in
@@ -37,13 +41,15 @@ struct SettingsView: View {
 
 private struct HistoryButtons: ToolbarContent {
   @Environment(SettingsNavigation.self) private var navigation
+  @Environment(Preferences.self) private var preferences
 
   var body: some ToolbarContent {
+    let s = preferences.language.strings.settings
     ToolbarItemGroup(placement: .navigation) {
-      Button("戻る", icon: .chevronLeft, size: 18, action: navigation.goBack)
+      Button(s.back, icon: .chevronLeft, size: 18, action: navigation.goBack)
         .keyboardShortcut("[")
         .disabled(!navigation.canGoBack)
-      Button("進む", icon: .chevronRight, size: 18, action: navigation.goForward)
+      Button(s.forward, icon: .chevronRight, size: 18, action: navigation.goForward)
         .keyboardShortcut("]")
         .disabled(!navigation.canGoForward)
     }
@@ -74,22 +80,24 @@ private struct SettingsPage: View {
 /// Settings that the server has, once it has told them.
 private struct OfServer<Content: View>: View {
   @Environment(SettingsStore.self) private var store
+  @Environment(Preferences.self) private var preferences
   @ViewBuilder let content: (ServerSettings) -> Content
 
   var body: some View {
+    let s = preferences.language.strings
     if let settings = store.settings {
       content(settings)
     } else if let error = store.loadError {
       ContentUnavailableView {
-        Label("設定を読み込めませんでした", icon: .alertTriangle, size: 32)
+        Label(s.settings.loadFailed, icon: .alertTriangle, size: 32)
       } description: {
         Text(error).foregroundStyle(Flexoki.tx2)
       } actions: {
-        Button("再試行") { Task { await store.reload() } }
+        Button(s.common.retry) { Task { await store.reload() } }
       }
       .frame(maxWidth: .infinity)
     } else {
-      Section { Text("サーバーに接続しています…").foregroundStyle(Flexoki.tx2) }
+      Section { Text(s.settings.connecting).foregroundStyle(Flexoki.tx2) }
     }
   }
 }

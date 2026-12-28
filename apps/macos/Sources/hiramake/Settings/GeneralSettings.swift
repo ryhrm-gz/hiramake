@@ -7,22 +7,33 @@ struct GeneralSettings: View {
 
   var body: some View {
     @Bindable var preferences = preferences
-    Section("外観") {
-      LabeledContent("テーマ") { ThemePicker(theme: $preferences.theme) }
-      SettingRow("使用量の表示", "入力欄の下に、プランの上限に対する使用済みまたは残りの割合を表示します。") {
-        OptionPicker("使用量の表示", selection: $preferences.usageDisplay, options: UsageDisplay.allCases, name: \.label)
+    let language = preferences.language
+    let s = language.strings.settings
+    Section(s.generalAppearance) {
+      LabeledContent(s.generalTheme) { ThemePicker(theme: $preferences.theme) }
+      SettingRow(s.generalLanguage, s.generalLanguageDescription) {
+        OptionPicker(s.generalLanguage, selection: $preferences.language, options: AppLanguage.allCases, name: \.name)
+      }
+      SettingRow(s.generalUsageDisplay, s.generalUsageDescription) {
+        OptionPicker(s.generalUsageDisplay, selection: $preferences.usageDisplay, options: UsageDisplay.allCases) {
+          $0.label(in: language)
+        }
       }
     }
-    Section("動作") {
-      SettingRow("送信キー", "メッセージの送信に使うキーです。改行は \(preferences.sendKey.lineBreakLabel) です。") {
-        OptionPicker("送信キー", selection: $preferences.sendKey, options: SendKey.allCases, name: \.label)
+    Section(s.generalBehavior) {
+      SettingRow(s.generalSendKey, s.generalSendKeyDescription(lineBreak: preferences.sendKey.lineBreakLabel)) {
+        OptionPicker(s.generalSendKey, selection: $preferences.sendKey, options: SendKey.allCases, name: \.label)
       }
       SettingRow(
-        "応答中の送信",
-        "エージェントの応答中に \(preferences.sendKey.shortLabel) を押すと、\(preferences.followUp.effect)。"
-          + "\(preferences.followUp.other.action)には Tab を押します。"
+        s.generalFollowUp,
+        s.generalFollowUpDescription(
+          effect: preferences.followUp.effect(in: language),
+          otherAction: preferences.followUp.other.action(in: language),
+          sendKey: preferences.sendKey.shortLabel)
       ) {
-        OptionPicker("応答中の送信", selection: $preferences.followUp, options: FollowUp.allCases, name: \.label)
+        OptionPicker(s.generalFollowUp, selection: $preferences.followUp, options: FollowUp.allCases) {
+          $0.label(in: language)
+        }
       }
     }
   }
@@ -30,18 +41,20 @@ struct GeneralSettings: View {
 
 /// The themes as small pictures of the app, as the system's settings have them.
 struct ThemePicker: View {
+  @Environment(Preferences.self) private var preferences
   @Binding var theme: Theme
 
   var body: some View {
+    let language = preferences.language
     HStack(spacing: 16) {
       ForEach(Theme.allCases) { option in
         Button {
           theme = option
         } label: {
-          ThemeOption(theme: option, isPicked: option == theme)
+          ThemeOption(theme: option, isPicked: option == theme, language: language)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(option.label)
+        .accessibilityLabel(option.label(in: language))
         .accessibilityAddTraits(option == theme ? .isSelected : [])
       }
     }
@@ -52,6 +65,7 @@ struct ThemePicker: View {
 private struct ThemeOption: View {
   let theme: Theme
   let isPicked: Bool
+  let language: AppLanguage
 
   var body: some View {
     VStack(spacing: 8) {
@@ -62,7 +76,7 @@ private struct ThemeOption: View {
         .overlay {
           RoundedRectangle(cornerRadius: 11).strokeBorder(isPicked ? Flexoki.cy : .clear, lineWidth: 2)
         }
-      Text(theme.label).font(.caption).foregroundStyle(isPicked ? Flexoki.tx : Flexoki.tx2)
+      Text(theme.label(in: language)).font(.caption).foregroundStyle(isPicked ? Flexoki.tx : Flexoki.tx2)
     }
     .contentShape(.rect)
   }

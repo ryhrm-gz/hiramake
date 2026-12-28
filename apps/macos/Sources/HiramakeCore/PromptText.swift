@@ -61,28 +61,34 @@ public struct PromptMention: Hashable, Sendable {
   /// Without the line that says where it is from (`formatForwardedReply` in the protocol).
   private var reply: String { passage.split(separator: "\n", maxSplits: 1).dropFirst().joined() }
 
-  private static func title(of thread: ThreadName?) -> String { thread?.title ?? "スレッド" }
+  private static func title(of thread: ThreadName?, in language: AppLanguage) -> String {
+    thread?.title ?? language.strings.common.thread
+  }
 
   /// The whole path, skill, model, thread or passage behind the name.
-  public var title: String {
+  public func title(in language: AppLanguage = .fallback) -> String {
     switch kind {
     case .skill: text
     case .quote: passage
-    case .thread(let thread): Self.title(of: thread)
-    case .reply(let thread): "「\(Self.title(of: thread))」から転送\n\n\(PromptText.shorten(reply))"
-    case .model(let provider, let name): "\(name)（\(provider.label)）"
+    case .thread(let thread): Self.title(of: thread, in: language)
+    case .reply(let thread):
+      language.strings.composer.forwardedFrom(
+        reply: PromptText.shorten(reply, in: language), title: Self.title(of: thread, in: language))
+    case .model(let provider, let name): "\(name) (\(provider.label))"
     case .file, .directory: text.dropFirst().trimmingCharacters(in: ["\""])
     }
   }
 
   /// The short name that stands in the text box.
-  public var name: String {
+  public func name(in language: AppLanguage = .fallback) -> String {
     switch kind {
-    case .skill: String(text.dropFirst())
-    case .quote: "“\(Self.line(passage))”"
-    case .thread(let thread), .reply(let thread): Self.title(of: thread)
-    case .model(_, let name): name
-    case .file, .directory: title.split(separator: "/").last.map(String.init) ?? title
+    case .skill: return String(text.dropFirst())
+    case .quote: return "“\(Self.line(passage))”"
+    case .thread(let thread), .reply(let thread): return Self.title(of: thread, in: language)
+    case .model(_, let name): return name
+    case .file, .directory:
+      let path = title(in: language)
+      return path.split(separator: "/").last.map(String.init) ?? path
     }
   }
 
@@ -111,9 +117,9 @@ public enum PromptPart: Hashable, Sendable {
 public enum PromptText {
   /// For reading only: models by their short names, and no ids of threads (`shortenMentions` in the protocol). Also
   /// those in code or brackets, which name nothing to the server.
-  public static func shorten(_ text: String) -> String {
+  public static func shorten(_ text: String, in language: AppLanguage = .fallback) -> String {
     text.replacing(/@model:[a-z]+\/([A-Za-z0-9_.:\/\[\]-]*[A-Za-z0-9_\]])/) { "@\($0.output.1)" }
-      .replacing(/@thread:[A-Za-z0-9_-]*[A-Za-z0-9_]/, with: "スレッド")
+      .replacing(/@thread:[A-Za-z0-9_-]*[A-Za-z0-9_]/, with: language.strings.common.thread)
   }
 
   // The forms the server reads, as whole words (`parseFileMentions` in the protocol).
@@ -177,7 +183,7 @@ public enum PromptText {
     }
     for match in fileMention.matches(in: value, range: all) where isFree(match.range) {
       let text = string.substring(with: match.range)
-      let path = PromptMention(.file, text).title
+      let path = PromptMention(.file, text).title()
       let isPath = pathLike.firstMatch(in: path, range: NSRange(location: 0, length: path.utf16.count)) != nil
       guard picked.contains(text) || isPath else { continue }
       mentions.append((match.range, PromptMention(path.hasSuffix("/") ? .directory : .file, text)))

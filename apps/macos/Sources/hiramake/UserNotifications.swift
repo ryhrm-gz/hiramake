@@ -41,10 +41,10 @@ final class UserNotifications: NSObject {
     NSWorkspace.shared.open(url)
   }
 
-  func show(_ notice: UserNotice, sound: NoticeSound) {
+  func show(_ notice: UserNotice, sound: NoticeSound, in language: AppLanguage) {
     let content = UNMutableNotificationContent()
     content.title = notice.title
-    content.subtitle = "\(notice.kind.label) · \(notice.place)"
+    content.subtitle = "\(notice.kind.label(in: language)) · \(notice.place)"
     content.body = notice.text
     content.sound =
       switch sound {

@@ -70,9 +70,10 @@ private func png() throws -> Data {
   let unreadable = Sent()
   unreadable.uploads.add([DraftFile(folder)], to: "t1")
   guard case .failedUpload(_, let reason) = try await unreadable.first(2)[1] else { return #expect(Bool(false)) }
-  #expect(reason == "\(folder.lastPathComponent) を読み込めませんでした")
+  #expect(reason == "Could not read \(folder.lastPathComponent)")
 
   let refused = Sent(Server(error: URLError(.cannotConnectToHost)))
+  refused.uploads.language = .ja
   refused.uploads.add([DraftFile(name: "a.txt", content: .data(Data([1])))], to: "t1")
   guard case .failedUpload(_, let refusal) = try await refused.first(2)[1] else { return #expect(Bool(false)) }
   #expect(refusal.hasPrefix("添付ファイルを保存できませんでした: "))
@@ -84,7 +85,7 @@ private func png() throws -> Data {
   let large = DraftFile(name: "large.bin", content: .data(Data(count: FileUploads.maxBytes + 1)))
   sent.uploads.add([large, DraftFile(name: "a.txt", content: .data(Data()))], to: "t1")
   guard case .addFile(_, "a.txt") = sent.actions[0] else { return #expect(Bool(false)) }
-  #expect(sent.actions[1] == .rejectFiles(message: "30MB を超えるファイルは添付できません: large.bin"))
+  #expect(sent.actions[1] == .rejectFiles(message: "Cannot attach files over 30 MB: large.bin"))
 }
 
 @MainActor

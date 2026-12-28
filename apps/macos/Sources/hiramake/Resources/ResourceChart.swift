@@ -5,36 +5,45 @@ import SwiftUI
 /// What was used in the last minutes: all of it, and the part of the row that is selected.
 struct ResourceChart: View {
   @Environment(ResourceStore.self) private var store
+  @Environment(Preferences.self) private var preferences
   let metric: ResourceMetric
   let latest: ResourceReading
   @State private var pointedAt: Date?
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings.resources
     VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
-        Text(metric.label)
+        Text(metric.label(in: language))
         Text(metric.text(metric.value(of: latest.total))).font(.system(size: 26, weight: .semibold))
         if metric == .cpu {
-          Text(String(format: "コア %.1f 個分", latest.total.cpuPercent / 100)).foregroundStyle(Flexoki.tx2)
+          Text(s.cores(cores: String(format: "%.1f", latest.total.cpuPercent / 100))).foregroundStyle(Flexoki.tx2)
         }
       }
       .lineLimit(1)
-      chart.frame(height: 124)
+      chart(in: language).frame(height: 124)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  private var chart: some View {
+  private func chart(in language: AppLanguage) -> some View {
+    let s = language.strings.resources
+    let metricLabel = metric.label(in: language)
     let readings = store.readings
     let end = metric.scaleEnd(for: readings.map { metric.value(of: $0.total) }.max() ?? 0)
     let start = latest.at.addingTimeInterval(-ResourceStore.span)
     return Chart {
-      ResourceLine(readings: readings, metric: metric, name: "全体", color: Flexoki.tx3) { $0.total }
+      ResourceLine(readings: readings, metric: metric, language: language, name: s.total, color: Flexoki.tx3) {
+        $0.total
+      }
       if let key = store.selected?.key {
-        ResourceLine(readings: readings, metric: metric, name: "選択中", color: Flexoki.cy) { $0.usage(of: key) }
+        ResourceLine(readings: readings, metric: metric, language: language, name: s.selected, color: Flexoki.cy) {
+          $0.usage(of: key)
+        }
       }
       if let pointed {
-        RuleMark(x: .value("時刻", pointed.at))
+        RuleMark(x: .value(s.axisTime, pointed.at))
           .foregroundStyle(Flexoki.tx2)
           .lineStyle(StrokeStyle(lineWidth: 1))
       }
@@ -45,7 +54,7 @@ struct ResourceChart: View {
     .chartXAxis {
       AxisMarks(values: [start, latest.at]) { value in
         AxisValueLabel(anchor: value.index == 0 ? .topLeading : .topTrailing) {
-          Text(value.index == 0 ? "5分前" : "今").foregroundStyle(Flexoki.tx2)
+          Text(value.index == 0 ? s.fiveMinAgo : s.now).foregroundStyle(Flexoki.tx2)
         }
       }
     }
@@ -69,14 +78,15 @@ struct ResourceChart: View {
         // Not an annotation of the line, which would lie over the line at the end of the plot.
         if let pointed, let plot = proxy.plotFrame, let x = proxy.position(forX: pointed.at) {
           BesideLine(x: x, plot: geometry[plot]) {
-            ReadingTip(metric: metric, reading: pointed, latest: latest, selected: store.selected?.key)
+            ReadingTip(
+              metric: metric, reading: pointed, latest: latest, selected: store.selected?.key, language: language)
           }
           .allowsHitTesting(false)
         }
       }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("過去5分の\(metric.label)")
+    .accessibilityLabel(s.chartLabel(metric: metricLabel))
     .accessibilityValue(metric.text(metric.value(of: latest.total)))
   }
 
@@ -92,18 +102,22 @@ struct ResourceChart: View {
 private struct ResourceLine: ChartContent {
   let readings: [ResourceReading]
   let metric: ResourceMetric
+  let language: AppLanguage
   let name: String
   let color: Color
   let usage: (ResourceReading) -> ResourceUsage
 
   var body: some ChartContent {
+    let s = language.strings.resources
+    let metricLabel = metric.label(in: language)
     ForEach(readings) { reading in
       let value = metric.value(of: usage(reading))
       AreaMark(
-        x: .value("時刻", reading.at), y: .value(metric.label, value), series: .value("対象", name), stacking: .unstacked
+        x: .value(s.axisTime, reading.at), y: .value(metricLabel, value), series: .value(s.axisSeries, name),
+        stacking: .unstacked
       )
       .foregroundStyle(color.opacity(0.16))
-      LineMark(x: .value("時刻", reading.at), y: .value(metric.label, value), series: .value("対象", name))
+      LineMark(x: .value(s.axisTime, reading.at), y: .value(metricLabel, value), series: .value(s.axisSeries, name))
         .foregroundStyle(color)
         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
     }
@@ -135,13 +149,15 @@ private struct ReadingTip: View {
   let reading: ResourceReading
   let latest: ResourceReading
   let selected: String?
+  let language: AppLanguage
 
   var body: some View {
+    let s = language.strings.resources
     VStack(alignment: .leading, spacing: 2) {
       Text(ago).foregroundStyle(Flexoki.tx2).fixedSize()
       Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 2) {
-        line(Flexoki.tx3, "全体", reading.total)
-        if let selected { line(Flexoki.cy, "選択中", reading.usage(of: selected)) }
+        line(Flexoki.tx3, s.total, reading.total)
+        if let selected { line(Flexoki.cy, s.selected, reading.usage(of: selected)) }
       }
     }
     .font(.system(size: 12))
@@ -163,8 +179,13 @@ private struct ReadingTip: View {
   }
 
   private var ago: String {
+    let s = language.strings.resources
     let seconds = Int(latest.at.timeIntervalSince(reading.at).rounded())
-    guard seconds > 0 else { return "今" }
-    return (seconds >= 60 ? "\(seconds / 60)分" : "") + (seconds % 60 > 0 ? "\(seconds % 60)秒" : "") + "前"
+    guard seconds > 0 else { return s.now }
+    let mins = seconds / 60
+    let secs = seconds % 60
+    if mins > 0 && secs > 0 { return s.minutesSecondsAgo(minutes: "\(mins)", seconds: "\(secs)") }
+    if mins > 0 { return s.minutesAgo(minutes: "\(mins)") }
+    return s.secondsAgo(seconds: "\(secs)")
   }
 }

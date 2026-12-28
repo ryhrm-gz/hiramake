@@ -1,4 +1,5 @@
 import AppKit
+import HiramakeCore
 import SwiftUI
 
 /// The text box of a comment. It has the keyboard as soon as it is shown.
@@ -11,19 +12,19 @@ final class CommentTextView: NSTextView {
   var onSubmit: (Bool) -> Void = { _ in }
   var onClose: () -> Void = {}
 
-  static func make() -> CommentTextView {
+  static func make(language: AppLanguage) -> CommentTextView {
     let view = CommentTextView(usingTextLayoutManager: false)
-    view.setUp()
+    view.setUp(language: language)
     return view
   }
 
-  private func setUp() {
+  private func setUp(language: AppLanguage) {
     setUpAsTextBox()
     textContainerInset = Self.margins
     font = Self.textFont
     textColor = NSColor(Flexoki.tx)
     isRichText = false
-    setAccessibilityLabel("コメント")
+    setAccessibilityLabel(language.strings.comment.inputLabel)
   }
 
   override func viewDidMoveToWindow() {
@@ -69,30 +70,35 @@ final class CommentTextView: NSTextView {
 /// `CommentTextView`, which grows with the comment, up to a point.
 struct CommentField: View {
   let draft: CommentDraft
+  let preferences: Preferences
   let onSubmit: (Bool) -> Void
   let onClose: () -> Void
 
   var body: some View {
-    CommentEditor(text: draft.text, onChange: { draft.text = $0 }, onSubmit: onSubmit, onClose: onClose)
-      .overlay(alignment: .topLeading) {
-        if draft.text.isEmpty {
-          Text("この選択範囲にコメント…")
-            .font(Font(CommentTextView.textFont))
-            .foregroundStyle(Flexoki.tx2)
-            .padding(.horizontal, CommentTextView.margins.width)
-            .padding(.vertical, CommentTextView.margins.height)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+    let language = preferences.language
+    CommentEditor(
+      text: draft.text, language: language, onChange: { draft.text = $0 }, onSubmit: onSubmit, onClose: onClose
+    )
+    .overlay(alignment: .topLeading) {
+      if draft.text.isEmpty {
+        Text(language.strings.comment.placeholder)
+          .font(Font(CommentTextView.textFont))
+          .foregroundStyle(Flexoki.tx2)
+          .padding(.horizontal, CommentTextView.margins.width)
+          .padding(.vertical, CommentTextView.margins.height)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
       }
-      .background(Flexoki.bg, in: .rect(cornerRadius: 8))
-      .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Flexoki.ui2) }
+    }
+    .background(Flexoki.bg, in: .rect(cornerRadius: 8))
+    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Flexoki.ui2) }
   }
 }
 
 private struct CommentEditor: NSViewRepresentable {
   /// Only what its height goes by: the text box has the text itself.
   let text: String
+  let language: AppLanguage
   let onChange: (String) -> Void
   let onSubmit: (Bool) -> Void
   let onClose: () -> Void
@@ -104,12 +110,13 @@ private struct CommentEditor: NSViewRepresentable {
     scrollView.scrollerStyle = .overlay
     scrollView.verticalScrollElasticity = .none
     scrollView.automaticallyAdjustsContentInsets = false
-    scrollView.documentView = CommentTextView.make()
+    scrollView.documentView = CommentTextView.make(language: language)
     return scrollView
   }
 
   func updateNSView(_ scrollView: NSScrollView, context: Context) {
     guard let textView = scrollView.documentView as? CommentTextView else { return }
+    textView.setAccessibilityLabel(language.strings.comment.inputLabel)
     textView.onChange = { [weak textView] in
       if let textView { onChange(textView.string) }
     }

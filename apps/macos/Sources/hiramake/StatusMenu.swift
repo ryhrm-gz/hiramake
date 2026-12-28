@@ -25,14 +25,19 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-  private lazy var open = NSMenuItem(title: "\(appName) を開く", action: #selector(clickedOpen), keyEquivalent: "")
-  private let settings = NSMenuItem(title: "設定…", action: #selector(clickedSettings), keyEquivalent: ",")
+  private let open = NSMenuItem(title: "", action: #selector(clickedOpen), keyEquivalent: "")
+  private let settings = NSMenuItem(title: "", action: #selector(clickedSettings), keyEquivalent: ",")
 
-  private lazy var quit = NSMenuItem(
-    title: "\(appName) を終了", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+  private let quit = NSMenuItem(title: "", action: #selector(NSApplication.terminate), keyEquivalent: "q")
   private let menu = NSMenu()
   /// Tells where the app is, after the onboarding.
   private var hint: NSPopover?
+  var language: AppLanguage = .fallback {
+    didSet {
+      guard language != oldValue else { return }
+      applyLanguage()
+    }
+  }
 
   /// Whether the server takes requests.
   var isRunning = false {
@@ -63,11 +68,20 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     open.target = self
     settings.target = self
     item.menu = menu
+    applyLanguage()
+  }
+
+  private func applyLanguage() {
+    let s = language.strings
+    open.title = s.statusMenu.open(appName: appName)
+    settings.title = s.menu.settings
+    quit.title = s.statusMenu.quit(appName: appName)
     showWaiting()
   }
 
   private func showWaiting() {
-    let label = waiting.isEmpty ? appName : "\(appName)、承認待ち \(waiting.count) 件"
+    let s = language.strings.statusMenu
+    let label = waiting.isEmpty ? appName : s.waitingLabel(count: waiting.count, appName: appName)
     let image = menuBarIcon(waiting: !waiting.isEmpty, label: label)
     item.length = waiting.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
     item.button?.image = image
@@ -78,7 +92,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     let threads = waiting.map(threadItem)
     menu.items =
       [status, .separator()]
-      + (threads.isEmpty ? [] : [.sectionHeader(title: "承認待ち")] + threads + [.separator()])
+      + (threads.isEmpty ? [] : [.sectionHeader(title: s.waitingHeader)] + threads + [.separator()])
       + [open, settings, .separator(), quit]
   }
 
@@ -124,7 +138,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     guard iconPlace != nil, let button = item.button else { return }
     let popover = NSPopover()
     let content = NSHostingController(
-      rootView: Text("ウィンドウを閉じても、ここから開けます").padding(.horizontal, 14).padding(.vertical, 10))
+      rootView: Text(language.strings.statusMenu.hint).padding(.horizontal, 14).padding(.vertical, 10))
     popover.contentViewController = content
     // It would be placed by another size than it gets, far below the icon.
     popover.contentSize = content.view.fittingSize
@@ -140,14 +154,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
   func menuWillOpen(_ menu: NSMenu) { hint?.close() }
 
   func menuNeedsUpdate(_ menu: NSMenu) {
+    let s = language.strings.statusMenu
     guard isRunning else {
-      status.title = "起動中…"
+      status.title = s.starting
       return
     }
-    status.title = "実行中のスレッドを確認中…"
+    status.title = s.checkingThreads
     Task {
       let count = await countRunningThreads()
-      status.title = count.map { "実行中のスレッド: \($0) 件" } ?? "サーバーが応答していません"
+      let s = language.strings.statusMenu
+      status.title = count.map { s.runningThreads(count: $0) } ?? s.serverUnresponsive
     }
   }
 

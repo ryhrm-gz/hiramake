@@ -70,12 +70,15 @@ private func frameWithEveryPart() throws -> WindowFrame {
 }
 
 @Test func aPullRequestIsNamedWithItsState() {
-  func label(_ state: WorktreeGitState.PullRequest.State) -> String {
-    WorktreeGitState.PullRequest(number: 12, state: state, checksFailed: true).label
+  func label(_ state: WorktreeGitState.PullRequest.State, in language: AppLanguage) -> String {
+    WorktreeGitState.PullRequest(number: 12, state: state, checksFailed: true).label(in: language)
   }
-  #expect(label(.open) == "プルリクエスト #12")
-  #expect(label(.draft) == "プルリクエスト #12（ドラフト）")
-  #expect(label(.merged) == "プルリクエスト #12（マージ済み）")
+  #expect(label(.open, in: .en) == "Pull Request #12")
+  #expect(label(.draft, in: .en) == "Pull Request #12 (Draft)")
+  #expect(label(.merged, in: .en) == "Pull Request #12 (Merged)")
+  #expect(label(.open, in: .ja) == "プルリクエスト #12")
+  #expect(label(.draft, in: .ja) == "プルリクエスト #12（ドラフト）")
+  #expect(label(.merged, in: .ja) == "プルリクエスト #12（マージ済み）")
 }
 
 @MainActor
@@ -250,7 +253,8 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
 @MainActor
 @Test func theEmptyTextBoxSaysWhatToWrite() throws {
   let state = try #require(try frameWithEveryPart().composer("t1")?.state)
-  #expect(state.placeholder == "追加の指示を入力…")
+  #expect(state.placeholder(in: .en) == "Send a follow-up…")
+  #expect(state.placeholder(in: .ja) == "追加の指示を入力…")
 }
 
 @MainActor

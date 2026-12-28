@@ -15,6 +15,7 @@ final class CommentDraft {
 struct CommentForm: View {
   let passage: String
   let draft: CommentDraft
+  let preferences: Preferences
   /// Not while something else is in the composer, which would go with the comment.
   var canSend: Bool
   /// The comment, and whether to send it at once.
@@ -22,16 +23,17 @@ struct CommentForm: View {
   let onClose: () -> Void
 
   var body: some View {
+    let s = preferences.language.strings
     VStack(alignment: .leading, spacing: 10) {
       CommentedPassage(text: passage)
-      CommentField(draft: draft, onSubmit: submit, onClose: onClose)
+      CommentField(draft: draft, preferences: preferences, onSubmit: submit, onClose: onClose)
       HStack(spacing: 6) {
         Spacer()
-        Button("キャンセル", action: onClose).buttonStyle(TextButtonStyle(tone: .quiet))
-        Button { submit(send: false) } label: { KeyedLabel(title: "追加", keys: "⌘↵") }
+        Button(s.common.cancel, action: onClose).buttonStyle(TextButtonStyle(tone: .quiet))
+        Button { submit(send: false) } label: { KeyedLabel(title: s.comment.add, keys: "⌘↵") }
           .buttonStyle(TextButtonStyle(tone: .secondary))
         if canSend {
-          Button { submit(send: true) } label: { KeyedLabel(title: "送信", keys: "⇧⌘↵") }
+          Button { submit(send: true) } label: { KeyedLabel(title: s.common.send, keys: "⇧⌘↵") }
             .buttonStyle(TextButtonStyle(tone: .primary))
             .disabled(draft.isEmpty)
         }
@@ -41,7 +43,7 @@ struct CommentForm: View {
     .frame(width: 384)
     .popoverGround()
     .accessibilityElement(children: .contain)
-    .accessibilityLabel("選択範囲へのコメント")
+    .accessibilityLabel(s.comment.accessibilityLabel)
   }
 
   /// Without a comment the passage can only be quoted.

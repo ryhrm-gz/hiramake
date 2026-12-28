@@ -19,10 +19,10 @@ public struct ResourceUsage: Decodable, Equatable, Sendable {
 public enum ResourceMetric: CaseIterable, Sendable {
   case cpu, memory
 
-  public var label: String {
+  public func label(in language: AppLanguage) -> String {
     switch self {
     case .cpu: "CPU"
-    case .memory: "メモリ"
+    case .memory: language.strings.resources.memory
     }
   }
 

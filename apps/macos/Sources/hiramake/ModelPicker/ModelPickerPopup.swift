@@ -9,13 +9,14 @@ final class ModelPickerPopup {
   private var picking: ModelPicking?
   private var onPick: (ModelMenu.Choice) -> Void = { _ in }
 
-  func toggle(_ menu: ModelMenu, onPick: @escaping (ModelMenu.Choice) -> Void) {
+  func toggle(_ menu: ModelMenu, language: AppLanguage, onPick: @escaping (ModelMenu.Choice) -> Void) {
     guard let place = popup.toggled() else { return }
     self.onPick = onPick
     let picking = ModelPicking(menu, button: place.button, window: place.window, screen: place.screen)
     self.picking = picking
     popup.open(
-      ModelPickerMenu(picking: picking) { [weak self] in self?.pick($0) }, area: picking.layout.area,
+      ModelPickerMenu(picking: picking, language: language) { [weak self] in self?.pick($0) },
+      area: picking.layout.area,
       onKey: { [weak self] in self?.takes($0) ?? false },
       // The rows open and light up by where the pointer is, by the same places that they are drawn at. The keys may have
       // moved the highlight away from a pointer that rests.

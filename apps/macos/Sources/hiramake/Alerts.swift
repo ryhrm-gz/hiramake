@@ -1,25 +1,28 @@
 import AppKit
+import HiramakeCore
 
 /// The app's dialogs. It may have no window open, so each that is not in one comes to the front first.
 @MainActor
 enum Alerts {
-  static func confirmQuit(runningThreads count: Int) -> Bool {
-    let alert = make(.warning, "エージェントが実行中です")
-    alert.informativeText = "hiramake を終了すると、実行中の \(count) 件のスレッドが中断されます。"
+  static func confirmQuit(runningThreads count: Int, in language: AppLanguage) -> Bool {
+    let s = language.strings
+    let alert = make(.warning, s.alerts.agentsRunningTitle)
+    alert.informativeText = s.alerts.quitMessage(count: count)
     // Return must not end them by accident.
-    alert.addButton(withTitle: "終了").keyEquivalent = ""
-    alert.addButton(withTitle: "キャンセル").keyEquivalent = "\u{1b}"
+    alert.addButton(withTitle: s.alerts.quit).keyEquivalent = ""
+    alert.addButton(withTitle: s.common.cancel).keyEquivalent = "\u{1b}"
     return run(alert) == .alertFirstButtonReturn
   }
 
   /// For `confirm()` in the page, whose message is what it asks, an empty line, and the details.
-  static func confirm(_ message: String, in window: NSWindow) async -> Bool {
+  static func confirm(_ message: String, in window: NSWindow, language: AppLanguage) async -> Bool {
+    let s = language.strings.common
     let parts = message.split(separator: "\n\n", maxSplits: 1).map(String.init)
     let alert = make(.warning, parts.first ?? "")
     alert.informativeText = parts.dropFirst().first ?? ""
     // The page asks before it deletes something, so Return must not do it by accident.
-    alert.addButton(withTitle: "OK").keyEquivalent = ""
-    alert.addButton(withTitle: "キャンセル").keyEquivalent = "\u{1b}"
+    alert.addButton(withTitle: s.ok).keyEquivalent = ""
+    alert.addButton(withTitle: s.cancel).keyEquivalent = "\u{1b}"
     return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
   }
 
@@ -28,23 +31,24 @@ enum Alerts {
     await make(.warning, reason).beginSheetModal(for: window)
   }
 
-  static func serverDidNotStart(reason: String) {
-    let alert = make(.critical, "サーバーを起動できませんでした")
+  static func serverDidNotStart(reason: String, in language: AppLanguage) {
+    let alert = make(.critical, language.strings.alerts.serverDidNotStart)
     alert.informativeText = reason
     _ = run(alert)
   }
 
   /// Whether to start the server again.
-  static func serverStopped(reason: String) -> Bool {
-    let alert = make(.critical, "サーバーが停止しました")
+  static func serverStopped(reason: String, in language: AppLanguage) -> Bool {
+    let s = language.strings.alerts
+    let alert = make(.critical, s.serverStopped)
     alert.informativeText = reason
-    alert.addButton(withTitle: "再起動")
-    alert.addButton(withTitle: "終了")
+    alert.addButton(withTitle: s.restart)
+    alert.addButton(withTitle: s.quit)
     return run(alert) == .alertFirstButtonReturn
   }
 
-  static func couldNotOpen(reason: String) {
-    let alert = make(.warning, "hiramake を開けませんでした")
+  static func couldNotOpen(reason: String, in language: AppLanguage) {
+    let alert = make(.warning, language.strings.alerts.couldNotOpen)
     alert.informativeText = reason
     _ = run(alert)
   }

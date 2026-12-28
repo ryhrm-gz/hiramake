@@ -104,9 +104,10 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   }
 
   /// What the empty text box says.
-  public var placeholder: String {
-    if running { return "追加の指示を入力…" }
-    return variant == .start ? "作業内容を入力…" : "\(provider.label) に依頼…"
+  public func placeholder(in language: AppLanguage) -> String {
+    let s = language.strings.composer
+    if running { return s.placeholderRunning }
+    return variant == .start ? s.placeholderStart : s.placeholderReply(provider: provider.label)
   }
 }
 

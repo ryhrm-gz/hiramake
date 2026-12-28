@@ -42,7 +42,7 @@ private func ends(_ pid: pid_t) async throws -> Bool {
     #expect(connection.webURL == "http://localhost:2")
 
     server.stop()
-    #expect(await events.next() == .ended(reason: "終了コード 0\nsome log\nstdin closed"))
+    #expect(await events.next() == .ended(reason: "Exit code 0\nsome log\nstdin closed"))
   }
 
   @Test func eachServerHasATokenOfItsOwn() async {
@@ -59,11 +59,11 @@ private func ends(_ pid: pid_t) async throws -> Bool {
     #expect(await missing.next() == .ended(reason: "/no/such/server: No such file or directory"))
 
     var (_, broken) = start("echo 'the reason' >&2; exit 3")
-    #expect(await broken.next() == .ended(reason: "終了コード 3\nthe reason"))
+    #expect(await broken.next() == .ended(reason: "Exit code 3\nthe reason"))
 
     var (_, chatty) = start("for i in $(/usr/bin/seq 1 40); do echo line $i; done; kill -9 $$")
     let kept = (26...40).map { "line \($0)" }
-    #expect(await chatty.next() == .ended(reason: (["シグナルで終了しました"] + kept).joined(separator: "\n")))
+    #expect(await chatty.next() == .ended(reason: (["Terminated by signal"] + kept).joined(separator: "\n")))
   }
 
   @Test func killsAServerThatDoesNotEndWithWhatItStarted() async throws {
@@ -74,14 +74,14 @@ private func ends(_ pid: pid_t) async throws -> Bool {
     #expect(isAlive(started))
 
     server.stop()
-    #expect(await events.next() == .ended(reason: "シグナルで終了しました"))
+    #expect(await events.next() == .ended(reason: "Terminated by signal"))
     #expect(try await ends(started))
   }
 
   @Test func doesNotWaitForWhatTheServerLeftRunning() async throws {
     var (_, events) = start("/bin/sleep 5 & exit 1")
     let startedAt = Date()
-    #expect(await events.next() == .ended(reason: "終了コード 1"))
+    #expect(await events.next() == .ended(reason: "Exit code 1"))
     #expect(Date().timeIntervalSince(startedAt) < 4)
   }
 }

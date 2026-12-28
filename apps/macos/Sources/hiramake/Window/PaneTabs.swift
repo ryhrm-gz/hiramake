@@ -5,19 +5,21 @@ import SwiftUI
 /// toolbar while the pane begins at the page's top (`ToolbarView`), and else at the pane's own top (`PaneBars`). The
 /// only tab there is has no tab bar, just its title, and can't be closed.
 struct PaneTabs: View {
+  @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
   let shortcuts: Shortcuts
   let pane: WindowFrame.Pane
   let drag: TabDrag
 
   var body: some View {
+    let language = preferences.language
     let state = pane.state
     let items = tabItems
     Group {
       if state.hasOnlyTab, let item = items.first {
         OnlyTab(item: item) {
-          if state.canReplaceThread { replaceThread }
-          newTab
+          if state.canReplaceThread { replaceThread(in: language) }
+          newTab(in: language)
         }
       } else {
         TabStrip(
@@ -31,7 +33,7 @@ struct PaneTabs: View {
           onMove: { frame.perform(.moveTab(pane: pane.id, key: $0, to: $1)) },
           onDrop: { frame.perform(.dropTab(pane: $1.pane, key: $0, side: $1.side)) }
         ) {
-          newTab
+          newTab(in: language)
         }
       }
     }
@@ -40,19 +42,22 @@ struct PaneTabs: View {
   }
 
   /// Only for a single tab, which has no button to close it.
-  private var replaceThread: some View {
-    Button {
+  private func replaceThread(in language: AppLanguage) -> some View {
+    let s = language.strings
+    return Button {
       frame.perform(.replaceThread(pane: pane.id))
     } label: {
-      TabBarButtonLabel(title: "新しいスレッドに切り替える", icon: .pencil)
+      TabBarButtonLabel(title: s.shortcuts.replaceThread, icon: .pencil)
     }
     .modifier(TabBarButtonStyle())
-    .help(shortcuts.tip("このスレッドを閉じて、新しいスレッドを始める", .replaceThread))
+    .help(shortcuts.tip(s.tabs.replaceThreadTip, .replaceThread, in: language))
   }
 
-  private var newTab: some View {
-    NewTabMenu(
-      tip: shortcuts.tip("新しいタブ", .newTab),
+  private func newTab(in language: AppLanguage) -> some View {
+    let title = language.strings.shortcuts.newTab
+    return NewTabMenu(
+      tip: shortcuts.tip(title, .newTab, in: language),
+      language: language,
       onNewThread: { frame.perform(.newThread(pane: pane.id)) },
       onPick: { frame.perform(.pickTool(pane: pane.id, $0)) })
   }
@@ -70,6 +75,7 @@ struct PaneTabs: View {
 /// The "+" of a pane's tabs, which opens a menu of what to open among them.
 private struct NewTabMenu: View {
   let tip: String
+  let language: AppLanguage
   let onNewThread: () -> Void
   let onPick: (ToolKind) -> Void
   @State private var menu = ListMenu()
@@ -79,7 +85,7 @@ private struct NewTabMenu: View {
     Button {
       menu.toggle(actions)
     } label: {
-      TabBarButtonLabel(title: "新しいタブ", icon: .plus)
+      TabBarButtonLabel(title: language.strings.shortcuts.newTab, icon: .plus)
     }
     .opens(menu, actions)
     .modifier(TabBarButtonStyle(isOpen: menu.popup.isOpen))
@@ -88,8 +94,8 @@ private struct NewTabMenu: View {
 
   private var actions: [[MenuAction]] {
     [
-      [MenuAction("新しいスレッド", icon: .message, action: onNewThread)],
-      ToolKind.allCases.map { kind in MenuAction(kind.title, icon: kind.icon) { onPick(kind) } },
+      [MenuAction(language.strings.common.newThread, icon: .message, action: onNewThread)],
+      ToolKind.allCases.map { kind in MenuAction(kind.title(in: language), icon: kind.icon) { onPick(kind) } },
     ]
   }
 }

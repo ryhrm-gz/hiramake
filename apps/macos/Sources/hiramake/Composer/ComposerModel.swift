@@ -26,6 +26,7 @@ final class Composers {
     self.usage = usage
     self.preferences = preferences
     uploads = FileUploads { frame.perform(.composer(id: $0, $1)) }
+    uploads.language = preferences.language
     Task { [weak self] in
       let ids = Observations {
         Set(frame.composerStates.keys).union(frame.paneStates.values.flatMap { $0.tabs.map(\.key) })
@@ -40,10 +41,19 @@ final class Composers {
     for model in models.values { model.completion.source = client }
   }
 
+  func setLanguage(_ language: AppLanguage) {
+    uploads.language = language
+    for model in models.values {
+      model.completion.language = language
+      model.textView?.updateLanguage(language)
+    }
+  }
+
   func model(of id: String) -> ComposerModel {
     if let model = models[id] { return model }
     let model = ComposerModel(id: id, composers: self)
     model.completion.source = client
+    model.completion.language = preferences.language
     models[id] = model
     return model
   }

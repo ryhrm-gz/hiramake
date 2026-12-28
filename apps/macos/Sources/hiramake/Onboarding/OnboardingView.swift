@@ -73,14 +73,16 @@ private struct TileShape: Shape {
 }
 
 private struct DoneStep: View {
+  @Environment(Preferences.self) private var preferences
   let open: () -> Void
   @State private var isThere = false
 
   var body: some View {
+    let s = preferences.language.strings.onboarding
     VStack(spacing: 6) {
-      Text("準備ができました").font(.system(size: 22, weight: .semibold)).foregroundStyle(Color(hex: 0xfffcf0))
-      Text("ウィンドウを閉じても、hiramake はメニューバーにいます。").foregroundStyle(Flexoki.tx2)
-      Button("hiramake を開く", action: open)
+      Text(s.readyTitle).font(.system(size: 22, weight: .semibold)).foregroundStyle(Color(hex: 0xfffcf0))
+      Text(s.readyDescription).foregroundStyle(Flexoki.tx2)
+      Button(s.openApp, action: open)
         .buttonStyle(TextButtonStyle(tone: .primary))
         .keyboardShortcut(.defaultAction)
         .padding(.top, 14)

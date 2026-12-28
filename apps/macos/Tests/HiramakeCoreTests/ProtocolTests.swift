@@ -106,5 +106,6 @@ private let changes: [SettingsChange] = [
       AgentCli(provider: .claude, version: "2.0.9"), AgentCli(provider: .antigravity, error: "not installed"),
     ])
   #expect(fixture.updates.map(\.isNewVersion) == [true, false, false])
-  #expect(fixture.updates.map(\.summary) == ["2.0.9 から更新しました。", "Up to date", "バージョンは変わりませんでした。"])
+  #expect(fixture.updates.map { $0.summary(in: .en) } == ["Updated from 2.0.9.", "Up to date", "Version did not change."])
+  #expect(fixture.updates.map { $0.summary(in: .ja) } == ["2.0.9 から更新しました。", "Up to date", "バージョンは変わりませんでした。"])
 }

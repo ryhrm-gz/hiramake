@@ -34,6 +34,8 @@ struct ProjectIconView: View {
 
 /// Offers emoji, a field for any other, an image, and the folder again.
 struct ProjectIconPicker: View {
+  @Environment(Preferences.self) private var preferences
+
   enum Pick {
     /// Nil is the folder.
     case icon(ProjectIcon?)
@@ -53,19 +55,20 @@ struct ProjectIconPicker: View {
   ]
 
   var body: some View {
+    let s = preferences.language.strings.projectIcon
     VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
-        TextField("絵文字", text: $typed, prompt: Text("絵文字を入力").foregroundStyle(Flexoki.tx3))
+        TextField(s.emoji, text: $typed, prompt: Text(s.emojiPrompt).foregroundStyle(Flexoki.tx3))
           .labelsHidden()
           .textFieldStyle(.plain)
           .fieldBox()
           .focused($isTyping)
           .onChange(of: typed) { if let icon = ProjectIcon(typed: typed) { onPick(.icon(icon)) } }
-        Button("一覧…") {
+        Button(s.picker) {
           isTyping = true
           NSApp.orderFrontCharacterPalette(nil)
         }
-        .help("絵文字と記号")
+        .help(s.pickerHelp)
       }
       LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 4), count: 8), spacing: 4) {
         ForEach(Self.emoji, id: \.self) { emoji in
@@ -73,9 +76,9 @@ struct ProjectIconPicker: View {
         }
       }
       HStack {
-        Button("画像を選択…") { onPick(.file) }
+        Button(s.chooseImage) { onPick(.file) }
         Spacer()
-        Button("フォルダに戻す") { onPick(.icon(nil)) }.disabled(icon == nil)
+        Button(s.reset) { onPick(.icon(nil)) }.disabled(icon == nil)
       }
     }
     .font(.system(size: 13))
@@ -113,16 +116,17 @@ extension ProjectIcon {
   private static let pixels = 64
 
   /// The image that the user chooses in a dialog, made small. Nil if there is none.
-  @MainActor static func fromFile() async -> ProjectIcon? {
+  @MainActor static func fromFile(in language: AppLanguage) async -> ProjectIcon? {
+    let s = language.strings
     guard let window = NSApp.mainWindow else { return nil }
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.image]
-    panel.prompt = "選択"
+    panel.prompt = s.project.pickFolderPrompt
     guard await panel.beginSheetModal(for: window) == .OK, let file = panel.url else { return nil }
     if let icon = NSImage(contentsOf: file).flatMap(small) { return icon }
     // The sheet has to be gone before another comes.
     panel.orderOut(nil)
-    await Alerts.failed("この画像は読み込めませんでした。", in: window)
+    await Alerts.failed(s.projectIcon.loadFailed, in: window)
     return nil
   }
 

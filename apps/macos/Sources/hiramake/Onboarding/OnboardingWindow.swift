@@ -8,6 +8,7 @@ final class OnboardingWindow: NSObject {
   /// The user has closed it before its end.
   private let onClose: () -> Void
   private let store: SettingsStore
+  private let preferences: Preferences
   private let onboarding = Onboarding()
   private let stage = PaperStage()
   private let window = NSWindow()
@@ -18,6 +19,7 @@ final class OnboardingWindow: NSObject {
   ) {
     self.onClose = onClose
     self.store = store
+    self.preferences = preferences
     super.init()
     let actions = OnboardingActions(
       askForNotifications: askForNotifications,
@@ -30,7 +32,7 @@ final class OnboardingWindow: NSObject {
     content.sizingOptions = []
     window.contentViewController = content
     window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
-    window.title = "hiramake へようこそ"
+    window.title = preferences.language.strings.onboarding.windowTitle
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     // Without one the buttons to close and minimize would be on the edge of the strip's tile.
@@ -49,6 +51,10 @@ final class OnboardingWindow: NSObject {
   }
 
   func show() { AppWindows.show(window) }
+
+  func setLanguage(_ language: AppLanguage) {
+    window.title = language.strings.onboarding.windowTitle
+  }
 
   /// Nil while no server runs.
   func connect(to client: ServerClient?) {
@@ -99,27 +105,31 @@ final class OnboardingWindow: NSObject {
 /// `apps/web`).
 extension OnboardingWindow {
   private func createProject() {
+    let s = preferences.language.strings.project
     let panel = NSSavePanel()
-    panel.title = "プロジェクトを作成"
-    panel.message = "プロジェクトの名前と作成場所を指定してください"
-    panel.nameFieldLabel = "プロジェクト名:"
+    panel.title = s.createDialogTitle
+    panel.message = s.createDialogMessage
+    panel.nameFieldLabel = s.createDialogNameLabel
     panel.nameFieldStringValue = ""
     panel.showsTagField = false
-    panel.prompt = "作成"
+    panel.prompt = s.createDialogPrompt
     panel.canCreateDirectories = true
     add(from: panel) { [onboarding] in try await onboarding.createProject(at: $0.path) }
   }
 
   private func addProject() {
+    let s = preferences.language.strings.project
     let panel = NSOpenPanel()
     panel.canChooseFiles = false
     panel.canChooseDirectories = true
     panel.canCreateDirectories = true
-    panel.message = "フォルダを選択してください"
-    panel.prompt = "選択"
-    add(from: panel) { [onboarding, window] folder in
+    panel.message = s.pickFolderMessage
+    panel.prompt = s.pickFolderPrompt
+    add(from: panel) { [onboarding, window, preferences] folder in
       try await onboarding.addProject(at: folder.path) { outerRepository in
-        await Alerts.confirm(Self.gitQuestion(folder: folder, outerRepository: outerRepository), in: window)
+        await Alerts.confirm(
+          Self.gitQuestion(folder: folder, outerRepository: outerRepository, in: preferences.language),
+          in: window, language: preferences.language)
       }
     }
   }
@@ -129,19 +139,18 @@ extension OnboardingWindow {
       guard await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return }
       do {
         try await add(url)
+      } catch let error as ProjectError {
+        await Alerts.failed(error.message(in: preferences.language), in: window)
       } catch {
         await Alerts.failed(error.localizedDescription, in: window)
       }
     }
   }
 
-  private static func gitQuestion(folder: URL, outerRepository: String?) -> String {
-    let outerNote = outerRepository.map {
-      "\nこのフォルダは別の Git リポジトリ（\($0)）の中にあります。このまま進めると、その中に独立したリポジトリが作成されます。"
-    }
-    return "フォルダ「\(folder.lastPathComponent)」を Git リポジトリにしますか？\n\n"
-      + "プロジェクトとして追加するには Git リポジトリが必要です。空のコミットを 1 つ作成しますが、"
-      + "フォルダ内のファイルは変更されず、未コミットのまま残ります。\(outerNote ?? "")"
+  private static func gitQuestion(folder: URL, outerRepository: String?, in language: AppLanguage) -> String {
+    let s = language.strings.project
+    let outerNote = outerRepository.map { s.confirmInitGitOuterNote(outerRepository: $0) } ?? ""
+    return "\(s.confirmInitGitTitle(name: folder.lastPathComponent))\n\n\(s.confirmInitGitDetail(outerNote: outerNote))"
   }
 }
 

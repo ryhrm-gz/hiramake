@@ -7,6 +7,7 @@ import SwiftUI
 @MainActor
 final class WindowToolbar: NSObject, NSToolbarDelegate {
   private let frame: WindowFrame
+  private let preferences: Preferences
   private let host: ToolbarHost
   private let runMenu = ListMenu()
   private let tabs = NSToolbarItem(itemIdentifier: .tabs)
@@ -15,6 +16,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
 
   init(frame: WindowFrame, preferences: Preferences, drag: TabDrag) {
     self.frame = frame
+    self.preferences = preferences
     let view = ToolbarHost(frame: frame, preferences: preferences, runMenu: runMenu, drag: drag)
     host = view
     super.init()
@@ -34,10 +36,16 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     run.target = self
     run.action = #selector(toggleRun)
     Task { [weak self] in
-      for await (state, shortcuts) in Observations({ (frame.toolbarButtons, preferences.shortcuts) }) {
-        self?.update(state, shortcuts)
+      for await (state, shortcuts, language) in Observations({
+        (frame.toolbarButtons, preferences.shortcuts, preferences.language)
+      }) {
+        self?.update(state, shortcuts, language)
       }
     }
+  }
+
+  func setLanguage(_ language: AppLanguage) {
+    update(frame.toolbarButtons, preferences.shortcuts, language)
   }
 
   func install(in window: NSWindow) {
@@ -53,17 +61,19 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     window.titlebarAppearsTransparent = true
   }
 
-  private func update(_ state: ToolbarButtonsState?, _ shortcuts: Shortcuts) {
+  private func update(_ state: ToolbarButtonsState?, _ shortcuts: Shortcuts, _ language: AppLanguage) {
+    let s = language.strings.toolbar
     let runs = state?.runs ?? []
     run.isHidden = runs.isEmpty
     if runs.count == 1 {
-      set(run, runs[0].running ? "「\(runs[0].name)」を停止" : "「\(runs[0].name)」を実行", icon: runs[0].running ? .stop : .play)
+      let label = runs[0].running ? s.stopRun(name: runs[0].name) : s.startRun(name: runs[0].name)
+      set(run, label, icon: runs[0].running ? .stop : .play)
     } else {
       let isRunning = runs.contains(where: \.running)
-      set(run, isRunning ? "実行コマンド（実行中）" : "実行コマンド", icon: .play)
+      set(run, isRunning ? s.runCommandsRunning : s.runCommands, icon: .play)
       if isRunning { run.image = run.image?.markedAsRunning }
     }
-    run.toolTip = shortcuts.tip(run.label, .toggleRun)
+    run.toolTip = shortcuts.tip(run.label, .toggleRun, in: language)
   }
 
   private func set(_ item: NSToolbarItem, _ label: String, icon: PageIcon) {
@@ -74,7 +84,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   /// Starts or stops the only run command there is, or opens a menu to pick from.
   @objc func toggleRun() {
     if let action = frame.action(for: .toggleRun) { return frame.perform(action) }
-    if frame.toolbarButtons?.runs.isEmpty == false { runMenu.toggle(frame.runActions) }
+    if frame.toolbarButtons?.runs.isEmpty == false { runMenu.toggle(frame.runActions(in: preferences.language)) }
   }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {

@@ -36,12 +36,15 @@ private enum Column {
 
 private struct ResourceHeadings: View {
   @Environment(ResourceStore.self) private var store
+  @Environment(Preferences.self) private var preferences
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings.resources
     HStack(spacing: 0) {
-      Text("名前").padding(.leading, 10).frame(maxWidth: .infinity, alignment: .leading)
-      heading(.cpu, "コア 1 つを使い切ると 100% です").frame(width: Column.cpu, alignment: .trailing)
-      heading(.memory, "アクティビティモニタの「メモリ」と同じ値です").frame(width: Column.memory, alignment: .trailing)
+      Text(s.colName).padding(.leading, 10).frame(maxWidth: .infinity, alignment: .leading)
+      heading(.cpu, s.cpuHelp, in: language).frame(width: Column.cpu, alignment: .trailing)
+      heading(.memory, s.memoryHelp, in: language).frame(width: Column.memory, alignment: .trailing)
       Color.clear.frame(width: Column.stop, height: 1)
     }
     .font(.system(size: 12))
@@ -49,27 +52,30 @@ private struct ResourceHeadings: View {
     .frame(height: 34)
   }
 
-  private func heading(_ metric: ResourceMetric, _ tip: String) -> some View {
+  private func heading(_ metric: ResourceMetric, _ tip: String, in language: AppLanguage) -> some View {
+    let s = language.strings.resources
+    let metricLabel = metric.label(in: language)
     let isActive = store.sort == metric
     return Button {
       store.sort(by: metric)
     } label: {
       HStack(spacing: 3) {
         if isActive { PageIcon.chevronDown.image(size: 12) }
-        Text(metric.label)
+        Text(metricLabel)
       }
       .foregroundStyle(isActive ? Flexoki.tx : Flexoki.tx2)
       .frame(height: 24)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .help("\(tip)。クリックで多い順に並べます")
-    .accessibilityLabel("\(metric.label)の多い順に並べる")
+    .help(s.sortHelp(tip: tip))
+    .accessibilityLabel(s.sortLabel(metric: metricLabel))
     .accessibilityAddTraits(isActive ? .isSelected : [])
   }
 }
 
 private struct ResourceRowView: View {
+  @Environment(Preferences.self) private var preferences
   let row: ResourceRow
   let isSelected: Bool
   let isStopping: Bool
@@ -80,11 +86,14 @@ private struct ResourceRowView: View {
   @State private var isHovered = false
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings.resources
+    let stopAction = row.stopLabel(in: language)
     Button(action: onPress) {
       HStack(spacing: 0) {
         name.frame(maxWidth: .infinity, alignment: .leading)
-        amount(.cpu, of: mostCpu).frame(width: Column.cpu, alignment: .trailing)
-        amount(.memory, of: mostMemory).frame(width: Column.memory, alignment: .trailing)
+        amount(.cpu, of: mostCpu, in: language).frame(width: Column.cpu, alignment: .trailing)
+        amount(.memory, of: mostMemory, in: language).frame(width: Column.memory, alignment: .trailing)
         Color.clear.frame(width: Column.stop, height: 1)
       }
       .frame(height: 30)
@@ -93,11 +102,13 @@ private struct ResourceRowView: View {
     }
     .buttonStyle(ResourceRowStyle())
     .accessibilityLabel("\(row.label) \(row.detail)")
-    .accessibilityValue(accessibilityValue)
+    .accessibilityValue(accessibilityValue(in: language))
     .accessibilityAddTraits(isSelected ? .isSelected : [])
     .overlay(alignment: .trailing) {
       if row.canStop {
-        StopButton(label: "\(row.label)を\(row.stopLabel)", tip: row.stopLabel, isStopping: isStopping, action: onStop)
+        StopButton(
+          label: s.stopRowLabel(action: stopAction, label: row.label), tip: stopAction, isStopping: isStopping,
+          action: onStop)
           .opacity(isHovered || isSelected || isStopping ? 1 : 0)
           .padding(.trailing, 8)
       }
@@ -139,7 +150,7 @@ private struct ResourceRowView: View {
     }
   }
 
-  private func amount(_ metric: ResourceMetric, of most: Double) -> some View {
+  private func amount(_ metric: ResourceMetric, of most: Double, in language: AppLanguage) -> some View {
     let value = row.usage.map(metric.value)
     return HStack(spacing: 10) {
       if let value {
@@ -150,12 +161,14 @@ private struct ResourceRowView: View {
     }
     // A process is only a part of the rows above it.
     .foregroundStyle(row.isOpen == nil ? Flexoki.tx2 : Flexoki.tx)
-    .help(value == nil ? "取得できません（別のユーザーのプロセスなど）" : "")
+    .help(value == nil ? language.strings.resources.unavailableHelp : "")
   }
 
-  private var accessibilityValue: String {
-    guard let usage = row.usage else { return "使用量は不明" }
-    return ResourceMetric.allCases.map { "\($0.label) \($0.text($0.value(of: usage)))" }.joined(separator: "、")
+  private func accessibilityValue(in language: AppLanguage) -> String {
+    guard let usage = row.usage else { return language.strings.resources.usageUnknown }
+    return ResourceMetric.allCases
+      .map { "\($0.label(in: language)) \($0.text($0.value(of: usage)))" }
+      .joined(separator: language.strings.usage.listSeparator)
   }
 }
 
@@ -174,6 +187,7 @@ private struct ShareBar: View {
 }
 
 private struct StopButton: View {
+  @Environment(Preferences.self) private var preferences
   let label: String
   let tip: String
   let isStopping: Bool
@@ -192,7 +206,7 @@ private struct StopButton: View {
     .disabled(isStopping)
     .opacity(isStopping ? 0.45 : 1)
     .onHover { isHovered = $0 }
-    .help(isStopping ? "終了を待っています…" : tip)
+    .help(isStopping ? preferences.language.strings.resources.waitingForExit : tip)
     .accessibilityLabel(label)
   }
 }

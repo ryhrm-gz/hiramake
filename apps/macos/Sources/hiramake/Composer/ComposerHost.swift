@@ -60,6 +60,7 @@ struct ComposerLayer: View {
         // As the page, which goes on under the toolbar and the sidebar.
         .ignoresSafeArea()
     }
+    .environment(composers.preferences)
   }
 
   private func page(toolbarHeight: CGFloat) -> some View {

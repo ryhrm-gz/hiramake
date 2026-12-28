@@ -21,10 +21,10 @@ public enum NoticeSound: Hashable, Sendable {
     return playable.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(NoticeSound.file)
   }
 
-  public var label: String {
+  public func label(in language: AppLanguage) -> String {
     switch self {
-    case .none: "なし"
-    case .standard: "デフォルト"
+    case .none: language.strings.notices.soundNone
+    case .standard: language.strings.common.default
     case .file(let name): (name as NSString).deletingPathExtension
     }
   }

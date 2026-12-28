@@ -40,8 +40,9 @@ struct ToolbarView: View {
       }
     }
     .frame(height: 36)
-    .overlay(alignment: .trailing) { RunMenuPlace(frame: frame, menu: runMenu) }
+    .overlay(alignment: .trailing) { RunMenuPlace(frame: frame, menu: runMenu, language: preferences.language) }
     .environment(space)
+    .environment(preferences)
   }
 
   /// A pane's part of the bar.
@@ -75,13 +76,14 @@ struct ToolbarView: View {
 private struct RunMenuPlace: View {
   let frame: WindowFrame
   let menu: ListMenu
+  let language: AppLanguage
   private static let size = 36.0
   private static let gap = 4.0
 
   var body: some View {
     Color.clear
       .frame(width: Self.size, height: Self.size)
-      .opens(menu, frame.runActions)
+      .opens(menu, frame.runActions(in: language))
       .offset(x: Self.size + Self.gap)
       .allowsHitTesting(false)
       .accessibilityHidden(true)
@@ -90,11 +92,12 @@ private struct RunMenuPlace: View {
 
 extension WindowFrame {
   /// To start each of the run commands, or to stop it if it runs.
-  var runActions: [[MenuAction]] {
+  func runActions(in language: AppLanguage) -> [[MenuAction]] {
     let runs = toolbarButtons?.runs ?? []
+    let runningNote = language.strings.common.running
     return [
       runs.map { run in
-        MenuAction(run.name, note: run.running ? "実行中" : nil) {
+        MenuAction(run.name, note: run.running ? runningNote : nil) {
           self.perform(.toggleRun(id: run.runId))
         }
       }

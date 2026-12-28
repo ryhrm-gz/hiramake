@@ -42,11 +42,19 @@ private struct AppearanceStep: View {
 
   var body: some View {
     @Bindable var preferences = preferences
-    StepPage(title: "ようこそ") {
-      VStack(alignment: .leading, spacing: 8) {
-        Text("外観").fontWeight(.semibold)
-        // The pictures begin where the text does; what marks the picked one is around them.
-        ThemePicker(theme: $preferences.theme).padding(.leading, -3)
+    let s = preferences.language.strings.onboarding
+    StepPage(title: s.welcomeTitle) {
+      VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 8) {
+          Text(s.appearance).fontWeight(.semibold)
+          // The pictures begin where the text does; what marks the picked one is around them.
+          ThemePicker(theme: $preferences.theme).padding(.leading, -3)
+        }
+        HStack {
+          Text(s.language).fontWeight(.semibold)
+          Spacer()
+          OptionPicker(s.language, selection: $preferences.language, options: AppLanguage.allCases, name: \.name)
+        }
       }
     } footer: {
       NextButton { onboarding.leave(.appearance) }
@@ -61,13 +69,14 @@ private struct AgentsStep: View {
 
   var body: some View {
     @Bindable var preferences = preferences
-    StepPage(title: "エージェント", description: "この Mac に入っているものを使います。") {
+    let s = preferences.language.strings.onboarding
+    StepPage(title: s.agentsTitle, description: s.agentsDescription) {
       VStack(alignment: .leading, spacing: 14) {
         VStack(spacing: 2) {
           ForEach(ProviderKind.allCases, id: \.self) { AgentRow(provider: $0) }
         }
         Divider().overlay(Flexoki.ui)
-        SettingToggle("通知する", "承認待ちや応答の完了を知らせます。", isOn: $preferences.isNotifying)
+        SettingToggle(s.notify, s.notifyDescription, isOn: $preferences.isNotifying)
       }
     } footer: {
       NextButton {
@@ -110,19 +119,21 @@ private struct AgentRow: View {
 private struct AgentStatus: View {
   let provider: ProviderKind
   @Environment(SettingsStore.self) private var store
+  @Environment(Preferences.self) private var preferences
 
   var body: some View {
+    let s = preferences.language.strings.onboarding
     HStack(spacing: 6) {
       switch store.catalogs[provider] {
       case let catalog? where catalog.error == nil:
         PageIcon.check.image(size: 14).foregroundStyle(Flexoki.gr)
-        Text("使えます")
+        Text(s.agentAvailable)
       // Those that can't be used are looked for again when the user comes back from installing them.
       case _ where store.isLoadingModels || store.modelsError == nil && store.catalogs.isEmpty:
         LoadingIcon(size: 14)
-        Text("確認中…")
-      case nil: Text("確認できませんでした")
-      case _?: Text("使えません")
+        Text(s.agentChecking)
+      case nil: Text(s.agentCheckFailed)
+      case _?: Text(s.agentUnavailable)
       }
     }
     .font(.system(size: 12))
@@ -133,16 +144,20 @@ private struct AgentStatus: View {
 private struct ProjectStep: View {
   let actions: OnboardingActions
   @Environment(Onboarding.self) private var onboarding
+  @Environment(Preferences.self) private var preferences
 
   var body: some View {
-    StepPage(title: "最初のプロジェクト", description: "あとから、いくつでも追加できます。") {
+    let s = preferences.language.strings
+    StepPage(title: s.onboarding.projectTitle, description: s.onboarding.projectDescription) {
       VStack(spacing: 8) {
-        ProjectCard("プロジェクトを作成…", "新しいフォルダから始めます。", icon: .folderPlus, action: actions.createProject)
-        ProjectCard("既存のフォルダを選択…", "手元のリポジトリを追加します。", icon: .folder, action: actions.addProject)
+        ProjectCard(
+          s.project.create, s.onboarding.createProjectDescription, icon: .folderPlus, action: actions.createProject)
+        ProjectCard(
+          s.project.addExisting, s.onboarding.addProjectDescription, icon: .folder, action: actions.addProject)
       }
       .disabled(!onboarding.canAddProject)
     } footer: {
-      Button("あとで") { onboarding.leave(.project) }.buttonStyle(TextButtonStyle(tone: .quiet))
+      Button(s.onboarding.later) { onboarding.leave(.project) }.buttonStyle(TextButtonStyle(tone: .quiet))
     }
   }
 }
@@ -198,10 +213,13 @@ private struct ProjectCardStyle: ButtonStyle {
 }
 
 private struct NextButton: View {
+  @Environment(Preferences.self) private var preferences
   let action: () -> Void
 
   var body: some View {
-    Button("次へ", action: action).buttonStyle(TextButtonStyle(tone: .primary)).keyboardShortcut(.defaultAction)
+    Button(preferences.language.strings.onboarding.next, action: action)
+      .buttonStyle(TextButtonStyle(tone: .primary))
+      .keyboardShortcut(.defaultAction)
   }
 }
 

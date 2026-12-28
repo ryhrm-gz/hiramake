@@ -35,8 +35,10 @@ struct SidebarView: View {
 }
 
 private struct ProjectsHeading: View {
+  @Environment(Preferences.self) private var preferences
+
   var body: some View {
-    Text("プロジェクト")
+    Text(preferences.language.strings.sidebar.projects)
       .font(.system(size: 12))
       .foregroundStyle(Flexoki.tx2)
       .accessibilityAddTraits(.isHeader)
@@ -48,15 +50,17 @@ private struct ProjectsHeading: View {
 /// Stays below the projects while they scroll: the settings and the resources, which have windows of their own, and at
 /// the other end the button that adds a project.
 private struct SidebarFooter: View {
+  @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
   let state: SidebarState?
   let onOpenSettings: () -> Void
   let onOpenResources: () -> Void
 
   var body: some View {
+    let s = preferences.language.strings.sidebar
     HStack(spacing: 4) {
-      SidebarIconButton(label: "設定", icon: .settings, isRound: true, action: onOpenSettings).help("設定")
-      SidebarIconButton(label: "リソース", icon: .pulse, isRound: true, action: onOpenResources).help("リソース")
+      SidebarIconButton(label: s.settings, icon: .settings, isRound: true, action: onOpenSettings).help(s.settings)
+      SidebarIconButton(label: s.resources, icon: .pulse, isRound: true, action: onOpenResources).help(s.resources)
       Spacer()
       AddProjectButton(frame: frame, isAdding: state?.addingProject ?? false)
         .disabled(state?.addingProject == true || state?.connected != true)
@@ -69,34 +73,39 @@ private struct SidebarFooter: View {
 
 /// Opens a menu of the ways to add a project.
 private struct AddProjectButton: View {
+  @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
   let isAdding: Bool
   @State private var menu = ListMenu()
 
   var body: some View {
+    let s = preferences.language.strings.sidebar
     // The keys and VoiceOver press this one, the pointer what lies over it.
-    SidebarIconButton(label: "プロジェクトを追加", icon: .folderPlus, isRound: true, isOpen: menu.popup.isOpen) {
+    SidebarIconButton(label: s.addProject, icon: .folderPlus, isRound: true, isOpen: menu.popup.isOpen) {
       menu.toggle(actions)
     }
     .opens(menu, actions)
-    .help(isAdding ? "プロジェクトを追加中…" : "プロジェクトを追加")
+    .help(isAdding ? s.addingProject : s.addProject)
   }
 
   private var actions: [[MenuAction]] {
-    [
+    let s = preferences.language.strings.project
+    return [
       [
-        MenuAction("プロジェクトを作成…", icon: .folderPlus) { frame.perform(.createProject) },
-        MenuAction("既存のフォルダを選択…", icon: .folder) { frame.perform(.addExistingProject) },
+        MenuAction(s.create, icon: .folderPlus) { frame.perform(.createProject) },
+        MenuAction(s.addExisting, icon: .folder) { frame.perform(.addExistingProject) },
       ]
     ]
   }
 }
 
 private struct NoProjects: View {
+  @Environment(Preferences.self) private var preferences
   let isConnected: Bool
 
   var body: some View {
-    Text(isConnected ? "プロジェクトがまだありません。下のボタンから作成するか、既存のフォルダを選択してください。" : "サーバー接続を待機中…")
+    let s = preferences.language.strings
+    Text(isConnected ? s.sidebar.empty : s.common.waitingForServer)
       .font(.system(size: 12))
       .foregroundStyle(Flexoki.tx2)
       .padding(.vertical, 4)
@@ -106,18 +115,20 @@ private struct NoProjects: View {
 
 /// The project's row, and under it, unless it is collapsed, those of its worktrees.
 private struct ProjectGroup: View {
+  @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
   let state: SidebarState
   let project: SidebarState.Project
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
+    let language = preferences.language
     VStack(spacing: 1) {
-      ProjectRow(frame: frame, state: state.row(of: project)).equatable()
+      ProjectRow(frame: frame, state: state.row(of: project), language: language).equatable()
       if !project.collapsed {
         VStack(spacing: 1) {
           ForEach(project.worktrees) {
-            WorktreeRow(frame: frame, state: state.row(of: $0, git: frame.git[$0.path])).equatable()
+            WorktreeRow(frame: frame, state: state.row(of: $0, git: frame.git[$0.path]), language: language).equatable()
           }
         }
         .transition(.opacity)
@@ -133,16 +144,19 @@ private struct ProjectGroup: View {
 private struct ProjectRow: View, @MainActor Equatable {
   let frame: WindowFrame
   let state: ProjectRowState
+  let language: AppLanguage
   @State private var isPickingIcon = false
   @State private var isHovered = false
   @State private var isRenaming = false
   @State private var menu = ListMenu()
 
-  static func == (a: Self, b: Self) -> Bool { a.frame === b.frame && a.state == b.state }
+  static func == (a: Self, b: Self) -> Bool {
+    a.frame === b.frame && a.state == b.state && a.language == b.language
+  }
 
   var body: some View {
     if isRenaming {
-      ProjectNameField(icon: project.icon, name: project.name) { name in
+      ProjectNameField(icon: project.icon, name: project.name, language: language) { name in
         isRenaming = false
         if let name, name != project.name { frame.perform(.renameProject(cwd: project.cwd, name: name)) }
       }
@@ -152,7 +166,8 @@ private struct ProjectRow: View, @MainActor Equatable {
   }
 
   private var row: some View {
-    SidebarRow(isLit: isHovered || menu.popup.isOpen || isPickingIcon, action: toggle) {
+    let s = language.strings
+    return SidebarRow(isLit: isHovered || menu.popup.isOpen || isPickingIcon, action: toggle) {
       Group {
         if isHovered {
           PageIcon.chevronRight.image().rotationEffect(.degrees(project.collapsed ? 0 : 90))
@@ -172,26 +187,28 @@ private struct ProjectRow: View, @MainActor Equatable {
           // As in the row of a worktree, which is folded away.
           HStack(spacing: 6) {
             WaitingIcon().accessibilityHidden(true)
-            ApprovalsText(count: project.approvalCount)
+            ApprovalsText(count: project.approvalCount, language: language)
           }
         } else if project.unreadCount > 0 {
-          UnreadDot(count: project.unreadCount)
+          UnreadDot(count: project.unreadCount, language: language)
         }
       }
       // Room for the buttons, which are not part of the row's own.
       if showsActions { Color.clear.frame(width: 48, height: 1) }
     }
-    .accessibilityValue(project.collapsed ? "閉じています" : "開いています")
+    .accessibilityValue(project.collapsed ? s.sidebar.collapsed : s.sidebar.expanded)
     .overlay(alignment: .trailing) {
       HStack(spacing: 0) {
-        SidebarIconButton(label: "プロジェクト \(project.name) を削除", icon: .trash, size: 14, action: remove)
-          .help("プロジェクトを削除")
-          .disabled(!state.canRemove)
         SidebarIconButton(
-          label: "\(project.name) に新しい Worktree を作成", icon: .plus, size: 18, isPulsing: project.creating,
-          action: createWorktree
+          label: s.sidebar.removeProjectLabel(name: project.name), icon: .trash, size: 14, action: remove
         )
-        .help(project.creating ? "Worktree を作成中…" : "新しい Worktree")
+        .help(s.sidebar.removeProject)
+        .disabled(!state.canRemove)
+        SidebarIconButton(
+          label: s.sidebar.newWorktreeForProject(name: project.name), icon: .plus, size: 18,
+          isPulsing: project.creating, action: createWorktree
+        )
+        .help(project.creating ? s.sidebar.creatingWorktree : s.common.newWorktree)
         .disabled(!state.canCreate)
       }
       .padding(.trailing, 4)
@@ -209,11 +226,11 @@ private struct ProjectRow: View, @MainActor Equatable {
       menu,
       [
         [
-          MenuAction("新しい Worktree", icon: .plus, isEnabled: state.canCreate, action: createWorktree),
-          MenuAction("名前を変更", icon: .pencil, isEnabled: state.canRename) { isRenaming = true },
-          MenuAction("アイコンを変更…", icon: .photo, isEnabled: state.canChangeIcon) { isPickingIcon = true },
+          MenuAction(s.common.newWorktree, icon: .plus, isEnabled: state.canCreate, action: createWorktree),
+          MenuAction(s.sidebar.rename, icon: .pencil, isEnabled: state.canRename) { isRenaming = true },
+          MenuAction(s.sidebar.changeIcon, icon: .photo, isEnabled: state.canChangeIcon) { isPickingIcon = true },
         ],
-        [MenuAction("プロジェクトを削除…", icon: .trash, isEnabled: state.canRemove, action: remove)],
+        [MenuAction(s.sidebar.removeProjectEllipsis, icon: .trash, isEnabled: state.canRemove, action: remove)],
       ])
   }
 
@@ -229,7 +246,7 @@ private struct ProjectRow: View, @MainActor Equatable {
     case .icon(let icon): frame.perform(.pickProjectIcon(cwd: project.cwd, icon: icon?.text))
     case .file:
       Task {
-        guard let icon = await ProjectIcon.fromFile() else { return }
+        guard let icon = await ProjectIcon.fromFile(in: language) else { return }
         frame.perform(.pickProjectIcon(cwd: project.cwd, icon: icon.text))
       }
     }
@@ -240,22 +257,25 @@ private struct ProjectRow: View, @MainActor Equatable {
 /// does not.
 private struct ProjectNameField: View {
   let icon: String?
+  let language: AppLanguage
   /// Gets nil if the name is to stay.
   let onEnd: (String?) -> Void
   @State private var name: String
   @State private var hasEnded = false
   @FocusState private var isTyping: Bool
 
-  init(icon: String?, name: String, onEnd: @escaping (String?) -> Void) {
+  init(icon: String?, name: String, language: AppLanguage, onEnd: @escaping (String?) -> Void) {
     self.icon = icon
+    self.language = language
     self.onEnd = onEnd
     _name = State(initialValue: name)
   }
 
   var body: some View {
+    let s = language.strings.sidebar
     HStack(spacing: 10) {
       ProjectIconView(icon: icon).foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
-      TextField("プロジェクト名", text: $name, prompt: Text("フォルダ名を使用").foregroundStyle(Flexoki.tx3))
+      TextField(s.projectName, text: $name, prompt: Text(s.projectNamePrompt).foregroundStyle(Flexoki.tx3))
         .labelsHidden()
         .textFieldStyle(.plain)
         .focused($isTyping)
@@ -280,32 +300,36 @@ private struct ProjectNameField: View {
 private struct WorktreeRow: View, @MainActor Equatable {
   let frame: WindowFrame
   let state: WorktreeRowState
+  let language: AppLanguage
   @State private var isHovered = false
   @State private var menu = ListMenu()
 
-  static func == (a: Self, b: Self) -> Bool { a.frame === b.frame && a.state == b.state }
+  static func == (a: Self, b: Self) -> Bool {
+    a.frame === b.frame && a.state == b.state && a.language == b.language
+  }
 
   var body: some View {
+    let s = language.strings.sidebar
     SidebarRow(isActive: state.isActive, isLit: isHovered || menu.popup.isOpen, action: select) {
-      WorktreeMark(worktree: worktree).frame(width: 16, height: 16)
+      WorktreeMark(worktree: worktree, language: language).frame(width: 16, height: 16)
       HStack(spacing: 6) {
         NameText(text: worktree.label, isNaming: worktree.naming, color: nameColor).foregroundStyle(nameColor)
         if worktree.isRoot {
           PageIcon.star.image(size: 12)
             .foregroundStyle(Flexoki.tx2)
-            .accessibilityLabel("メイン Worktree")
-            .help("メイン Worktree")
+            .accessibilityLabel(s.mainWorktree)
+            .help(s.mainWorktree)
         }
       }
       Spacer(minLength: 0)
       // It makes way for the button, but keeps its room, so the name stays as it is.
-      WorktreeNote(worktree: worktree, git: state.git).opacity(isHovered && state.canRemove ? 0 : 1)
+      WorktreeNote(worktree: worktree, git: state.git, language: language).opacity(isHovered && state.canRemove ? 0 : 1)
     }
     .accessibilityAddTraits(state.isActive ? .isSelected : [])
     .overlay(alignment: .trailing) {
       if !worktree.isRoot {
-        SidebarIconButton(label: "Worktree \(worktree.label) を削除", icon: .trash, size: 14, action: remove)
-          .help("Worktree を削除")
+        SidebarIconButton(label: s.removeWorktreeLabel(name: worktree.label), icon: .trash, size: 14, action: remove)
+          .help(s.removeWorktree)
           .disabled(!state.canRemove)
           .padding(.trailing, 4)
           .opacity(isHovered && state.canRemove ? 1 : 0)
@@ -317,25 +341,26 @@ private struct WorktreeRow: View, @MainActor Equatable {
   }
 
   private var actions: [[MenuAction]] {
+    let s = language.strings.sidebar
     var groups = [
       [
-        MenuAction("エディターで開く", icon: .code, isEnabled: state.isConnected) {
+        MenuAction(s.openInEditor, icon: .code, isEnabled: state.isConnected) {
           frame.perform(.openInEditor(path: worktree.path))
         },
-        MenuAction("ターミナルで開く", icon: .terminal, isEnabled: state.isConnected) {
+        MenuAction(s.openInTerminal, icon: .terminal, isEnabled: state.isConnected) {
           frame.perform(.openInTerminal(path: worktree.path))
         },
-        MenuAction("パスをコピー", icon: .copy) { frame.perform(.copyPath(worktree.path)) },
+        MenuAction(s.copyPath, icon: .copy) { frame.perform(.copyPath(worktree.path)) },
       ]
     ]
     if worktree.hasSetup {
       let canRun = state.isConnected && worktree.setupStatus != .running
       groups.append([
-        MenuAction("セットアップを実行", icon: .play, isEnabled: canRun) { frame.perform(.runSetup(path: worktree.path)) }
+        MenuAction(s.runSetup, icon: .play, isEnabled: canRun) { frame.perform(.runSetup(path: worktree.path)) }
       ])
     }
     if !worktree.isRoot {
-      groups.append([MenuAction("Worktree を削除…", icon: .trash, isEnabled: state.canRemove, action: remove)])
+      groups.append([MenuAction(s.removeWorktreeEllipsis, icon: .trash, isEnabled: state.canRemove, action: remove)])
     }
     return groups
   }
@@ -352,15 +377,16 @@ private struct WorktreeRow: View, @MainActor Equatable {
 /// up with the project's.
 private struct WorktreeMark: View {
   let worktree: SidebarState.Worktree
+  let language: AppLanguage
 
   var body: some View {
     if worktree.approvalCount > 0 {
       // The note says how many.
       WaitingIcon().accessibilityHidden(true)
     } else if worktree.unreadCount > 0 {
-      UnreadDot(count: worktree.unreadCount)
+      UnreadDot(count: worktree.unreadCount, language: language)
     } else if worktree.runningCount > 0 || worktree.setupStatus == .running {
-      LoadingIcon().accessibilityLabel("実行中")
+      LoadingIcon().accessibilityLabel(language.strings.common.running)
     } else if worktree.setupStatus == .failed {
       StatusDot(color: Flexoki.re)
     } else {
@@ -373,34 +399,37 @@ private struct WorktreeMark: View {
 private struct WorktreeNote: View {
   let worktree: SidebarState.Worktree
   let git: WorktreeGitState?
+  let language: AppLanguage
 
   var body: some View {
+    let s = language.strings.sidebar
     HStack(spacing: 6) {
-      if worktree.approvalCount > 0 { ApprovalsText(count: worktree.approvalCount) }
+      if worktree.approvalCount > 0 { ApprovalsText(count: worktree.approvalCount, language: language) }
       if worktree.deleting {
-        Text("削除中…")
+        Text(s.deleting)
       } else if worktree.setupStatus == .running {
-        Text("セットアップ中…")
+        Text(s.settingUp)
       } else if worktree.setupStatus == .failed {
-        Text("セットアップ失敗").foregroundStyle(Flexoki.reTx)
+        Text(s.setupFailed).foregroundStyle(Flexoki.reTx)
       }
       if let git {
         HStack(spacing: 4) {
-          if git.ahead > 0 { Text("↑\(git.ahead)").help("リモートより \(git.ahead) コミット進んでいます") }
-          if git.behind > 0 { Text("↓\(git.behind)").help("リモートより \(git.behind) コミット遅れています") }
+          if git.ahead > 0 { Text("↑\(git.ahead)").help(s.commitsAhead(count: git.ahead)) }
+          if git.behind > 0 { Text("↓\(git.behind)").help(s.commitsBehind(count: git.behind)) }
           if git.changedFiles > 0 {
+            let changedLabel = s.changedFiles(count: git.changedFiles)
             Text("\(git.changedFiles)")
               .font(.system(size: 10))
               .padding(.horizontal, 4)
               .frame(minWidth: 16, minHeight: 16)
               .overlay { Capsule().strokeBorder(Flexoki.ui3) }
-              .help("変更ファイル \(git.changedFiles) 件")
-              .accessibilityLabel("変更ファイル \(git.changedFiles) 件")
+              .help(changedLabel)
+              .accessibilityLabel(changedLabel)
           }
           // At the end, so that they line up from row to row.
           if let pullRequest = git.pullRequest {
-            if pullRequest.checksFailed { ChecksFailedIcon() }
-            PullRequestIcon(pullRequest: pullRequest)
+            if pullRequest.checksFailed { ChecksFailedIcon(language: language) }
+            PullRequestIcon(pullRequest: pullRequest, language: language)
           }
         }
       }
@@ -416,13 +445,15 @@ private struct WorktreeNote: View {
 /// was closed there, so failed checks have a mark of their own.
 private struct PullRequestIcon: View {
   let pullRequest: WorktreeGitState.PullRequest
+  let language: AppLanguage
 
   var body: some View {
     let (icon, color) = look
+    let label = pullRequest.label(in: language)
     icon.image(size: 14)
       .foregroundStyle(color)
-      .help(pullRequest.label)
-      .accessibilityLabel(pullRequest.label)
+      .help(label)
+      .accessibilityLabel(label)
   }
 
   private var look: (PageIcon, Color) {
@@ -436,16 +467,24 @@ private struct PullRequestIcon: View {
 
 /// That CI has failed. While it runs or once it has passed there is nothing to do about it, and so no mark.
 private struct ChecksFailedIcon: View {
+  let language: AppLanguage
+
   var body: some View {
-    PageIcon.close.image(size: 12).foregroundStyle(Flexoki.re).help("CI 失敗").accessibilityLabel("CI 失敗")
+    let label = language.strings.sidebar.ciFailed
+    PageIcon.close.image(size: 12).foregroundStyle(Flexoki.re).help(label).accessibilityLabel(label)
   }
 }
 
 private struct ApprovalsText: View {
   let count: Int
+  let language: AppLanguage
 
   var body: some View {
-    Text("承認待ち \(count)").font(.system(size: 11)).monospacedDigit().foregroundStyle(Flexoki.yeTx).fixedSize()
+    Text(language.strings.sidebar.waitingApproval(count: "\(count)"))
+      .font(.system(size: 11))
+      .monospacedDigit()
+      .foregroundStyle(Flexoki.yeTx)
+      .fixedSize()
   }
 }
 
@@ -537,9 +576,11 @@ private struct SidebarIconButtonStyle: ButtonStyle {
 
 private struct UnreadDot: View {
   let count: Int
+  let language: AppLanguage
 
   var body: some View {
-    StatusDot(color: Flexoki.ye).accessibilityElement().accessibilityLabel("未読 \(count) 件").help("未読 \(count) 件")
+    let label = language.strings.sidebar.unreadCount(count: count)
+    StatusDot(color: Flexoki.ye).accessibilityElement().accessibilityLabel(label).help(label)
   }
 }
 

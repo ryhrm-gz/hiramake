@@ -56,6 +56,7 @@ public final class FileUploads {
   private nonisolated static let imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"]
 
   public var server: (any AttachmentServer)?
+  public var language: AppLanguage = .fallback
   /// Tells the page of the composer with this id, also while another is shown.
   private let send: (String, ComposerAction) -> Void
   private var running: [String: Task<Void, Never>] = [:]
@@ -75,8 +76,8 @@ public final class FileUploads {
     let tooLarge = files.filter { $0.size > Self.maxBytes }.map(\.name)
     guard !tooLarge.isEmpty else { return }
     let limit = Self.maxBytes / 1024 / 1024
-    let names = tooLarge.joined(separator: "、")
-    send(composer, .rejectFiles(message: "\(limit)MB を超えるファイルは添付できません: \(names)"))
+    let names = tooLarge.joined(separator: language.strings.usage.listSeparator)
+    send(composer, .rejectFiles(message: language.strings.composer.fileTooLarge(limit: "\(limit)", names: names)))
   }
 
   public func remove(_ key: String, from composer: String) {
@@ -98,10 +99,12 @@ public final class FileUploads {
         result = .uploadedFile(key: key, attachment)
       } catch is Unreadable {
         // Also what adding a folder ends in.
-        result = .failedUpload(key: key, message: "\(file.name) を読み込めませんでした")
+        let s = (self?.language ?? .fallback).strings.composer
+        result = .failedUpload(key: key, message: s.fileReadFailed(name: file.name))
       } catch {
+        let s = (self?.language ?? .fallback).strings.composer
         result = .failedUpload(
-          key: key, message: "添付ファイルを保存できませんでした: \(error.localizedDescription)")
+          key: key, message: s.fileSaveFailed(error: error.localizedDescription))
       }
       guard !Task.isCancelled, let self else { return }
       running[key] = nil

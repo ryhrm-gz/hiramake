@@ -18,10 +18,11 @@ public struct AgentCliUpdate: Decodable, Equatable, Sendable {
   public var isNewVersion: Bool { cli.version != nil && cli.version != from }
 
   /// What came of it, for the user.
-  public var summary: String {
-    if isNewVersion, let from { return "\(from) から更新しました。" }
-    if isNewVersion { return "更新しました。" }
-    return output.isEmpty ? "バージョンは変わりませんでした。" : output
+  public func summary(in language: AppLanguage) -> String {
+    let s = language.strings.agentCli
+    if isNewVersion, let from { return s.updatedFrom(from: from) }
+    if isNewVersion { return s.updated }
+    return output.isEmpty ? s.unchanged : output
   }
 }
 

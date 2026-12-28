@@ -4,10 +4,13 @@ import SwiftUI
 /// The use over time, and below it that of each worktree, tab and process.
 struct ResourcesView: View {
   @Environment(ResourceStore.self) private var store
+  @Environment(Preferences.self) private var preferences
   @State private var rowToStop: ResourceRow?
 
   var body: some View {
     @Bindable var store = store
+    let language = preferences.language
+    let s = language.strings
     Group {
       if let latest = store.latest {
         VStack(spacing: 0) {
@@ -24,12 +27,12 @@ struct ResourcesView: View {
         }
       } else if let error = store.loadError {
         ContentUnavailableView {
-          Label("リソースの使用状況を取得できませんでした", icon: .alertTriangle, size: 32)
+          Label(s.resources.loadFailed, icon: .alertTriangle, size: 32)
         } description: {
           Text(error).foregroundStyle(Flexoki.tx2)
         }
       } else {
-        Text("リソースの使用状況を取得中…").foregroundStyle(Flexoki.tx2)
+        Text(s.resources.loading).foregroundStyle(Flexoki.tx2)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,16 +41,16 @@ struct ResourcesView: View {
     .tint(Flexoki.tx)
     .background { Flexoki.bg.ignoresSafeArea() }
     .alert(
-      rowToStop?.stopQuestion.title ?? "",
+      rowToStop?.stopQuestion(in: language).title ?? "",
       isPresented: Binding(get: { rowToStop != nil }, set: { if !$0 { rowToStop = nil } }), presenting: rowToStop
     ) { row in
-      Button(row.stopLabel, role: .destructive) { Task { await store.stop(row) } }
-      Button("キャンセル", role: .cancel) {}
+      Button(row.stopLabel(in: language), role: .destructive) { Task { await store.stop(row) } }
+      Button(s.common.cancel, role: .cancel) {}
     } message: {
-      Text($0.stopQuestion.message)
+      Text($0.stopQuestion(in: language).message)
     }
     .alert(
-      "終了できませんでした",
+      s.resources.terminateFailed,
       isPresented: Binding(get: { store.stopError != nil }, set: { if !$0 { store.stopError = nil } }),
       presenting: store.stopError
     ) { _ in
@@ -58,11 +61,12 @@ struct ResourcesView: View {
 }
 
 private struct ChartLegend: View {
+  @Environment(Preferences.self) private var preferences
   let selected: String?
 
   var body: some View {
     HStack(spacing: 18) {
-      ChartKey(color: Flexoki.tx3, label: "全体")
+      ChartKey(color: Flexoki.tx3, label: preferences.language.strings.resources.total)
       ChartKey(color: Flexoki.cy, label: selected ?? " ")
     }
     .font(.system(size: 12))
@@ -92,5 +96,8 @@ struct ChartKeyLine: View {
 
 extension ResourceRow {
   /// What the button that ends it does.
-  var stopLabel: String { provider != nil || isTerminal ? "停止" : "終了" }
+  func stopLabel(in language: AppLanguage) -> String {
+    let s = language.strings
+    return provider != nil || isTerminal ? s.common.stop : s.resources.terminate
+  }
 }

@@ -13,13 +13,24 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
   private var composerHeights: [String: Double] = [:]
   private var usageWidths: [String: Double] = [:]
   private var isInFront = false
+  private var language: AppLanguage
 
   /// Before the web view is made, as `configuration` is copied then.
-  init(frame: WindowFrame, configuration: WKWebViewConfiguration) {
+  init(frame: WindowFrame, language: AppLanguage, configuration: WKWebViewConfiguration) {
     self.frame = frame
+    self.language = language
     super.init()
     configuration.userContentController.add(self, name: "frame")
     configuration.userContentController.add(self, name: "keyboard")
+    // Ensure the very first paint of the page has the active language.
+    let initialScript = WKUserScript(
+      source: """
+        document.documentElement.lang = \(Self.jsString(language.rawValue));
+        document.documentElement.dataset.language = \(Self.jsString(language.rawValue));
+        """,
+      injectionTime: .atDocumentStart,
+      forMainFrameOnly: true)
+    configuration.userContentController.addUserScript(initialScript)
   }
 
   func attach(to webView: WKWebView) {
@@ -36,6 +47,14 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     for (id, width) in usageWidths { sendComposerRoom("usage-width", of: id, width) }
     sendTallestComposer()
     sendInFront()
+    sendLanguage()
+  }
+
+  /// Tells the page the user's chosen display language.
+  func setLanguage(_ language: AppLanguage) {
+    guard language != self.language else { return }
+    self.language = language
+    sendLanguage()
   }
 
   /// Moves the page's content along with the sidebar, over as many seconds as that takes.
@@ -144,6 +163,20 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
 
   private func sendInFront() {
     run("document.documentElement.dataset.inFront = inFront", ["inFront": isInFront])
+  }
+
+  private func sendLanguage() {
+    run(
+      """
+      document.documentElement.lang = language;
+      document.documentElement.dataset.language = language;
+      """,
+      ["language": language.rawValue])
+  }
+
+  private static func jsString(_ value: String) -> String {
+    let escaped = value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    return "\"\(escaped)\""
   }
 
   private func run(_ script: String, _ arguments: [String: Any]) {

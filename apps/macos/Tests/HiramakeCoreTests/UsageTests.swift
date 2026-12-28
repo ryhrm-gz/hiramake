@@ -38,26 +38,33 @@ import Testing
 
 @Test func aLimitIsToldByWhatIsUsedOrLeft() {
   let windows = [0, 22, 100].map { UsageWindow(kind: .weekly, usedPercent: $0) }
-  #expect(windows.map(UsageDisplay.used.text) == ["0%", "22%", "100%"])
-  #expect(windows.map(UsageDisplay.remaining.text) == ["残り 100%", "残り 78%", "残り 0%"])
+  #expect(windows.map { UsageDisplay.used.text(of: $0, in: .en) } == ["0%", "22%", "100%"])
+  #expect(windows.map { UsageDisplay.remaining.text(of: $0, in: .en) } == ["100% left", "78% left", "0% left"])
+  #expect(windows.map { UsageDisplay.remaining.text(of: $0, in: .ja) } == ["残り 100%", "残り 78%", "残り 0%"])
   #expect(windows.map(UsageDisplay.remaining.percent) == [100, 78, 0])
 }
 
 @Test func theResetIsToldByTheTimeLeft() {
   let now = Date(timeIntervalSince1970: 1_798_095_000)
-  func text(after minutes: Double) -> String? {
-    UsageWindow(kind: .fiveHour, usedPercent: 1, resetsAt: now + minutes * 60).resetText(now: now)
+  func text(after minutes: Double, in language: AppLanguage) -> String? {
+    UsageWindow(kind: .fiveHour, usedPercent: 1, resetsAt: now + minutes * 60).resetText(now: now, in: language)
   }
-  #expect(text(after: -1) == "まもなくリセット")
-  #expect(text(after: 0) == "まもなくリセット")
-  #expect(text(after: 0.5) == "1分後にリセット")
-  #expect(text(after: 59) == "59分後にリセット")
-  #expect(text(after: 59.5) == "1時間後にリセット")
-  #expect(text(after: 3 * 60 + 20) == "3時間20分後にリセット")
-  #expect(text(after: 24 * 60) == "1日後にリセット")
-  #expect(text(after: (2 * 24 + 4) * 60 + 30) == "2日4時間後にリセット")
-  #expect(UsageWindow(kind: .weekly, usedPercent: 0).resetText() == "未使用")
-  #expect(UsageWindow(kind: .weekly, usedPercent: 3).resetText() == nil)
+  #expect(text(after: -1, in: .ja) == "まもなくリセット")
+  #expect(text(after: 0, in: .ja) == "まもなくリセット")
+  #expect(text(after: 0.5, in: .ja) == "1分後にリセット")
+  #expect(text(after: 59, in: .ja) == "59分後にリセット")
+  #expect(text(after: 59.5, in: .ja) == "1時間後にリセット")
+  #expect(text(after: 3 * 60 + 20, in: .ja) == "3時間20分後にリセット")
+  #expect(text(after: 24 * 60, in: .ja) == "1日後にリセット")
+  #expect(text(after: (2 * 24 + 4) * 60 + 30, in: .ja) == "2日4時間後にリセット")
+  #expect(UsageWindow(kind: .weekly, usedPercent: 0).resetText(in: .ja) == "未使用")
+  #expect(UsageWindow(kind: .weekly, usedPercent: 3).resetText(in: .ja) == nil)
+
+  #expect(text(after: 0, in: .en) == "Resets soon")
+  #expect(text(after: 0.5, in: .en) == "Resets in 1m")
+  #expect(text(after: 3 * 60 + 20, in: .en) == "Resets in 3h 20m")
+  #expect(text(after: (2 * 24 + 4) * 60 + 30, in: .en) == "Resets in 2d 4h")
+  #expect(UsageWindow(kind: .weekly, usedPercent: 0).resetText(in: .en) == "Unused")
 }
 
 private actor FakeSource: UsageSource {

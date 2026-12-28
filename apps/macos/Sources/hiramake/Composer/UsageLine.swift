@@ -26,6 +26,7 @@ struct UsageLine: View {
 }
 
 private struct UsageButton: View {
+  @Environment(Preferences.self) private var preferences
   let provider: ProviderKind
   let usage: ProviderUsage
   let display: UsageDisplay
@@ -34,16 +35,19 @@ private struct UsageButton: View {
   @State private var isOpen = false
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings.usage
+    let providerUsageLabel = s.providerUsage(provider: provider.label)
     Button {
       isOpen.toggle()
     } label: {
       HStack(spacing: 12) {
         if usage.windows.isEmpty {
-          Text("使用量を取得できません")
+          Text(s.unavailable)
         } else {
           ForEach(usage.tightest, id: \.kind) { window in
             HStack(spacing: 5) {
-              Text(window.kind.label)
+              Text(window.kind.label(in: language))
               if hasBars { UsageBar(window: window, display: display).frame(width: 32) }
               Text("\(display.percent(of: window))%").monospacedDigit()
                 .foregroundStyle(window.level.textColor ?? Flexoki.tx2)
@@ -63,14 +67,16 @@ private struct UsageButton: View {
     }
     .buttonStyle(.plain)
     .onHover { isHovered = $0 }
-    .help("\(provider.label) の使用量")
+    .help(providerUsageLabel)
     .instantPopover(isPresented: $isOpen, edge: .maxY) {
-      UsageDetails(provider: provider, usage: usage, display: display)
+      UsageDetails(provider: provider, usage: usage, display: display, language: language)
     }
-    .accessibilityLabel("\(provider.label) の使用量")
+    .accessibilityLabel(providerUsageLabel)
     .accessibilityValue(
       usage.windows.isEmpty
-        ? "取得できません" : usage.tightest.map { "\($0.kind.label) \(display.text(of: $0))" }.joined(separator: "、"))
+        ? s.unavailableShort
+        : usage.tightest.map { "\($0.kind.label(in: language)) \(display.text(of: $0, in: language))" }.joined(
+          separator: s.listSeparator))
   }
 }
 
@@ -117,21 +123,23 @@ private struct UsageDetails: View {
   let provider: ProviderKind
   let usage: ProviderUsage
   let display: UsageDisplay
+  let language: AppLanguage
 
   var body: some View {
+    let s = language.strings.usage
     VStack(alignment: .leading, spacing: 14) {
       HStack(spacing: 8) {
         ProviderLogo(provider: provider, size: 16)
-        Text("\(provider.label) の使用量").font(.system(size: 13, weight: .medium))
+        Text(s.providerUsage(provider: provider.label)).font(.system(size: 13, weight: .medium))
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
       ForEach(usage.groups, id: \.first?.models) { windows in
         // The time left goes on while it is open.
-        TimelineView(.everyMinute) { UsageGroup(windows: windows, display: display, now: $0.date) }
+        TimelineView(.everyMinute) { UsageGroup(windows: windows, display: display, language: language, now: $0.date) }
       }
       if let error = usage.error {
-        Text(usage.windows.isEmpty ? error : "最新の使用量を取得できませんでした。\(error)")
+        Text(usage.windows.isEmpty ? error : s.staleError(error: error))
           .font(.system(size: 12))
           .foregroundStyle(Flexoki.reTx)
           .fixedSize(horizontal: false, vertical: true)
@@ -149,6 +157,7 @@ private struct UsageDetails: View {
 private struct UsageGroup: View {
   let windows: [UsageWindow]
   let display: UsageDisplay
+  let language: AppLanguage
   let now: Date
 
   var body: some View {
@@ -159,13 +168,14 @@ private struct UsageGroup: View {
       ForEach(Array(windows.enumerated()), id: \.offset) { _, window in
         VStack(alignment: .leading, spacing: 5) {
           HStack(spacing: 4) {
-            Text(window.kind.label).foregroundStyle(Flexoki.tx2)
+            Text(window.kind.label(in: language)).foregroundStyle(Flexoki.tx2)
             Spacer(minLength: 0)
-            Text(display.text(of: window)).monospacedDigit().foregroundStyle(window.level.textColor ?? Flexoki.tx)
+            Text(display.text(of: window, in: language)).monospacedDigit()
+              .foregroundStyle(window.level.textColor ?? Flexoki.tx)
           }
           .font(.system(size: 12))
           UsageBar(window: window, display: display)
-          if let reset = window.resetText(now: now) {
+          if let reset = window.resetText(now: now, in: language) {
             Text(reset).font(.system(size: 11)).monospacedDigit().foregroundStyle(Flexoki.tx2)
           }
         }

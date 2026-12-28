@@ -17,6 +17,7 @@ struct ComposerCard: View {
   }
 
   var body: some View {
+    let language = model.preferences.language
     let state = composer.state
     VStack(spacing: 0) {
       VStack(spacing: 0) {
@@ -27,15 +28,16 @@ struct ComposerCard: View {
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
       .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.tabHeight = $0 }
-      card(state)
+      card(state, in: language)
     }
     .foregroundStyle(Flexoki.tx)
     .accessibilityElement(children: .contain)
-    .accessibilityLabel("メッセージの入力欄")
+    .accessibilityLabel(language.strings.composer.inputLabel)
   }
 
-  private func card(_ state: ComposerState) -> some View {
-    VStack(spacing: 0) {
+  private func card(_ state: ComposerState, in language: AppLanguage) -> some View {
+    let s = language.strings
+    return VStack(spacing: 0) {
       if !state.draft.attachments.isEmpty { AttachmentTray(model: model, state: state) }
       PromptEditor(model: model, composer: composer, text: $text, isFocused: $isFocused)
         .opacity(state.sending ? 0.6 : 1)
@@ -45,7 +47,7 @@ struct ComposerCard: View {
         if let context = state.context {
           ContextRing(context: context, canCompact: state.canCompact) { model.perform(.compact) }
         }
-        ModelPicker(label: "モデル", menu: state.modelMenu) {
+        ModelPicker(label: s.composer.model, menu: state.modelMenu) {
           switch $0 {
           case .model(let provider, let value): model.perform(.pickModel(provider, value))
           case .effort(let value): model.perform(.pickEffort(value))
@@ -60,12 +62,12 @@ struct ComposerCard: View {
               .disabled(!state.connected || state.interrupting)
               .overlay { RunningRing() }
           } else {
-            SendButton(label: model.preferences.followUp.title, isBusy: state.sending) { model.send() }
+            SendButton(label: model.preferences.followUp.title(in: language), isBusy: state.sending) { model.send() }
               .disabled(!state.canSend(text))
               .overlay { RunningRing() }
           }
         } else {
-          SendButton(label: "送信", isBusy: state.sending) { model.send() }.disabled(!state.canSend(text))
+          SendButton(label: s.common.send, isBusy: state.sending) { model.send() }.disabled(!state.canSend(text))
         }
       }
       .padding([.horizontal, .bottom], 8)
@@ -85,13 +87,15 @@ struct ComposerCard: View {
 }
 
 private struct AttachButton: View {
+  @Environment(Preferences.self) private var preferences
   let action: () -> Void
 
   var body: some View {
+    let label = preferences.language.strings.composer.attachFiles
     Button(action: action) { PageIcon.plus.image(size: 18) }
       .buttonStyle(RoundButtonStyle(tone: .quiet))
-      .accessibilityLabel("ファイルを添付")
-      .help("ファイルを添付")
+      .accessibilityLabel(label)
+      .help(label)
   }
 }
 
@@ -110,17 +114,19 @@ private struct SendButton: View {
 }
 
 private struct StopButton: View {
+  @Environment(Preferences.self) private var preferences
   let isBusy: Bool
   let action: () -> Void
 
   var body: some View {
+    let label = preferences.language.strings.composer.interrupt
     Button(action: action) {
       RoundedRectangle(cornerRadius: 2).frame(width: 10, height: 10).modifier(Arriving())
     }
     .buttonStyle(RoundButtonStyle(tone: .strong))
     .modifier(Pulsing(isOn: isBusy))
-    .accessibilityLabel("中断")
-    .help("中断")
+    .accessibilityLabel(label)
+    .help(label)
   }
 }
 

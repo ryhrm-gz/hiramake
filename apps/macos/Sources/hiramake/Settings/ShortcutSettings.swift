@@ -8,23 +8,25 @@ struct ShortcutSettings: View {
   @State private var isResetting = false
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings
     Section {
-      Text("ショートカットをクリックしてから、新しいキーを押します。Delete で削除、Esc でキャンセルできます。")
+      Text(s.settings.shortcutsHint)
         .font(.subheadline)
         .foregroundStyle(Flexoki.tx2)
     }
-    ForEach(ShortcutCommand.groups, id: \.title) { group in
+    ForEach(ShortcutCommand.groups(in: language), id: \.title) { group in
       Section(group.title) {
         ForEach(group.commands) { ShortcutRow(command: $0, recorder: recorder) }
       }
     }
     Section {
-      SettingRow("すべてのショートカット", nil) {
-        Button("デフォルトに戻す…") { isResetting = true }
+      SettingRow(s.settings.shortcutsAll, nil) {
+        Button(s.settings.shortcutsResetAllPrompt) { isResetting = true }
           .disabled(preferences.shortcuts.areStandard)
-          .confirmationDialog("すべてのショートカットをデフォルトに戻しますか？", isPresented: $isResetting) {
-            Button("デフォルトに戻す", role: .destructive) { preferences.shortcuts = Shortcuts() }
-            Button("キャンセル", role: .cancel) {}
+          .confirmationDialog(s.settings.shortcutsResetAllConfirm, isPresented: $isResetting) {
+            Button(s.settings.shortcutsResetAll, role: .destructive) { preferences.shortcuts = Shortcuts() }
+            Button(s.common.cancel, role: .cancel) {}
           }
       }
     }
@@ -40,7 +42,7 @@ private struct ShortcutRow: View {
   var body: some View {
     let shortcuts = preferences.shortcuts[command]
     VStack(alignment: .leading, spacing: 4) {
-      SettingRow(command.title, nil) {
+      SettingRow(command.title(in: preferences.language), nil) {
         HStack(spacing: 6) {
           ForEach(Array(shortcuts.enumerated()), id: \.element) { index, shortcut in
             ShortcutField(field: .init(command: command, index: index), shortcut: shortcut, recorder: recorder)
@@ -66,6 +68,8 @@ private struct ShortcutField: View {
   let recorder: ShortcutRecorder
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings.settings
     if recorder.field == field {
       RecordingField(recorder: recorder, canRemove: true)
     } else {
@@ -75,8 +79,8 @@ private struct ShortcutField: View {
         Text(shortcut.label).keyCap()
       }
       .buttonStyle(.plain)
-      .help("クリックして変更")
-      .accessibilityLabel("\(field.command.title)のショートカット")
+      .help(s.shortcutsClickToChange)
+      .accessibilityLabel(s.shortcutsCommandShortcut(command: field.command.title(in: language)))
       .accessibilityValue(shortcut.label)
     }
   }
@@ -89,33 +93,39 @@ private struct AddedField: View {
   let recorder: ShortcutRecorder
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings.settings
     let field = ShortcutRecorder.Field(command: command, index: nil)
     if recorder.field == field {
       RecordingField(recorder: recorder, canRemove: false)
     } else {
-      Button("\(command.title)のショートカットを追加", icon: .plus) { recorder.start(field, in: preferences) }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
-        .help("ショートカットを追加")
+      Button(s.shortcutsAddForCommand(command: command.title(in: language)), icon: .plus) {
+        recorder.start(field, in: preferences)
+      }
+      .labelStyle(.iconOnly)
+      .buttonStyle(.borderless)
+      .help(s.shortcutsAdd)
     }
   }
 }
 
 /// Waits for a key, and shows the modifiers that are held until it comes.
 private struct RecordingField: View {
+  @Environment(Preferences.self) private var preferences
   let recorder: ShortcutRecorder
   let canRemove: Bool
 
   var body: some View {
+    let s = preferences.language.strings
     HStack(spacing: 6) {
-      Text(recorder.held.isEmpty ? "キーを入力…" : recorder.held.label)
+      Text(recorder.held.isEmpty ? s.settings.shortcutsTypeKey : recorder.held.label)
         .foregroundStyle(recorder.held.isEmpty ? Flexoki.tx2 : Flexoki.tx)
       if canRemove {
-        Button("ショートカットを削除", icon: .close, size: 12, action: recorder.remove)
+        Button(s.settings.shortcutsRemove, icon: .close, size: 12, action: recorder.remove)
           .labelStyle(.iconOnly)
           .buttonStyle(.plain)
           .foregroundStyle(Flexoki.tx2)
-          .help("削除")
+          .help(s.common.delete)
       }
     }
     .keyCap(isRecording: true)
@@ -130,13 +140,15 @@ private struct ResetButton: View {
   let recorder: ShortcutRecorder
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings.settings
     let isStandard = preferences.shortcuts.isStandard(command)
-    Button("\(command.title)のショートカットをデフォルトに戻す", icon: .refresh) {
+    Button(s.shortcutsResetForCommand(command: command.title(in: language)), icon: .refresh) {
       recorder.reset(command, in: preferences)
     }
     .labelStyle(.iconOnly)
     .buttonStyle(.borderless)
-    .help("デフォルトに戻す")
+    .help(s.shortcutsReset)
     .disabled(isStandard)
     .opacity(isStandard ? 0 : 1)
     .accessibilityHidden(isStandard)

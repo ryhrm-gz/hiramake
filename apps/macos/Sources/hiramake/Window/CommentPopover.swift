@@ -8,12 +8,14 @@ import SwiftUI
 final class CommentPopovers {
   private let frame: WindowFrame
   private let page: NSView
+  private let preferences: Preferences
   private var popovers: [String: CommentPopover] = [:]
 
   /// `page` is as large as the page, whose places it goes by.
-  init(frame: WindowFrame, page: NSView) {
+  init(frame: WindowFrame, page: NSView, preferences: Preferences) {
     self.frame = frame
     self.page = page
+    self.preferences = preferences
     Task { [weak self, frame] in
       for await forms in Observations({ frame.commentForms }) { self?.show(forms) }
     }
@@ -31,6 +33,7 @@ final class CommentPopovers {
       } else {
         let popover = CommentPopover(
           passage: form.passage,
+          preferences: preferences,
           canSend: form.canSend,
           onSubmit: { [frame] in frame.perform(.submitComment(id: id, $0, send: $1)) },
           onClose: { [frame] in frame.perform(.closeCommentForm(id: id)) })
@@ -54,10 +57,15 @@ private final class CommentPopover {
     set { if newValue != canSend { popover.content.canSend = newValue } }
   }
 
-  init(passage: String, canSend: Bool, onSubmit: @escaping (String, Bool) -> Void, onClose: @escaping () -> Void) {
+  init(
+    passage: String, preferences: Preferences, canSend: Bool, onSubmit: @escaping (String, Bool) -> Void,
+    onClose: @escaping () -> Void
+  ) {
     let draft = CommentDraft()
     popover = InstantPopover(
-      CommentForm(passage: passage, draft: draft, canSend: canSend, onSubmit: onSubmit, onClose: onClose),
+      CommentForm(
+        passage: passage, draft: draft, preferences: preferences, canSend: canSend, onSubmit: onSubmit,
+        onClose: onClose),
       behavior: .applicationDefined)
     // The system does so along with the window.
     popover.onClose = onClose

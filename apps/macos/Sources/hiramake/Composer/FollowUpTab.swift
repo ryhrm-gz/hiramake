@@ -4,6 +4,7 @@ import SwiftUI
 /// A tab on the card's edge while a turn runs, which sends the message as the key it names does: not the way the send key
 /// would.
 struct FollowUpTab: View {
+  @Environment(Preferences.self) private var preferences
   let followUp: FollowUp
   let action: () -> Void
   @State private var isHovered = false
@@ -11,8 +12,10 @@ struct FollowUpTab: View {
   private static let shape = UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
 
   var body: some View {
+    let language = preferences.language
+    let title = followUp.title(in: language)
     Button(action: action) {
-      Text("\(Text("Tab").foregroundStyle(Flexoki.tx)) で\(followUp.title)")
+      Text("\(Text("Tab").foregroundStyle(Flexoki.tx)) \(language.strings.composer.followUpHint(action: title))")
         .font(.system(size: 11))
         .foregroundStyle(Flexoki.tx2)
         .padding(.horizontal, 10)
@@ -24,7 +27,7 @@ struct FollowUpTab: View {
     }
     .buttonStyle(.plain)
     .onHover { isHovered = $0 }
-    .accessibilityLabel(followUp.title)
+    .accessibilityLabel(title)
     // Clear of the card's round corner.
     .padding(.trailing, 20)
   }
@@ -32,6 +35,7 @@ struct FollowUpTab: View {
 
 /// How long the turn has run.
 struct Elapsed: View {
+  @Environment(Preferences.self) private var preferences
   let state: ComposerState
 
   var body: some View {
@@ -41,7 +45,7 @@ struct Elapsed: View {
         .monospacedDigit()
         .foregroundStyle(Flexoki.tx2)
     }
-    .accessibilityLabel("経過時間")
+    .accessibilityLabel(preferences.language.strings.composer.elapsed)
   }
 }
 

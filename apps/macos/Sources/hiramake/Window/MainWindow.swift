@@ -47,7 +47,7 @@ final class MainWindow: NSObject {
 
     let configuration = WKWebViewConfiguration()
     configuration.nameProcess()
-    let pageWindow = PageWindow(frame: frame, configuration: configuration)
+    let pageWindow = PageWindow(frame: frame, language: preferences.language, configuration: configuration)
     self.pageWindow = pageWindow
     webView = WKWebView(frame: .zero, configuration: configuration)
     pageWindow.attach(to: webView)
@@ -55,8 +55,8 @@ final class MainWindow: NSObject {
     let drag = TabDrag(frame: frame)
     toolbar = WindowToolbar(frame: frame, preferences: preferences, drag: drag)
     composers = Composers(frame: frame, usage: usage, preferences: preferences)
-    gitPrompt = GitPromptPopover(frame: frame, page: webView)
-    comments = CommentPopovers(frame: frame, page: webView)
+    gitPrompt = GitPromptPopover(frame: frame, page: webView, preferences: preferences)
+    comments = CommentPopovers(frame: frame, page: webView, preferences: preferences)
     menu = PageMenu(frame: frame, page: webView)
     composers.onHeight = { pageWindow.setComposerHeight($1, of: $0) }
     composers.onUsageWidth = { pageWindow.setUsageWidth($1, of: $0) }
@@ -72,7 +72,8 @@ final class MainWindow: NSObject {
     webView.navigationDelegate = self
     webView.uiDelegate = self
     window.contentViewController = WindowSplit(
-      sidebar: SidebarView(frame: frame, onOpenSettings: onOpenSettings, onOpenResources: onOpenResources),
+      sidebar: SidebarView(frame: frame, onOpenSettings: onOpenSettings, onOpenResources: onOpenResources)
+        .environment(preferences),
       page: webView,
       over: [
         PaneBarsHost(frame: frame, preferences: preferences, drag: drag), ComposerHost(composers: composers),
@@ -149,6 +150,13 @@ final class MainWindow: NSObject {
     isPageCurrent = true
     isOpening = true
     webView.load(URLRequest(url: url))
+  }
+
+  /// Updates the page and native chrome when the user changes the display language.
+  func setLanguage(_ language: AppLanguage) {
+    pageWindow.setLanguage(language)
+    composers.setLanguage(language)
+    toolbar.setLanguage(language)
   }
 
   /// Brings the window to the front, as soon as it has the page.
@@ -319,7 +327,7 @@ extension MainWindow: WKUIDelegate {
   func webView(
     _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo
   ) async -> Bool {
-    await Alerts.confirm(message, in: window)
+    await Alerts.confirm(message, in: window, language: preferences.language)
   }
 }
 

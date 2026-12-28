@@ -9,10 +9,11 @@ public struct UsageWindow: Decodable, Equatable, Sendable {
   public enum Kind: String, Decodable, CaseIterable, Sendable {
     case fiveHour, weekly
 
-    public var label: String {
-      switch self {
-      case .fiveHour: "5時間"
-      case .weekly: "週間"
+    public func label(in language: AppLanguage) -> String {
+      let s = language.strings.usage
+      return switch self {
+      case .fiveHour: s.fiveHour
+      case .weekly: s.weekly
       }
     }
   }
@@ -54,14 +55,23 @@ public struct UsageWindow: Decodable, Equatable, Sendable {
   }
 
   /// In how long it starts over, in its two largest units at most. Nil while that is not known.
-  public func resetText(now: Date = .now) -> String? {
-    guard let resetsAt else { return usedPercent == 0 ? "未使用" : nil }
+  public func resetText(now: Date = .now, in language: AppLanguage) -> String? {
+    let s = language.strings.usage
+    guard let resetsAt else { return usedPercent == 0 ? s.unused : nil }
     // Rounded up, so that the last minute is still told as one.
     let minutes = Int((resetsAt.timeIntervalSince(now) / 60).rounded(.up))
-    guard minutes > 0 else { return "まもなくリセット" }
-    let (days, hours) = (minutes / (24 * 60), minutes / 60 % 24)
-    let parts = days > 0 ? [(days, "日"), (hours, "時間")] : [(hours, "時間"), (minutes % 60, "分")]
-    return parts.filter { $0.0 > 0 }.map { "\($0.0)\($0.1)" }.joined() + "後にリセット"
+    guard minutes > 0 else { return s.resetsSoon }
+    let (days, hours, remMinutes) = (minutes / (24 * 60), minutes / 60 % 24, minutes % 60)
+    let duration: String
+    if days > 0 {
+      duration = hours > 0 ? s.daysHours(days: "\(days)", hours: "\(hours)") : s.daysOnly(days: "\(days)")
+    } else if hours > 0 {
+      duration =
+        remMinutes > 0 ? s.hoursMinutes(hours: "\(hours)", minutes: "\(remMinutes)") : s.hoursOnly(hours: "\(hours)")
+    } else {
+      duration = s.minutesOnly(minutes: "\(remMinutes)")
+    }
+    return s.resetsIn(duration: duration)
   }
 }
 

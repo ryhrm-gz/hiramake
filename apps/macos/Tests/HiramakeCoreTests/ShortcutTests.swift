@@ -45,7 +45,7 @@ func whatIsNoShortcutIsNotRead(raw: String) {
 @Test func noTwoCommandsHaveTheSameShortcut() {
   let all = ShortcutCommand.allCases.flatMap(\.standard)
   #expect(Set(all).count == all.count && all.allSatisfy(\.isUsable))
-  #expect(ShortcutCommand.groups.flatMap(\.commands) == ShortcutCommand.allCases)
+  #expect(ShortcutCommand.groups(in: .en).flatMap(\.commands) == ShortcutCommand.allCases)
 }
 
 @Test func theStandardShortcutsAreAllThere() {
@@ -87,7 +87,9 @@ func whatIsNoShortcutIsNotRead(raw: String) {
 
 @Test func aTipTellsTheShortcut() {
   var shortcuts = Shortcuts()
-  #expect(shortcuts.tip("新しいタブ", .newTab) == "新しいタブ（⌘T）")
+  #expect(shortcuts.tip("New Tab", .newTab, in: .en) == "New Tab (⌘T)")
+  #expect(shortcuts.tip("新しいタブ", .newTab, in: .ja) == "新しいタブ（⌘T）")
   shortcuts[.newTab] = []
-  #expect(shortcuts.tip("新しいタブ", .newTab) == "新しいタブ")
+  #expect(shortcuts.tip("New Tab", .newTab, in: .en) == "New Tab")
+  #expect(shortcuts.tip("新しいタブ", .newTab, in: .ja) == "新しいタブ")
 }

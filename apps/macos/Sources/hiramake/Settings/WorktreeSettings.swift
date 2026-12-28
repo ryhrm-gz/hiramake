@@ -3,20 +3,22 @@ import SwiftUI
 
 struct WorktreeSettings: View {
   @Environment(SettingsStore.self) private var store
+  @Environment(Preferences.self) private var preferences
   let settings: ServerSettings
 
   var body: some View {
-    Section("Worktree フォルダ") {
+    let s = preferences.language.strings.settings
+    Section(s.worktreeFolderSection) {
       WorktreeFolder(root: settings.worktreeRoot)
     }
-    Section("Worktree の削除") {
+    Section(s.worktreeDeleteSection) {
       SettingToggle(
-        "Worktree のスレッドも削除する",
-        "オフのときは、削除した Worktree のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。",
+        s.worktreeDeleteThreads,
+        s.worktreeDeleteThreadsDescription,
         isOn: store.binding(settings.deleteThreadsWithWorktree) { .deleteThreadsWithWorktree($0) })
       SettingToggle(
-        "Worktree のローカルブランチも削除する",
-        "未マージや未プッシュのコミットがある場合も、ブランチは強制削除されます。",
+        s.worktreeDeleteBranch,
+        s.worktreeDeleteBranchDescription,
         isOn: store.binding(settings.deleteBranchWithWorktree) { .deleteBranchWithWorktree($0) })
     }
   }
@@ -25,29 +27,33 @@ struct WorktreeSettings: View {
 /// Where new worktrees go: the default folder, or one picked in a dialog.
 private struct WorktreeFolder: View {
   @Environment(SettingsStore.self) private var store
+  @Environment(Preferences.self) private var preferences
   let root: String?
 
   private enum Choice: Hashable {
     case folder(String?)
     case other
 
-    var label: String {
+    func label(in language: AppLanguage) -> String {
       switch self {
-      case .folder(nil): "デフォルト"
+      case .folder(nil): language.strings.common.default
       case .folder(let root?): URL(filePath: root).lastPathComponent
-      case .other: "その他…"
+      case .other: language.strings.settings.worktreeOtherFolder
       }
     }
   }
 
   var body: some View {
+    let language = preferences.language
+    let s = language.strings.settings
     let choice = Binding(get: { Choice.folder(root) }, set: pick)
     SettingRow(
-      "保存先",
-      "新しい Worktree は \(shownRoot)/<プロジェクト>/<worktree> に作成されます。既存の Worktree は移動されません。"
+      s.worktreeLocation,
+      s.worktreeLocationDescription(root: shownRoot)
     ) {
       OptionPicker(
-        "保存先", selection: choice, groups: [[.folder(nil)] + (root.map { [.folder($0)] } ?? []), [.other]], name: \.label)
+        s.worktreeLocation, selection: choice, groups: [[.folder(nil)] + (root.map { [.folder($0)] } ?? []), [.other]]
+      ) { $0.label(in: language) }
     }
   }
 
@@ -70,7 +76,7 @@ private struct WorktreeFolder: View {
     panel.canChooseFiles = false
     panel.canChooseDirectories = true
     panel.canCreateDirectories = true
-    panel.prompt = "選択"
+    panel.prompt = preferences.language.strings.project.pickFolderPrompt
     if let root { panel.directoryURL = URL(filePath: root) }
     Task {
       // No window is key while another app is at the front, as when VoiceOver presses the menu.

@@ -90,8 +90,10 @@ private struct SuggestionList: View {
   @State private var pointer = NSEvent.mouseLocation
 
   var body: some View {
+    let language = model.preferences.language
+    let s = language.strings.composer
     let completion = model.completion
-    let headings = SuggestionHeading.all(in: completion.suggestions)
+    let headings = SuggestionHeading.all(in: completion.suggestions, language: language)
     ScrollViewReader { list in
       ScrollView {
         VStack(spacing: 0) {
@@ -123,7 +125,7 @@ private struct SuggestionList: View {
     .accessibilityElement(children: .contain)
     .accessibilityLabel(
       completion.trigger?.kind == .skill
-        ? "スキル" : headings.isEmpty ? "ファイルとフォルダ" : "スレッド、モデル、ファイル、フォルダ")
+        ? s.menuSkills : headings.isEmpty ? s.menuFilesAndFolders : s.menuAll)
   }
 }
 
@@ -144,22 +146,24 @@ private struct SuggestionHeading: View {
   }
 
   /// By the index of the row that each is above. None if all are files, or skills.
-  static func all(in suggestions: [PromptSuggestion]) -> [Int: String] {
+  static func all(in suggestions: [PromptSuggestion], language: AppLanguage) -> [Int: String] {
+    let s = language.strings.composer
     let groups = suggestions.map { suggestion in
       switch suggestion {
-      case .thread: "スレッド"
-      case .model: "モデル"
-      case .file, .skill: "ファイルとフォルダ"
+      case .thread: s.menuThreads
+      case .model: s.menuModels
+      case .file, .skill: s.menuFilesAndFolders
       }
     }
     var headings: [Int: String] = [:]
     for (index, group) in groups.enumerated() where index == 0 || groups[index - 1] != group { headings[index] = group }
-    return headings.values.allSatisfy { $0 == "ファイルとフォルダ" } ? [:] : headings
+    return headings.values.allSatisfy { $0 == s.menuFilesAndFolders } ? [:] : headings
   }
 }
 
 /// A suggestion's icon and name, and what tells it from others with that name.
 private struct SuggestionRow: View {
+  @Environment(Preferences.self) private var preferences
   let suggestion: PromptSuggestion
   let isHighlighted: Bool
 
@@ -170,7 +174,7 @@ private struct SuggestionRow: View {
       case .thread(let thread): ProviderLogo(provider: thread.provider, size: 14)
       case .file, .skill: icon.image(size: 14).foregroundStyle(Flexoki.tx2)
       }
-      Text(suggestion.mention.name).truncationMode(.tail).layoutPriority(1)
+      Text(suggestion.mention.name(in: preferences.language)).truncationMode(.tail).layoutPriority(1)
       Text(description).font(.system(size: 12)).truncationMode(.tail).foregroundStyle(Flexoki.tx2)
       Spacer(minLength: 0)
       if case .thread(let thread) = suggestion { ThreadActivity(thread: thread).layoutPriority(2) }
@@ -218,6 +222,7 @@ private struct SuggestionDetail: View {
 
 /// A thread's title, where it runs, and the start of the last thing its agent said.
 private struct ThreadDetail: View {
+  @Environment(Preferences.self) private var preferences
   let thread: FoundThread
 
   var body: some View {
@@ -233,7 +238,10 @@ private struct ThreadDetail: View {
       .font(.system(size: 12))
       .foregroundStyle(Flexoki.tx2)
       if let reply = thread.lastReply {
-        Text(PromptText.shorten(MarkdownText.plain(reply.text))).lineSpacing(3).lineLimit(8).foregroundStyle(Flexoki.tx2)
+        Text(PromptText.shorten(MarkdownText.plain(reply.text), in: preferences.language))
+          .lineSpacing(3)
+          .lineLimit(8)
+          .foregroundStyle(Flexoki.tx2)
       }
     }
   }
@@ -241,6 +249,7 @@ private struct ThreadDetail: View {
 
 /// A model's name, whose it is, and what naming it does.
 private struct ModelDetail: View {
+  @Environment(Preferences.self) private var preferences
   let provider: ProviderKind
   let model: ModelMenu.Model
 
@@ -253,7 +262,7 @@ private struct ModelDetail: View {
       }
       .font(.system(size: 12))
       .foregroundStyle(Flexoki.tx2)
-      Text("依頼した部分の作業をこのモデルにまかせます。終わると、元のエージェントが結果を受け取って続けます。")
+      Text(preferences.language.strings.composer.delegateHint)
         .lineSpacing(3)
         .foregroundStyle(Flexoki.tx2)
     }
@@ -262,6 +271,7 @@ private struct ModelDetail: View {
 
 /// A skill's name, where it comes from when it is the agent's own, and its description.
 private struct SkillDetail: View {
+  @Environment(Preferences.self) private var preferences
   let skill: ProviderSkill
 
   var body: some View {
@@ -270,7 +280,7 @@ private struct SkillDetail: View {
       if skill.builtin {
         HStack(spacing: 6) {
           PageIcon.cube.image(size: 14)
-          Text("組み込み")
+          Text(preferences.language.strings.composer.builtin)
         }
         .font(.system(size: 12))
         .foregroundStyle(Flexoki.tx2)

@@ -43,10 +43,11 @@ struct MenuRow<Content: View>: View {
 
 /// Whether a thread is at work, or when it last was, as in the page's lists of threads.
 struct ThreadActivity: View {
+  @Environment(Preferences.self) private var preferences
   let thread: FoundThread
 
   var body: some View {
-    if let activity = thread.activity(at: .now) {
+    if let activity = thread.activity(at: .now, in: preferences.language) {
       HStack(spacing: 6) {
         if thread.running { LoadingIcon().accessibilityHidden(true) }
         Text(activity)

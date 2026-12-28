@@ -116,7 +116,7 @@ private final class FakeDisplay: NotificationDisplay {
   }
   let sounds = NoticeSound.files(in: folders + [root.appending(path: "missing")])
   #expect(sounds == [.file("bell.wav"), .file("Glass.aiff")])
-  #expect(sounds.map(\.label) == ["bell", "Glass"])
+  #expect(sounds.map { $0.label(in: .en) } == ["bell", "Glass"])
   // The user's own comes before the system's.
   #expect(sounds[0].url(in: folders)?.path == folders[0].appending(path: "bell.wav").path)
   #expect(NoticeSound.file("gone.wav").url(in: folders) == nil && NoticeSound.none.url(in: folders) == nil)

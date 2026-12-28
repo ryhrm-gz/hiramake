@@ -86,18 +86,18 @@ extension Resources {
     #expect(
       outline(store) == [
         "検索を追加 | app",
-        "  全文検索を追加 | 応答中",
-        "  その他のプロセス",
+        "  全文検索を追加 | Responding",
+        "  Other Processes",
         "main | app",
-        "  ターミナル | sudo",
-        "  文字をそろえる | 待機中",
+        "  Terminal | sudo",
+        "  文字をそろえる | Idle",
         "  Dev",
-        "その他の Worktree",
-        "  残したサーバー | 残ったプロセス",
-        "hiramake 本体 | アプリ、サーバー、画面の描画",
+        "Other Worktrees",
+        "  残したサーバー | Remaining processes",
+        "hiramake | App, server, and web rendering",
       ])
     store.sort(by: .memory)
-    #expect(store.rows.filter { $0.depth == 1 }.map(\.label).prefix(4) == ["全文検索を追加", "その他のプロセス", "文字をそろえる", "ターミナル"])
+    #expect(store.rows.filter { $0.depth == 1 }.map(\.label).prefix(4) == ["全文検索を追加", "Other Processes", "文字をそろえる", "Terminal"])
     let thread = try row("全文検索を追加", in: store)
     #expect(thread.usage?.cpuPercent == 262.75)
     #expect(store.latest?.total.cpuPercent == 278.5)
@@ -114,8 +114,8 @@ extension Resources {
     #expect(processes.map(\.canStop) == [false, true, true, true])
     store.press(try row("検索を追加", in: store))
     #expect(!store.rows.contains { $0.label == "全文検索を追加" })
-    store.press(try row("hiramake 本体", in: store))
-    #expect(store.rows.suffix(4).map(\.label) == ["hiramake 本体", "Web コンテンツ", "アプリ", "サーバー"])
+    store.press(try row("hiramake", in: store))
+    #expect(store.rows.suffix(4).map(\.label) == ["hiramake", "Web Content", "App", "Server"])
     #expect(store.rows.suffix(4).allSatisfy { !$0.canStop })
   }
 
@@ -169,7 +169,7 @@ extension Resources {
 
   @Test func aRowIsEndedByWhatItStandsFor() async throws {
     let (store, source) = try await opened()
-    for label in ["全文検索を追加", "ターミナル", "その他のプロセス", "hiramake 本体", "main"] {
+    for label in ["全文検索を追加", "Terminal", "Other Processes", "hiramake", "main"] {
       await store.stop(try row(label, in: store))
     }
     #expect(
@@ -177,7 +177,9 @@ extension Resources {
         .thread("t2"), .terminal("terminal-1"), .processes([.init(pid: 400, startedAt: "4000")]),
       ])
     #expect(store.stopping.isEmpty)
-    #expect(try row("全文検索を追加", in: store).stopQuestion.message.hasPrefix("応答は中断されます。"))
-    #expect(try row("残したサーバー", in: store).stopQuestion.title == "「残したサーバー」を終了しますか？")
+    #expect(try row("全文検索を追加", in: store).stopQuestion(in: .en).message.hasPrefix("The current response will be interrupted."))
+    #expect(try row("全文検索を追加", in: store).stopQuestion(in: .ja).message.hasPrefix("応答は中断されます。"))
+    #expect(try row("残したサーバー", in: store).stopQuestion(in: .en).title == "Terminate \"残したサーバー\"?")
+    #expect(try row("残したサーバー", in: store).stopQuestion(in: .ja).title == "「残したサーバー」を終了しますか？")
   }
 }

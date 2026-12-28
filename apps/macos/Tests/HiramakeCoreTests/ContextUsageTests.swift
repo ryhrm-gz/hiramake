@@ -20,9 +20,12 @@ private func context(_ percent: Int, autoCompact: Bool? = true) -> ContextUsage 
 }
 
 @Test func theContextSaysWhatItsLimitIs() {
-  #expect(context(62).limitText == "62k / 100k で自動圧縮")
-  #expect(context(62, autoCompact: false).limitText == "62k / 100k（自動圧縮はオフ）")
-  #expect(context(62, autoCompact: nil).limitText == "62k / 100k トークン")
+  #expect(context(62).limitText(in: .en) == "Auto-compacts at 62k / 100k")
+  #expect(context(62, autoCompact: false).limitText(in: .en) == "62k / 100k (auto-compact off)")
+  #expect(context(62, autoCompact: nil).limitText(in: .en) == "62k / 100k tokens")
+  #expect(context(62).limitText(in: .ja) == "62k / 100k で自動圧縮")
+  #expect(context(62, autoCompact: false).limitText(in: .ja) == "62k / 100k（自動圧縮はオフ）")
+  #expect(context(62, autoCompact: nil).limitText(in: .ja) == "62k / 100k トークン")
 }
 
 /// The same numbers as in `apps/web/test/timeline.test.ts`.

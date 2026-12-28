@@ -54,5 +54,6 @@ struct PaneBars: View {
     // As the page, which goes on under the toolbar and the sidebar.
     .ignoresSafeArea()
     .environment(space)
+    .environment(preferences)
   }
 }

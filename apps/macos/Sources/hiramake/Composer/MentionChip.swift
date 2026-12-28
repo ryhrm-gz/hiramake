@@ -7,10 +7,10 @@ import SwiftUI
 final class MentionChip: NSTextAttachment {
   let mention: PromptMention
 
-  @MainActor init(_ mention: PromptMention) {
+  @MainActor init(_ mention: PromptMention, language: AppLanguage = .fallback) {
     self.mention = mention
     super.init(data: nil, ofType: nil)
-    attachmentCell = MentionCell(mention)
+    attachmentCell = MentionCell(mention, language: language)
   }
 
   @available(*, unavailable)
@@ -34,12 +34,12 @@ private final class MentionCell: NSTextAttachmentCell {
   /// With the margins, where there is room for the whole name.
   private nonisolated let width: Double
 
-  init(_ mention: PromptMention) {
+  init(_ mention: PromptMention, language: AppLanguage) {
     self.mention = mention
     let style = NSMutableParagraphStyle()
     style.lineBreakMode = .byTruncatingTail
     name = NSAttributedString(
-      string: mention.name,
+      string: mention.name(in: language),
       attributes: [
         .font: NSFont.systemFont(ofSize: 13), .paragraphStyle: style,
         .foregroundColor: NSColor(mention.kind == .skill ? Flexoki.maTx : Flexoki.tx),
@@ -58,7 +58,7 @@ private final class MentionCell: NSTextAttachmentCell {
       case .file, .directory, .skill, .model: whole
       }
     super.init(textCell: "")
-    setAccessibilityLabel(mention.title)
+    setAccessibilityLabel(mention.title(in: language))
   }
 
   @available(*, unavailable)

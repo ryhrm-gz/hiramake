@@ -8,15 +8,17 @@ import SwiftUI
 final class GitPromptPopover {
   private let frame: WindowFrame
   private let page: NSView
+  private let preferences: Preferences
   private var popover: InstantPopover<GitPromptText>?
   private var shown: WindowFrame.Open<GitPromptState>?
   private var events: Any?
   private var deactivation: Task<Void, Never>?
 
   /// `page` is as large as the page, whose places it goes by.
-  init(frame: WindowFrame, page: NSView) {
+  init(frame: WindowFrame, page: NSView, preferences: Preferences) {
     self.frame = frame
     self.page = page
+    self.preferences = preferences
     Task { [weak self, frame] in
       for await prompt in Observations({ frame.gitPrompt }) { self?.show(prompt) }
     }
@@ -33,7 +35,8 @@ final class GitPromptPopover {
   }
 
   private func open(_ prompt: WindowFrame.Open<GitPromptState>) -> InstantPopover<GitPromptText> {
-    let popover = InstantPopover(GitPromptText(text: prompt.state.text), behavior: .applicationDefined)
+    let popover = InstantPopover(
+      GitPromptText(text: prompt.state.text, preferences: preferences), behavior: .applicationDefined)
     popover.onClose = { [weak self] in
       self?.close()
       self?.frame.perform(.closeGitPrompt(id: prompt.id))
@@ -77,11 +80,14 @@ final class GitPromptPopover {
 
 private struct GitPromptText: View {
   let text: String
+  let preferences: Preferences
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
-        Text("システム指示").font(.system(size: 12, weight: .medium)).accessibilityAddTraits(.isHeader)
+        Text(preferences.language.strings.git.systemPrompt)
+          .font(.system(size: 12, weight: .medium))
+          .accessibilityAddTraits(.isHeader)
         Text(text)
           .font(.system(size: 12, design: .monospaced))
           .lineSpacing(4)

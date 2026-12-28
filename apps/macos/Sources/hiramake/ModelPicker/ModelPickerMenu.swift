@@ -4,13 +4,14 @@ import SwiftUI
 /// The menu's rows and, beside the one that is highlighted, its choices. `ModelMenuLayout` says where each is.
 struct ModelPickerMenu: View {
   let picking: ModelPicking
+  let language: AppLanguage
   let onPick: (Int) -> Void
 
   var body: some View {
     let layout = picking.layout
     let origin = layout.area.insetBy(dx: -MenuPopup.margin, dy: -MenuPopup.margin).origin
     ZStack(alignment: .topLeading) {
-      PlacedCard(frame: layout.menu, origin: origin) { SectionRows(picking: picking) }
+      PlacedCard(frame: layout.menu, origin: origin) { SectionRows(picking: picking, language: language) }
       if let section = picking.section, let index = picking.openIndex {
         PlacedCard(frame: layout.items(of: index), origin: origin) {
           ItemRows(picking: picking, section: section, onPick: onPick)
@@ -39,15 +40,16 @@ private struct PlacedCard<Content: View>: View {
 
 private struct SectionRows: View {
   let picking: ModelPicking
+  let language: AppLanguage
 
   var body: some View {
     let sections = picking.sections
     VStack(spacing: 0) {
       ForEach(sections, id: \.self) { section in
         MenuRow(isHighlighted: section == picking.section) {
-          Text(section.label)
+          Text(section.label(in: language))
           Spacer(minLength: 16)
-          Text(picking.value(of: section)).truncationMode(.tail).foregroundStyle(Flexoki.tx2)
+          Text(picking.value(of: section, in: language)).truncationMode(.tail).foregroundStyle(Flexoki.tx2)
           PageIcon.chevronRight.image(size: 14).foregroundStyle(Flexoki.tx2)
         }
         .accessibilityElement(children: .combine)

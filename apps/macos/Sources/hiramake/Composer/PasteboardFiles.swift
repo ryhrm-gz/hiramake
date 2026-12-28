@@ -67,7 +67,10 @@ extension ComposerModel {
     isDropTarget = false
     PasteboardFiles.dropped(
       from: pasteboard, deliver: { [weak self] in self?.add($0) },
-      onFailure: { [weak self] in self?.perform(.rejectFiles(message: "ファイルを受け取れませんでした")) })
+      onFailure: { [weak self] in
+        guard let self else { return }
+        self.perform(.rejectFiles(message: self.preferences.language.strings.composer.pasteFailed))
+      })
     return true
   }
 }

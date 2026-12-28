@@ -10,11 +10,12 @@ public final class ModelPicking {
   public enum Section: Sendable {
     case provider, model, effort
 
-    public var label: String {
-      switch self {
-      case .provider: "エージェント"
-      case .model: "モデル"
-      case .effort: "推論レベル"
+    public func label(in language: AppLanguage) -> String {
+      let s = language.strings.modelPicker
+      return switch self {
+      case .provider: s.provider
+      case .model: s.model
+      case .effort: s.effort
       }
     }
   }
@@ -107,10 +108,10 @@ public final class ModelPicking {
   }
 
   /// What is picked in a row now.
-  public func value(of section: Section) -> String {
+  public func value(of section: Section, in language: AppLanguage = .fallback) -> String {
     switch section {
     case .provider: menu.provider?.label ?? menu.noneLabel ?? ""
-    case .effort: menu.effortLabel ?? "デフォルト"
+    case .effort: menu.effortLabel ?? language.strings.common.default
     case .model: menu.modelLabel
     }
   }

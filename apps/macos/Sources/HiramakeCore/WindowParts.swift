@@ -73,12 +73,12 @@ public struct WorktreeGitState: Decodable, Equatable, Sendable {
     public let checksFailed: Bool
 
     /// Said of its icon.
-    public var label: String {
-      let name = "プルリクエスト #\(number)"
+    public func label(in language: AppLanguage) -> String {
+      let s = language.strings.sidebar
       return switch state {
-      case .open: name
-      case .draft: "\(name)（ドラフト）"
-      case .merged: "\(name)（マージ済み）"
+      case .open: s.prLabel(number: "\(number)")
+      case .draft: s.prDraft(number: "\(number)")
+      case .merged: s.prMerged(number: "\(number)")
       }
     }
   }
@@ -142,14 +142,15 @@ public enum ToolTab: RawRepresentable, Decodable, Hashable, Sendable {
 public enum ToolKind: String, CaseIterable, Sendable {
   case changes, pullRequest, files, history, run, terminal
 
-  public var title: String {
-    switch self {
-    case .changes: "変更"
-    case .pullRequest: "プルリクエスト"
-    case .files: "ファイル"
-    case .history: "履歴"
-    case .run: "実行"
-    case .terminal: "ターミナル"
+  public func title(in language: AppLanguage) -> String {
+    let s = language.strings.common
+    return switch self {
+    case .changes: s.toolChanges
+    case .pullRequest: s.toolPullRequest
+    case .files: s.toolFiles
+    case .history: s.toolHistory
+    case .run: s.toolRun
+    case .terminal: s.toolTerminal
     }
   }
 }

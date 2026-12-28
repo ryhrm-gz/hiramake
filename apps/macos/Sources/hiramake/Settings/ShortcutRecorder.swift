@@ -68,7 +68,10 @@ final class ShortcutRecorder {
   func reset(_ command: ShortcutCommand, in preferences: Preferences) {
     stop()
     if let (shortcut, owner) = preferences.shortcuts.obstacle(toResetting: command) {
-      return refuse("\(shortcut.label) は「\(owner.title)」に使われているため、デフォルトに戻せません。", for: command)
+      let language = preferences.language
+      return refuse(
+        language.strings.settings.shortcutsConflictReset(owner: owner.title(in: language), shortcut: shortcut.label),
+        for: command)
     }
     preferences.shortcuts[command] = command.standard
   }
@@ -92,14 +95,16 @@ final class ShortcutRecorder {
 
   private func pressed(_ event: NSEvent) {
     guard let field, let preferences else { return }
+    let language = preferences.language
+    let s = language.strings.settings
     if MenuKey(event) == .close { return stop() }
-    guard let press = event.keyPress else { return refuse("このキーは使えません。", for: field.command) }
+    guard let press = event.keyPress else { return refuse(s.shortcutsUnsupportedKey, for: field.command) }
     let shortcut = press.shortcut
     if shortcut.key == Shortcut.Key("\u{7F}"), shortcut.modifiers.isEmpty { return remove() }
-    guard shortcut.isUsable else { return refuse("⌘ か ⌃ と組み合わせてください。", for: field.command) }
+    guard shortcut.isUsable else { return refuse(s.shortcutsNeedModifier, for: field.command) }
     let owner = preferences.shortcuts.command(for: press)
-    if let title = owner == field.command ? nil : owner?.title ?? MainMenu.fixedTitle(for: press) {
-      return refuse("\(shortcut.label) は「\(title)」に使われています。", for: field.command)
+    if let title = owner == field.command ? nil : owner?.title(in: language) ?? MainMenu.fixedTitle(for: press) {
+      return refuse(s.shortcutsConflict(owner: title, shortcut: shortcut.label), for: field.command)
     }
     preferences.shortcuts.set(shortcut, for: field.command, at: field.index)
     stop()

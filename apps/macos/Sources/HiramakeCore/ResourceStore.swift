@@ -27,15 +27,17 @@ public struct ResourceRow: Equatable, Identifiable, Sendable {
   public var provider: ProviderKind? { if case .thread(let provider) = node.kind { provider } else { nil } }
 
   /// What to ask before it is ended.
-  public var stopQuestion: (title: String, message: String) {
-    switch (node.kind, node.agent) {
-    case (_, .running), (_, .idle):
-      (
-        "「\(label)」のエージェントを停止しますか？",
-        (node.agent == .running ? "応答は中断されます。" : "") + "エージェントが起動したプロセスも終了します。次にメッセージを送ると、続きから再開します。"
-      )
-    case (.terminal, _): ("「\(label)」を停止しますか？", "中で動いているコマンドも終了します。")
-    default: ("「\(label)」を終了しますか？", "起動したプロセスも一緒に終了します。保存していない内容は失われることがあります。")
+  public func stopQuestion(in language: AppLanguage = .fallback) -> (title: String, message: String) {
+    let s = language.strings.resources
+    return switch (node.kind, node.agent) {
+    case (_, .running):
+      (s.confirmStopAgentTitle(label: label), s.confirmStopAgentRunningBody)
+    case (_, .idle):
+      (s.confirmStopAgentTitle(label: label), s.confirmStopAgentBody)
+    case (.terminal, _):
+      (s.confirmStopTerminalTitle(label: label), s.confirmStopTerminalBody)
+    default:
+      (s.confirmTerminateTitle(label: label), s.confirmTerminateBody)
     }
   }
 }
@@ -74,8 +76,18 @@ public final class ResourceStore {
   public var holdsOrder = false { didSet { if !holdsOrder { rank() } } }
   /// The rows that are being ended, by their keys.
   public private(set) var stopping: Set<String> = []
+  public var language: AppLanguage = .fallback {
+    didSet {
+      guard language != oldValue, let lastResources else { return }
+      tree = lastResources.tree(in: language)
+      if let key = selected?.key, let node = tree.flatMap(\.all).first(where: { $0.key == key }) {
+        selected = (key, node.label)
+      }
+    }
+  }
 
   private var tree: [ResourceNode] = []
+  @ObservationIgnored private var lastResources: Resources?
   /// The rows that are the other way around than at first.
   private var toggled: Set<String> = []
   /// The place of each row among all.
@@ -112,6 +124,7 @@ public final class ResourceStore {
     latest = nil
     readings = []
     tree = []
+    lastResources = nil
     ranks = [:]
     loadError = nil
     selected = nil
@@ -141,7 +154,8 @@ public final class ResourceStore {
   }
 
   private func take(_ resources: Resources, at now: Date) {
-    tree = resources.tree
+    lastResources = resources
+    tree = resources.tree(in: language)
     loadError = nil
     let nodes = tree.flatMap(\.all)
     let reading = ResourceReading(

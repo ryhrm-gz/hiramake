@@ -35,27 +35,28 @@ public struct FoundThread: Decodable, Hashable, Sendable {
   /// Where it runs.
   public var place: String { [project, branch].compactMap(\.self).joined(separator: " · ") }
 
-  /// Whether it is at work, or how long before `now` it last was, as `12 分前`.
-  public func activity(at now: Date) -> String? {
-    if running { return "実行中" }
+  /// Whether it is at work, or how long before `now` it last was.
+  public func activity(at now: Date, in language: AppLanguage = .fallback) -> String? {
+    if running { return language.strings.common.running }
     guard let lastReply,
       let date = try? Date(lastReply.at, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
     else { return nil }
-    return agoLabel(date, now: now)
+    return agoLabel(date, now: now, in: language)
   }
 }
 
 /// As the page has it (`agoLabel.ts`): the time since `date`, in days of the calendar from 24 hours on, or its
 /// day once that is a week ago.
-func agoLabel(_ date: Date, now: Date) -> String {
+func agoLabel(_ date: Date, now: Date, in language: AppLanguage = .fallback) -> String {
+  let s = language.strings.time
   let minutes = Int(now.timeIntervalSince(date)) / 60
   let hours = minutes / 60
-  if minutes < 1 { return "たった今" }
-  if hours < 1 { return "\(minutes) 分前" }
-  if hours < 24 { return "\(hours) 時間前" }
+  if minutes < 1 { return s.justNow }
+  if hours < 1 { return s.minutesAgo(count: minutes) }
+  if hours < 24 { return s.hoursAgo(count: hours) }
   let calendar = Calendar.current
   let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day!
-  if days < 7 { return "\(days) 日前" }
+  if days < 7 { return s.daysAgo(count: days) }
   let day = calendar.dateComponents([.month, .day], from: date)
   return "\(day.month!)/\(day.day!)"
 }
@@ -91,6 +92,7 @@ public final class PromptCompletion {
   public private(set) var highlighted = 0
 
   @ObservationIgnored public var source: (any PromptSource)?
+  @ObservationIgnored public var language: AppLanguage = .fallback
   /// Where the trigger starts that the menu was closed on. Typing on doesn't open it again.
   @ObservationIgnored private var dismissedAt: Int?
   @ObservationIgnored private var search: Task<Void, Never>?
@@ -158,7 +160,7 @@ public final class PromptCompletion {
     let named = trigger.kind == .file ? Self.match(models, trigger.query) : []
     if suggestions.isEmpty {
       suggestions = named
-      notice = named.isEmpty ? "読み込み中…" : nil
+      notice = named.isEmpty ? language.strings.common.loading : nil
     }
     search = Task { [weak self] in
       var known = named
@@ -172,7 +174,7 @@ public final class PromptCompletion {
           known = threads.prefix(count).map(PromptSuggestion.thread) + named
           self?.offer(
             known + (try await files).map(PromptSuggestion.file),
-            nothing: "一致するスレッド、モデル、ファイル、フォルダはありません", keeping: self?.moved)
+            nothing: (self?.language ?? .fallback).strings.composer.noSuggestions, keeping: self?.moved)
         case .skill:
           let skills = try await source.skills(of: provider, in: cwd, current: false)
           self?.offer(skills, matching: trigger.query)
@@ -192,7 +194,7 @@ public final class PromptCompletion {
 
   private func offer(_ skills: [ProviderSkill], matching query: String, keeping picked: PromptSuggestion? = nil) {
     let found = Self.match(skills, query).map(PromptSuggestion.skill)
-    offer(found, nothing: "一致するスキルはありません", keeping: picked)
+    offer(found, nothing: language.strings.composer.noSkills, keeping: picked)
   }
 
   /// Shows what a search has found, unless there is another one by now. The highlight stays on `picked` if it is there.

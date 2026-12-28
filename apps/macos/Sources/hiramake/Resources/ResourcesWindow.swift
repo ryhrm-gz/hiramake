@@ -9,12 +9,13 @@ final class ResourcesWindow: NSObject, NSWindowDelegate {
   private let store: ResourceStore
   private let window = NSWindow()
 
-  init(store: ResourceStore) {
+  init(store: ResourceStore, preferences: Preferences) {
     self.store = store
     super.init()
-    window.contentViewController = NSHostingController(rootView: ResourcesView().environment(store))
+    window.contentViewController = NSHostingController(
+      rootView: ResourcesView().environment(store).environment(preferences))
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-    window.title = "リソース"
+    window.title = preferences.language.strings.resources.windowTitle
     window.titlebarAppearsTransparent = true
     window.backgroundColor = NSColor(Flexoki.bg)
     window.collectionBehavior = .fullScreenNone
@@ -26,6 +27,10 @@ final class ResourcesWindow: NSObject, NSWindowDelegate {
     window.delegate = self
     window.center()
     window.setFrameAutosaveName("resources")
+  }
+
+  func setLanguage(_ language: AppLanguage) {
+    window.title = language.strings.resources.windowTitle
   }
 
   func show() {

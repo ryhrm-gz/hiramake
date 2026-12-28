@@ -32,6 +32,12 @@ public struct ServerClient: Sendable {
     return url
   }
 
+  /// Sets the server's display language (`HostApi.setLanguage`).
+  public func setLanguage(_ language: AppLanguage) async throws {
+    struct Body: Encodable { let language: AppLanguage }
+    try await tell("PUT", "/host/language", Body(language: language), timeout: 5)
+  }
+
   private func send<Answer: Decodable>(
     _ method: String, _ path: String, query: KeyValuePairs<String, String> = [:], _ body: (any Encodable)? = nil,
     timeout: TimeInterval = 10, refusal: any (Error & Decodable).Type = Refusal.self, as: Answer.Type

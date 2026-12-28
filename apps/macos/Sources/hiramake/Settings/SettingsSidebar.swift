@@ -3,17 +3,19 @@ import SwiftUI
 
 struct SettingsSidebar: View {
   @Environment(SettingsNavigation.self) private var navigation
+  @Environment(Preferences.self) private var preferences
   let search: String
 
   var body: some View {
-    let groups = SettingsCategory.groups(matching: search)
+    let language = preferences.language
+    let groups = SettingsCategory.groups(matching: search, in: language)
     let picked = Binding<SettingsCategory?>(
       get: { navigation.category },
       set: { if let category = $0 { navigation.show(category) } })
     List(selection: picked) {
       ForEach(groups, id: \.self) { group in
         Section {
-          ForEach(group) { CategoryRow(category: $0, isPicked: $0 == navigation.category) }
+          ForEach(group) { CategoryRow(category: $0, isPicked: $0 == navigation.category, language: language) }
         }
       }
     }
@@ -21,7 +23,7 @@ struct SettingsSidebar: View {
     .padding(.top, 8)
     .background(Flexoki.side)
     .overlay {
-      if groups.isEmpty { Text("一致する設定がありません").foregroundStyle(Flexoki.tx2) }
+      if groups.isEmpty { Text(language.strings.settings.noMatchingSettings).foregroundStyle(Flexoki.tx2) }
     }
   }
 }
@@ -29,6 +31,7 @@ struct SettingsSidebar: View {
 private struct CategoryRow: View {
   let category: SettingsCategory
   let isPicked: Bool
+  let language: AppLanguage
 
   var body: some View {
     // A `Label` in a sidebar has its own, narrower gap.
@@ -38,7 +41,7 @@ private struct CategoryRow: View {
         .frame(width: 22, height: 22)
         .background(category.color, in: .rect(cornerRadius: 6))
         .accessibilityHidden(true)
-      Text(category.title).font(.system(size: 13)).foregroundStyle(Flexoki.tx)
+      Text(category.title(in: language)).font(.system(size: 13)).foregroundStyle(Flexoki.tx)
     }
     .padding(.vertical, 3)
     .padding(.leading, 2)

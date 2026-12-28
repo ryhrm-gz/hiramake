@@ -109,7 +109,7 @@ private let models = [
   await menu.settle()
   #expect(menu.picks == ["@model:antigravity/src-1", "@src/a.ts", "@src/b.ts", "@docs/c.md"])
   await menu.type("@zzz")
-  #expect(menu.completion.notice == "一致するスレッド、モデル、ファイル、フォルダはありません")
+  #expect(menu.completion.notice == "No matching threads, models, files, or folders")
   await menu.type("/")
   #expect(menu.picks.allSatisfy { $0.hasPrefix("/") })
 
@@ -151,13 +151,18 @@ private func thread(_ id: String, _ title: String, running: Bool = false, at: St
 }
 
 @Test(arguments: [
-  ("2026-12-27T09:59:30.000Z", "たった今"), ("2026-12-27T09:48:00.000Z", "12 分前"), ("2026-12-27T07:00:00.000Z", "3 時間前"),
-  ("2026-12-25T09:00:00.000Z", "2 日前"), ("2026-12-10T12:00:00.000Z", "12/10"),
+  ("2026-12-27T09:59:30.000Z", "Just now", "たった今"),
+  ("2026-12-27T09:48:00.000Z", "12 min ago", "12 分前"),
+  ("2026-12-27T07:00:00.000Z", "3 hr ago", "3 時間前"),
+  ("2026-12-25T09:00:00.000Z", "2 days ago", "2 日前"),
+  ("2026-12-10T12:00:00.000Z", "12/10", "12/10"),
 ])
-func aThreadSaysWhenItWasLastAtWork(at: String, label: String) throws {
+func aThreadSaysWhenItWasLastAtWork(at: String, enLabel: String, jaLabel: String) throws {
   let now = try Date("2026-12-27T10:00:00.000Z", strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-  #expect(thread("t-1", "a", at: at).activity(at: now) == label)
-  #expect(thread("t-1", "a", running: true, at: at).activity(at: now) == "実行中")
+  #expect(thread("t-1", "a", at: at).activity(at: now, in: .en) == enLabel)
+  #expect(thread("t-1", "a", at: at).activity(at: now, in: .ja) == jaLabel)
+  #expect(thread("t-1", "a", running: true, at: at).activity(at: now, in: .en) == "Running")
+  #expect(thread("t-1", "a", running: true, at: at).activity(at: now, in: .ja) == "実行中")
   #expect(thread("t-1", "a").activity(at: now) == nil)
 }
 
@@ -174,7 +179,7 @@ func aModelIsFoundByTheStartOfAWord(query: String, count: Int) {
   let menu = Menu()
   menu.source.holds = true
   await menu.type("@")
-  #expect(menu.completion.notice == "読み込み中…")
+  #expect(menu.completion.notice == "Loading…")
   menu.source.release()
   await menu.settle()
   #expect(menu.picks.count == 3 && menu.completion.notice == nil)
@@ -191,9 +196,9 @@ func aModelIsFoundByTheStartOfAWord(query: String, count: Int) {
 @Test func aMenuWithoutSuggestionsSaysWhy() async {
   let menu = Menu()
   await menu.type("@zzz")
-  #expect(menu.completion.notice == "一致するスレッド、モデル、ファイル、フォルダはありません" && menu.completion.picked == nil)
+  #expect(menu.completion.notice == "No matching threads, models, files, or folders" && menu.completion.picked == nil)
   await menu.type("/zzz")
-  #expect(menu.completion.notice == "一致するスキルはありません")
+  #expect(menu.completion.notice == "No matching skills")
 
   let failing = Menu()
   failing.source.fails = true

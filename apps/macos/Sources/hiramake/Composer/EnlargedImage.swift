@@ -28,7 +28,7 @@ struct EnlargedImage: View {
     }
     .buttonStyle(EnlargedImageStyle())
     .pointerStyle(.zoomOut)
-    .accessibilityLabel("\(name) の拡大表示を閉じる")
+    .accessibilityLabel(model.preferences.language.strings.composer.closeEnlargedImage(name: name))
     .accessibilityAddTraits(.isModal)
     .offset(x: pane.minX, y: pane.minY)
     .onChange(of: pane, initial: true) { model.enlargedRect = $1 }

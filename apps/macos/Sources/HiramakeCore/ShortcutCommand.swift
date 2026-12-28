@@ -4,25 +4,29 @@ public enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
   case toggleSidebar, toggleTerminal, toggleRun, reload, closeWindow
 
   /// As the settings list them.
-  public static let groups: [(title: String, commands: [ShortcutCommand])] = [
-    ("タブ", [.newTab, .replaceThread, .closeTab, .nextTab, .previousTab]),
-    ("表示", [.toggleSidebar, .toggleTerminal, .toggleRun, .reload, .closeWindow]),
-  ]
+  public static func groups(in language: AppLanguage) -> [(title: String, commands: [ShortcutCommand])] {
+    let s = language.strings.shortcuts
+    return [
+      (s.groupTabs, [.newTab, .replaceThread, .closeTab, .nextTab, .previousTab]),
+      (s.groupView, [.toggleSidebar, .toggleTerminal, .toggleRun, .reload, .closeWindow]),
+    ]
+  }
 
   public var id: Self { self }
 
-  public var title: String {
-    switch self {
-    case .newTab: "新しいタブ"
-    case .replaceThread: "新しいスレッドに切り替える"
-    case .closeTab: "タブを閉じる"
-    case .nextTab: "次のタブ"
-    case .previousTab: "前のタブ"
-    case .toggleSidebar: "サイドバーを開く／閉じる"
-    case .toggleTerminal: "ターミナルを開く／閉じる"
-    case .toggleRun: "実行コマンドを開始／停止する"
-    case .reload: "再読み込み"
-    case .closeWindow: "ウィンドウを閉じる"
+  public func title(in language: AppLanguage) -> String {
+    let s = language.strings.shortcuts
+    return switch self {
+    case .newTab: s.newTab
+    case .replaceThread: s.replaceThread
+    case .closeTab: s.closeTab
+    case .nextTab: s.nextTab
+    case .previousTab: s.previousTab
+    case .toggleSidebar: s.toggleSidebar
+    case .toggleTerminal: s.toggleTerminal
+    case .toggleRun: s.toggleRun
+    case .reload: s.reload
+    case .closeWindow: s.closeWindow
     }
   }
 
@@ -91,9 +95,9 @@ public struct Shortcuts: Equatable, Sendable {
     return nil
   }
 
-  /// A tip for a button that does the same: 「新しいタブ（⌘T）」.
-  public func tip(_ text: String, _ command: ShortcutCommand) -> String {
-    self[command].first.map { "\(text)（\($0.label)）" } ?? text
+  /// A tip for a button that does the same: "New Tab (⌘T)" / "新しいタブ（⌘T）".
+  public func tip(_ text: String, _ command: ShortcutCommand, in language: AppLanguage) -> String {
+    self[command].first.map { language.strings.shortcuts.tipFormat(shortcut: $0.label, title: text) } ?? text
   }
 }
 

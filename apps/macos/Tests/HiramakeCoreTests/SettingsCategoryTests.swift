@@ -29,7 +29,25 @@ import Testing
   ("ないもの", []),
 ])
 func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsCategory]]) {
-  #expect(SettingsCategory.groups(matching: search) == groups)
+  #expect(SettingsCategory.groups(matching: search, in: .ja) == groups)
+}
+
+@Test(arguments: [
+  ("", SettingsCategory.groups),
+  ("send key", [[.general]]),
+  ("language", [[.general]]),
+  ("日本語", [[.general]]),
+  ("sound", [[.notifications]]),
+  ("pull request", [[.notifications]]),
+  ("reload", [[.shortcuts]]),
+  ("claude", [[.agents]]),
+  ("co-author", [[.git]]),
+  ("cleanup", [[.projects]]),
+  ("branch", [[.agents], [.git, .worktree]]),
+  ("nonexistent", []),
+])
+func aSearchInEnglishFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsCategory]]) {
+  #expect(SettingsCategory.groups(matching: search, in: .en) == groups)
 }
 
 @Test func everyCategoryIsInTheSidebar() {
@@ -65,6 +83,7 @@ func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsC
     var changes = 0
     preferences.onChange = { changes += 1 }
     preferences.theme = .dark
+    preferences.language = preferences.language == .en ? .ja : .en
     preferences.sendKey = .enter
     preferences.followUp = .queue
     preferences.usageDisplay = .remaining
@@ -72,9 +91,9 @@ func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsC
     preferences.shortcuts[.newTab] = []
     preferences[.approval].sound = .file("Glass.aiff")
     preferences[.completed] = NoticeSetting(isOn: false, sound: .none)
-    #expect(changes == 7)
+    #expect(changes == 8)
     let read = Preferences(defaults)
-    #expect(read.theme == .dark && read.sendKey == .enter && read.followUp == .queue)
+    #expect(read.theme == .dark && read.language == preferences.language && read.sendKey == .enter && read.followUp == .queue)
     #expect(read.usageDisplay == .remaining)
     #expect(read.shortcuts == preferences.shortcuts && read.shortcuts[.newTab].isEmpty)
     #expect(read.notices == preferences.notices && read[.approval].sound == .file("Glass.aiff"))

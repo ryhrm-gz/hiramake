@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var feed = NotificationFeed(preferences: preferences, display: self)
   /// Nil until it is first opened.
   private var settingsWindow: SettingsWindow?
-  private lazy var resourcesWindow = ResourcesWindow(store: resources)
+  private lazy var resourcesWindow = ResourcesWindow(store: resources, preferences: preferences)
   /// Only while it is open. Until then the main window waits.
   private var onboarding: OnboardingWindow?
   private lazy var window = MainWindow(
@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    NSApp.mainMenu = MainMenu.make()
+    NSApp.mainMenu = MainMenu.make(language: preferences.language)
     preferences.onChange = { [weak self] in self?.applyPreferences() }
     applyPreferences()
     menu.show()
@@ -69,8 +69,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   /// The page follows the app's appearance too (`color-scheme` in `global.css`).
   private func applyPreferences() {
+    let language = preferences.language
     NSApp.appearance = preferences.theme.appearance
+    NSApp.mainMenu = MainMenu.make(language: language)
     MainMenu.show(preferences.shortcuts)
+    menu.language = language
+    resources.language = language
+    resourcesWindow.setLanguage(language)
+    onboarding?.setLanguage(language)
+    window.setLanguage(language)
+    if let client { Task { try? await client.setLanguage(language) } }
     askForNotifications()
   }
 
@@ -103,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let count = (try? await client.runningThreads()) ?? 0
         // It may have ended by itself in the meantime, and has then been reported.
         guard case .running = state else { return sender.reply(toApplicationShouldTerminate: true) }
-        if count > 0 && !Alerts.confirmQuit(runningThreads: count) {
+        if count > 0 && !Alerts.confirmQuit(runningThreads: count, in: preferences.language) {
           return sender.reply(toApplicationShouldTerminate: false)
         }
         _ = stopServer()
@@ -124,10 +132,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // A new server has a new token, for which the page has to log in again.
     hasPage = false
     Task { [weak self] in
-      let environment = await LoginShell.environment()
+      var environment = await LoginShell.environment()
       // Quit already.
       guard let self, case .starting = state else { return }
-      let server = ServerProcess(Bundle.main.serverCommand(environment: environment)) { [weak self] event in
+      let language = preferences.language
+      environment["HIRAMAKE_LANGUAGE"] = language.rawValue
+      let server = ServerProcess(Bundle.main.serverCommand(environment: environment), language: language) { [weak self] event in
         self?.received(event)
       }
       self.server = server
@@ -140,7 +150,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if case .ended = event { server = nil }
     switch (event, state) {
     case (.ready(let connection), .starting):
-      state = .running(ServerClient(connection))
+      let client = ServerClient(connection)
+      state = .running(client)
+      let language = preferences.language
+      Task { try? await client.setLanguage(language) }
       openUI()
       settingsWindow?.reload()
     case (.ready, _):
@@ -150,11 +163,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       NSApp.reply(toApplicationShouldTerminate: true)
     case (.ended(let reason), .starting):
       state = .ended
-      Alerts.serverDidNotStart(reason: reason)
+      Alerts.serverDidNotStart(reason: reason, in: preferences.language)
       NSApp.terminate(nil)
     case (.ended(let reason), _):
       state = .ended
-      if Alerts.serverStopped(reason: reason) { startServer() } else { NSApp.terminate(nil) }
+      if Alerts.serverStopped(reason: reason, in: preferences.language) { startServer() } else { NSApp.terminate(nil) }
     }
   }
 
@@ -202,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Once the onboarding is through, the page is asked for again.
   private func couldNotOpen(_ error: Error) {
     hasPage = false
-    if onboarding == nil { Alerts.couldNotOpen(reason: error.localizedDescription) }
+    if onboarding == nil { Alerts.couldNotOpen(reason: error.localizedDescription, in: preferences.language) }
   }
 }
 
@@ -256,7 +269,7 @@ extension AppDelegate: NotificationDisplay {
   var isWatched: Bool { window.isInFront }
 
   func show(_ notice: UserNotice, sound: NoticeSound) {
-    notifications.show(notice, sound: sound)
+    notifications.show(notice, sound: sound, in: preferences.language)
   }
 
   func showWaiting(_ threads: [NamedThread]) {
