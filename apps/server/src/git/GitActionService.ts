@@ -55,7 +55,8 @@ export class GitActionService extends Context.Service<
         if (!canRunGitAction(status, pullRequest, action)) {
           return yield* new GitActionUnavailable({ path: status.path, action });
         }
-        return { cwd: status.path, message: { text: gitActionPrompt(action, status, pullRequest), gitAction: action } };
+        const text = gitActionPrompt(action, status, pullRequest, (yield* store.workspace).settings);
+        return { cwd: status.path, message: { text, gitAction: action } };
       });
 
       const send: GitActionService["Service"]["send"] = Effect.fn("GitActionService.send")(

@@ -323,6 +323,8 @@ export class Git extends Context.Service<
     /** The folder with `HEAD` of the worktree `cwd`: `.git`, or for a linked worktree its own folder in there. */
     gitDir(cwd: string): Effect.Effect<string, GitError>;
     branchExists(cwd: string, branch: string): Effect.Effect<boolean, GitError>;
+    /** Whether git would have a branch of this name, in any repository. */
+    isBranchName(name: string): Effect.Effect<boolean, GitError>;
     /** Whether `branch` can't be a new branch's name: git can't have both `docs` and `docs/readme`. */
     branchNameTaken(cwd: string, branch: string): Effect.Effect<boolean, GitError>;
     /** Adds a worktree on a new branch, and records `baseBranch` as the branch it came from. */
@@ -495,6 +497,9 @@ export class Git extends Context.Service<
         run(cwd, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], { readOnly: true }).pipe(
           Effect.map((r) => r.exitCode === 0),
         );
+
+      const isBranchName = (name: string) =>
+        run("/", ["check-ref-format", "--branch", name], { readOnly: true }).pipe(Effect.map((r) => r.exitCode === 0));
 
       const branchNameTaken = (cwd: string, branch: string) =>
         // The pattern stands for the branch itself and for all below it.
@@ -1152,6 +1157,7 @@ export class Git extends Context.Service<
         currentBranch,
         gitDir,
         branchExists,
+        isBranchName,
         branchNameTaken,
         addWorktree,
         baseBranch,

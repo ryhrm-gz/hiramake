@@ -770,6 +770,8 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
   deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
   pullMainWorktree: Schema.optional(Schema.Boolean),
+  coAuthor: Schema.optional(Schema.Boolean),
+  branchPrefix: Schema.optional(Schema.String),
   branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
   threadNaming: Schema.optional(Schema.NullOr(ModelChoice)),
   agents: Schema.optional(AgentsSettingsPatch),
@@ -785,6 +787,10 @@ export const Settings = Schema.Struct({
    * changes of its own.
    */
   pullMainWorktree: Schema.Boolean,
+  /** Whether an agent names itself in the commits it makes, as their co-author. */
+  coAuthor: Schema.Boolean,
+  /** Put before the name that a worktree's branch gets after the first prompt, such as `me/`. */
+  branchPrefix: Schema.String,
   /** Names a worktree's branch after the first prompt sent in it; null leaves it to that prompt's own model. */
   branchNaming: Schema.NullOr(ModelChoice),
   /** Gives a thread its title after the first message in it; null leaves it to the thread's own model. */
@@ -798,6 +804,8 @@ export const defaultSettings: Settings = {
   deleteThreadsWithWorktree: true,
   deleteBranchWithWorktree: true,
   pullMainWorktree: true,
+  coAuthor: true,
+  branchPrefix: "",
   branchNaming: null,
   threadNaming: null,
   agents: {
@@ -826,6 +834,8 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   deleteThreadsWithWorktree: update.deleteThreadsWithWorktree ?? settings.deleteThreadsWithWorktree,
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
   pullMainWorktree: update.pullMainWorktree ?? settings.pullMainWorktree,
+  coAuthor: update.coAuthor ?? settings.coAuthor,
+  branchPrefix: update.branchPrefix ?? settings.branchPrefix,
   branchNaming: update.branchNaming !== undefined ? update.branchNaming : settings.branchNaming,
   threadNaming: update.threadNaming !== undefined ? update.threadNaming : settings.threadNaming,
   agents: {

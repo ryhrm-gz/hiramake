@@ -39,7 +39,7 @@ import {
 } from "@hiramake/protocol";
 import { MCP_SERVER_NAME, SHOW_ARTIFACT, SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
 import type { McpAccess } from "../cli/CliAccess";
-import { HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
+import { ANTIGRAVITY_CO_AUTHOR, HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
 import { EventStore } from "../store/EventStore";
 import {
   type AcpConnection,
@@ -785,8 +785,10 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           s.history = null;
           s.isNew = false;
           if (history !== null) yield* emit({ _tag: "SessionRebuilt", threadId: s.threadId });
+          const { coAuthor } = (yield* store.workspace).settings;
+          const instructions = [HRMK_INSTRUCTIONS, ...(coAuthor ? [ANTIGRAVITY_CO_AUTHOR] : [])].join("\n\n");
           const prompt = yield* promptBlocks(s, input, [
-            ...(isNew ? [`<hiramake>\n${HRMK_INSTRUCTIONS}\n</hiramake>`] : []),
+            ...(isNew ? [`<hiramake>\n${instructions}\n</hiramake>`] : []),
             ...(history !== null ? [history] : []),
           ]);
           return yield* ready.conn

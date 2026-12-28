@@ -11,3 +11,8 @@ export const HRMK_INSTRUCTIONS = `You are running in hiramake, an app that runs 
 - For a new worktree use \`hrmk\`, not \`git worktree\`: the app only shows and sets up those it created.
 - To look is always fine: \`hrmk status\`, \`hrmk project list\`, \`hrmk worktree list\`, \`hrmk thread list\`, \`hrmk thread read\`.
 - When the user is better served by seeing something than by reading about it, such as a chart, a diagram or a mockup, show it in your reply with the \`${SHOW_ARTIFACT}\` tool of the \`${MCP_SERVER_NAME}\` MCP server.`;
+
+/** For Antigravity, which does not name itself in its commits as Claude Code does. */
+export const ANTIGRAVITY_CO_AUTHOR = `When you make a git commit, end its message with this trailer, after a blank line, unless the user or the repository's own rules say otherwise:
+
+Co-Authored-By: Antigravity <noreply@antigravity.google>`;

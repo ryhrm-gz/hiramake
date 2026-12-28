@@ -39,7 +39,10 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
         "Claude", "Antigravity", "権限モード", "デフォルトのモデル", "推論レベル", "Effort", "モデル", "名前の自動生成", "命名",
         "タブ名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新",
       ]
-    case .git: ["メイン Worktree", "ワークツリー", "ブランチ", "リモート", "取り込む"]
+    case .git: [
+        "コミット", "Co-Author", "Co-Authored-By", "共同作成者", "ブランチ名", "プレフィックス", "prefix", "メイン Worktree", "ワークツリー",
+        "リモート", "取り込む",
+      ]
     case .worktree: ["ワークツリー", "フォルダ", "削除", "スレッド", "ローカルブランチ"]
     case .projects: ["セットアップコマンド", "実行コマンド", "クリーンアップコマンド", "スクリプト", "Run", "Setup", "Teardown"]
     }

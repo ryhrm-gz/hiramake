@@ -351,9 +351,14 @@ export class WorktreeService extends Context.Service<
             }
 
             // Where there is a branch `docs`, `docs/readme` can't be one.
-            const [group = ""] = name.split("/");
-            const base =
-              name.includes("/") && (yield* git.branchExists(projectCwd, group)) ? name.replaceAll("/", "-") : name;
+            const parts = name.split("/");
+            let base = name;
+            for (let i = 1; i < parts.length; i++) {
+              const group = parts.slice(0, i).join("/");
+              if (!(yield* git.branchExists(projectCwd, group))) continue;
+              base = `${group}-${parts.slice(i).join("-")}`;
+              break;
+            }
             let branch = base;
             for (let i = 2; yield* git.branchNameTaken(projectCwd, branch); i++) branch = `${base}-${i}`;
             yield* git.renameBranch(projectCwd, initial, branch);
@@ -378,6 +383,16 @@ export class WorktreeService extends Context.Service<
                 }
                 worktreeRoot = normalizeCwd(path.normalize(expanded));
               }
+            }
+
+            const branchPrefix = input.branchPrefix?.trim();
+            // With a letter for the name that follows.
+            const isUsable =
+              !branchPrefix || (yield* git.isBranchName(`${branchPrefix}x`).pipe(Effect.orElseSucceed(() => false)));
+            if (!isUsable) {
+              return yield* new InvalidSettings({
+                message: `「${branchPrefix}」はブランチ名の先頭に使えません。空白や ~ ^ : ? * [ \\ などの文字は使えません。`,
+              });
             }
 
             const branchNaming = input.branchNaming && (yield* checkModelChoice(input.branchNaming));
@@ -409,6 +424,7 @@ export class WorktreeService extends Context.Service<
               _tag: "SettingsUpdated",
               ...input,
               worktreeRoot,
+              branchPrefix,
               branchNaming,
               threadNaming,
               agents: input.agents && agents,

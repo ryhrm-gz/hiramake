@@ -1450,6 +1450,26 @@ test("antigravity links the files and folders a message mentions that exist", as
   }
 });
 
+test("antigravity is told to name itself in its commits unless the settings say otherwise", async () => {
+  const { factory, recordedSessions } = makeFakeAcpTransportFactory();
+  await run(
+    factory,
+    Effect.gen(function* () {
+      for (const coAuthor of [true, false]) {
+        const { client, threadId, feed } = yield* openThread();
+        yield* client.updateSettings({ payload: { coAuthor } });
+        yield* client.sendTurn({ params: { threadId }, payload: { text: "commit it" } });
+        yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
+      }
+      const told = recordedSessions
+        .flatMap((session) => session.sent)
+        .filter((m) => m.method === "session/prompt")
+        .map((m) => JSON.stringify(m.params).includes("Co-Authored-By: Antigravity"));
+      expect(told).toEqual([true, false]);
+    }),
+  );
+});
+
 test.each([true, false])(
   "antigravity gets the files sent with a message (agent says it takes them: %p)",
   async (acceptsAttachments) => {

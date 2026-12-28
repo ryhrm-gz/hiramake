@@ -395,7 +395,11 @@ test("ClaudeAdapter reuses an open session for usage without spawning another pr
   }).pipe(
     Effect.scoped,
     Effect.provide(
-      ClaudeAdapter.layerWith(fakeQuery).pipe(Layer.provide(Layer.mock(EventStore, { append: () => Effect.succeed(1) }))),
+      ClaudeAdapter.layerWith(fakeQuery).pipe(
+        Layer.provide(
+          Layer.mock(EventStore, { append: () => Effect.succeed(1), workspace: Effect.succeed(emptyWorkspace) }),
+        ),
+      ),
     ),
     Effect.runPromise,
   );

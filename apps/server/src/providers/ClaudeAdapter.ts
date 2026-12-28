@@ -508,6 +508,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           const history = lost ? sessionHistory(yield* store.threadEvents(threadId, 0)) : null;
           // It was there for `checkInstalled`. If it has gone since, the SDK says that there is nothing at this path.
           const executable = yield* cli.find.pipe(Effect.orElseSucceed(() => "claude"));
+          const { coAuthor } = (yield* store.workspace).settings;
           const input = yield* Queue.unbounded<SDKUserMessage, Cause.Done>();
           const query = queryFn({
             prompt: Stream.toAsyncIterable(Stream.fromQueue(input)),
@@ -524,6 +525,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 ...environment,
               },
               systemPrompt: HRMK_INSTRUCTIONS,
+              // Claude Code names Claude by itself, unless the user's own settings say otherwise.
+              ...(coAuthor ? {} : { settings: { attribution: { commit: "" } } }),
               mcpServers: {
                 [MCP_SERVER_NAME]: {
                   type: "http",

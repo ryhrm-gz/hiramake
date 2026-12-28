@@ -171,6 +171,26 @@ test("the model chosen in the settings names the branch, and a failure is tried 
   }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-retry"])), Effect.runPromise);
 });
 
+test("the prefix of the settings is put before the name, and has to make a branch name", async () => {
+  const repo = makeRepo();
+  const { queryFn } = makeClaude(() => "feat/export-csv");
+  await Effect.gen(function* () {
+    const { updateSettings } = yield* WorktreeService;
+    const { startThread } = yield* ProviderService;
+    for (const branchPrefix of ["my name/", "/me/", "-", "me//", "a..", "x.lock/"]) {
+      expect((yield* Effect.flip(updateSettings({ branchPrefix }))).message).toContain(branchPrefix);
+    }
+    expect((yield* updateSettings({ branchPrefix: " me/ " })).settings.branchPrefix).toBe("me/");
+    const { path, branch } = yield* addWorktree(repo);
+    // Until there is something to name it after.
+    expect(branch).toBe("wt-prefix");
+    yield* startThread({ provider: "claude", cwd: path, initialMessage: { text: "CSV で書き出せるようにして" } });
+    expect((yield* branchRenamed).branch).toBe("me/feat/export-csv");
+    expect(git(path, "branch", "--show-current")).toBe("me/feat/export-csv");
+    expect((yield* updateSettings({ branchPrefix: " " })).settings.branchPrefix).toBe("");
+  }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-prefix"])), Effect.runPromise);
+});
+
 test("a git action's prompt names no branch", async () => {
   const repo = makeRepo();
   const { calls, queryFn } = makeClaude(() => "feat/export-csv");
@@ -192,6 +212,7 @@ test("nameBranch avoids names that are taken, and leaves a branch that was renam
   git(repo, "branch", "feat/login");
   git(repo, "branch", "docs");
   git(repo, "branch", "chore/deps");
+  git(repo, "branch", "me/fix");
   await Effect.gen(function* () {
     const store = yield* EventStore;
     const { createWorktree, nameBranch } = yield* WorktreeService;
@@ -200,6 +221,7 @@ test("nameBranch avoids names that are taken, and leaves a branch that was renam
     const group = yield* createWorktree(repo);
     const byHand = yield* createWorktree(repo);
     const switched = yield* createWorktree(repo);
+    const nested = yield* createWorktree(repo);
 
     yield* nameBranch(taken.path, "feat/login");
     yield* nameBranch(grouped.path, "docs/readme");
@@ -208,6 +230,7 @@ test("nameBranch avoids names that are taken, and leaves a branch that was renam
     yield* nameBranch(byHand.path, "feat/other");
     git(switched.path, "switch", "-q", "-c", "elsewhere");
     yield* nameBranch(switched.path, "feat/other");
+    yield* nameBranch(nested.path, "me/fix/login");
     // Once it has a name, it keeps it.
     yield* nameBranch(taken.path, "feat/second");
 
@@ -218,12 +241,13 @@ test("nameBranch avoids names that are taken, and leaves a branch that was renam
       "chore-2",
       "mine",
       "wt-5",
+      "me/fix-login",
     ]);
     expect(git(taken.path, "branch", "--show-current")).toBe("feat/login-2");
     expect(git(repo, "branch", "--list", "feat/other")).toBe("");
   }).pipe(
     Effect.scoped,
-    Effect.provide(makeLive(makeClaude(() => "").queryFn, ["wt-1", "wt-2", "wt-3", "wt-4", "wt-5"])),
+    Effect.provide(makeLive(makeClaude(() => "").queryFn, ["wt-1", "wt-2", "wt-3", "wt-4", "wt-5", "wt-6"])),
     Effect.runPromise,
   );
 });

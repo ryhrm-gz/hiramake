@@ -159,6 +159,19 @@ test("sends the prompt in a thread, after the running turn if there is one", asy
   );
 });
 
+test("tells the agent not to name itself in the commits if the settings say so", async () => {
+  await run(
+    makeClaude().queryFn,
+    Effect.gen(function* () {
+      const { path, startedBy, updateSettings } = yield* openWorktree(makeRepo());
+      writeFileSync(join(path, "b.txt"), "new\n");
+      expect((yield* startedBy("commit")).prompt).not.toContain("Co-Authored-By");
+      yield* updateSettings({ payload: { coAuthor: false } });
+      expect((yield* startedBy("commit")).prompt).toContain("Co-Authored-By");
+    }),
+  );
+});
+
 test("sends nothing in a thread that is gone, or whose worktree is", async () => {
   await run(
     makeClaude().queryFn,

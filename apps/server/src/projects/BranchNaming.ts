@@ -63,7 +63,7 @@ export const BranchNamingLive = Layer.effectDiscard(
 
     const nameBranch = Effect.fn("BranchNaming.nameBranch")(
       function* (thread: ThreadState, request: string, path: string) {
-        const { branchNaming } = (yield* store.workspace).settings;
+        const { branchNaming, branchPrefix } = (yield* store.workspace).settings;
         const answer = yield* providers.generateText({
           ...(branchNaming ?? {
             provider: thread.provider,
@@ -75,7 +75,7 @@ export const BranchNamingLive = Layer.effectDiscard(
         });
         const name = parseBranchName(answer);
         if (name === null) return yield* Effect.logWarning(`No branch name for ${path} in the answer: ${answer}`);
-        yield* worktrees.nameBranch(path, name);
+        yield* worktrees.nameBranch(path, `${branchPrefix}${name}`);
       },
       (effect, _thread, _request, path) =>
         Effect.catch(effect, (err) => Effect.logWarning(`Could not name the branch of ${path}: ${err.message}`)),

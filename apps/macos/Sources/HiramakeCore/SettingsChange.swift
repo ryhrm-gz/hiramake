@@ -4,6 +4,8 @@ public enum SettingsChange: Equatable, Sendable {
   case deleteThreadsWithWorktree(Bool)
   case deleteBranchWithWorktree(Bool)
   case pullMainWorktree(Bool)
+  case coAuthor(Bool)
+  case branchPrefix(String)
   case branchNaming(ModelChoice?)
   case threadNaming(ModelChoice?)
   case permissionMode(ProviderKind, PermissionMode)
@@ -18,6 +20,8 @@ public enum SettingsChange: Equatable, Sendable {
     case .deleteThreadsWithWorktree(let isOn): settings.deleteThreadsWithWorktree = isOn
     case .deleteBranchWithWorktree(let isOn): settings.deleteBranchWithWorktree = isOn
     case .pullMainWorktree(let isOn): settings.pullMainWorktree = isOn
+    case .coAuthor(let isOn): settings.coAuthor = isOn
+    case .branchPrefix(let prefix): settings.branchPrefix = prefix
     case .branchNaming(let choice): settings.branchNaming = choice
     case .threadNaming(let choice): settings.threadNaming = choice
     case .permissionMode(let provider, let mode):
@@ -59,6 +63,10 @@ extension SettingsChange: Encodable {
       try patch.encode(isOn, forKey: Key("deleteBranchWithWorktree"))
     case .pullMainWorktree(let isOn):
       try patch.encode(isOn, forKey: Key("pullMainWorktree"))
+    case .coAuthor(let isOn):
+      try patch.encode(isOn, forKey: Key("coAuthor"))
+    case .branchPrefix(let prefix):
+      try patch.encode(prefix, forKey: Key("branchPrefix"))
     case .branchNaming(let choice):
       try patch.encode(choice, forKey: Key("branchNaming"))
     case .threadNaming(let choice):

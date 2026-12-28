@@ -88,6 +88,10 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   public var deleteThreadsWithWorktree = true
   public var deleteBranchWithWorktree = true
   public var pullMainWorktree = true
+  /// Whether the agents name themselves in their commits.
+  public var coAuthor = true
+  /// Put before the names that worktrees' branches are given.
+  public var branchPrefix = ""
   /// Nil leaves it to the thread's own model.
   public var branchNaming: ModelChoice?
   /// Nil leaves it to the thread's own model.

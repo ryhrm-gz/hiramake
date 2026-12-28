@@ -30,6 +30,8 @@ private let changes: [SettingsChange] = [
   .deleteThreadsWithWorktree(false),
   .deleteBranchWithWorktree(false),
   .pullMainWorktree(false),
+  .coAuthor(false),
+  .branchPrefix("me/"),
   .branchNaming(ModelChoice(provider: .claude)),
   .branchNaming(nil),
   .threadNaming(ModelChoice(provider: .claude)),

@@ -51,6 +51,8 @@
     "deleteThreadsWithWorktree": true,
     "deleteBranchWithWorktree": true,
     "pullMainWorktree": true,
+    "coAuthor": true,
+    "branchPrefix": "",
     "branchNaming": { "provider": "claude", "model": null, "effort": null },
     "threadNaming": { "provider": "claude", "model": null, "effort": null },
     "agents": {
@@ -73,6 +75,8 @@
     { "deleteThreadsWithWorktree": false },
     { "deleteBranchWithWorktree": false },
     { "pullMainWorktree": false },
+    { "coAuthor": false },
+    { "branchPrefix": "me/" },
     { "branchNaming": { "provider": "claude", "model": null, "effort": null } },
     { "branchNaming": null },
     { "threadNaming": { "provider": "claude", "model": null, "effort": null } },
@@ -89,6 +93,8 @@
     "deleteThreadsWithWorktree": false,
     "deleteBranchWithWorktree": false,
     "pullMainWorktree": false,
+    "coAuthor": false,
+    "branchPrefix": "me/",
     "branchNaming": null,
     "threadNaming": null,
     "agents": {

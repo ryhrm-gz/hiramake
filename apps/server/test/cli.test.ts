@@ -13,6 +13,7 @@ import { limitMode } from "../src/cli/permissionModes";
 import { ProjectService } from "../src/projects/ProjectService";
 import { type ClaudeCli, makeClaudeCli } from "../src/providers/ClaudeCli";
 import { ProviderService } from "../src/providers/ProviderService";
+import { WorktreeService } from "../src/projects/WorktreeService";
 import { EventStore } from "../src/store/EventStore";
 import { commit, commitFile, git, initRepo } from "./repo";
 import { testServer } from "./server";
@@ -126,6 +127,17 @@ const run = <A, E>(
   const layer = testServer({ query: claude.queryFn, worktreeRoot: join(dir, "worktrees"), ...services });
   return Effect.runPromise(effect(claude).pipe(Effect.scoped, Effect.provide(layer)) as Effect.Effect<A, E>);
 };
+
+test("Claude names itself in its commits unless the settings say otherwise", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      yield* userThread(repo);
+      yield* (yield* WorktreeService).updateSettings({ coAuthor: false });
+      yield* userThread(repo);
+      expect(sessions.map(({ options }) => options.settings)).toEqual([undefined, { attribution: { commit: "" } }]);
+    }),
+  ));
 
 test("an agent gets hrmk with a token of its own, which opens nothing but the endpoints of hrmk", () =>
   run(({ sessions }) =>
