@@ -89,6 +89,26 @@ export const UsageWindow = Schema.Struct({
 });
 export type UsageWindow = typeof UsageWindow.Type;
 
+/** The command of an agent, which the user installed. */
+export const AgentCli = Schema.Struct({
+  provider: ProviderKind,
+  /** Null if it is not installed, or does not tell. */
+  version: Schema.NullOr(Schema.String),
+  /** Why there is no version. */
+  error: Schema.NullOr(Schema.String),
+});
+export type AgentCli = typeof AgentCli.Type;
+
+/** How the update of an agent's command went. It is the command itself that finds the newest version and installs it. */
+export const AgentCliUpdate = Schema.Struct({
+  /** The version before, or null if it did not tell. */
+  from: Schema.NullOr(Schema.String),
+  cli: AgentCli,
+  /** The last lines of what the command said, such as that it is the newest, or how else to update it. */
+  output: Schema.String,
+});
+export type AgentCliUpdate = typeof AgentCliUpdate.Type;
+
 /** The app reads it in Swift (`Usage.swift`). */
 export const ProviderUsage = Schema.Struct({
   /** Empty if the agent is not installed, or if the user pays for it without such limits, as with an API key. */
@@ -1743,6 +1763,12 @@ export class ProviderUnavailable extends Schema.TaggedError<ProviderUnavailable>
   { httpApiStatus: 422 },
 ) {}
 
+export class AgentCliUpdateFailed extends Schema.TaggedError<AgentCliUpdateFailed>()(
+  "AgentCliUpdateFailed",
+  { provider: ProviderKind, message: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
 export class ProviderSkillsFailed extends Schema.TaggedError<ProviderSkillsFailed>()(
   "ProviderSkillsFailed",
   { provider: ProviderKind, message: Schema.String },
@@ -2303,6 +2329,15 @@ class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: true }).ad
     },
     success: Schema.Struct({ skills: Schema.Array(ProviderSkill) }),
     error: ProviderSkillsFailed,
+  }),
+  HttpApiEndpoint.get("listAgentClis", "/providers/cli", {
+    success: Schema.Struct({ clis: Schema.Array(AgentCli) }),
+  }),
+  /** Answers once the update is over, which can take minutes. It goes on if the client does not wait for it. */
+  HttpApiEndpoint.post("updateAgentCli", "/providers/:provider/cli/update", {
+    params: { provider: ProviderKind },
+    success: AgentCliUpdate,
+    error: [ProviderUnavailable, AgentCliUpdateFailed],
   }),
   /** Can be asked often: the server asks the agent only when it may have changed. */
   HttpApiEndpoint.get("getProviderUsage", "/providers/:provider/usage", {

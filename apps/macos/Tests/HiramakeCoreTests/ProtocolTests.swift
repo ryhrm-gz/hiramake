@@ -87,3 +87,17 @@ private let changes: [SettingsChange] = [
   #expect(claude.efforts(of: "haiku") == [])
   #expect(fixture.catalog.providers.last?.error == "not installed")
 }
+
+@Test func theAgentsCommandsAreRead() throws {
+  struct Fixture: Decodable {
+    let clis: [AgentCli]
+    let updates: [AgentCliUpdate]
+  }
+  let fixture = try JSONDecoder().decode(Fixture.self, from: fixtureData("agentClis"))
+  #expect(
+    fixture.clis == [
+      AgentCli(provider: .claude, version: "2.0.9"), AgentCli(provider: .antigravity, error: "not installed"),
+    ])
+  #expect(fixture.updates.map(\.isNewVersion) == [true, false, false])
+  #expect(fixture.updates.map(\.summary) == ["2.0.9 から更新しました。", "Up to date", "バージョンは変わりませんでした。"])
+}

@@ -10,6 +10,9 @@ public protocol SettingsServer: Sendable {
   func update(_ commands: ProjectCommands, ofProjectAt cwd: String) async throws -> ProjectCommands
   /// `refresh` has the server ask the agents anew.
   func models(refresh: Bool) async throws -> [ProviderCatalog]
+  func agentClis() async throws -> [AgentCli]
+  /// Answers once the update is over, which can take minutes.
+  func updateAgentCli(of provider: ProviderKind) async throws -> AgentCliUpdate
 }
 
 /// The server's settings for the settings window. Nothing else changes them, so they are read when the window comes to
@@ -23,6 +26,9 @@ public final class SettingsStore {
   public private(set) var catalogs: [ProviderKind: ProviderCatalog] = [:]
   public private(set) var isLoadingModels = false
   public private(set) var modelsError: String?
+  public private(set) var agentClis: [ProviderKind: AgentCli] = [:]
+  /// The last update of each agent's command, since the app was started.
+  public private(set) var agentCliUpdates: [ProviderKind: AgentCliUpdateState] = [:]
   /// Why the settings could not be read.
   public private(set) var loadError: String?
   /// Why the last change of `save` was not saved, until it has been shown.
@@ -53,6 +59,8 @@ public final class SettingsStore {
     await lastCommandsSave?.value
     guard let server else { return }
     if catalogs.isEmpty { Task { await loadModels(refresh: false) } }
+    // The user may have updated one in a terminal.
+    Task { await loadAgentClis() }
     do {
       let answered = answeredChanges
       async let readProjects = server.projects()
@@ -81,6 +89,26 @@ public final class SettingsStore {
       modelsError = nil
     } catch {
       modelsError = error.localizedDescription
+    }
+  }
+
+  func loadAgentClis() async {
+    guard let server, let clis = try? await server.agentClis() else { return }
+    // One that is being updated can be gone for a moment.
+    for cli in clis where agentCliUpdates[cli.provider] != .running { agentClis[cli.provider] = cli }
+  }
+
+  public func updateAgentCli(of provider: ProviderKind) async {
+    guard let server, agentCliUpdates[provider] != .running else { return }
+    agentCliUpdates[provider] = .running
+    do {
+      let update = try await server.updateAgentCli(of: provider)
+      agentCliUpdates[provider] = .done(update)
+      agentClis[provider] = update.cli
+      // A new version can come with new models.
+      if update.isNewVersion { await loadModels(refresh: true) }
+    } catch {
+      agentCliUpdates[provider] = .failed(error.localizedDescription)
     }
   }
 

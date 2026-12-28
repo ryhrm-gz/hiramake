@@ -20,6 +20,7 @@ import { PullRequestService } from "../src/git/PullRequestService";
 import { EventStreams } from "../src/http/EventStreams";
 import { HttpLive } from "../src/http/Http";
 import { ProjectService } from "../src/projects/ProjectService";
+import { AgentCliService } from "../src/providers/AgentCliService";
 import { ProviderService } from "../src/providers/ProviderService";
 import { UsageService } from "../src/providers/UsageService";
 import { AcpError, type AcpTransportFactory } from "../src/providers/AcpClient";
@@ -45,6 +46,8 @@ interface TestServices {
   readonly db?: string;
   readonly sessionExists?: (sessionId: string) => Promise<boolean>;
   readonly claudeCli?: ClaudeCli;
+  /** The agents' commands that are to be updated. Without them it is as if they were not installed. */
+  readonly agentClis?: { readonly claude?: string; readonly antigravity?: string };
   /** GitHub's CLI. Without one it is as if it were not installed. */
   readonly gh?: string;
 }
@@ -65,7 +68,17 @@ export const testServices = (options: TestServices = {}) =>
     Layer.provide(GitHub.layer.pipe(Layer.provide(Layer.succeed(GitHubCommand, options.gh ?? "hiramake-test-no-gh")))),
     (services) => Layer.provideMerge(CliService.layer, services),
     (services) => Layer.provideMerge(ResourceMonitor.layer({ appPid: process.pid }), services),
-    Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        ProviderService.layer,
+        UsageService.layer,
+        AgentCliService.layer({
+          claude: "hiramake-test-no-claude",
+          antigravity: "hiramake-test-no-agy",
+          ...options.agentClis,
+        }),
+      ),
+    ),
     Layer.provideMerge(TurnCheckpoints.layer),
     Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer)),
     Layer.provideMerge(ClaudeAdapter.layerWith(options.query ?? unusedQuery, options.sessionExists, options.claudeCli)),

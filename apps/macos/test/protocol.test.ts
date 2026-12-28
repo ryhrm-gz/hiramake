@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import {
+  AgentCli,
+  AgentCliUpdate,
   applySettingsUpdate,
   InvalidProjectPath,
   NotificationMessage,
@@ -19,6 +21,7 @@ import {
   UsageWindowKinds,
 } from "@hiramake/protocol";
 import { Schema } from "effect";
+import agentClis from "../Tests/HiramakeCoreTests/Fixtures/agentClis.json";
 import notifications from "../Tests/HiramakeCoreTests/Fixtures/notifications.json";
 import projectErrors from "../Tests/HiramakeCoreTests/Fixtures/projectErrors.json";
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/settings.json";
@@ -60,6 +63,11 @@ test("the notifications in the fixture are the protocol's, with one of each kind
 test("the usage in the fixture is the protocol's, with a window of each kind", () => {
   const [first] = strictly(Schema.Array(ProviderUsage), usage);
   expect(first?.windows.map(({ kind }) => kind)).toEqual([...UsageWindowKinds]);
+});
+
+test("the agents' commands in the fixture are the protocol's", () => {
+  strictly(Schema.Array(AgentCli), agentClis.clis);
+  strictly(Schema.Array(AgentCliUpdate), agentClis.updates);
 });
 
 test("the errors of adding a project in the fixture are the protocol's, with each of them", () => {

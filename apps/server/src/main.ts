@@ -28,6 +28,7 @@ import { PullRequestService } from "./git/PullRequestService";
 import { HttpLive } from "./http/Http";
 import { readStart, reportReady } from "./ManagedStart";
 import { ProjectService } from "./projects/ProjectService";
+import { AgentCliService } from "./providers/AgentCliService";
 import { ProviderService } from "./providers/ProviderService";
 import { ThreadNamingLive } from "./providers/ThreadNaming";
 import { UsageService } from "./providers/UsageService";
@@ -87,7 +88,13 @@ const ServicesLive = Layer.mergeAll(
   Layer.provideMerge(MainWorktreeSync.layer),
   Layer.provide(GitHub.layer),
   Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer, HostService.layer)),
-  Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
+  Layer.provideMerge(
+    Layer.mergeAll(
+      ProviderService.layer,
+      UsageService.layer,
+      AgentCliService.layer({ claude: claudeBin, antigravity: agyBin }),
+    ),
+  ),
   Layer.provideMerge(TurnCheckpoints.layer),
   Layer.provideMerge(Git.layer),
   Layer.provideMerge(ClaudeAdapter.layer({ command: claudeBin })),

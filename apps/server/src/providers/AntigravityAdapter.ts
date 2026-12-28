@@ -1255,7 +1255,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
     Layer.unwrap(
       Effect.gen(function* () {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const installed = findInstalled("antigravity", "Antigravity CLI", command);
+        const installed = findInstalled("antigravity", command);
         return AntigravityAdapter.layerWith(
           (input) =>
             installed.pipe(

@@ -27,6 +27,7 @@ import { McpHttpLive } from "./McpHttp";
 import { MainWorktreeSync } from "../git/MainWorktreeSync";
 import { PullRequestService } from "../git/PullRequestService";
 import { ProjectService } from "../projects/ProjectService";
+import { AgentCliService } from "../providers/AgentCliService";
 import { notifications } from "../providers/notifications";
 import { ProviderService } from "../providers/ProviderService";
 import { searchThreads } from "../providers/threadSearch";
@@ -165,6 +166,7 @@ const ProvidersHandlers = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const providers = yield* ProviderService;
     const usage = yield* UsageService;
+    const clis = yield* AgentCliService;
     return handlers.handleAll({
       listProviderModels: () => providers.listProviderModels(),
       refreshProviderModels: () => providers.listProviderModels({ refresh: true }),
@@ -172,6 +174,8 @@ const ProvidersHandlers = HttpApiBuilder.group(
         providers
           .listProviderSkills(params.provider, query.cwd, { current: query.current !== undefined })
           .pipe(Effect.map((skills) => ({ skills }))),
+      listAgentClis: () => clis.list.pipe(Effect.map((clis) => ({ clis }))),
+      updateAgentCli: ({ params }) => clis.update(params.provider),
       getProviderUsage: ({ params }) => usage.read(params.provider),
     });
   }),

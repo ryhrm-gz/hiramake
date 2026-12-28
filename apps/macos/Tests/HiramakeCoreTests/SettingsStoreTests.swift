@@ -62,6 +62,18 @@ private actor FakeServer: SettingsServer {
     if refresh { refreshes += 1 }
     return catalogs
   }
+
+  private var claude = AgentCli(provider: .claude, version: "2.0.9")
+
+  func agentClis() -> [AgentCli] { [claude] }
+
+  /// There is one new version.
+  func updateAgentCli(of provider: ProviderKind) throws -> AgentCliUpdate {
+    if provider != .claude { throw Refused() }
+    let from = claude.version
+    claude.version = "2.1.0"
+    return AgentCliUpdate(from: from, cli: claude, output: "")
+  }
 }
 
 @MainActor
@@ -213,6 +225,20 @@ struct SettingsStoreTests {
     #expect(store.choice(choice, picking: .model(.antigravity, "")) == ModelChoice(provider: .antigravity))
     #expect(store.choice(choice, picking: .none) == nil)
     #expect(store.choice(nil, picking: .model(.claude, "haiku")) == ModelChoice(provider: .claude, model: "haiku"))
+  }
+
+  @Test func anAgentThatHasBeenUpdatedIsAskedForItsModels() async {
+    await connect()
+    await store.loadAgentClis()
+    #expect(store.agentClis[.claude]?.version == "2.0.9")
+    await store.updateAgentCli(of: .claude)
+    #expect(store.agentClis[.claude]?.version == "2.1.0")
+    #expect(await server.refreshes == 1)
+    // Nothing is new this time.
+    await store.updateAgentCli(of: .claude)
+    #expect(await server.refreshes == 1)
+    await store.updateAgentCli(of: .antigravity)
+    #expect(store.agentCliUpdates[.antigravity] == .failed("refused"))
   }
 
   @Test func modelsAreRefreshedOnRequest() async {

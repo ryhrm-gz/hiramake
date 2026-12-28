@@ -134,6 +134,16 @@ extension ServerClient: SettingsServer {
     // The server starts each agent for them.
     return try await send(method, path, timeout: 60, as: Answer.self).providers
   }
+
+  public func agentClis() async throws -> [AgentCli] {
+    struct Answer: Decodable { let clis: [AgentCli] }
+    return try await send("GET", "/providers/cli", timeout: 60, as: Answer.self).clis
+  }
+
+  public func updateAgentCli(of provider: ProviderKind) async throws -> AgentCliUpdate {
+    // Longer than the server gives it.
+    try await send("POST", "/providers/\(provider.rawValue)/cli/update", timeout: 720, as: AgentCliUpdate.self)
+  }
 }
 
 extension ServerClient: ProjectServer {

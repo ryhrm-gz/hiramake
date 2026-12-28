@@ -15,6 +15,7 @@ import Testing
   ("ショートカット", [[.shortcuts]]),
   ("再読み込み", [[.shortcuts]]),
   ("メイン", [[.git]]),
+  ("アップデート", [[.agents]]),
   ("claude", [[.agents]]),
   ("モデル", [[.agents]]),
   ("モデル 命名", [[.agents]]),

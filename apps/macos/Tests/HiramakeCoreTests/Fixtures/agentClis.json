@@ -1,0 +1,11 @@
+{
+  "clis": [
+    { "provider": "claude", "version": "2.0.9", "error": null },
+    { "provider": "antigravity", "version": null, "error": "not installed" }
+  ],
+  "updates": [
+    { "from": "2.0.9", "cli": { "provider": "claude", "version": "2.1.0", "error": null }, "output": "Updated" },
+    { "from": "2.1.0", "cli": { "provider": "claude", "version": "2.1.0", "error": null }, "output": "Up to date" },
+    { "from": null, "cli": { "provider": "claude", "version": null, "error": "no version" }, "output": "" }
+  ]
+}

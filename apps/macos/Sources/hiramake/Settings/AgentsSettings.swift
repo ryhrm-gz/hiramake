@@ -32,6 +32,7 @@ private struct AgentSection: View {
 
   var body: some View {
     Section {
+      AgentCliRow(provider: provider)
       SettingRow("権限モード", nil) {
         OptionPicker(
           "\(provider.label) の権限モード", selection: store.binding(agent.permissionMode) { .permissionMode(provider, $0) },
@@ -52,6 +53,32 @@ private struct AgentSection: View {
     } header: {
       ProviderLabel(provider: provider)
     }
+  }
+}
+
+/// The version of the agent's command, and its update.
+private struct AgentCliRow: View {
+  @Environment(SettingsStore.self) private var store
+  let provider: ProviderKind
+
+  var body: some View {
+    let cli = store.agentClis[provider]
+    let update = store.agentCliUpdates[provider]
+    SettingRow("CLI のバージョン", description(cli, update)) {
+      Button(update == .running ? "アップデート中…" : "アップデート") {
+        Task { await store.updateAgentCli(of: provider) }
+      }
+      .disabled(cli?.version == nil || update == .running)
+      .accessibilityLabel("\(provider.label) の CLI をアップデート")
+    }
+    if case .failed(let error) = update { Notice(text: error) }
+  }
+
+  private func description(_ cli: AgentCli?, _ update: AgentCliUpdateState?) -> String {
+    guard let cli else { return "確認中…" }
+    let version = cli.version ?? cli.error ?? ""
+    if case .done(let update) = update { return "\(version)\n\(update.summary)" }
+    return version
   }
 }
 
