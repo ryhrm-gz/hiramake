@@ -13,7 +13,7 @@ struct ModelRow: View {
   var body: some View {
     SettingRow(title, description) {
       ModelPicker(
-        label: "\(title)のモデル", menu: store.menu(for: choice, noneLabel: noneLabel)
+        label: title, menu: store.menu(for: choice, noneLabel: noneLabel)
       ) { choice = store.choice(choice, picking: $0) }
     }
   }

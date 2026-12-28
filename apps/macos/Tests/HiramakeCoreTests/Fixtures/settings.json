@@ -65,8 +65,7 @@
     "pullMainWorktree": true,
     "coAuthor": true,
     "branchPrefix": "",
-    "branchNaming": { "provider": "claude", "model": null, "effort": null },
-    "threadNaming": { "provider": "claude", "model": null, "effort": null },
+    "naming": { "provider": "claude", "model": null, "effort": null },
     "agents": {
       "claude": {
         "permissionMode": "default",
@@ -89,10 +88,8 @@
     { "pullMainWorktree": false },
     { "coAuthor": false },
     { "branchPrefix": "me/" },
-    { "branchNaming": { "provider": "claude", "model": null, "effort": null } },
-    { "branchNaming": null },
-    { "threadNaming": { "provider": "claude", "model": null, "effort": null } },
-    { "threadNaming": null },
+    { "naming": { "provider": "claude", "model": null, "effort": null } },
+    { "naming": null },
     { "agents": { "claude": { "permissionMode": "bypassPermissions" } } },
     { "agents": { "claude": { "defaultEffort": "medium" } } },
     { "agents": { "claude": { "visibleModels": ["haiku"], "defaultModel": null } } },
@@ -107,8 +104,7 @@
     "pullMainWorktree": false,
     "coAuthor": false,
     "branchPrefix": "me/",
-    "branchNaming": null,
-    "threadNaming": null,
+    "naming": null,
     "agents": {
       "claude": {
         "permissionMode": "bypassPermissions",

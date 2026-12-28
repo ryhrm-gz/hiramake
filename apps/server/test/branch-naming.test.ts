@@ -138,10 +138,10 @@ test("the model chosen in the settings names the branch, and a failure is tried 
     const providers = yield* ProviderService;
     const { updateSettings } = yield* WorktreeService;
     const { settings } = yield* updateSettings({
-      branchNaming: { provider: "claude", model: " sonnet ", effort: "low" },
+      naming: { provider: "claude", model: " sonnet ", effort: "low" },
     });
-    expect(settings.branchNaming).toEqual({ provider: "claude", model: "sonnet", effort: "low" });
-    const unsupported = updateSettings({ branchNaming: { provider: "antigravity", model: null, effort: "max" } });
+    expect(settings.naming).toEqual({ provider: "claude", model: "sonnet", effort: "low" });
+    const unsupported = updateSettings({ naming: { provider: "antigravity", model: null, effort: "max" } });
     expect((yield* Effect.flip(unsupported)).message).toContain("max");
 
     const { path } = yield* addWorktree(repo);
@@ -166,8 +166,8 @@ test("the model chosen in the settings names the branch, and a failure is tried 
     expect(calls[1]?.prompt).toContain("最初の依頼");
     expect(calls[1]?.prompt).not.toContain("次の依頼");
 
-    const cleared = yield* updateSettings({ branchNaming: null });
-    expect(cleared.settings.branchNaming).toBeNull();
+    const cleared = yield* updateSettings({ naming: null });
+    expect(cleared.settings.naming).toBeNull();
   }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-retry"])), Effect.runPromise);
 });
 

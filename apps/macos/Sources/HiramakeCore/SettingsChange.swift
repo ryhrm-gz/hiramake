@@ -6,8 +6,7 @@ public enum SettingsChange: Equatable, Sendable {
   case pullMainWorktree(Bool)
   case coAuthor(Bool)
   case branchPrefix(String)
-  case branchNaming(ModelChoice?)
-  case threadNaming(ModelChoice?)
+  case naming(ModelChoice?)
   case permissionMode(ProviderKind, PermissionMode)
   case defaultModel(ProviderKind, String?)
   case defaultEffort(ProviderKind, EffortLevel?)
@@ -22,8 +21,7 @@ public enum SettingsChange: Equatable, Sendable {
     case .pullMainWorktree(let isOn): settings.pullMainWorktree = isOn
     case .coAuthor(let isOn): settings.coAuthor = isOn
     case .branchPrefix(let prefix): settings.branchPrefix = prefix
-    case .branchNaming(let choice): settings.branchNaming = choice
-    case .threadNaming(let choice): settings.threadNaming = choice
+    case .naming(let choice): settings.naming = choice
     case .permissionMode(let provider, let mode):
       settings.agents[provider, default: AgentSettings()].permissionMode = mode
     case .defaultModel(let provider, let model):
@@ -67,10 +65,8 @@ extension SettingsChange: Encodable {
       try patch.encode(isOn, forKey: Key("coAuthor"))
     case .branchPrefix(let prefix):
       try patch.encode(prefix, forKey: Key("branchPrefix"))
-    case .branchNaming(let choice):
-      try patch.encode(choice, forKey: Key("branchNaming"))
-    case .threadNaming(let choice):
-      try patch.encode(choice, forKey: Key("threadNaming"))
+    case .naming(let choice):
+      try patch.encode(choice, forKey: Key("naming"))
     case .permissionMode(let provider, let mode):
       var agent = agent(provider)
       try agent.encode(mode, forKey: Key("permissionMode"))

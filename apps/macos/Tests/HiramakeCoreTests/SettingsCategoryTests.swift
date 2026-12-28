@@ -19,6 +19,7 @@ import Testing
   ("claude", [[.agents]]),
   ("モデル", [[.agents]]),
   ("モデル 命名", [[.agents]]),
+  ("命名モデル", [[.agents]]),
   ("タブ名", [[.agents]]),
   ("ブランチ名", [[.agents], [.git]]),
   ("co-author", [[.git]]),

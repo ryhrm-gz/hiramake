@@ -58,9 +58,9 @@ export const ThreadNamingLive = Layer.effectDiscard(
 
     const nameThread = Effect.fn("ThreadNaming.nameThread")(
       function* ({ threadId, provider, model, effort, cwd }: ThreadState, request: string) {
-        const { threadNaming } = (yield* store.workspace).settings;
+        const { naming } = (yield* store.workspace).settings;
         const answer = yield* providers.generateText({
-          ...(threadNaming ?? { provider, model, effort }),
+          ...(naming ?? { provider, model, effort }),
           cwd,
           prompt: titlePrompt(request),
         });

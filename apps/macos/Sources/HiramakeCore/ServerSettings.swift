@@ -92,10 +92,8 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   public var coAuthor = false
   /// Put before the names that worktrees' branches are given.
   public var branchPrefix = "hiramake/"
-  /// Nil leaves it to the thread's own model.
-  public var branchNaming: ModelChoice?
-  /// Nil leaves it to the thread's own model.
-  public var threadNaming: ModelChoice?
+  /// Names threads, worktrees and their branches. Nil leaves it to the thread's own model.
+  public var naming: ModelChoice?
   public var agents: [ProviderKind: AgentSettings] = [:]
 
   public func agent(_ provider: ProviderKind) -> AgentSettings {

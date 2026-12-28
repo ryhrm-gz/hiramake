@@ -396,8 +396,7 @@ export class WorktreeService extends Context.Service<
               });
             }
 
-            const branchNaming = input.branchNaming && (yield* checkModelChoice(input.branchNaming));
-            const threadNaming = input.threadNaming && (yield* checkModelChoice(input.threadNaming));
+            const naming = input.naming && (yield* checkModelChoice(input.naming));
 
             const agents: { -readonly [K in ProviderKind]?: AgentSettingsPatch } = {};
             for (const provider of ProviderKinds) {
@@ -426,8 +425,7 @@ export class WorktreeService extends Context.Service<
               ...input,
               worktreeRoot,
               branchPrefix,
-              branchNaming,
-              threadNaming,
+              naming,
               agents: input.agents && agents,
             });
 

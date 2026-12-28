@@ -86,10 +86,10 @@ test("the model chosen in the settings titles the thread, and a failure is tried
     const store = yield* EventStore;
     const { updateSettings } = yield* WorktreeService;
     const { settings } = yield* updateSettings({
-      threadNaming: { provider: "claude", model: " haiku ", effort: "low" },
+      naming: { provider: "claude", model: " haiku ", effort: "low" },
     });
-    expect(settings.threadNaming).toEqual({ provider: "claude", model: "haiku", effort: "low" });
-    const unsupported = updateSettings({ threadNaming: { provider: "antigravity", model: null, effort: "max" } });
+    expect(settings.naming).toEqual({ provider: "claude", model: "haiku", effort: "low" });
+    const unsupported = updateSettings({ naming: { provider: "antigravity", model: null, effort: "max" } });
     expect((yield* Effect.flip(unsupported)).message).toContain("max");
 
     const threadId = yield* start("最初の依頼", { model: "opus" });

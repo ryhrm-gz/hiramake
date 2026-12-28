@@ -63,9 +63,9 @@ export const BranchNamingLive = Layer.effectDiscard(
 
     const nameBranch = Effect.fn("BranchNaming.nameBranch")(
       function* (thread: ThreadState, request: string, path: string) {
-        const { branchNaming, branchPrefix } = (yield* store.workspace).settings;
+        const { naming, branchPrefix } = (yield* store.workspace).settings;
         const answer = yield* providers.generateText({
-          ...(branchNaming ?? {
+          ...(naming ?? {
             provider: thread.provider,
             model: thread.model,
             effort: thread.effort,

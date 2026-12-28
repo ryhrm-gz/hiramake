@@ -789,8 +789,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   pullMainWorktree: Schema.optional(Schema.Boolean),
   coAuthor: Schema.optional(Schema.Boolean),
   branchPrefix: Schema.optional(Schema.String),
-  branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
-  threadNaming: Schema.optional(Schema.NullOr(ModelChoice)),
+  naming: Schema.optional(Schema.NullOr(ModelChoice)),
   agents: Schema.optional(AgentsSettingsPatch),
 });
 
@@ -808,10 +807,11 @@ export const Settings = Schema.Struct({
   coAuthor: Schema.Boolean,
   /** Put before the name that a worktree's branch gets after the first prompt. It ends with a slash, or is empty for none. */
   branchPrefix: Schema.String,
-  /** Names a worktree's branch after the first prompt sent in it; null leaves it to that prompt's own model. */
-  branchNaming: Schema.NullOr(ModelChoice),
-  /** Gives a thread its title after the first message in it; null leaves it to the thread's own model. */
-  threadNaming: Schema.NullOr(ModelChoice),
+  /**
+   * Names threads, worktrees and their branches after the first prompt sent in them; null leaves it to the thread's own
+   * model.
+   */
+  naming: Schema.NullOr(ModelChoice),
   agents: AgentSettingsMap,
 });
 export type Settings = typeof Settings.Type;
@@ -823,8 +823,7 @@ export const defaultSettings: Settings = {
   pullMainWorktree: true,
   coAuthor: false,
   branchPrefix: "hiramake/",
-  branchNaming: null,
-  threadNaming: null,
+  naming: null,
   agents: {
     claude: defaultAgentSettings,
     antigravity: defaultAgentSettings,
@@ -853,8 +852,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   pullMainWorktree: update.pullMainWorktree ?? settings.pullMainWorktree,
   coAuthor: update.coAuthor ?? settings.coAuthor,
   branchPrefix: update.branchPrefix ?? settings.branchPrefix,
-  branchNaming: update.branchNaming !== undefined ? update.branchNaming : settings.branchNaming,
-  threadNaming: update.threadNaming !== undefined ? update.threadNaming : settings.threadNaming,
+  naming: update.naming !== undefined ? update.naming : settings.naming,
   agents: {
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),

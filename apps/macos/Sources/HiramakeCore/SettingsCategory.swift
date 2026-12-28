@@ -36,8 +36,8 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
     case .shortcuts: ["キーボード", "キー"] + ShortcutCommand.allCases.map(\.title)
     case .agents:
       [
-        "Claude", "Antigravity", "権限モード", "デフォルトのモデル", "推論レベル", "Effort", "モデル", "名前の自動生成", "命名",
-        "タブ名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新",
+        "Claude", "Antigravity", "権限モード", "デフォルトのモデル", "推論レベル", "Effort", "モデル", "命名モデル", "名前",
+        "タブ名", "Worktree 名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新",
       ]
     case .git: [
         "コミット", "Co-Author", "Co-Authored-By", "共同作成者", "ブランチ名", "プレフィックス", "prefix", "メイン Worktree", "ワークツリー",
