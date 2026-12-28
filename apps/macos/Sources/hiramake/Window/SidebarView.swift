@@ -203,9 +203,11 @@ private struct ProjectRow: View, @MainActor Equatable {
     .contextMenu(
       menu,
       [
-        [MenuAction("新しい Worktree", icon: .plus, isEnabled: state.canCreate, action: createWorktree)],
-        [MenuAction("名前を変更", icon: .pencil, isEnabled: state.canRename) { isRenaming = true }],
-        [MenuAction("アイコンを変更…", icon: .photo, isEnabled: state.canChangeIcon) { isPickingIcon = true }],
+        [
+          MenuAction("新しい Worktree", icon: .plus, isEnabled: state.canCreate, action: createWorktree),
+          MenuAction("名前を変更", icon: .pencil, isEnabled: state.canRename) { isRenaming = true },
+          MenuAction("アイコンを変更…", icon: .photo, isEnabled: state.canChangeIcon) { isPickingIcon = true },
+        ],
         [MenuAction("プロジェクトを削除…", icon: .trash, isEnabled: state.canRemove, action: remove)],
       ])
   }
