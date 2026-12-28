@@ -129,7 +129,8 @@ public struct SidePanelTabs: Decodable, Equatable, Sendable {
   /// The launcher stands in for a tab while none is open.
   public var shown: [SidePanelTab?] { items.isEmpty ? [nil] : items }
 
-  /// What the tab is called. The terminals are told apart by their order, from the second on.
+  /// What the tab is called. The terminals are told apart by the order they were opened in, from the second on:
+  /// a tab keeps its title when it is dragged.
   public func title(of tab: SidePanelTab?) -> String {
     switch tab {
     case nil: return "新しいタブ"
@@ -139,10 +140,9 @@ public struct SidePanelTabs: Decodable, Equatable, Sendable {
     case .history: return "履歴"
     case .run: return "実行"
     case .resources: return "リソース"
-    case .terminal:
-      let terminals = items.filter { if case .terminal = $0 { true } else { false } }
-      let index = terminals.firstIndex { $0 == tab } ?? 0
-      return index == 0 ? "ターミナル" : "ターミナル \(index + 1)"
+    case .terminal(let number):
+      let earlier = items.count { if case .terminal(let other) = $0 { other < number } else { false } }
+      return earlier == 0 ? "ターミナル" : "ターミナル \(earlier + 1)"
     }
   }
 }

@@ -49,12 +49,18 @@ export const ResourcePanelMessage = UiSchema.TaggedEnum({
 });
 export type ResourcePanelMessage = typeof ResourcePanelMessage.Type;
 
-/** As the app calls the tabs (`SidePanelTabs.title` in `WindowParts.swift`): by their order, from the second on. */
+const terminalNumber = (tab: TerminalTab): number => Number(tab.slice("terminal-".length));
+
+/**
+ * As the app calls the tabs (`SidePanelTabs.title` in `WindowParts.swift`): by the order they were opened in, from the
+ * second on.
+ */
 const terminalTitles = (tabs: Layout["sidePanelTabs"]): Record<string, string> =>
   Object.fromEntries(
     Object.values(tabs).flatMap(({ items }) =>
       items
         .filter((tab) => Schema.is(TerminalTab)(tab))
+        .toSorted((a, b) => terminalNumber(a) - terminalNumber(b))
         .map((tab, index) => [tab, index === 0 ? "ターミナル" : `ターミナル ${index + 1}`]),
     ),
   );

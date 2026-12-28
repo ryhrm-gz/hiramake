@@ -10,7 +10,7 @@ import { makeProcess, sampleProcesses } from "../../src/fixtures/resources";
 import { FEAT_WORKTREE, FIXTURE_CWD, sampleWorkspace } from "../../src/fixtures/workspace";
 import { CommandError } from "../../src/services/Commands";
 
-const tabs = { [FIXTURE_CWD]: { items: ["files", "terminal-4", "terminal-1"], active: "files" } } as const;
+const tabs = { [FIXTURE_CWD]: { items: ["files", "terminal-1", "terminal-0"], active: "files" } } as const;
 const props = buildResourcePanelProps(sampleWorkspace(), tabs, true);
 
 const rowsOf = (

@@ -392,9 +392,9 @@ func theSidePanelsCommandsGoByItsButtons(open: Bool, full: Bool, canToggle: Bool
   #expect(SidePanelTabs(items: [.files], active: .files).shown == [.files])
 }
 
-@Test func theTerminalsAreToldApartByTheirOrder() {
-  let tabs = SidePanelTabs(items: [.terminal(3), .files, .terminal(7)], active: .files)
-  #expect(tabs.items.map(tabs.title) == ["ターミナル", "ファイル", "ターミナル 2"])
+@Test func theTerminalsAreToldApartByTheOrderTheyWereOpenedIn() {
+  let tabs = SidePanelTabs(items: [.terminal(7), .files, .terminal(3)], active: .files)
+  #expect(tabs.items.map(tabs.title) == ["ターミナル 2", "ファイル", "ターミナル"])
   #expect(["terminal-", "terminal-x", "tasks"].allSatisfy { SidePanelTab(rawValue: $0) == nil })
 }
 
