@@ -161,17 +161,49 @@ public struct TabBarState: Decodable, Equatable, Sendable {
     public var id: String { key }
   }
 
-  /// The side panel's tabs while it is full, which stand after the threads'.
+  /// The side panel's tabs while it is full, which are in one bar with the threads'.
   public struct Panel: Decodable, Equatable, Sendable {
     public internal(set) var tabs: SidePanelTabs
     /// One of them is the one shown, and not a thread's.
     public internal(set) var front: Bool
+    /// The bar from its start: the threads' tabs by their keys and the panel's by their ids, without the launcher.
+    public internal(set) var order: [String]
+  }
+
+  /// A tab of the bar.
+  public enum Item: Equatable, Sendable {
+    case thread(Tab)
+    /// One of the full side panel; `nil` is the launcher.
+    case panel(SidePanelTab?)
   }
 
   public let path: String
   public internal(set) var activeKey: String?
   public internal(set) var tabs: [Tab]
   public internal(set) var panel: Panel?
+
+  /// All tabs of the bar in their order. The launcher comes last.
+  public var items: [Item] {
+    guard let panel else { return tabs.map(Item.thread) }
+    let ordered = panel.order.compactMap { key -> Item? in
+      if let thread = tabs.first(where: { $0.key == key }) { return .thread(thread) }
+      return panel.tabs.items.first { $0.rawValue == key }.map(Item.panel)
+    }
+    return ordered + (panel.tabs.items.isEmpty ? [.panel(nil)] : [])
+  }
+
+  /// False if there is no such tab or place.
+  mutating func move(_ key: String, to: Int) -> Bool {
+    func move<Element>(_ list: inout [Element], from: Int?) -> Bool {
+      guard let from, list.indices.contains(to) else { return false }
+      list.insert(list.remove(at: from), at: to)
+      return true
+    }
+    guard var order = panel?.order else { return move(&tabs, from: tabs.firstIndex { $0.key == key }) }
+    guard move(&order, from: order.firstIndex(of: key)) else { return false }
+    panel?.order = order
+    return true
+  }
 
   /// Whether a thread is shown, and not a composer that starts one or a tab of the full side panel. One that runs stays,
   /// as it would go on unseen.
@@ -181,15 +213,19 @@ public struct TabBarState: Decodable, Equatable, Sendable {
 
   /// What closes the shown tab. The only one there is can't be closed.
   var closesShown: WindowAction? {
-    guard tabs.count + (panel?.tabs.shown.count ?? 0) > 1 else { return nil }
+    guard items.count > 1 else { return nil }
     if let panel, panel.front { return .closeFullPanelTab(panel.tabs.active) }
     return activeKey.map { .closeTab(key: $0) }
   }
 
   /// What selects the tab that is as many after the shown one. The first comes after the last.
   func selects(_ offset: Int) -> WindowAction? {
-    let threads = tabs.map { WindowAction.selectTab(key: $0.key) }
-    let all = threads + (panel?.tabs.shown ?? []).map(WindowAction.selectFullPanelTab)
+    let all = items.map { item -> WindowAction in
+      switch item {
+      case .thread(let tab): .selectTab(key: tab.key)
+      case .panel(let tab): .selectFullPanelTab(tab)
+      }
+    }
     let shown = panel.flatMap { $0.front ? .selectFullPanelTab($0.tabs.active) : nil } ?? activeKey.map(WindowAction.selectTab)
     guard all.count > 1, let index = all.firstIndex(where: { $0 == shown }) else { return nil }
     return all[(index + offset + all.count) % all.count]
@@ -286,7 +322,7 @@ public enum WindowAction: Equatable, Sendable {
   case runSetup(path: String)
 
   case selectTab(key: String)
-  /// `to` is the tab's index once it has moved.
+  /// `key` is also the id of a tab of the full side panel. `to` is the tab's index in the bar once it has moved.
   case moveTab(key: String, to: Int)
   case closeTab(key: String)
   case newTab

@@ -33,6 +33,7 @@ import { PullMainWorktrees, RefreshAllWorktreeGit } from "../../src/services/Git
 import { RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
+import { NewThreadPanel, NewThreadPanelEvents } from "../../src/components/thread/NewThreadPanel";
 import { loadLayout, SaveLayout } from "../../src/services/LayoutStore";
 import { defaultLayout, type Layout } from "../../src/state/Layout";
 import { withSaved } from "../globals";
@@ -274,7 +275,11 @@ test("App makes the side panel full, with its tabs beside the threads', and give
     s.resolve(SaveLayout, Component.noop);
     expect(buttons()).toMatchObject({ open: true, full: true });
     expect(hasChild(s, SidePanelNoDeps)).toBe(false);
-    expect(panel()).toEqual({ tabs: { items: ["changes"], active: "changes" }, front: true });
+    expect(panel()).toEqual({
+      tabs: { items: ["changes"], active: "changes" },
+      front: true,
+      order: [`auto:${path}`, "changes"],
+    });
     expect(childProps(s, GitDiffPanelNoDeps).active).toBe(true);
 
     // A comment that is only added leaves the diff in front, and one that is sent goes with the composer
@@ -299,7 +304,7 @@ test("App makes the side panel full, with its tabs beside the threads', and give
     expect(panel()?.front).toBe(false);
     expect(hasChild(s, GitDiffPanelNoDeps)).toBe(false);
     emit(TabBarAction.SelectedPanelTab({ tab: "files" })).resolve(SaveLayout, Component.noop);
-    expect(panel()).toEqual({ tabs: { items: ["changes", "files"], active: "files" }, front: true });
+    expect(panel()).toMatchObject({ tabs: { items: ["changes", "files"], active: "files" }, front: true });
     expect(childProps(s, FilesPanelNoDeps).active).toBe(true);
 
     // Back at its size, it is beside the chat with the same tabs
@@ -318,5 +323,80 @@ test("App makes the side panel full, with its tabs beside the threads', and give
     }
     expect(panel()).toBeNull();
     expect(buttons().open).toBe(false);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App keeps the order that the threads' tabs and those of the full side panel are dragged to", () => {
+  const path = "/Users/me/hiramake";
+  const view = `worktree:${path}`;
+  const threads = ["t1", "t2"].map((threadId, i) => makeThread({ threadId, cwd: path, createdSeq: i + 2 }));
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {
+      openTabs: {
+        tabs: { [path]: { items: threads.map(({ threadId }) => ({ _tag: "Thread" as const, threadId })), active: "t1" } },
+        nextTabId: 1,
+        fullTabOrders: {},
+      },
+      layout: {
+        ...defaultLayout,
+        sidePanelOpen: true,
+        sidePanelFull: true,
+        sidePanelTabs: { [path]: { items: ["changes", "files"], active: "changes" } },
+      },
+    });
+    s.loaded(
+      "workspace",
+      makeWorkspace({
+        lastSeq: 3,
+        projects: new Map([[path, makeProject(path)]]),
+        threads: new Map(threads.map((thread) => [thread.threadId, thread])),
+      }),
+    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    const emit = (event: TabBarAction) => s.childEmit(WorktreeViewNoDeps, view, event);
+    const order = () => childProps(s, WorktreeViewNoDeps, view).panel?.order;
+    const toggleFull = () =>
+      s
+        .childEmit(PanelButtonsNoDeps, "panel-buttons", PanelButtonsAction.ToggledFull())
+        .resolve(SaveLayout, Component.noop);
+    expect(order()).toEqual(["t1", "t2", "changes", "files"]);
+
+    // A tab of the panel goes between the threads', and one of its own past another
+    emit(TabBarAction.MovedTab({ key: "files", to: 1 })).expectExact(SaveOpenTabs, SaveLayout);
+    expect(s.pending[0]?.command.args).toMatchObject({
+      openTabs: { fullTabOrders: { [path]: ["t1", "files", "t2", "changes"] } },
+    });
+    expect(s.pending[1]?.command.args).toMatchObject({
+      layout: { sidePanelTabs: { [path]: { items: ["files", "changes"], active: "changes" } } },
+    });
+    s.resolve(SaveOpenTabs, Component.noop).resolve(SaveLayout, Component.noop);
+    expect(order()).toEqual(["t1", "files", "t2", "changes"]);
+
+    // Beside the chat the threads' are moved among themselves, and the panel's keep their places between them
+    toggleFull();
+    emit(TabBarAction.MovedTab({ key: "t2", to: 0 })).expectExact(SaveOpenTabs).resolve(SaveOpenTabs, Component.noop);
+    toggleFull();
+    expect(order()).toEqual(["t2", "files", "t1", "changes"]);
+
+    // A composer takes the place of its thread, and a tab that is opened again comes last
+    emit(TabBarAction.SelectedTab({ key: "t2" })).resolve(SaveOpenTabs, Component.noop);
+    emit(TabBarAction.ClickedReplaceThread()).resolve(SaveOpenTabs, Component.noop);
+    expect(order()).toEqual(["new-1", "files", "t1", "changes"]);
+    emit(TabBarAction.ClosedPanelTab({ tab: "files" }))
+      .expectExact(SaveLayout, SaveOpenTabs)
+      .resolve(SaveLayout, Component.noop)
+      .resolve(SaveOpenTabs, Component.noop);
+    emit(TabBarAction.SelectedPanelTab({ tab: "files" })).resolve(SaveLayout, Component.noop);
+    expect(order()).toEqual(["new-1", "t1", "changes", "files"]);
+
+    // A thread that starts while something is left in its composer comes right after it
+    emit(TabBarAction.MovedTab({ key: "changes", to: 1 }))
+      .resolve(SaveOpenTabs, Component.noop)
+      .resolve(SaveLayout, Component.noop);
+    emit(TabBarAction.SelectedTab({ key: "new-1" })).resolve(SaveOpenTabs, Component.noop);
+    s.childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.Started({ threadId: "t3", draftLeft: true })).resolve(
+      SaveOpenTabs,
+      Component.noop,
+    );
+    expect(order()).toEqual(["new-1", "t3", "changes", "t1", "files"]);
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -80,6 +80,36 @@ export const moveItem = <A>(items: ReadonlyArray<A>, from: number, to: number): 
   return moved;
 };
 
+/**
+ * The keys of the bar that has the threads' tabs and those of the full side panel. `kept` says in which places the
+ * threads are and in which the panel's tabs, and each of the two has its own order there. New ones come last.
+ */
+export const fullTabOrder = (
+  kept: ReadonlyArray<string> | undefined,
+  threads: ReadonlyArray<string>,
+  panelTabs: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const threadsLeft = [...threads];
+  const panelLeft = [...panelTabs];
+  const placed = (kept ?? []).flatMap((key) => {
+    if (threads.includes(key)) return threadsLeft.splice(0, 1);
+    return panelTabs.includes(key) ? panelLeft.splice(0, 1) : [];
+  });
+  return [...placed, ...threadsLeft, ...panelLeft];
+};
+
+/** `orders` with `keys` in the place of the tab at `key`: none once it is closed. */
+export const replaceInOrder = (
+  orders: OpenTabs["fullTabOrders"],
+  path: string,
+  key: string,
+  keys: ReadonlyArray<string>,
+): OpenTabs["fullTabOrders"] => {
+  const order = orders[path];
+  if (order === undefined || !order.includes(key)) return orders;
+  return { ...orders, [path]: order.flatMap((item) => (item === key ? keys : [item])) };
+};
+
 /** Stores the shown worktree's tabs, so a composer's draft outlives switching away from it. */
 export const materialize = (tabs: TabsByWorktree, path: string | null): TabsByWorktree =>
   path === null || (tabs[path]?.items.length ?? 0) > 0 ? tabs : setTabs(tabs, path, effectiveTabs(tabs, path));

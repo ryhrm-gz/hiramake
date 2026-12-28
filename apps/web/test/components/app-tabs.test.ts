@@ -305,7 +305,7 @@ test("App opens the tabs that were open when it last ran, in their order, and sa
 
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {
-      openTabs: { tabs: { [path]: { items: [t2, composer, t1], active: "t1" } }, nextTabId: 4 },
+      openTabs: { tabs: { [path]: { items: [t2, composer, t1], active: "t1" } }, nextTabId: 4, fullTabOrders: {} },
     });
     s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
     expect(childProps(s, WorktreeViewNoDeps, view)).toMatchObject({
@@ -315,7 +315,7 @@ test("App opens the tabs that were open when it last ran, in their order, and sa
 
     s.childEmit(WorktreeViewNoDeps, view, TabBarAction.MovedTab({ key: "t1", to: 0 })).expectExact(SaveOpenTabs);
     expect(s.pending[0]?.command.args).toEqual({
-      openTabs: { tabs: { [path]: { items: [t1, t2, composer], active: "t1" } }, nextTabId: 4 },
+      openTabs: { tabs: { [path]: { items: [t1, t2, composer], active: "t1" } }, nextTabId: 4, fullTabOrders: {} },
     });
 
     // A new composer doesn't take the id of a saved one
@@ -344,6 +344,7 @@ test("App closes the kept tabs of threads that are gone, but not of one that is 
           [gone]: { items: [thread("lost-2")], active: "lost-2" },
         },
         nextTabId: 1,
+        fullTabOrders: {},
       },
     });
     s.loaded("workspace", workspace)
@@ -354,6 +355,7 @@ test("App closes the kept tabs of threads that are gone, but not of one that is 
       openTabs: {
         tabs: { [path]: { items: [thread("t1")], active: "t1" }, [gone]: { items: [], active: null } },
         nextTabId: 1,
+        fullTabOrders: {},
       },
     });
     s.resolve(SaveOpenTabs, Component.noop);
@@ -387,13 +389,13 @@ test("App replaces the shown thread with a composer in its tab's place, and keep
 
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {
-      openTabs: { tabs: { [path]: { items: [t1, t2], active: "t1" } }, nextTabId: 1 },
+      openTabs: { tabs: { [path]: { items: [t1, t2], active: "t1" } }, nextTabId: 1, fullTabOrders: {} },
     });
     s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
 
     s.childEmit(WorktreeViewNoDeps, view, TabBarAction.ClickedReplaceThread()).expectExact(SaveOpenTabs);
     expect(s.pending[0]?.command.args).toEqual({
-      openTabs: { tabs: { [path]: { items: [composer("new-1"), t2], active: "new-1" } }, nextTabId: 2 },
+      openTabs: { tabs: { [path]: { items: [composer("new-1"), t2], active: "new-1" } }, nextTabId: 2, fullTabOrders: {} },
     });
     s.resolve(SaveOpenTabs, Component.noop);
 
@@ -406,6 +408,7 @@ test("loadOpenTabs starts without tabs when none are saved or they don't parse",
   const openTabs: OpenTabs = {
     tabs: { "/repo": { items: [{ _tag: "Thread", threadId: "t1" }], active: "t1" } },
     nextTabId: 2,
+    fullTabOrders: {},
   };
   expect(withSaved(JSON.stringify(openTabs), loadOpenTabs)).toEqual(openTabs);
   expect(withSaved(null, loadOpenTabs)).toEqual(noOpenTabs);

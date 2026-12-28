@@ -125,14 +125,22 @@ export const TabBarState = Schema.Struct({
   path: Schema.String,
   activeKey: Schema.NullOr(Schema.String),
   tabs: Schema.Array(WorktreeTabItem),
-  /** The side panel's tabs while it is full, which stand after the threads'. `front`: one of them is the one shown. */
-  panel: Schema.NullOr(Schema.Struct({ tabs: SidePanelTabs, front: Schema.Boolean })),
+  /** The side panel's tabs while it is full, which are in one bar with the threads'. */
+  panel: Schema.NullOr(
+    Schema.Struct({
+      tabs: SidePanelTabs,
+      /** One of them is the one shown, and not a thread's. */
+      front: Schema.Boolean,
+      /** The bar from its start: the threads' tabs by their keys and the panel's by their ids, without the launcher. */
+      order: Schema.Array(Schema.String),
+    }),
+  ),
 });
 export type TabBarState = typeof TabBarState.Type;
 
 export const TabBarAction = UiSchema.TaggedEnum({
   SelectedTab: { key: Schema.String },
-  /** `to` is the tab's index once it has moved. */
+  /** `key` is also the id of a tab of the full side panel. `to` is the tab's index in the bar once it has moved. */
   MovedTab: { key: Schema.String, to: Schema.Int },
   ClosedTab: { key: Schema.String },
   ClickedNewTab: {},

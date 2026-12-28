@@ -45,7 +45,7 @@ test("WorktreeView has the app show its tabs, and passes on what the user does w
     path: "/Users/me/hiramake",
     activeKey: "t1",
     tabs: [{ key: "t1", title: "Task", provider: "claude", running: false, approvals: 0, unread: false }],
-    panel: { tabs: { items: ["changes"], active: "changes" }, front: false },
+    panel: { tabs: { items: ["changes"], active: "changes" }, front: false, order: ["changes", "t1"] },
   };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(WorktreeViewNoDeps, state, {

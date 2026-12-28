@@ -273,15 +273,41 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
   #expect(frame.sidebar?.projects[0].collapsed == true)
   #expect(frame.sidebar?.activePath == "/wt/two")
   #expect(frame.tabBar?.activeKey == "t2")
-  #expect(frame.tabBar?.tabs.map(\.key) == ["t2", "new-1", "t1"])
-  #expect(frame.tabBar?.panel == .init(tabs: .init(items: [.changes, .files], active: .changes), front: true))
+  #expect(frame.tabBar?.panel == .init(
+    tabs: .init(items: [.changes, .files], active: .changes), front: true,
+    order: ["changes", "t2", "t1", "new-1", "files"]))
   #expect(frame.sidePanel?.tabs.active == .files)
 
   // A tab that is not open yet is the page's to open, and one that is gone stays gone.
   frame.perform(.selectFullPanelTab(.terminal(1)))
   #expect(frame.tabBar?.panel?.tabs.active == .changes)
   frame.perform(.moveTab(key: "gone", to: 0))
-  #expect(frame.tabBar?.tabs.map(\.key) == ["t2", "new-1", "t1"])
+  #expect(frame.tabBar?.panel?.order == ["changes", "t2", "t1", "new-1", "files"])
+  // Those of the side panel move among the threads' too.
+  frame.perform(.moveTab(key: "files", to: 1))
+  #expect(frame.tabBar?.panel?.order == ["changes", "files", "t2", "t1", "new-1"])
+}
+
+@MainActor
+@Test func theThreadsTabsMoveAndTheLauncherStaysLast() throws {
+  let frame = WindowFrame()
+  func tell(panel: String) throws {
+    let tabs = ["t1", "t2"].map {
+      #"{ "key": "\#($0)", "title": "", "provider": null, "running": false, "approvals": 0, "unread": false }"#
+    }.joined(separator: ",")
+    let state = #"{ "path": "/a", "activeKey": "t1", "tabs": [\#(tabs)], "panel": \#(panel) }"#
+    try frame.receive(Data(#"{ "part": "TabBar", "id": "", "state": \#(state) }"#.utf8))
+  }
+  try tell(panel: "null")
+  frame.perform(.moveTab(key: "t1", to: 1))
+  #expect(frame.tabBar?.tabs.map(\.key) == ["t2", "t1"])
+
+  try tell(panel: #"{ "tabs": { "items": [], "active": null }, "front": true, "order": ["t1", "t2"] }"#)
+  frame.perform(.moveTab(key: "t1", to: 1))
+  let bar = try #require(frame.tabBar)
+  #expect(bar.items.last == .panel(nil) && bar.items.count == 3 && bar.panel?.order == ["t2", "t1"])
+  frame.perform(.moveTab(key: "t1", to: 2))
+  #expect(frame.tabBar?.panel?.order == ["t2", "t1"])
 }
 
 @MainActor
@@ -301,17 +327,17 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
 @MainActor
 @Test func aCommandIsForWhatIsShown() throws {
   let frame = try frameWithEveryPart()
-  // The files are in front, of `t1`, `t2`, `new-1`, the changes and the files.
+  // The files are in front, of `t1`, the changes, `t2`, `new-1` and the files.
   frame.perform(.selectFullPanelTab(.files))
   #expect(frame.action(for: .closeTab) == .closeFullPanelTab(.files))
   #expect(frame.action(for: .nextTab) == .selectTab(key: "t1"))
-  #expect(frame.action(for: .previousTab) == .selectFullPanelTab(.changes))
+  #expect(frame.action(for: .previousTab) == .selectTab(key: "new-1"))
   #expect(frame.action(for: .replaceThread) == nil)
 
   frame.perform(.selectTab(key: "t2"))
   #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
   #expect(frame.action(for: .nextTab) == .selectTab(key: "new-1"))
-  #expect(frame.action(for: .previousTab) == .selectTab(key: "t1"))
+  #expect(frame.action(for: .previousTab) == .selectFullPanelTab(.changes))
   #expect(frame.action(for: .replaceThread) == .replaceThread)
   #expect(frame.action(for: .toggleTerminal) == .toggleTerminal)
   // Which of the two is for the user to pick.

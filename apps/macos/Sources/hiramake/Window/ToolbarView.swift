@@ -97,7 +97,7 @@ private struct WorktreeTabs: View {
   let state: TabBarState
 
   var body: some View {
-    let items = threadTabs + panelTabs
+    let items = tabItems
     Group {
       if items.count == 1 {
         OnlyTab(item: items[0]) {
@@ -114,7 +114,10 @@ private struct WorktreeTabs: View {
           onClose: { id in
             frame.perform(state.panel?.tabs.tab(id).map(WindowAction.closeFullPanelTab) ?? .closeTab(key: id))
           },
-          onMove: { frame.perform(.moveTab(key: $0, to: $1)) }
+          onMove: { id, to in
+            let panelTab = state.panel?.tabs.tab(id).flatMap { $0 }
+            frame.perform(.moveTab(key: panelTab?.rawValue ?? id, to: to))
+          }
         ) {
           newTab
         }
@@ -152,15 +155,19 @@ private struct WorktreeTabs: View {
     }
   }
 
-  private var threadTabs: [TabItem] {
-    state.tabs.enumerated().map { index, tab in
-      TabItem(
-        id: tab.key, title: tab.title, icon: tab.provider.map(TabItem.Icon.provider) ?? .page(.message),
-        isRunning: tab.running, approvals: tab.approvals, isUnread: tab.unread, index: index)
+  private var tabItems: [TabItem] {
+    state.items.enumerated().map { index, item in
+      switch item {
+      case .thread(let tab):
+        TabItem(
+          id: tab.key, title: tab.title, icon: tab.provider.map(TabItem.Icon.provider) ?? .page(.message),
+          isRunning: tab.running, approvals: tab.approvals, isUnread: tab.unread, index: index)
+      case .panel(let tab):
+        // The launcher stays at the end.
+        TabItem(panelTab: tab, title: state.panel?.tabs.title(of: tab) ?? "", index: tab == nil ? nil : index)
+      }
     }
   }
-
-  private var panelTabs: [TabItem] { state.panel?.tabs.tabItems ?? [] }
 }
 
 private struct SidePanelTabStrip: View {
@@ -219,11 +226,15 @@ private struct PanelTabMenu: View {
 extension TabItem {
   /// `nil` is the launcher.
   fileprivate static func id(of tab: SidePanelTab?) -> String { "panel:\(tab?.rawValue ?? "launcher")" }
+
+  fileprivate init(panelTab tab: SidePanelTab?, title: String, index: Int? = nil) {
+    self.init(id: Self.id(of: tab), title: title, icon: .page(tab?.icon ?? .plus), index: index)
+  }
 }
 
 extension SidePanelTabs {
   fileprivate var tabItems: [TabItem] {
-    shown.map { TabItem(id: TabItem.id(of: $0), title: title(of: $0), icon: .page($0?.icon ?? .plus)) }
+    shown.map { TabItem(panelTab: $0, title: title(of: $0)) }
   }
 
   /// The outer one is nil if `id` is another tab's; the inner one for the launcher.

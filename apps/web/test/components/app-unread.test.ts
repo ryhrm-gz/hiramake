@@ -49,6 +49,7 @@ const openTabs = {
     [feature]: { items: [{ _tag: "Thread" as const, threadId: "t3" }], active: "t3" },
   },
   nextTabId: 1,
+  fullTabOrders: {},
 };
 
 test("App marks the unread threads, and reads the one shown once the window is in front", () => {

@@ -133,6 +133,7 @@ export const AppCases = Case.make(AppNoDeps, {
     model: model({
       selectedWorktree: FIXTURE_CWD,
       nextTabId: 2,
+      fullTabOrders: {},
       tabs: {
         [FIXTURE_CWD]: {
           items: [threadTab("t-main"), threadTab("t-long"), { _tag: "NewThread", id: "new-1" }],

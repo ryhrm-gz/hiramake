@@ -68,6 +68,7 @@ test("App has the agent of the shown thread carry out one git action at a time i
   const openTabs = {
     tabs: { [cwd]: { items: [{ _tag: "Thread" as const, threadId: "t1" }], active: "t1" } },
     nextTabId: 1,
+    fullTabOrders: {},
   };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, { openTabs });

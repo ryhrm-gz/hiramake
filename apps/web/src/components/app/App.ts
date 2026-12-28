@@ -110,11 +110,13 @@ import { buildThreadHistoryProps, ThreadHistory } from "./ThreadHistory";
 import {
   activeTabOf,
   effectiveTabs,
+  fullTabOrder,
   materialize,
   moveItem,
   openFirstTabs,
   openThreadTab,
   removeTab,
+  replaceInOrder,
   replaceTab,
   setTabs,
   tabKey,
@@ -283,11 +285,22 @@ const tabToWriteIn = (model: AppModel, workspace: WorkspaceState, path: string):
     : null;
 };
 
+/** Whether the side panel has the whole pane, and its tabs are in one bar with the threads'. */
+const isPanelFull = (model: AppModel): boolean => model.sidePanelOpen && model.sidePanelFull;
+
+/** The keys of all tabs in that bar, from its start. */
+const fullTabOrderOf = (model: AppModel, path: string): ReadonlyArray<string> =>
+  fullTabOrder(
+    model.fullTabOrders[path],
+    effectiveTabs(model.tabs, path).items.map(tabKey),
+    panelTabsOf(model.sidePanelTabs, path).items,
+  );
+
 /** The thread that the user has before them: on screen, in a window that is in front. */
 const watchedThreadOf = (model: AppModel, workspace: WorkspaceState): string | null => {
   const shown = resolveWorktree(model, workspace);
   if (!model.windowInFront || shown === null || shown === "loading") return null;
-  if (model.sidePanelOpen && model.sidePanelFull && model.sidePanelInFront) return null;
+  if (isPanelFull(model) && model.sidePanelInFront) return null;
   const active = activeTabOf(effectiveTabs(model.tabs, shown.path));
   return active?._tag === "Thread" ? active.threadId : null;
 };
@@ -390,10 +403,13 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
 const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
   const tabs = effectiveTabs(model.tabs, entry.path);
   const active = activeTabOf(tabs);
-  const panel =
-    model.sidePanelOpen && model.sidePanelFull
-      ? { tabs: panelTabsOf(model.sidePanelTabs, entry.path), front: model.sidePanelInFront }
-      : null;
+  const panel = isPanelFull(model)
+    ? {
+        tabs: panelTabsOf(model.sidePanelTabs, entry.path),
+        front: model.sidePanelInFront,
+        order: fullTabOrderOf(model, entry.path),
+      }
+    : null;
   return WorktreeViewNoDeps(h, {
     key: `worktree:${entry.path}`,
     props: buildTabBarState({
@@ -814,7 +830,8 @@ const closeTerminal = (path: string, tab: TerminalTab) =>
   );
 
 /** Keeps the Model's tabs for the next start. Run it wherever the user opens, closes, picks or moves one. */
-const saveOpenTabs = ({ tabs, nextTabId }: AppModel) => SaveOpenTabs.make({ openTabs: { tabs, nextTabId } });
+const saveOpenTabs = (model: AppModel) =>
+  SaveOpenTabs.make({ openTabs: Struct.pick(model, Struct.keys(OpenTabs.fields)) });
 
 /** Keeps the Model's layout for the next start. Run it wherever the user changes a field of `Layout`. */
 const saveLayout = (model: AppModel) => SaveLayout.make({ layout: Struct.pick(model, Struct.keys(Layout.fields)) });
@@ -946,6 +963,7 @@ export const AppNoDeps = AppDef.make({
       const next = $.evolve({
         collapsedProjects: (list) => list.filter((item) => item !== cwd),
         tabs: ofOthers,
+        fullTabOrders: ofOthers,
         sidePanelTabs: ofOthers,
         lastTerminals: ofOthers,
         pickedRuns: ofOthers,
@@ -1044,6 +1062,7 @@ export const AppNoDeps = AppDef.make({
         dismissedSetupErrors: (list) => list.filter((item) => item !== path),
         // Its tabs go with it; if it was shown, its project folder is shown instead.
         tabs: (tabs) => withoutPath(tabs, path),
+        fullTabOrders: (orders) => withoutPath(orders, path),
         sidePanelTabs: (tabs) => withoutPath(tabs, path),
         lastTerminals: (map) => withoutPath(map, path),
         pickedRuns: (map) => withoutPath(map, path),
@@ -1092,12 +1111,29 @@ export const AppNoDeps = AppDef.make({
       const current = currentWorktreePath($.model, $.queries.workspace);
       if (current === null) return $.model;
       const before = effectiveTabs($.model.tabs, current);
-      const from = before.items.findIndex((tab) => tabKey(tab) === key);
+      const isFull = isPanelFull($.model);
+      const shown = isFull ? fullTabOrderOf($.model, current) : before.items.map(tabKey);
+      const from = shown.indexOf(key);
       if (from < 0) return $.model;
-      const next = $.evolve({
-        tabs: (tabs) => setTabs(tabs, current, { ...before, items: moveItem(before.items, from, to) }),
+      const order = moveItem(shown, from, to);
+      const moved = $.evolve({
+        tabs: (tabs) =>
+          setTabs(tabs, current, {
+            ...before,
+            items: before.items.toSorted((a, b) => order.indexOf(tabKey(a)) - order.indexOf(tabKey(b))),
+          }),
       });
-      return next.run(saveOpenTabs(next.model));
+      if (!isFull) return moved.run(saveOpenTabs(moved.model));
+      const panelTabs = panelTabsOf($.model.sidePanelTabs, current);
+      const next = moved.evolve({
+        fullTabOrders: (orders) => ({ ...orders, [current]: order }),
+        // Beside the chat the panel has them in the same order.
+        sidePanelTabs: (tabs) => ({
+          ...tabs,
+          [current]: { ...panelTabs, items: panelTabs.items.toSorted((a, b) => order.indexOf(a) - order.indexOf(b)) },
+        }),
+      });
+      return next.run(saveOpenTabs(next.model), saveLayout(next.model));
     },
     ClosedTab: ($, { key }) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
@@ -1110,6 +1146,7 @@ export const AppNoDeps = AppDef.make({
         const id = `new-${$.model.nextTabId}`;
         const next = $.evolve({
           tabs: (tabs) => setTabs(tabs, current, { items: [{ _tag: "NewThread", id }], active: id }),
+          fullTabOrders: (orders) => replaceInOrder(orders, current, key, [id]),
           nextTabId: (n) => n + 1,
           gitOperations: (operations) => withoutComposer(operations, key),
         });
@@ -1121,6 +1158,7 @@ export const AppNoDeps = AppDef.make({
       }
       const next = $.evolve({
         tabs: (tabs) => setTabs(tabs, current, after),
+        fullTabOrders: (orders) => replaceInOrder(orders, current, key, []),
         gitOperations: (operations) => withoutComposer(operations, key),
       });
       return next.run(saveOpenTabs(next.model));
@@ -1141,6 +1179,7 @@ export const AppNoDeps = AppDef.make({
       const composer: Tab = { _tag: "NewThread", id: `new-${$.model.nextTabId}` };
       const next = $.evolve({
         tabs: (tabs) => setTabs(tabs, current, replaceTab(before, tabKey(active), composer)),
+        fullTabOrders: (orders) => replaceInOrder(orders, current, tabKey(active), [composer.id]),
         sidePanelInFront: false,
         nextTabId: (n) => n + 1,
       });
@@ -1191,8 +1230,13 @@ export const AppNoDeps = AppDef.make({
               sidePanelFull: false,
               sidePanelShown: (shown) => shown && !$.model.sidePanelFull,
             })
-          : $.evolve({ sidePanelTabs: (tabs) => closePanelTab(tabs, path, tab) });
-      const saved = next.run(saveLayout(next.model));
+          : $.evolve({
+              sidePanelTabs: (tabs) => closePanelTab(tabs, path, tab),
+              // Opened again, it comes last like any other.
+              fullTabOrders: (orders) => replaceInOrder(orders, path, tab, []),
+            });
+      const hasLeftOrder = next.model.fullTabOrders !== $.model.fullTabOrders;
+      const saved = next.run(saveLayout(next.model), ...(hasLeftOrder ? [saveOpenTabs(next.model)] : []));
       return isTerminal ? saved.run(closeTerminal(path, tab)) : saved;
     },
     SucceededCloseTerminal: ($) => $.model,
@@ -1437,23 +1481,24 @@ export const AppNoDeps = AppDef.make({
         : $.run(add, ShowToast.make({ id: "commented", title: "コメントを入力欄に追加しました" }));
     },
     StartedNewThread: ($, { tabId, threadId, draftLeft }) => {
-      const next = $.evolve({
-        gitOperations: (operations) => withoutComposer(operations, tabId),
-        tabs: (tabs) => {
-          const current = currentWorktreePath($.model, $.queries.workspace);
-          const all = current === null ? tabs : materialize(tabs, current);
-          const entry = Object.entries(all).find(([, wt]) => wt.items.some((tab) => tabKey(tab) === tabId));
-          if (entry === undefined) return tabs;
-          const [path, worktreeTabs] = entry;
-          return setTabs(all, path, {
+      const composerGone = $.evolve({ gitOperations: (operations) => withoutComposer(operations, tabId) });
+      const current = currentWorktreePath($.model, $.queries.workspace);
+      const all = current === null ? $.model.tabs : materialize($.model.tabs, current);
+      const entry = Object.entries(all).find(([, { items }]) => items.some((tab) => tabKey(tab) === tabId));
+      if (entry === undefined) return composerGone.run(saveOpenTabs(composerGone.model));
+      const [path, worktreeTabs] = entry;
+      const thread: Tab = { _tag: "Thread", threadId };
+      const next = composerGone.evolve({
+        tabs: () =>
+          setTabs(all, path, {
             // The thread takes the composer's place, or the one after it while something is written there.
             items: worktreeTabs.items.flatMap((tab): ReadonlyArray<Tab> => {
               if (tabKey(tab) !== tabId) return [tab];
-              return draftLeft ? [tab, { _tag: "Thread", threadId }] : [{ _tag: "Thread", threadId }];
+              return draftLeft ? [tab, thread] : [thread];
             }),
             active: worktreeTabs.active === tabId ? threadId : worktreeTabs.active,
-          });
-        },
+          }),
+        fullTabOrders: (orders) => replaceInOrder(orders, path, tabId, draftLeft ? [tabId, threadId] : [threadId]),
       });
       return next.run(saveOpenTabs(next.model));
     },

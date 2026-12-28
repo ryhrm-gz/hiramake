@@ -20,6 +20,7 @@ const makeScene = Effect.fnUntraced(function* () {
     openTabs: {
       tabs: { [FIXTURE_CWD]: { items: [{ _tag: "Thread", threadId: "t-main" }], active: "t-main" } },
       nextTabId: 1,
+      fullTabOrders: {},
     },
   });
   s.loaded("workspace", { ...workspace, threads: new Map([...workspace.threads, ["d1", delegate]]) }).loaded(

@@ -183,10 +183,7 @@ public final class WindowFrame {
       tabBar?.activeKey = key
       tabBar?.panel?.front = false
     case .moveTab(let key, let to):
-      guard var tabs = tabBar?.tabs, let from = tabs.firstIndex(where: { $0.key == key }), tabs.indices.contains(to)
-      else { return }
-      tabs.insert(tabs.remove(at: from), at: to)
-      tabBar?.tabs = tabs
+      guard tabBar?.move(key, to: to) == true else { return }
     case .selectFullPanelTab(let tab) where tabBar?.panel?.tabs.shown.contains(tab) == true:
       tabBar?.panel?.tabs.active = tab
       tabBar?.panel?.front = true
