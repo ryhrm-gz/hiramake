@@ -2353,7 +2353,7 @@ class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     success: Schema.Struct({ entries: Schema.Array(FileEntry) }),
     error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
   }),
-  /** Every file of the worktree, tracked or not, except ignored ones. */
+  /** Every file of the worktree, tracked or not, except ignored ones other than `.env` and `.dev.vars`. */
   HttpApiEndpoint.get("listFiles", "/git/tree", {
     query: { path: Schema.NonEmptyString },
     success: Schema.Struct({ files: Schema.Array(Schema.String) }),

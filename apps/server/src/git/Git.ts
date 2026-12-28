@@ -14,6 +14,9 @@ import { collectOutput, type CommandOutput } from "../host/collectOutput";
 const MAX_DIFF_BYTES = 256 * 1024;
 export const MAX_STATUS_FILES = 500;
 
+/** Files that git mostly ignores, but that the user edits, in any folder. */
+const ENV_FILES = [".env", ".env.*", ".dev.vars", ".dev.vars.*"].map((name) => `:(glob)**/${name}`);
+
 interface GitNumstatEntry {
   readonly additions: number | null;
   readonly deletions: number | null;
@@ -394,7 +397,7 @@ export class Git extends Context.Service<
         | Exclude<GitDiffScope, "branch" | "turn">
         | { readonly since: string; readonly until?: string | undefined };
     }): Effect.Effect<Omit<GitFileDiff, "scope">, GitError>;
-    /** Files in `cwd`'s working tree, tracked or not, except ignored ones. */
+    /** Files in `cwd`'s working tree, tracked or not, except ignored ones other than `.env` and `.dev.vars`. */
     listFiles(cwd: string): Effect.Effect<ReadonlyArray<string>, GitError>;
     /**
      * Pushes the local `branch` to the branch of that name on `remote`, and gives false when the remote's has commits
@@ -991,13 +994,19 @@ export class Git extends Context.Service<
       });
 
       const listFiles = Effect.fn("Git.listFiles")(function* (cwd: string) {
-        const [present, deleted] = yield* Effect.all(
-          [lsFiles(cwd, ["--cached", "--others", "--exclude-standard"]), lsFiles(cwd, ["--deleted"])],
+        const [present, deleted, ignored] = yield* Effect.all(
+          [
+            lsFiles(cwd, ["--cached", "--others", "--exclude-standard"]),
+            lsFiles(cwd, ["--deleted"]),
+            // `--directory` names an ignored folder, `node_modules/`, without going through what is in it.
+            lsFiles(cwd, ["--others", "--ignored", "--exclude-standard", "--directory", "--", ...ENV_FILES]),
+          ],
           { concurrency: "unbounded" },
         );
         // A conflicted file is in the index once per side.
         const files = new Set(present);
         for (const file of deleted) files.delete(file);
+        for (const file of ignored) if (!file.endsWith("/")) files.add(file);
         return [...files];
       });
 

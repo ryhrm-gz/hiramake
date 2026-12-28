@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
 import { HttpApiClient } from "effect/http-api";
@@ -513,6 +513,34 @@ test("GET /git/files finds tracked and untracked files and their folders, withou
       expect(yield* search("日本")).toEqual(["file src/日本語.ts"]);
       expect(yield* search("ignored.txt")).toEqual([]);
       expect(yield* search("delete-me")).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(testServer({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the env files that git ignores are listed and found, but not those in ignored folders", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-git-env-"));
+  const repo = makeRepo(join(dir, "repo"));
+  writeFileSync(join(repo, ".gitignore"), "node_modules\n.env*\n.dev.vars*\n*.log\n");
+  const envFiles = [".dev.vars", ".env", ".env.local", "apps/api/.dev.vars.staging", "apps/web/.env"];
+  for (const file of [...envFiles, ".envoy", "debug.log", "node_modules/pkg/.env", "apps/venv/.env/bin/python"]) {
+    mkdirSync(dirname(join(repo, file)), { recursive: true });
+    writeFileSync(join(repo, file), "A=1\n");
+  }
+
+  try {
+    await Effect.gen(function* () {
+      const client = yield* HttpApiClient.make(Api);
+      yield* client.addProject({ payload: { cwd: repo } });
+
+      const { files } = yield* client.listFiles({ query: { path: repo } });
+      expect([...files].sort()).toEqual(
+        [...envFiles, ".gitignore", "delete-me.txt", "rename-src.txt", "tracked.txt"].sort(),
+      );
+      const { entries } = yield* client.searchFiles({ query: { path: repo, query: ".dev.vars" } });
+      expect(entries.map((entry) => entry.path)).toEqual([".dev.vars", "apps/api/.dev.vars.staging"]);
+      expect((yield* client.readFile({ query: { path: repo, file: "apps/web/.env" } })).content).toBe("A=1\n");
     }).pipe(Effect.scoped, Effect.provide(testServer({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });

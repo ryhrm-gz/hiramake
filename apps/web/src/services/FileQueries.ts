@@ -4,7 +4,7 @@ import { FileContent } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
 import { CommandError, orCommandError } from "./Commands";
 
-/** Every file of a worktree except ignored ones. */
+/** Every file of a worktree except ignored ones other than `.env` and `.dev.vars`. */
 export class WorktreeFileList extends Query.Service<WorktreeFileList>()("hiramake/web/WorktreeFileList", {
   args: { path: Schema.String },
   success: Schema.Array(Schema.String),

@@ -72,7 +72,7 @@ export class GitService extends Context.Service<
     mergeFromBase(path: string): Effect.Effect<GitMerge, MergeError>;
     /** Files and folders that match `query`, best first. */
     searchFiles(path: string, query: string): Effect.Effect<ReadonlyArray<FileEntry>, GitStatusError>;
-    /** Every file, tracked or not, except ignored ones. */
+    /** Every file, tracked or not, except ignored ones other than `.env` and `.dev.vars`. */
     listFiles(path: string): Effect.Effect<ReadonlyArray<string>, GitStatusError>;
     readFile(path: string, file: string): Effect.Effect<FileContent, ReadFileError>;
   }
