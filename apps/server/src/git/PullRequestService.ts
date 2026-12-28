@@ -1,4 +1,3 @@
-import { basename } from "node:path";
 import { Clock, Context, Effect, Equal, Layer, PubSub, Schedule, Semaphore, Stream } from "effect";
 import {
   actionsRunOf,
@@ -6,6 +5,7 @@ import {
   GitHubFailed,
   type MergeMethod,
   placeAt,
+  projectName,
   type PullRequest,
   PullRequestNotFound,
   PullRequestNotice,
@@ -177,7 +177,7 @@ export class PullRequestService extends Context.Service<
             PullRequestNotice.make({
               path,
               title: `#${after.number} ${after.title}`,
-              place: `${basename(place.project.cwd)} · ${after.branch}`,
+              place: `${projectName(place.project)} · ${after.branch}`,
               kind: outcome.kind,
               text: noticeText(after),
             }),

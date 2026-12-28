@@ -128,11 +128,23 @@ private struct ProjectRow: View, @MainActor Equatable {
   let frame: WindowFrame
   let state: ProjectRowState
   @State private var isHovered = false
+  @State private var isRenaming = false
   @State private var menu = ListMenu()
 
   static func == (a: Self, b: Self) -> Bool { a.frame === b.frame && a.state == b.state }
 
   var body: some View {
+    if isRenaming {
+      ProjectNameField(name: project.name) { name in
+        isRenaming = false
+        if let name, name != project.name { frame.perform(.renameProject(cwd: project.cwd, name: name)) }
+      }
+    } else {
+      row
+    }
+  }
+
+  private var row: some View {
     SidebarRow(isLit: isHovered || menu.popup.isOpen, action: toggle) {
       (isHovered ? PageIcon.chevronRight : .folder).image()
         .foregroundStyle(Flexoki.tx2)
@@ -179,6 +191,7 @@ private struct ProjectRow: View, @MainActor Equatable {
       menu,
       [
         [MenuAction("新しい Worktree", icon: .plus, isEnabled: state.canCreate, action: createWorktree)],
+        [MenuAction("名前を変更", icon: .pencil, isEnabled: state.canRename) { isRenaming = true }],
         [MenuAction("プロジェクトを削除…", icon: .trash, isEnabled: state.canRemove, action: remove)],
       ])
   }
@@ -189,6 +202,45 @@ private struct ProjectRow: View, @MainActor Equatable {
   private func toggle() { frame.perform(.toggleProject(cwd: project.cwd, open: project.collapsed)) }
   private func createWorktree() { frame.perform(.createWorktree(projectCwd: project.cwd)) }
   private func remove() { frame.perform(.removeProject(cwd: project.cwd)) }
+}
+
+/// In place of the project's row while the user types a name for it. Enter or going elsewhere keeps what is typed, Esc
+/// does not.
+private struct ProjectNameField: View {
+  /// Gets nil if the name is to stay.
+  let onEnd: (String?) -> Void
+  @State private var name: String
+  @State private var hasEnded = false
+  @FocusState private var isTyping: Bool
+
+  init(name: String, onEnd: @escaping (String?) -> Void) {
+    self.onEnd = onEnd
+    _name = State(initialValue: name)
+  }
+
+  var body: some View {
+    HStack(spacing: 10) {
+      PageIcon.folder.image().foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
+      TextField("プロジェクト名", text: $name, prompt: Text("フォルダ名を使用").foregroundStyle(Flexoki.tx3))
+        .labelsHidden()
+        .textFieldStyle(.plain)
+        .focused($isTyping)
+        .onSubmit { end(name) }
+        .onExitCommand { end(nil) }
+    }
+    .sidebarRow(fill: Flexoki.bg)
+    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Flexoki.cy) }
+    .onAppear { isTyping = true }
+    .onChange(of: isTyping) { if !isTyping { end(name) } }
+    .onDisappear { end(name) }
+  }
+
+  /// Once: the field also loses the focus as it goes away.
+  private func end(_ name: String?) {
+    guard !hasEnded else { return }
+    hasEnded = true
+    onEnd(name)
+  }
 }
 
 private struct WorktreeRow: View, @MainActor Equatable {
@@ -373,14 +425,21 @@ private struct SidebarRow<Content: View>: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 10) { content }
-        .font(.system(size: 13))
-        .lineLimit(1)
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32, alignment: .leading)
-        .background(isActive ? Flexoki.side3 : isLit ? Flexoki.side2 : .clear, in: .rect(cornerRadius: 8))
+        .sidebarRow(fill: isActive ? Flexoki.side3 : isLit ? Flexoki.side2 : .clear)
         .contentShape(.rect)
     }
     .buttonStyle(SidebarRowStyle())
+  }
+}
+
+extension View {
+  /// The measures and the text of a row.
+  fileprivate func sidebarRow(fill: Color) -> some View {
+    font(.system(size: 13))
+      .lineLimit(1)
+      .padding(.horizontal, 10)
+      .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32, alignment: .leading)
+      .background(fill, in: .rect(cornerRadius: 8))
   }
 }
 

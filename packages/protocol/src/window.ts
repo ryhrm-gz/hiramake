@@ -59,6 +59,8 @@ export const SidebarAction = UiSchema.TaggedEnum({
   DismissedError: {},
   ToggledProject: { cwd: Schema.String, open: Schema.Boolean },
   ClickedCreateWorktree: { projectCwd: Schema.String },
+  /** A blank name is the folder's. */
+  RenamedProject: { cwd: Schema.String, name: Schema.String },
   ClickedRemoveProject: { cwd: Schema.String },
   SelectedWorktree: { path: Schema.String },
   ClickedRemoveWorktree: { path: Schema.String },

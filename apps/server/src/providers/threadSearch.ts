@@ -1,6 +1,5 @@
-import { basename } from "node:path";
 import { Effect } from "effect";
-import type { FoundThread, ThreadState, WorkspaceState } from "@hiramake/protocol";
+import { type FoundThread, projectName, type ThreadState, type WorkspaceState } from "@hiramake/protocol";
 import type { EventStore } from "../store/EventStore";
 
 const MAX_FOUND = 20;
@@ -19,7 +18,7 @@ const placeOf = (workspace: WorkspaceState, { projectId, worktreeId }: ThreadSta
   if (project === undefined || project.removed) return undefined;
   const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
   return {
-    project: basename(project.cwd),
+    project: projectName(project),
     branch: worktreeId === null ? project.branch : (worktree?.branch ?? null),
     archived: worktreeId !== null && worktree?.removed !== false,
   };

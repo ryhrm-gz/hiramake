@@ -29,6 +29,7 @@ import {
   RemoveProject,
   RemoveQueuedMessage,
   RemoveWorktree,
+  RenameProject,
   RespondToApproval,
   RunWorktreeSetup,
   SendFollowUp,
@@ -182,6 +183,7 @@ export const appCommandsLayer = (
     CreateProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1000 }).pipe(Effect.delay("500 millis"))),
     ConfirmInitGit.toLayer(() => Effect.succeed(true)),
     RemoveProject.toLayer(() => Effect.void),
+    RenameProject.toLayer(() => Effect.void),
     CreateWorktree.toLayer(({ projectCwd }) =>
       Effect.succeed({ path: `${projectCwd}-wt/new`, branch: "new", seq: 1000 }).pipe(Effect.delay("800 millis")),
     ),

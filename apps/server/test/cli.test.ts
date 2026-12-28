@@ -549,6 +549,9 @@ test("in a terminal a project is found by name or folder, and one of two of the 
       expect((yield* worktreesOf(basename(repo))).worktrees[0]?.path).toBe(repo);
       expect((yield* worktreesOf(two)).worktrees[0]?.path).toBe(two);
       expect((yield* Effect.flip(worktreesOf("twin"))).message).toContain(`${one}, ${two}`);
+      yield* (yield* ProjectService).renameProject(two, "other twin");
+      expect((yield* worktreesOf("twin")).worktrees[0]?.path).toBe(one);
+      expect((yield* worktreesOf("other twin")).worktrees[0]).toMatchObject({ path: two, project: "other twin" });
       const elsewhere = yield* Effect.flip(cli.startThread({ payload: { path: "/tmp", text: "hi" } }));
       expect(elsewhere.message).toContain("/tmp");
     }),

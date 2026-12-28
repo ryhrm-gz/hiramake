@@ -1,4 +1,3 @@
-import { basename } from "node:path";
 import { Context, Effect, Layer } from "effect";
 import {
   type AppEvent,
@@ -8,6 +7,7 @@ import {
   normalizeCwd,
   orderedProjects,
   placeAt,
+  projectName,
   type ProjectState,
   type ProviderKind,
   type ThreadState,
@@ -90,7 +90,11 @@ const isMessage = (event: AppEvent) => event._tag === "TurnStarted" || event._ta
 const failed = (message: string) => new CommandFailed({ message });
 const explained = Effect.mapError((err: ServiceError) => failed(reasonOf(err)));
 
-const toProject = ({ cwd, branch }: ProjectState): CliProject => ({ name: basename(cwd), path: cwd, branch });
+const toProject = (project: ProjectState): CliProject => ({
+  name: projectName(project),
+  path: project.cwd,
+  branch: project.branch,
+});
 
 const toThread = (thread: ThreadState): CliThread => ({
   id: thread.threadId,
@@ -106,7 +110,7 @@ const toThread = (thread: ThreadState): CliThread => ({
 const toWorktree = (workspace: WorkspaceState, project: ProjectState, worktree: WorktreeState | null): CliWorktree => ({
   path: worktree?.path ?? project.cwd,
   branch: (worktree ?? project).branch,
-  project: basename(project.cwd),
+  project: projectName(project),
   main: worktree === null,
   setup: worktree?.setup?.status ?? null,
   threads: [...workspace.threads.values()].filter(
@@ -198,7 +202,7 @@ export class CliService extends Context.Service<
         }
         const at = placeAt(workspace, named);
         if (at !== undefined) return at.project;
-        const [project, ...others] = orderedProjects(workspace).filter(({ cwd }) => basename(cwd) === named);
+        const [project, ...others] = orderedProjects(workspace).filter((other) => projectName(other) === named);
         if (project === undefined) return yield* failed(`Project not found: ${named}`);
         if (others.length === 0) return project;
         const paths = [project, ...others].map(({ cwd }) => cwd).join(", ");

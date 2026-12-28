@@ -2,10 +2,9 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { orderedProjects } from "@hiramake/protocol";
+import { orderedProjects, projectName } from "@hiramake/protocol";
 import { SidebarAction, type SidebarProjectItem, SidebarState } from "@hiramake/protocol/window";
 import {
-  basenameOf,
   isUnnamedWorktree,
   projectDisambiguator,
   projectPendingApprovalCount,
@@ -41,7 +40,7 @@ export function buildSidebarState(options: {
           const projectThreads = threadsForProject(workspace, project);
           return {
             cwd: project.cwd,
-            name: basenameOf(project.cwd),
+            name: projectName(project),
             disambiguator: projectDisambiguator(project, ordered),
             collapsed: model.collapsedProjects.includes(project.cwd),
             creating: model.creatingWorktrees.includes(project.cwd),

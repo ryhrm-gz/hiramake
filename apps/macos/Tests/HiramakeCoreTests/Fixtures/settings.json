@@ -40,9 +40,19 @@
     {
       "projectId": "p1",
       "cwd": "/code/app",
+      "name": null,
       "branch": "main",
       "commands": { "setup": "bun install", "runs": [{ "runId": "r1", "name": "Dev", "command": "bun dev" }], "teardown": "docker compose down" },
       "addedSeq": 1,
+      "removed": false
+    },
+    {
+      "projectId": "p2",
+      "cwd": "/code/site",
+      "name": "Website",
+      "branch": null,
+      "commands": { "setup": "", "runs": [], "teardown": "" },
+      "addedSeq": 2,
       "removed": false
     }
   ],

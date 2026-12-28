@@ -9,6 +9,7 @@ import {
   ProjectNeedsGit,
   ProjectNotFound,
   ProjectSetupFailed,
+  typedProjectName,
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
@@ -49,6 +50,8 @@ export class ProjectService extends Context.Service<
       cwd: string,
     ): Effect.Effect<{ cwd: string; seq: number }, InvalidProjectPath | ProjectFolderExists | ProjectSetupFailed>;
     removeProject(cwd: string): Effect.Effect<void, ProjectNotFound | InvalidProjectPath>;
+    /** A blank name is the folder's. The folder itself is left alone. */
+    renameProject(cwd: string, name: string): Effect.Effect<void, ProjectNotFound | InvalidProjectPath>;
     /** A command of only blanks is saved as none. */
     updateCommands(
       cwd: string,
@@ -138,6 +141,15 @@ export class ProjectService extends Context.Service<
         Semaphore.withPermits(lock, 1),
       );
 
+      const renameProject = Effect.fn("ProjectService.renameProject")(
+        function* (rawCwd: string, typed: string) {
+          const { projectId, cwd, name: before } = yield* listedProject(yield* store.workspace, rawCwd);
+          const name = typedProjectName(cwd, typed);
+          if (name !== before) yield* store.append({ _tag: "ProjectRenamed", projectId, name });
+        },
+        Semaphore.withPermits(lock, 1),
+      );
+
       const updateCommands = Effect.fn("ProjectService.updateCommands")(
         function* (rawCwd: string, { setup, runs, teardown }: ProjectCommands) {
           const { projectId } = yield* listedProject(yield* store.workspace, rawCwd);
@@ -153,7 +165,7 @@ export class ProjectService extends Context.Service<
         Semaphore.withPermits(lock, 1),
       );
 
-      return ProjectService.of({ addProject, createProject, removeProject, updateCommands });
+      return ProjectService.of({ addProject, createProject, removeProject, renameProject, updateCommands });
     }),
   );
 }

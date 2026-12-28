@@ -15,6 +15,7 @@ import {
   type EffortLevel,
   MAX_ATTACHMENT_BYTES,
   type PermissionMode,
+  projectName,
 } from "@hiramake/protocol";
 import { AttachmentStore } from "../src/store/AttachmentStore";
 import * as Database from "../src/store/Database";
@@ -1187,6 +1188,40 @@ test("a folder without git becomes a repository only when asked, and keeps its f
       Effect.provide(testServer({ query: fakeQuery, worktreeRoot: join(dir, "worktrees") })),
       Effect.runPromise,
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("renameProject gives a project another name, which it keeps when it is removed and added again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-rename-test-"));
+  try {
+    await Effect.gen(function* () {
+      const client = yield* HttpApiClient.make(Api);
+      const cwd = join(dir, "app");
+      yield* client.createProject({ payload: { cwd } });
+      const names = client
+        .listProjects()
+        .pipe(Effect.map(({ projects }) => projects.map((project) => [project.name, projectName(project)])));
+      expect(yield* names).toEqual([[null, "app"]]);
+
+      yield* client.renameProject({ payload: { cwd, name: "  私の \n アプリ " } });
+      expect(yield* names).toEqual([["私の アプリ", "私の アプリ"]]);
+      expect(existsSync(cwd)).toBe(true);
+      yield* client.removeProject({ query: { cwd } });
+      expect(yield* Effect.flip(client.renameProject({ payload: { cwd, name: "x" } }))).toMatchObject({
+        _tag: "ProjectNotFound",
+      });
+      yield* client.addProject({ payload: { cwd } });
+      expect(yield* names).toEqual([["私の アプリ", "私の アプリ"]]);
+
+      // Its folder's name is none of its own, nor is a blank one.
+      for (const name of ["app", " "]) {
+        yield* client.renameProject({ payload: { cwd, name: "Other" } });
+        yield* client.renameProject({ payload: { cwd, name } });
+        expect(yield* names).toEqual([[null, "app"]]);
+      }
+    }).pipe(Effect.scoped, Effect.provide(testServer({ query: fakeQuery })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

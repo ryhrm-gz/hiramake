@@ -23,6 +23,7 @@ const withProject = Layer.effectDiscard(
       sql`INSERT OR IGNORE INTO projects ${sql.insert({
         projectId: "p-tmp",
         cwd: "/tmp",
+        name: null,
         branch: null,
         commands: JSON.stringify(defaultProjectCommands),
         addedSeq: 0,

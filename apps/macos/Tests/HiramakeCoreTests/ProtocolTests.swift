@@ -81,8 +81,12 @@ private let changes: [SettingsChange] = [
   let commands = ProjectCommands(
     setup: "bun install", runs: [RunCommand(runId: "r1", name: "Dev", command: "bun dev")],
     teardown: "docker compose down")
-  #expect(fixture.projects == [Project(projectId: "p1", cwd: "/code/app", commands: commands)])
-  #expect(fixture.projects.first?.name == "app")
+  #expect(
+    fixture.projects == [
+      Project(projectId: "p1", cwd: "/code/app", commands: commands),
+      Project(projectId: "p2", cwd: "/code/site", givenName: "Website", commands: ProjectCommands()),
+    ])
+  #expect(fixture.projects.map(\.name) == ["app", "Website"])
   let claude = try #require(fixture.catalog.providers.first)
   #expect(claude.efforts(of: nil) == [.low, .high])
   #expect(claude.efforts(of: "claude-sonnet") == [.low, .high])

@@ -5,6 +5,7 @@ public struct ProjectRowState: Equatable, Sendable {
   /// Without its worktrees, which have rows of their own.
   public let project: SidebarState.Project
   public let canCreate: Bool
+  public let canRename: Bool
   public let canRemove: Bool
 }
 
@@ -21,7 +22,7 @@ extension SidebarState {
     var alone = project
     alone.worktrees = []
     return ProjectRowState(
-      project: alone, canCreate: connected && !project.creating,
+      project: alone, canCreate: connected && !project.creating, canRename: connected,
       canRemove: connected && !removingProject && !confirmingRemoval)
   }
 

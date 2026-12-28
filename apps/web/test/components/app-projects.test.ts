@@ -19,6 +19,7 @@ import {
   PickDirectory,
   PickNewFolder,
   RemoveProject,
+  RenameProject,
 } from "../../src/services/Commands";
 import {
   makeProject,
@@ -267,6 +268,28 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       .expectExact(RemoveProject);
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/hiramake" });
     s.resolve(RemoveProject, Component.noop).resolve(SaveOpenTabs, Component.noop).resolve(SaveLayout, Component.noop);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App renames a project, and goes by its new name from then on", () => {
+  const cwd = "/Users/me/hiramake";
+  const named = (name: string | null) =>
+    makeWorkspace({ lastSeq: name === null ? 1 : 2, projects: new Map([[cwd, makeProject(cwd, { name })]]) });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded("workspace", named(null)).loaded("providerModels", { providers: sampleProviderCatalog });
+    expect(childProps(s, SidebarNoDeps).projects[0]?.name).toBe("hiramake");
+
+    s.childEmit(SidebarNoDeps, SidebarAction.RenamedProject({ cwd, name: "ADE" })).expectExact(RenameProject);
+    expect(s.pending[0]?.command.args).toEqual({ cwd, name: "ADE" });
+    s.resolve(RenameProject, Component.noop).loaded("workspace", named("ADE"));
+    expect(childProps(s, SidebarNoDeps).projects[0]?.name).toBe("ADE");
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveProject({ cwd })).expectExact(ConfirmRemoveProject);
+    expect(s.pending[0]?.command.args).toEqual({ name: "ADE" });
+    s.resolve(ConfirmRemoveProject, false)
+      .childEmit(SidebarNoDeps, SidebarAction.RenamedProject({ cwd, name: "" }))
+      .fail(RenameProject, new CommandError({ message: "no server" }));
+    expect(childProps(s, SidebarNoDeps).error).toBe("no server");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

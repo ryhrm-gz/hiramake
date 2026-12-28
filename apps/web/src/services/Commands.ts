@@ -255,6 +255,22 @@ export class RemoveProject extends Command.Service<RemoveProject>()("hiramake/we
   );
 }
 
+export class RenameProject extends Command.Service<RenameProject>()("hiramake/web/RenameProject", {
+  args: {
+    cwd: Schema.String,
+    name: Schema.String,
+  },
+  mode: "concurrent",
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return (payload) => client.renameProject({ payload }).pipe(orCommandError);
+    }),
+  );
+}
+
 export class RunWorktreeSetup extends Command.Service<RunWorktreeSetup>()("hiramake/web/RunWorktreeSetup", {
   args: {
     path: Schema.String,

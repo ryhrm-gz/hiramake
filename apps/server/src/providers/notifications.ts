@@ -1,4 +1,3 @@
-import { basename } from "node:path";
 import { Equal, Option, Schema, Stream } from "effect";
 import {
   type AppEvent,
@@ -7,6 +6,7 @@ import {
   type EventMessage,
   fromSnapshot,
   hasInitialBranch,
+  projectName,
   type ThreadNotice,
   type NotificationMessage,
   type ThreadState,
@@ -67,7 +67,7 @@ const named = (workspace: WorkspaceState, thread: ThreadState) => {
   const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
   const branch =
     worktree === undefined ? project?.branch : hasInitialBranch(worktree) ? "新しい Worktree" : worktree.branch;
-  const name = project === undefined ? null : basename(project.cwd);
+  const name = project === undefined ? null : projectName(project);
   return {
     threadId,
     title: (title ?? "新しいスレッド").toWellFormed(),

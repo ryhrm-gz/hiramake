@@ -177,6 +177,10 @@ public final class WindowFrame {
     case .toggleProject(let cwd, let open):
       guard let index = sidebar?.projects.firstIndex(where: { $0.cwd == cwd }) else { break }
       sidebar?.projects[index].collapsed = !open
+    case .renameProject(let cwd, let name):
+      guard let index = sidebar?.projects.firstIndex(where: { $0.cwd == cwd }) else { break }
+      // The page tells which one a blank name stands for.
+      if !name.allSatisfy(\.isWhitespace) { sidebar?.projects[index].name = name }
     case .selectWorktree(let path):
       sidebar?.activePath = path
     case .selectTab(let key):

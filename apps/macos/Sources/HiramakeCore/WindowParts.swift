@@ -6,7 +6,7 @@ import Foundation
 public struct SidebarState: Decodable, Equatable, Sendable {
   public struct Project: Decodable, Equatable, Identifiable, Sendable {
     public let cwd: String
-    public let name: String
+    public internal(set) var name: String
     /// Tells it from another of the same name.
     public let disambiguator: String?
     public internal(set) var collapsed: Bool
@@ -313,6 +313,8 @@ public enum WindowAction: Equatable, Sendable {
   case dismissError
   case toggleProject(cwd: String, open: Bool)
   case createWorktree(projectCwd: String)
+  /// A blank name is the folder's.
+  case renameProject(cwd: String, name: String)
   case removeProject(cwd: String)
   case selectWorktree(path: String)
   case removeWorktree(path: String)
@@ -386,6 +388,7 @@ public enum WindowAction: Equatable, Sendable {
     case .dismissError: (.sidebar, action("DismissedError"))
     case .toggleProject(let cwd, let open): (.sidebar, action("ToggledProject", ["cwd": cwd, "open": open]))
     case .createWorktree(let cwd): (.sidebar, action("ClickedCreateWorktree", ["projectCwd": cwd]))
+    case .renameProject(let cwd, let name): (.sidebar, action("RenamedProject", ["cwd": cwd, "name": name]))
     case .removeProject(let cwd): (.sidebar, action("ClickedRemoveProject", ["cwd": cwd]))
     case .selectWorktree(let path): (.sidebar, action("SelectedWorktree", ["path": path]))
     case .removeWorktree(let path): (.sidebar, action("ClickedRemoveWorktree", ["path": path]))

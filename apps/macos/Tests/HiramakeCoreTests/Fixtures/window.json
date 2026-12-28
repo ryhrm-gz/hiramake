@@ -409,6 +409,15 @@
       "part": "Sidebar",
       "id": "",
       "action": {
+        "_tag": "RenamedProject",
+        "cwd": "/code/app",
+        "name": "App"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
         "_tag": "ClickedRemoveProject",
         "cwd": "/code/app"
       }

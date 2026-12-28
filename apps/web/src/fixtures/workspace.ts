@@ -46,6 +46,7 @@ const id = (prefix: string): string => `${prefix}-${++nextId}`;
 export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): ProjectState => ({
   projectId: cwd,
   cwd,
+  name: null,
   branch: "main",
   commands: defaultProjectCommands,
   addedSeq: 1,

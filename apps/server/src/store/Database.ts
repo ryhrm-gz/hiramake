@@ -12,6 +12,7 @@ const initial = Effect.gen(function* () {
   yield* sql`CREATE TABLE projects (
     project_id TEXT PRIMARY KEY,
     cwd        TEXT NOT NULL UNIQUE,
+    name       TEXT,
     branch     TEXT,
     commands   TEXT NOT NULL, -- JSON
     added_seq  INTEGER NOT NULL,

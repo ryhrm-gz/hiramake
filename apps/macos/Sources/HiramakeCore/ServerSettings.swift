@@ -136,10 +136,17 @@ public struct RunCommand: Codable, Equatable, Identifiable, Sendable {
 public struct Project: Decodable, Equatable, Identifiable, Sendable {
   public let projectId: String
   public let cwd: String
+  /// The one the user gave it; nil while it goes by its folder's.
+  var givenName: String?
   public var commands: ProjectCommands
 
+  private enum CodingKeys: String, CodingKey {
+    case projectId, cwd, commands
+    case givenName = "name"
+  }
+
   public var id: String { projectId }
-  public var name: String { URL(filePath: cwd).lastPathComponent }
+  public var name: String { givenName ?? URL(filePath: cwd).lastPathComponent }
 }
 
 public struct ProviderModel: Decodable, Equatable, Identifiable, Sendable {

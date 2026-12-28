@@ -140,6 +140,9 @@ private func other(than value: Any?) throws -> Any {
   // The second one is creating a worktree.
   #expect(sidebar.projects.map { sidebar.row(of: $0).canCreate } == [true, false])
   #expect(sidebar.projects.map { sidebar.row(of: $0).canRemove } == [true, true])
+  #expect(sidebar.projects.map { sidebar.row(of: $0).canRename } == [true, true])
+  let offline = try tell(["connected": false])
+  #expect(!offline.projects.contains { offline.row(of: $0).canRename })
   // Neither the project's own nor the one that is being deleted.
   #expect(canRemove(sidebar) == [false, true, true, false])
   for change in [["connected": false], ["confirmingRemoval": true]] {

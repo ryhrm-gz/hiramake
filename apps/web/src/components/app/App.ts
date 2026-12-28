@@ -3,7 +3,15 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit";
-import { formatForwardedReply, type GitAction, placeAt, type RunName, runNameOf, type WorkspaceState } from "@hiramake/protocol";
+import {
+  formatForwardedReply,
+  type GitAction,
+  placeAt,
+  projectName,
+  type RunName,
+  runNameOf,
+  type WorkspaceState,
+} from "@hiramake/protocol";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { HiramakeEvents } from "../../services/HiramakeEvents";
 import { EventFeed } from "../../services/EventFeed";
@@ -27,6 +35,7 @@ import {
   PickDirectory,
   PickNewFolder,
   RemoveProject,
+  RenameProject,
   RemoveWorktree,
   RunWorktreeSetup,
   SendGitAction,
@@ -344,6 +353,7 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       DismissedError: () => AppMessage.DismissedSidebarError(),
       ToggledProject: ({ cwd, open }) => AppMessage.ToggledProject({ cwd, open }),
       ClickedCreateWorktree: ({ projectCwd }) => AppMessage.ClickedCreateWorktree({ projectCwd }),
+      RenamedProject: ({ cwd, name }) => AppMessage.RenamedProject({ cwd, name }),
       ClickedRemoveProject: ({ cwd }) => AppMessage.ClickedRemoveProject({ cwd }),
       SelectedWorktree: ({ path }) => AppMessage.SelectedWorktree({ path }),
       ClickedRemoveWorktree: ({ path }) => AppMessage.ClickedRemoveWorktree({ path }),
@@ -935,9 +945,12 @@ export const AppNoDeps = AppDef.make({
     },
     FailedAddProject: ($, { message }) => $.evolve({ error: message }),
     ClickedRemoveProject: ($, { cwd }) => {
-      if (!isConnected($.queries.workspace)) return $.model;
+      const workspaceResult = $.queries.workspace;
+      if (!isConnected(workspaceResult)) return $.model;
+      const project = AsyncResult.isSuccess(workspaceResult) ? placeAt(workspaceResult.value, cwd)?.project : undefined;
+      if (project === undefined) return $.model;
       return $.evolve({ error: null }).run(
-        Command.map(ConfirmRemoveProject.make({ name: basenameOf(cwd) }), (confirmed) =>
+        Command.map(ConfirmRemoveProject.make({ name: projectName(project) }), (confirmed) =>
           AppMessage.CompletedConfirmRemoveProject({ cwd, confirmed }),
         ),
       );
@@ -974,6 +987,17 @@ export const AppNoDeps = AppDef.make({
       return next.run(saveOpenTabs(next.model), saveLayout(next.model));
     },
     FailedRemoveProject: ($, { message }) => $.evolve({ error: message }),
+    RenamedProject: ($, { cwd, name }) =>
+      $.evolve({ error: null }).run(
+        RenameProject.make({ cwd, name }).pipe(
+          Command.match({
+            onSuccess: () => AppMessage.SucceededRenameProject(),
+            onFailure: (err) => AppMessage.FailedRenameProject({ message: err.message }),
+          }),
+        ),
+      ),
+    SucceededRenameProject: ($) => $.model,
+    FailedRenameProject: ($, { message }) => $.evolve({ error: message }),
     ToggledProject: ($, { cwd, open }) => {
       const next = $.evolve({
         collapsedProjects: (list) => {
@@ -1638,6 +1662,7 @@ const AppDomainLive = Layer.mergeAll(
     AddProject.layer,
     CreateProject.layer,
     RemoveProject.layer,
+    RenameProject.layer,
     CreateWorktree.layer,
     RemoveWorktree.layer,
     DiscardWorktree.layer,

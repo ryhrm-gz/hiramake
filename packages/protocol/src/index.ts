@@ -672,6 +672,11 @@ export const ProjectBranchChanged = Schema.TaggedStruct("ProjectBranchChanged", 
   projectId: Schema.String,
   branch: Schema.NullOr(Schema.String),
 });
+/** The user gave the project a name, or with null took it back. */
+export const ProjectRenamed = Schema.TaggedStruct("ProjectRenamed", {
+  projectId: Schema.String,
+  name: Schema.NullOr(Schema.String),
+});
 /** The commands of the project were changed. */
 export const ProjectCommandsUpdated = Schema.TaggedStruct("ProjectCommandsUpdated", {
   projectId: Schema.String,
@@ -1170,6 +1175,7 @@ export const AppEvent = Schema.Union([
   ProjectAdded,
   ProjectRemoved,
   ProjectBranchChanged,
+  ProjectRenamed,
   ProjectCommandsUpdated,
   WorktreeCreated,
   WorktreeSetupStarted,
@@ -1257,6 +1263,8 @@ export const ProjectState = Schema.Struct({
   projectId: Schema.String,
   /** Normalized, and no other project's. */
   cwd: Schema.String,
+  /** The one the user gave it; null while it goes by its folder's (`projectName`). */
+  name: Schema.NullOr(Schema.String),
   /** Branch checked out in the project folder; null for a detached HEAD, and until it is known. */
   branch: Schema.NullOr(Schema.String),
   commands: ProjectCommands,
@@ -1265,6 +1273,17 @@ export const ProjectState = Schema.Struct({
   removed: Schema.Boolean,
 });
 export type ProjectState = typeof ProjectState.Type;
+
+const folderName = (cwd: string): string => cwd.split("/").at(-1) || "/";
+
+/** What the project is called wherever it is shown. */
+export const projectName = ({ cwd, name }: Pick<ProjectState, "cwd" | "name">): string => name ?? folderName(cwd);
+
+/** The name to keep for the project at `cwd` when the user types `typed`: none for a blank one or its folder's. */
+export const typedProjectName = (cwd: string, typed: string): string | null => {
+  const name = typed.trim().replace(/\s+/g, " ");
+  return name === "" || name === folderName(cwd) ? null : name;
+};
 
 /** A git worktree created for a project. */
 export const WorktreeState = Schema.Struct({
@@ -1506,6 +1525,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     projects.set(projectId, {
       projectId,
       cwd,
+      name: previous?.name ?? null,
       branch,
       commands: previous?.commands ?? defaultProjectCommands,
       addedSeq: seq,
@@ -1521,6 +1541,11 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   if (event._tag === "ProjectBranchChanged") {
     const { projectId, branch } = event;
     return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { branch }) };
+  }
+
+  if (event._tag === "ProjectRenamed") {
+    const { projectId, name } = event;
+    return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { name }) };
   }
 
   if (event._tag === "ProjectCommandsUpdated") {
@@ -2094,7 +2119,7 @@ export const FoundThread = Schema.Struct({
   threadId: Schema.String,
   title: Schema.String,
   provider: ProviderKind,
-  /** The name of its project's folder. */
+  /** The name of its project. */
   project: Schema.String,
   /** That of the worktree it runs in, or what is checked out in the project's own folder. */
   branch: Schema.NullOr(Schema.String),
@@ -2273,6 +2298,12 @@ class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
   }),
   HttpApiEndpoint.delete("removeProject", "/projects", {
     query: { cwd: Schema.NonEmptyString },
+    success: HttpApiSchema.NoContent,
+    error: [ProjectNotFound, InvalidProjectPath],
+  }),
+  /** With a blank name the project goes by its folder's again. The folder itself is left alone. */
+  HttpApiEndpoint.put("renameProject", "/projects/name", {
+    payload: Schema.Struct({ cwd: Schema.NonEmptyString, name: Schema.String }),
     success: HttpApiSchema.NoContent,
     error: [ProjectNotFound, InvalidProjectPath],
   }),

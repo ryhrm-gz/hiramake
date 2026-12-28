@@ -1,10 +1,9 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { orderedProjects, ProviderKind, type WorkspaceState } from "@hiramake/protocol";
+import { orderedProjects, projectName, ProviderKind, type WorkspaceState } from "@hiramake/protocol";
 import { TerminalTab } from "@hiramake/protocol/window";
 import type { Layout } from "../../../state/Layout";
 import {
-  basenameOf,
   orderedThreads,
   threadTitle,
   worktreeLabel,
@@ -76,7 +75,7 @@ export const buildResourcePanelProps = (
     worktreesForProject(workspace, project).map((entry) => ({
       path: entry.path,
       label: worktreeLabel(entry),
-      project: basenameOf(project.cwd),
+      project: projectName(project),
     })),
   ),
   threads: orderedThreads(workspace).map((thread) => ({

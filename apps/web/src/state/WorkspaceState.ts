@@ -8,6 +8,7 @@ import {
   isEffortLevel,
   normalizeCwd,
   placeAt,
+  projectName,
   type ProjectState,
   type ProviderCatalogEntry,
   type ProviderKind,
@@ -176,8 +177,8 @@ export const projectDisambiguator = (
   project: ProjectState,
   allProjects: ReadonlyArray<ProjectState>,
 ): string | null => {
-  const name = basenameOf(project.cwd);
-  const hasDuplicate = allProjects.some((other) => other.cwd !== project.cwd && basenameOf(other.cwd) === name);
+  const name = projectName(project);
+  const hasDuplicate = allProjects.some((other) => other.cwd !== project.cwd && projectName(other) === name);
   return hasDuplicate ? project.cwd : null;
 };
 
