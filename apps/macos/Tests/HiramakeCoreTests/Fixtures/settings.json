@@ -1,11 +1,9 @@
 {
   "providers": {
     "claude": {
-      "permissionModes": ["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"],
       "effortLevels": ["low", "medium", "high", "xhigh", "max"]
     },
     "antigravity": {
-      "permissionModes": ["default", "acceptEdits", "auto", "plan", "bypassPermissions"],
       "effortLevels": ["low", "medium", "high", "xhigh"]
     }
   },
@@ -13,6 +11,10 @@
     "providers": [
       {
         "provider": "claude",
+        "permissionModes": [
+          { "id": "default", "name": "Manual", "description": "Prompts" },
+          { "id": "plan", "name": "Plan" }
+        ],
         "models": [
           {
             "id": "sonnet",
@@ -29,6 +31,7 @@
       },
       {
         "provider": "antigravity",
+        "permissionModes": [],
         "models": [],
         "defaultModelId": null,
         "defaultEffort": null,

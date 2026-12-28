@@ -64,6 +64,7 @@ import {
   UsageReadFailed,
 } from "./ProviderAdapter";
 import type { CommandOutput } from "../host/collectOutput";
+import { currentAcpMode, parseAcpModes, SKIP_PERMISSIONS } from "./antigravityModes";
 import {
   type AntigravitySubagents,
   antigravityConversations,
@@ -104,7 +105,7 @@ interface Session {
   supportsConfigOptions: boolean;
   /** The agent takes images in a prompt, rather than only links to them. */
   supportsImages: boolean;
-  bypassPermissions: boolean;
+  skipsPermissions: boolean;
   turnId: string | null;
   turnStartedAt: number;
   /** The turn's prompts that the agent has yet to answer. */
@@ -371,8 +372,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               return;
             }
             case "current_mode_update": {
-              if (s.bypassPermissions) return;
-              const pm = fromAcpModeId(update.currentModeId);
+              if (s.skipsPermissions) return;
+              const pm = currentAcpMode(update);
               if (pm !== undefined && pm !== s.currentPermissionMode) {
                 s.currentPermissionMode = pm;
                 if (s.initialized) {
@@ -472,7 +473,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
           return yield* Effect.gen(function* () {
             const transport = yield* transportFactory({
-              args: opts.bypass ? [...acpArgs, "--dangerously-skip-permissions"] : acpArgs,
+              args: opts.bypass ? [...acpArgs, SKIP_PERMISSIONS] : acpArgs,
               cwd: s.cwd,
               env: s.environment,
             }).pipe(Effect.tap((t) => Scope.addFinalizer(connScope, t.close)));
@@ -543,9 +544,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 : (opts.requestedModel ?? "antigravity"));
             let activeEffort = config.effort;
 
-            const serverMode = Predicate.isObject(session.modes)
-              ? fromAcpModeId(session.modes.currentModeId)
-              : undefined;
+            const serverMode = currentAcpMode(session.modes);
 
             if (supportsModelConfig) {
               const model = opts.requestedModel;
@@ -593,28 +592,18 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
             let effectiveMode: PermissionMode = serverMode ?? "default";
             if (opts.bypass) {
-              effectiveMode = "bypassPermissions";
-            } else if (opts.requestedMode !== undefined) {
-              const modeId = toAcpModeId(opts.requestedMode);
-              if (modeId === undefined) {
-                yield* emit({
-                  _tag: "ProviderError",
-                  threadId: s.threadId,
-                  message: `権限モード「${opts.requestedMode}」は Antigravity ではサポートされていません`,
-                });
-              } else if (opts.requestedMode !== serverMode) {
-                yield* conn.request("session/set_mode", { sessionId, modeId }).pipe(
-                  Effect.matchEffect({
-                    onSuccess: () =>
-                      Effect.sync(() => {
-                        effectiveMode = opts.requestedMode!;
-                      }),
-                    onFailure: reportFailure(s.threadId, "権限モードの変更"),
-                  }),
-                );
-              } else {
-                effectiveMode = opts.requestedMode;
-              }
+              effectiveMode = SKIP_PERMISSIONS;
+            } else if (opts.requestedMode !== undefined && opts.requestedMode !== serverMode) {
+              const modeId = opts.requestedMode;
+              yield* conn.request("session/set_mode", { sessionId, modeId }).pipe(
+                Effect.matchEffect({
+                  onSuccess: () =>
+                    Effect.sync(() => {
+                      effectiveMode = modeId;
+                    }),
+                  onFailure: reportFailure(s.threadId, "権限モードの変更"),
+                }),
+              );
             }
 
             if (s.closed || gen !== s.generation) {
@@ -630,7 +619,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             s.activeModel = activeModel;
             s.activeEffort = activeEffort;
             s.supportsConfigOptions = supportsModelConfig;
-            s.bypassPermissions = opts.bypass;
+            s.skipsPermissions = opts.bypass;
             s.currentPermissionMode = effectiveMode;
             s.initialized = true;
 
@@ -673,7 +662,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const ready = yield* Deferred.make<ReadySession, AcpError>();
           const modeLock = yield* Semaphore.make(1);
           const promptLock = yield* Semaphore.make(1);
-          const bypass = input.permissionMode === "bypassPermissions";
+          const bypass = input.permissionMode === SKIP_PERMISSIONS;
           const s: Session = {
             threadId: input.threadId,
             cwd: input.cwd,
@@ -692,7 +681,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             activeEffort: input.effort,
             supportsConfigOptions: false,
             supportsImages: false,
-            bypassPermissions: bypass,
+            skipsPermissions: bypass,
             turnId: null,
             turnStartedAt: 0,
             openPrompts: 0,
@@ -895,23 +884,14 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             Effect.gen(function* () {
               if (s.closed) return;
 
-              const wantBypass = permissionMode === "bypassPermissions";
-              const modeId = toAcpModeId(permissionMode);
-              if (!wantBypass && modeId === undefined) {
-                yield* emit({
-                  _tag: "ProviderError",
-                  threadId,
-                  message: `権限モード「${permissionMode}」は Antigravity ではサポートされていません`,
-                });
-                return;
-              }
-
+              const wantBypass = permissionMode === SKIP_PERMISSIONS;
               const ready = yield* awaitReady(s, "権限モードの変更");
               if (!ready || s.closed) return;
 
-              if (wantBypass === s.bypassPermissions) {
+              if (wantBypass === s.skipsPermissions) {
                 if (wantBypass) return;
-                yield* ready.conn.request("session/set_mode", { sessionId: ready.sessionId, modeId: modeId! }).pipe(
+                const { conn, sessionId } = ready;
+                yield* conn.request("session/set_mode", { sessionId, modeId: permissionMode }).pipe(
                   Effect.matchEffect({
                     onSuccess: () => {
                       if (s.currentPermissionMode === permissionMode) return Effect.void;
@@ -928,7 +908,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 yield* emit({
                   _tag: "ProviderError",
                   threadId,
-                  message: "応答の実行中は bypassPermissions を切り替えられません",
+                  message: `応答の実行中は ${SKIP_PERMISSIONS} を切り替えられません`,
                 });
                 return;
               }
@@ -1145,7 +1125,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             },
             Effect.fnUntraced(function* ({ conn, sessionId, opened }) {
               // The mode that asks before it changes anything, whatever the user's own default is.
-              yield* conn.request("session/set_mode", { sessionId, modeId: toAcpModeId("default") });
+              yield* conn.request("session/set_mode", { sessionId, modeId: "default" });
               let config = parseAcpConfigState(opened.configOptions);
               if (model !== undefined) {
                 if (config.hasModelConfig) {
@@ -1189,7 +1169,9 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
         });
 
         const listModels = Effect.fn("AntigravityAdapter.listModels")(function* () {
-          return yield* withProbe(process.cwd(), {}, ({ opened }) => Effect.succeed(parseAcpCatalog(opened))).pipe(
+          return yield* withProbe(process.cwd(), {}, ({ opened }) =>
+            Effect.succeed({ ...parseCatalogModels(opened), permissionModes: parseAcpModes(opened.modes) }),
+          ).pipe(
             Effect.mapError((err) => new ProviderModelsFetchError({ message: err.message })),
             Effect.timeoutOrElse({
               duration: "20 seconds",
@@ -1359,9 +1341,11 @@ function parseAcpConfigState(configOptions: unknown): AcpConfigState {
   return { hasModelConfig, modelId, models, hasEffortConfig, effort, effortOptions };
 }
 
-function parseAcpCatalog(sessionResult: AcpObject): ProviderModelCatalog {
+type AcpModels = Omit<ProviderModelCatalog, "permissionModes">;
+
+function parseCatalogModels(sessionResult: AcpObject): AcpModels {
   const config = parseAcpConfigState(sessionResult.configOptions);
-  const legacy = parseAcpModels(sessionResult.models);
+  const legacy = parseLegacyModels(sessionResult.models);
   if (config.hasModelConfig && config.models.length > 0) {
     const effortsByBase = new Map<string, Set<EffortLevel>>();
     for (const m of legacy.models) {
@@ -1397,7 +1381,7 @@ function parseAcpCatalog(sessionResult: AcpObject): ProviderModelCatalog {
   return legacy;
 }
 
-function parseAcpModels(modelsObj: unknown): ProviderModelCatalog {
+function parseLegacyModels(modelsObj: unknown): AcpModels {
   if (!Predicate.isObject(modelsObj)) {
     return { models: [], defaultModelId: null, defaultEffort: null };
   }
@@ -1413,37 +1397,6 @@ function parseAcpModels(modelsObj: unknown): ProviderModelCatalog {
     models.push({ id: defaultModelId, name: defaultModelId });
   }
   return { models, defaultModelId, defaultEffort: null };
-}
-
-function toAcpModeId(mode: PermissionMode): string | undefined {
-  switch (mode) {
-    case "default":
-      return "default";
-    case "acceptEdits":
-      return "accept-edits";
-    case "auto":
-      return "auto";
-    case "plan":
-      return "plan";
-    case "dontAsk":
-    case "bypassPermissions":
-      return undefined;
-  }
-}
-
-function fromAcpModeId(modeId: unknown): PermissionMode | undefined {
-  switch (modeId) {
-    case "default":
-      return "default";
-    case "accept-edits":
-      return "acceptEdits";
-    case "auto":
-      return "auto";
-    case "plan":
-      return "plan";
-    default:
-      return undefined;
-  }
 }
 
 /** The commands an `available_commands_update` lists. ACP doesn't say where each comes from. */

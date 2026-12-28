@@ -81,6 +81,7 @@ export const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): Workspac
 export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
   {
     provider: "claude",
+    permissionModes: [{ id: "default", name: "Manual" }],
     defaultModelId: "default",
     defaultEffort: null,
     error: null,
@@ -116,6 +117,7 @@ export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
   },
   {
     provider: "antigravity",
+    permissionModes: [{ id: "default", name: "Default" }],
     defaultModelId: "gemini-4-neon",
     defaultEffort: "high",
     error: null,

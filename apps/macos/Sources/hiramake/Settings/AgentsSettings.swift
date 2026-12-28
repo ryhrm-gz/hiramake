@@ -7,7 +7,7 @@ struct AgentsSettings: View {
 
   var body: some View {
     Section {
-      SettingRow("モデル一覧", "各エージェントで使えるモデルを読み込み直します。") {
+      SettingRow("モデルと権限モードの一覧", "各エージェントで使えるモデルと権限モードを読み込み直します。") {
         Button(store.isLoadingModels ? "更新中…" : "更新") { Task { await store.loadModels(refresh: true) } }
           .disabled(store.isLoadingModels)
       }
@@ -31,12 +31,14 @@ private struct AgentSection: View {
   let agent: AgentSettings
 
   var body: some View {
+    let modes = store.permissionModes(of: provider)
     Section {
       AgentCliRow(provider: provider)
-      SettingRow("権限モード", nil) {
+      SettingRow("権限モード", modes.first { $0.id == agent.permissionMode }?.description) {
         OptionPicker(
           "\(provider.label) の権限モード", selection: store.binding(agent.permissionMode) { .permissionMode(provider, $0) },
-          options: provider.permissionModes, name: \.label)
+          options: modes.map(\.id)
+        ) { id in modes.first { $0.id == id }?.name ?? id }
       }
       SettingRow("デフォルトのモデル", nil) {
         ModelPicker(

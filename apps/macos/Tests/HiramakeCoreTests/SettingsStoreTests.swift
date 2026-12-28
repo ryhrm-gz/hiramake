@@ -18,6 +18,7 @@ private actor FakeServer: SettingsServer {
   private let catalogs = [
     ProviderCatalog(
       provider: .claude,
+      permissionModes: [ProviderPermissionMode(id: "default", name: "Manual")],
       models: [
         ProviderModel(id: "sonnet", name: "Sonnet", supportedEfforts: [.low, .high]),
         ProviderModel(id: "haiku", name: "Haiku", supportedEfforts: []),
@@ -122,6 +123,14 @@ struct SettingsStoreTests {
     await store.reload()
     #expect(store.settings?.pullMainWorktree == false)
     #expect(store.projects.first?.commands.setup == "make")
+  }
+
+  @Test func theChosenPermissionModeIsOfferedAlsoWhenTheProviderDoesNotListIt() async {
+    let manual = ProviderPermissionMode(id: "default", name: "Manual")
+    await connect()
+    #expect(store.permissionModes(of: .claude) == [manual])
+    await store.save(.permissionMode(.claude, "gone"))?.value
+    #expect(store.permissionModes(of: .claude) == [ProviderPermissionMode(id: "gone", name: "gone"), manual])
   }
 
   @Test func nothingIsChangedWithoutAServer() async {

@@ -16,6 +16,7 @@ import {
   parseQuotes,
   parseThreadMentions,
   type PermissionMode,
+  type ProviderPermissionMode,
   type ProviderKind,
   type ProviderModel,
   type ProviderSkill,
@@ -53,6 +54,7 @@ export interface GenerateTextInput {
 }
 
 export interface ProviderModelCatalog {
+  readonly permissionModes: ReadonlyArray<ProviderPermissionMode>;
   readonly models: ReadonlyArray<ProviderModel>;
   readonly defaultModelId: string | null;
   readonly defaultEffort: EffortLevel | null;

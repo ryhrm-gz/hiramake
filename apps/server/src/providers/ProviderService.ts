@@ -28,13 +28,14 @@ import {
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { CliAccess } from "../cli/CliAccess";
-import { limitMode } from "../cli/permissionModes";
+import { limitMode, type ProviderMode } from "../cli/permissionModes";
 import { Git, type WorkingTreeSnapshot } from "../git/Git";
 import { TurnCheckpoints } from "../git/TurnCheckpoints";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
 import { projectAdded } from "../projects/ProjectService";
 import { AntigravityAdapter } from "./AntigravityAdapter";
+import { SKIP_PERMISSIONS } from "./antigravityModes";
 import { ClaudeAdapter } from "./ClaudeAdapter";
 import type { DelegateOutcome, ProviderAdapter, TextGenerationFailed, TurnInput } from "./ProviderAdapter";
 
@@ -114,8 +115,10 @@ const newerAgentMode = (
   agentPermissionModeSeq[provider] > permissionModeSeq ? settings.agents[provider].permissionMode : null;
 
 /** The mode the thread's next turn runs in. */
-export const permissionModeOf = (workspace: WorkspaceState, thread: ThreadState): PermissionMode =>
-  newerAgentMode(workspace, thread) ?? thread.permissionMode ?? "default";
+export const permissionModeOf = (workspace: WorkspaceState, thread: ThreadState): ProviderMode => ({
+  provider: thread.provider,
+  mode: newerAgentMode(workspace, thread) ?? thread.permissionMode ?? "default",
+});
 
 /** Where a thread that starts in the folder `cwd` belongs, and the event that adds the folder if it is nothing yet. */
 const placeForThread = (workspace: WorkspaceState, cwd: string) => {
@@ -153,7 +156,7 @@ export class ProviderService extends Context.Service<
       readonly effort?: EffortLevel | undefined;
       readonly initialMessage?: OutgoingMessage | undefined;
       /** It gets a mode no freer than this one, whatever is set for the provider. */
-      readonly permissionModeLimit?: PermissionMode | undefined;
+      readonly permissionModeLimit?: ProviderMode | undefined;
       /** The thread it works for, whose agent gets its report, and what it is to do. */
       readonly delegation?: { readonly by: string; readonly title: string } | undefined;
     }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>;
@@ -353,7 +356,8 @@ export class ProviderService extends Context.Service<
           opened === null || by === undefined ? opened : { ...opened, delegated: { ownWorktree: by.cwd !== cwd } };
         const agentSettings = settings.agents[input.provider];
         const configuredMode = agentSettings.permissionMode;
-        const mode = limitMode(input.provider, configuredMode, input.permissionModeLimit ?? configuredMode);
+        const configured = { provider: input.provider, mode: configuredMode };
+        const mode = limitMode(configured, input.permissionModeLimit ?? configured);
         // "default" leaves it to the agent's own settings, which can be freer than the limit.
         const permissionMode = mode !== "default" || mode !== configuredMode ? mode : undefined;
         const model = input.model ?? (agentSettings.defaultModel || undefined);
@@ -723,7 +727,7 @@ export class ProviderService extends Context.Service<
               provider === "antigravity" &&
               thread !== undefined &&
               thread.activeTurnId !== null &&
-              (permissionMode === "bypassPermissions" || thread.permissionMode === "bypassPermissions")
+              (permissionMode === SKIP_PERMISSIONS || thread.permissionMode === SKIP_PERMISSIONS)
             ) {
               return;
             }
@@ -767,6 +771,7 @@ export class ProviderService extends Context.Service<
                 }),
                 onFailure: (err): ProviderCatalogEntry => ({
                   provider,
+                  permissionModes: [],
                   models: [],
                   defaultModelId: null,
                   defaultEffort: null,

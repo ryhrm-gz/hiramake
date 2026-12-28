@@ -12,7 +12,6 @@ import {
   ProviderEffortLevels,
   ProviderKinds,
   ProviderModelsResponse,
-  ProviderPermissionModes,
   ProviderUsage,
   PullRequestNotice,
   Settings,
@@ -47,7 +46,7 @@ test("the projects and the models in the fixture are the protocol's", () => {
 test("the fixture has every choice of the protocol", () => {
   const providers = ProviderKinds.map((provider) => [
     provider,
-    { permissionModes: ProviderPermissionModes[provider], effortLevels: ProviderEffortLevels[provider] },
+    { effortLevels: ProviderEffortLevels[provider] },
   ]);
   expect<unknown>(fixture.providers).toEqual(Object.fromEntries(providers));
 });

@@ -207,6 +207,15 @@ extension SettingsStore {
     settings?.agent(provider).visibleModels?.contains(model.id) ?? true
   }
 
+  /// The provider's modes, and the chosen one also when it is not among them, as before they are loaded.
+  public func permissionModes(of provider: ProviderKind) -> [ProviderPermissionMode] {
+    let modes = catalogs[provider]?.permissionModes ?? []
+    guard let chosen = settings?.agent(provider).permissionMode, !modes.contains(where: { $0.id == chosen }) else {
+      return modes
+    }
+    return [ProviderPermissionMode(id: chosen, name: chosen)] + modes
+  }
+
   /// The visible models, and the chosen one also when it is not among them.
   func defaultModels(of provider: ProviderKind) -> [ProviderModel] {
     let visible = (catalogs[provider]?.models ?? []).filter { isVisible($0, of: provider) }

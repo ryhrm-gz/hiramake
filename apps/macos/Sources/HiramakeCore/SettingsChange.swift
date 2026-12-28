@@ -7,7 +7,7 @@ public enum SettingsChange: Equatable, Sendable {
   case coAuthor(Bool)
   case branchPrefix(String)
   case naming(ModelChoice?)
-  case permissionMode(ProviderKind, PermissionMode)
+  case permissionMode(ProviderKind, String)
   case defaultModel(ProviderKind, String?)
   case defaultEffort(ProviderKind, EffortLevel?)
   /// A default model that is not visible any more goes with it.

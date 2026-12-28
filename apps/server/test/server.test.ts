@@ -1622,8 +1622,17 @@ test("provider models endpoint caches successful fetches and refreshProviderMode
     const first = yield* client.listProviderModels({});
     expect(fetchCount).toBe(1);
     const claude1 = first.providers.find((p) => p.provider === "claude");
+    expect(claude1?.permissionModes.map(({ id, name }) => [id, name])).toEqual([
+      ["default", "Manual"],
+      ["acceptEdits", "Accept edits"],
+      ["auto", "Auto"],
+      ["plan", "Plan"],
+      ["dontAsk", "Don't ask"],
+      ["bypassPermissions", "Bypass permissions"],
+    ]);
     expect(claude1).toEqual({
       provider: "claude",
+      permissionModes: expect.any(Array),
       defaultModelId: "default",
       defaultEffort: null,
       error: null,
@@ -1779,7 +1788,7 @@ test("a mode, model or effort Claude refuses leaves the thread as it was, with t
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: refusingQuery }))));
 });
 
-test("per-agent settings validate modes, trim visibleModels, and apply to new, active and stopped threads", async () => {
+test("per-agent settings trim visibleModels, and apply to new, active and stopped threads", async () => {
   const calls: Array<QuerySpyCall> = [];
   const modeUpdates: Array<PermissionMode> = [];
   const spyQuery = makeFakeQuery({
@@ -1790,14 +1799,6 @@ test("per-agent settings validate modes, trim visibleModels, and apply to new, a
   const program = Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
-
-    // Antigravity does not support dontAsk
-    const invalid = yield* Effect.flip(
-      client.updateSettings({
-        payload: { agents: { antigravity: { permissionMode: "dontAsk" } } },
-      }),
-    );
-    expect(invalid._tag).toBe("InvalidSettings");
 
     // visibleModels trims whitespace and deduplicates
     const updated = yield* client.updateSettings({

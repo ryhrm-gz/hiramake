@@ -13,7 +13,6 @@ import {
   ProviderEffortLevels,
   type ProviderKind,
   ProviderKinds,
-  ProviderPermissionModes,
   type Settings,
   type SettingsPatch,
   WorktreeCreationFailed,
@@ -402,12 +401,7 @@ export class WorktreeService extends Context.Service<
             for (const provider of ProviderKinds) {
               const patch = input.agents?.[provider];
               if (patch === undefined) continue;
-              const { permissionMode, defaultModel, defaultEffort, visibleModels } = patch;
-              if (permissionMode !== undefined && !ProviderPermissionModes[provider].includes(permissionMode)) {
-                return yield* new InvalidSettings({
-                  message: `権限モード「${permissionMode}」は ${provider} ではサポートされていません`,
-                });
-              }
+              const { defaultModel, defaultEffort, visibleModels } = patch;
               if (defaultEffort != null && !ProviderEffortLevels[provider].includes(defaultEffort)) {
                 return yield* unsupportedEffort(provider, defaultEffort);
               }

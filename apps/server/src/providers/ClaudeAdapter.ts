@@ -5,6 +5,7 @@ import {
   query as sdkQuery,
   type ModelInfo,
   type Options,
+  type PermissionMode as ClaudePermissionMode,
   type PermissionResult,
   type PermissionUpdate,
   type Query,
@@ -25,8 +26,9 @@ import {
   ContextUsage,
   type EffortLevel,
   isEffortLevel,
-  PermissionMode,
+  type PermissionMode,
   type ProviderModel,
+  type ProviderPermissionMode,
   type ProviderSkill,
 } from "@hiramake/protocol";
 import { MCP_SERVER_NAME, SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
@@ -96,7 +98,21 @@ interface Session {
 /** What Claude Code tells of a subagent's start and end, and of whether it is in the background. */
 type SubagentMessage = SDKTaskStartedMessage | SDKTaskUpdatedMessage | SDKTaskNotificationMessage;
 
-const isPermissionMode = Schema.is(PermissionMode);
+/** The SDK has no list of them to ask for. The names are those of Claude Code, the descriptions those of the SDK. */
+const CLAUDE_MODES: Record<ClaudePermissionMode, Omit<ProviderPermissionMode, "id">> = {
+  default: { name: "Manual", description: "Standard behavior, prompts for dangerous operations" },
+  acceptEdits: { name: "Accept edits", description: "Auto-accept file edit operations" },
+  auto: { name: "Auto", description: "Use a model classifier to approve/deny permission prompts" },
+  plan: { name: "Plan", description: "Planning mode, no actual tool execution" },
+  dontAsk: { name: "Don't ask", description: "Don't prompt for permissions, deny if not pre-approved" },
+  bypassPermissions: { name: "Bypass permissions", description: "Bypass all permission checks" },
+};
+const permissionModes: ReadonlyArray<ProviderPermissionMode> = Object.entries(CLAUDE_MODES).map(([id, mode]) => ({
+  id,
+  ...mode,
+}));
+/** Claude refuses one it does not have. */
+const toClaudeMode = (mode: PermissionMode) => mode as ClaudePermissionMode;
 const isSameContext = Schema.toEquivalence(Schema.NullOr(ContextUsage));
 
 /** Asks the SDK for a change, and fails with the reason it gives. */
@@ -334,7 +350,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                   threadId,
                   model: msg.model,
                   providerSessionId: msg.session_id,
-                  ...(isPermissionMode(msg.permissionMode) ? { permissionMode: msg.permissionMode } : {}),
+                  permissionMode: msg.permissionMode,
                 });
                 // An interrupt leaves what is unread, with which Claude has now gone on.
                 if (s.interruptRequested && s.unread.size > 0) runFork(interruptQuery(s));
@@ -545,7 +561,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               allowedTools: [SHOW_ARTIFACT_CALL],
               ...(model ? { model } : {}),
               ...(effort ? { effort } : {}),
-              ...(permissionMode ? { permissionMode } : {}),
+              ...(permissionMode ? { permissionMode: toClaudeMode(permissionMode) } : {}),
               allowDangerouslySkipPermissions: true,
               // Claude rejects setting both `resume` and `sessionId` (without `forkSession`).
               ...(lost
@@ -649,7 +665,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           permissionMode: PermissionMode,
         ) {
           const s = yield* get(threadId);
-          yield* request(() => s.query.setPermissionMode(permissionMode)).pipe(
+          yield* request(() => s.query.setPermissionMode(toClaudeMode(permissionMode))).pipe(
             Effect.matchEffect({
               onSuccess: () => emit({ _tag: "PermissionModeChanged", threadId, permissionMode }),
               onFailure: (reason) =>
@@ -904,7 +920,7 @@ function mapClaudeModels(raw: ReadonlyArray<ModelInfo>): ProviderModelCatalog {
     };
   });
   const defaultModelId = models.find((m) => m.id === "default")?.id ?? models[0]?.id ?? null;
-  return { models, defaultModelId, defaultEffort: null };
+  return { permissionModes, models, defaultModelId, defaultEffort: null };
 }
 
 /**

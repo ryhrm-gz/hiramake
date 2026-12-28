@@ -50,8 +50,21 @@ export const ProviderModel = Schema.Struct({
 });
 export type ProviderModel = typeof ProviderModel.Type;
 
+/** The provider's own id for one of its modes, such as `acceptEdits` of Claude's. Each has a `default`. */
+export const PermissionMode = Schema.NonEmptyString;
+export type PermissionMode = typeof PermissionMode.Type;
+
+/** A mode as the provider presents it. */
+export const ProviderPermissionMode = Schema.Struct({
+  id: PermissionMode,
+  name: Schema.String,
+  description: Schema.optional(Schema.String),
+});
+export type ProviderPermissionMode = typeof ProviderPermissionMode.Type;
+
 export const ProviderCatalogEntry = Schema.Struct({
   provider: ProviderKind,
+  permissionModes: Schema.Array(ProviderPermissionMode),
   models: Schema.Array(ProviderModel),
   defaultModelId: Schema.NullOr(Schema.String),
   defaultEffort: Schema.NullOr(EffortLevel),
@@ -131,21 +144,6 @@ export const ApprovalOption = Schema.Struct({
   description: Schema.optional(Schema.String),
 });
 export type ApprovalOption = typeof ApprovalOption.Type;
-
-export const PermissionMode = Schema.Literals([
-  "default",
-  "acceptEdits",
-  "bypassPermissions",
-  "plan",
-  "dontAsk",
-  "auto",
-]);
-export type PermissionMode = typeof PermissionMode.Type;
-
-export const ProviderPermissionModes: Record<ProviderKind, ReadonlyArray<PermissionMode>> = {
-  claude: ["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"],
-  antigravity: ["default", "acceptEdits", "auto", "plan", "bypassPermissions"],
-};
 
 /**
  * What the app has an agent do with git in a worktree: each is a message in one of its threads, a prompt the server has.

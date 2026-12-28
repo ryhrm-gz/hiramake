@@ -12,6 +12,7 @@ import { EventStore } from "../src/store/EventStore";
 import { ProviderService } from "../src/providers/ProviderService";
 import { AcpError, type AcpTransport, type AcpTransportFactory } from "../src/providers/AcpClient";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
+import { SKIP_PERMISSIONS } from "../src/providers/antigravityModes";
 import { openEvents } from "./events";
 import { testServer, testServices } from "./server";
 
@@ -57,6 +58,23 @@ interface RecordedSession {
   readonly sent: Array<Record<string, unknown>>;
   readonly emitUpdate: (update: Params) => void;
 }
+
+/** As Antigravity 1.6.4 lists them. */
+const availableModes = [
+  { id: "default", name: "Default", description: "Ask before edits and commands, per your permission settings." },
+  { id: "accept-edits", name: "Accept edits", description: "Approve file edits in the workspace without asking." },
+  { id: "auto", name: "Auto", description: "Approve edits and safe commands; ask before irreversible actions." },
+  { id: "plan", name: "Plan", description: "Plan carefully before executing a task." },
+];
+/** With the flag, which it leaves out. */
+const permissionModes = [
+  ...availableModes,
+  {
+    id: SKIP_PERMISSIONS,
+    name: "--dangerously-skip-permissions",
+    description: "Auto-approve all tool permission requests without prompting",
+  },
+];
 
 const makeFakeAcpTransportFactory = (hooks: FakeAcpHooks = {}) => {
   let callIndex = 0;
@@ -161,7 +179,7 @@ const makeFakeAcpTransportFactory = (hooks: FakeAcpHooks = {}) => {
             availableModels: hooks.availableModels ?? [{ modelId: "gemini-4-neon-high", name: "Gemini 4 Neon (High)" }],
             currentModelId: "gemini-4-neon-high",
           },
-          modes: { currentModeId: "default" },
+          modes: { currentModeId: "default", availableModes },
           ...(hooks.configOptions !== undefined ? { configOptions: hooks.configOptions } : {}),
         });
 
@@ -217,6 +235,10 @@ const makeFakeAcpTransportFactory = (hooks: FakeAcpHooks = {}) => {
             }
             case "session/set_mode": {
               const modeId = Predicate.isString(params.modeId) ? params.modeId : "default";
+              if (!availableModes.some(({ id }) => id === modeId)) {
+                pushIncoming({ jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown mode: ${modeId}` } });
+                return;
+              }
               hooks.onSetMode?.(currentCall, modeId);
               emitUpdate({ sessionUpdate: "current_mode_update", currentModeId: modeId });
               reply({});
@@ -753,7 +775,7 @@ test("antigravity: a message sent into a running turn joins it, which ends with 
   );
 });
 
-test("antigravity permissionMode maps modes, deduplicates echoed updates, rejects unsupported modes, and preserves across resume", async () => {
+test("antigravity permissionMode passes the agent's own modes, deduplicates echoed updates, rejects unsupported modes, and preserves across resume", async () => {
   const modeCalls: Array<{ call: number; modeId: string }> = [];
   const resumeParams: Array<unknown> = [];
   const modelCalls: Array<{ call: number; params: unknown }> = [];
@@ -768,7 +790,7 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
     Effect.gen(function* () {
       const thread = yield* openThread("/tmp/perm", {
         model: "gemini-4-hydrogen-medium",
-        permissionMode: "acceptEdits",
+        permissionMode: "accept-edits",
       });
       const { threadId, feed } = thread;
 
@@ -776,7 +798,7 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
       expect(ready).toMatchObject({
         _tag: "SessionReady",
         model: "gemini-4-hydrogen-medium",
-        permissionMode: "acceptEdits",
+        permissionMode: "accept-edits",
         providerSessionId: "acp-sess-1",
       });
       expect(modeCalls).toEqual([{ call: 1, modeId: "accept-edits" }]);
@@ -804,7 +826,7 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
         permissionMode: "auto",
       });
 
-      // Unsupported mode emits ProviderError
+      // A mode the agent refuses emits ProviderError
       const beforeErrIdx = feed.events.length;
       yield* setPermissionMode(threadId, "dontAsk");
       const errEv = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ProviderError", beforeErrIdx));
@@ -829,6 +851,21 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
         permissionMode: "auto",
         providerSessionId: "acp-sess-1",
       });
+    }),
+  );
+});
+
+test("an antigravity thread in a mode the agent does not have tells so, and asks as by default", async () => {
+  const { factory, spawnArgs } = makeFakeAcpTransportFactory();
+  await run(
+    factory,
+    Effect.gen(function* () {
+      const { feed } = yield* openThread("/tmp/unknown-mode", { permissionMode: "bypassPermissions" });
+      const error = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ProviderError"));
+      expect(error.message).toContain("Unknown mode: bypassPermissions");
+      const ready = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
+      expect(ready).toMatchObject({ permissionMode: "default" });
+      expect(spawnArgs).toEqual([["acp"]]);
     }),
   );
 });
@@ -942,7 +979,7 @@ test("claude and antigravity threads coexist concurrently in the same server", a
   );
 });
 
-test("antigravity starting in bypassPermissions passes --dangerously-skip-permissions, ignores internal mode updates, and preserves across resume", async () => {
+test("antigravity starting without permissions passes the flag, ignores internal mode updates, and preserves across resume", async () => {
   const modeCalls: Array<{ call: number; modeId: string }> = [];
   const { factory, recordedSessions, spawnArgs } = makeFakeAcpTransportFactory({
     onSetMode: (call, modeId) => modeCalls.push({ call, modeId }),
@@ -951,24 +988,24 @@ test("antigravity starting in bypassPermissions passes --dangerously-skip-permis
   await run(
     factory,
     Effect.gen(function* () {
-      const thread = yield* openThread("/tmp/bypass", { permissionMode: "bypassPermissions" });
+      const thread = yield* openThread("/tmp/bypass", { permissionMode: SKIP_PERMISSIONS });
       const { feed } = thread;
 
       const ready = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
       expect(ready).toMatchObject({
         _tag: "SessionReady",
-        permissionMode: "bypassPermissions",
+        permissionMode: SKIP_PERMISSIONS,
         providerSessionId: "acp-sess-1",
       });
       expect(spawnArgs).toEqual([["acp", "--dangerously-skip-permissions"]]);
       expect(modeCalls).toEqual([]);
 
-      // Internal ACP current_mode_update must not overwrite bypassPermissions
+      // Internal ACP current_mode_update must not overwrite the flag
       recordedSessions[0]!.emitUpdate({ sessionUpdate: "current_mode_update", currentModeId: "default" });
       yield* Effect.sleep("20 millis");
       expect(feed.events.filter((s) => s.event._tag === "PermissionModeChanged")).toEqual([]);
 
-      // Stop and resume preserves bypassPermissions and re-spawns with --dangerously-skip-permissions
+      // Stop and resume preserves the flag and re-spawns with it
       const ready2 = yield* stopAndResume(thread);
 
       expect(spawnArgs).toEqual([
@@ -978,14 +1015,14 @@ test("antigravity starting in bypassPermissions passes --dangerously-skip-permis
       expect(modeCalls).toEqual([]);
       expect(ready2).toMatchObject({
         _tag: "SessionReady",
-        permissionMode: "bypassPermissions",
+        permissionMode: SKIP_PERMISSIONS,
         providerSessionId: "acp-sess-1",
       });
     }),
   );
 });
 
-test("antigravity mid-session setPermissionMode restarts process to toggle bypassPermissions, preserves model, and runs turns", async () => {
+test("antigravity mid-session setPermissionMode restarts process to toggle --dangerously-skip-permissions, preserves model, and runs turns", async () => {
   const closedCalls: Array<number> = [];
   const resumeParams: Array<unknown> = [];
   const modelCalls: Array<{ call: number; params: unknown }> = [];
@@ -1014,16 +1051,16 @@ test("antigravity mid-session setPermissionMode restarts process to toggle bypas
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
       expect(spawnArgs).toEqual([["acp"]]);
 
-      // Switch default -> bypassPermissions (restarts with --dangerously-skip-permissions)
+      // Switch default -> --dangerously-skip-permissions (restarts with the flag)
       const beforeBypassIdx = feed.events.length;
-      yield* setPermissionMode(threadId, "bypassPermissions");
+      yield* setPermissionMode(threadId, SKIP_PERMISSIONS);
       const bypassChanged = yield* Effect.promise(() =>
         feed.waitFor((e) => e._tag === "PermissionModeChanged", beforeBypassIdx),
       );
       expect(bypassChanged).toEqual({
         _tag: "PermissionModeChanged",
         threadId,
-        permissionMode: "bypassPermissions",
+        permissionMode: SKIP_PERMISSIONS,
       });
       expect(closedCalls).toEqual([1]);
       expect(spawnArgs).toEqual([["acp"], ["acp", "--dangerously-skip-permissions"]]);
@@ -1033,16 +1070,16 @@ test("antigravity mid-session setPermissionMode restarts process to toggle bypas
       const done1 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turn1Idx));
       expect(done1.status).toBe("completed");
 
-      // Switch bypassPermissions -> acceptEdits (restarts without --dangerously-skip-permissions and sets accept-edits)
+      // Switch --dangerously-skip-permissions -> accept-edits (restarts without the flag and sets accept-edits)
       const beforeAcceptIdx = feed.events.length;
-      yield* setPermissionMode(threadId, "acceptEdits");
+      yield* setPermissionMode(threadId, "accept-edits");
       const acceptChanged = yield* Effect.promise(() =>
         feed.waitFor((e) => e._tag === "PermissionModeChanged", beforeAcceptIdx),
       );
       expect(acceptChanged).toEqual({
         _tag: "PermissionModeChanged",
         threadId,
-        permissionMode: "acceptEdits",
+        permissionMode: "accept-edits",
       });
       expect(closedCalls).toEqual([1, 2]);
       expect(spawnArgs).toEqual([["acp"], ["acp", "--dangerously-skip-permissions"], ["acp"]]);
@@ -1058,12 +1095,12 @@ test("antigravity mid-session setPermissionMode restarts process to toggle bypas
       expect(modeCalls).toEqual([{ call: 3, modeId: "accept-edits" }]);
 
       const turn2Idx = feed.events.length;
-      yield* client.sendTurn({ params: { threadId }, payload: { text: "turn in acceptEdits" } });
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "turn in accept-edits" } });
       const done2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turn2Idx));
       expect(done2.status).toBe("completed");
       expect(promptCalls).toEqual([
         { callIndex: 2, text: "turn in bypass" },
-        { callIndex: 3, text: "turn in acceptEdits" },
+        { callIndex: 3, text: "turn in accept-edits" },
       ]);
       // Must not emit ThreadStopped during intentional restart
       expect(feed.events.filter((s) => s.event._tag === "ThreadStopped")).toEqual([]);
@@ -1071,7 +1108,7 @@ test("antigravity mid-session setPermissionMode restarts process to toggle bypas
   );
 });
 
-test("antigravity toggling bypassPermissions while a turn is running emits ProviderError without aborting the turn", async () => {
+test("antigravity toggling --dangerously-skip-permissions while a turn is running emits ProviderError without aborting the turn", async () => {
   const turn = Promise.withResolvers<void>();
 
   const { factory, spawnArgs } = makeFakeAcpTransportFactory({
@@ -1091,7 +1128,7 @@ test("antigravity toggling bypassPermissions while a turn is running emits Provi
       yield* client.sendTurn({ params: { threadId }, payload: { text: "slow turn" } });
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "MessageDelta"));
 
-      yield* setPermissionMode(threadId, "bypassPermissions");
+      yield* setPermissionMode(threadId, SKIP_PERMISSIONS);
       const errEv = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ProviderError"));
       expect(errEv.message).toContain("応答の実行中");
       expect(spawnArgs).toEqual([["acp"]]);
@@ -1181,6 +1218,7 @@ test("antigravity listProviderModels parses availableModels/currentModelId and c
       const agy = res.providers.find((p) => p.provider === "antigravity");
       expect(agy).toEqual({
         provider: "antigravity",
+        permissionModes,
         defaultModelId: "gemini-4-neon-high",
         defaultEffort: null,
         error: null,
@@ -1227,9 +1265,9 @@ test("antigravity mid-session setModel emits ModelChanged, blocks while running,
       turn.resolve();
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
-      // Restarting via bypassPermissions preserves the switched model
+      // Restarting via --dangerously-skip-permissions preserves the switched model
       const beforeBypass = feed.events.length;
-      yield* setPermissionMode(threadId, "bypassPermissions");
+      yield* setPermissionMode(threadId, SKIP_PERMISSIONS);
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "PermissionModeChanged", beforeBypass));
 
       // Stop and resume preserves the switched model
@@ -1327,6 +1365,7 @@ test("antigravity configOptions separates base models and thought_level, clamps 
       const agy = catalogRes.providers.find((p) => p.provider === "antigravity");
       expect(agy).toEqual({
         provider: "antigravity",
+        permissionModes,
         defaultModelId: "gemini-4-neon",
         defaultEffort: "high",
         error: null,

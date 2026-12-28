@@ -13,27 +13,8 @@ public enum ProviderKind: String, Codable, CodingKeyRepresentable, CaseIterable,
     }
   }
 
-  public var permissionModes: [PermissionMode] {
-    PermissionMode.allCases.filter { self != .antigravity || $0 != .dontAsk }
-  }
-
   public var effortLevels: [EffortLevel] {
     EffortLevel.allCases.filter { self != .antigravity || $0 != .max }
-  }
-}
-
-public enum PermissionMode: String, Codable, CaseIterable, Sendable {
-  case `default`, acceptEdits, auto, plan, dontAsk, bypassPermissions
-
-  public var label: String {
-    switch self {
-    case .default: "default — ツール実行前に確認"
-    case .acceptEdits: "acceptEdits — 編集を自動許可"
-    case .auto: "auto — モデルが自動判定"
-    case .plan: "plan — プランのみ"
-    case .dontAsk: "dontAsk — 未許可ツールを拒否"
-    case .bypassPermissions: "bypassPermissions — すべての確認をスキップ"
-    }
   }
 }
 
@@ -75,7 +56,8 @@ public struct ModelChoice: Codable, Equatable, Sendable {
 }
 
 public struct AgentSettings: Decodable, Equatable, Sendable {
-  public var permissionMode = PermissionMode.default
+  /// The provider's own id for it.
+  public var permissionMode = "default"
   public var defaultModel: String?
   public var defaultEffort: EffortLevel?
   /// Those offered in the prompt's model menu; nil for all.
@@ -155,9 +137,17 @@ public struct ProviderModel: Decodable, Equatable, Identifiable, Sendable {
   public var supportedEfforts: [EffortLevel]?
 }
 
-/// The models a provider has.
+/// A permission mode as the provider presents it.
+public struct ProviderPermissionMode: Decodable, Equatable, Identifiable, Sendable {
+  public let id: String
+  public let name: String
+  public var description: String?
+}
+
+/// The models and the permission modes a provider has.
 public struct ProviderCatalog: Decodable, Equatable, Sendable {
   public let provider: ProviderKind
+  public var permissionModes: [ProviderPermissionMode]
   public var models: [ProviderModel]
   public var defaultModelId: String?
   /// Why there are none.

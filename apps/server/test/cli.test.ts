@@ -529,10 +529,21 @@ test("work is not handed on, nor from a terminal, nor without end", () =>
     }),
   ));
 
-test("a mode that a provider lacks gives way to the next that is not freer", () => {
-  expect(limitMode("claude", "acceptEdits", "auto")).toBe("acceptEdits");
-  expect(limitMode("claude", "bypassPermissions", "auto")).toBe("auto");
-  expect(limitMode("antigravity", "bypassPermissions", "dontAsk")).toBe("plan");
+test("a mode freer than the limit gives way to the provider's freest that is not", () => {
+  const claude = (mode: PermissionMode) => ({ provider: "claude", mode }) as const;
+  const antigravity = (mode: PermissionMode) => ({ provider: "antigravity", mode }) as const;
+  expect(limitMode(claude("acceptEdits"), claude("auto"))).toBe("acceptEdits");
+  expect(limitMode(claude("bypassPermissions"), claude("auto"))).toBe("auto");
+  expect(limitMode(antigravity("--dangerously-skip-permissions"), claude("dontAsk"))).toBe("plan");
+  expect(limitMode(antigravity("--dangerously-skip-permissions"), claude("acceptEdits"))).toBe("accept-edits");
+  expect(limitMode(claude("auto"), antigravity("accept-edits"))).toBe("acceptEdits");
+});
+
+test("a mode that is not known passes to no other thread but one in the same mode", () => {
+  const unknown = { provider: "antigravity", mode: "new" } as const;
+  expect(limitMode(unknown, unknown)).toBe("new");
+  expect(limitMode(unknown, { provider: "claude", mode: "bypassPermissions" })).toBe("--dangerously-skip-permissions");
+  expect(limitMode({ provider: "claude", mode: "auto" }, unknown)).toBe("plan");
 });
 
 test("in a terminal a project is found by name or folder, and one of two of the same name only by folder", () =>

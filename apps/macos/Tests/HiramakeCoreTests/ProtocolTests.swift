@@ -6,7 +6,6 @@ import Testing
 /// The server's settings as `test/protocol.test.ts` has checked them against the protocol.
 private struct Fixture: Decodable {
   struct Provider: Decodable {
-    let permissionModes: Set<PermissionMode>
     let effortLevels: [EffortLevel]
   }
   struct Catalog: Decodable { let providers: [ProviderCatalog] }
@@ -34,7 +33,7 @@ private let changes: [SettingsChange] = [
   .branchPrefix("me/"),
   .naming(ModelChoice(provider: .claude)),
   .naming(nil),
-  .permissionMode(.claude, .bypassPermissions),
+  .permissionMode(.claude, "bypassPermissions"),
   .defaultEffort(.claude, .medium),
   .visibleModels(.claude, ["haiku"], clearsDefaultModel: true),
   .defaultModel(.antigravity, nil),
@@ -69,7 +68,6 @@ private let changes: [SettingsChange] = [
   let fixture = try JSONDecoder().decode(Fixture.self, from: Fixture.data)
   #expect(Set(fixture.providers.keys) == Set(ProviderKind.allCases))
   for (provider, choices) in fixture.providers {
-    #expect(Set(provider.permissionModes) == choices.permissionModes)
     #expect(provider.effortLevels == choices.effortLevels)
   }
 }
@@ -86,6 +84,11 @@ private let changes: [SettingsChange] = [
     ])
   #expect(fixture.projects.map(\.name) == ["app", "Website"])
   let claude = try #require(fixture.catalog.providers.first)
+  #expect(
+    claude.permissionModes == [
+      ProviderPermissionMode(id: "default", name: "Manual", description: "Prompts"),
+      ProviderPermissionMode(id: "plan", name: "Plan"),
+    ])
   #expect(claude.efforts(of: nil) == [.low, .high])
   #expect(claude.efforts(of: "claude-sonnet") == [.low, .high])
   #expect(claude.efforts(of: "haiku") == [])
