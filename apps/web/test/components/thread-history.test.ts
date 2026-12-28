@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { defaultSettings } from "@hiramake/protocol";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
@@ -44,7 +43,6 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       [latest.threadId, latest],
       [kept.threadId, kept],
     ]),
-    settings: { ...defaultSettings, deleteThreadsWithWorktree: false },
     naming: { threadIds: ["t-recent"], worktreeIds: [] },
   });
   const entry = worktreesForProject(workspace, makeProject("/Users/me/hiramake"))[0]!;

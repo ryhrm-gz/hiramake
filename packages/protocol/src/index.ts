@@ -725,8 +725,8 @@ export const WorktreeBranchRenamed = Schema.TaggedStruct("WorktreeBranchRenamed"
 export const hasInitialBranch = ({ path, branch }: { readonly path: string; readonly branch: string }): boolean =>
   path.split("/").at(-1) === branch;
 /**
- * A worktree's folder was removed. Its threads are removed too (ThreadDeleted)
- * unless the `deleteThreadsWithWorktree` setting is off; kept threads are read-only.
+ * A worktree's folder was removed. Its threads stay, read-only, unless the
+ * `deleteThreadsWithWorktree` setting is on, which removes them too (ThreadDeleted).
  */
 export const WorktreeRemoved = Schema.TaggedStruct("WorktreeRemoved", {
   worktreeId: Schema.String,
@@ -818,7 +818,7 @@ export type Settings = typeof Settings.Type;
 
 export const defaultSettings: Settings = {
   worktreeRoot: null,
-  deleteThreadsWithWorktree: true,
+  deleteThreadsWithWorktree: false,
   deleteBranchWithWorktree: true,
   pullMainWorktree: true,
   coAuthor: false,

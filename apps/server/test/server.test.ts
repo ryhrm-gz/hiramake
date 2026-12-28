@@ -1376,7 +1376,7 @@ test("createWorktree lays out <root>/<project>/<worktree>, separates same-named 
   }
 });
 
-test("removeWorktree deletes its threads and branch by default, keeps them when the settings are off, and tolerates a folder removed by hand", async () => {
+test("removeWorktree deletes its threads and branch when the settings are on, keeps them when they are off, and tolerates a folder removed by hand", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-worktree-remove-test-"));
   const root = join(dir, "worktrees");
   const repo = makeRepo(join(dir, "app"));
@@ -1392,6 +1392,8 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
       const wtA = yield* client.createWorktree({ payload: { projectCwd: repo } });
       const wtB = yield* client.createWorktree({ payload: { projectCwd: repo } });
       const wtC = yield* client.createWorktree({ payload: { projectCwd: repo } });
+
+      yield* client.updateSettings({ payload: { deleteThreadsWithWorktree: true } });
 
       // A running session in wt-a, uncommitted work in it, and a thread in the project folder
       const { threadId: threadA } = yield* client.startThread({ payload: { provider: "claude", cwd: wtA.path } });
@@ -1432,7 +1434,6 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
       });
       expect(updated.settings).toEqual({
         ...defaultSettings,
-        deleteThreadsWithWorktree: false,
         deleteBranchWithWorktree: false,
       });
       const { threadId: threadB } = yield* client.startThread({ payload: { provider: "claude", cwd: wtB.path } });
@@ -1746,7 +1747,6 @@ test("setModel and setEffort update an active thread, are refused in a running t
 
       yield* client.addProject({ payload: { cwd: repo } });
       const wt = yield* client.createWorktree({ payload: { projectCwd: repo } });
-      yield* client.updateSettings({ payload: { deleteThreadsWithWorktree: false } });
       const { threadId: wtThread } = yield* client.startThread({ payload: { provider: "claude", cwd: wt.path } });
       yield* client.removeWorktree({ query: { path: wt.path } });
       for (const change of setBoth(wtThread, "sonnet", "low")) {
@@ -2027,6 +2027,7 @@ test("files sent with a message reach Claude, show in the log, and go away with 
     ]);
     expect(readFileSync(pagePath, "utf8")).toBe("hello");
 
+    yield* client.updateSettings({ payload: { deleteThreadsWithWorktree: true } });
     yield* client.removeWorktree({ query: { path: cwd } });
     expect(existsSync(pagePath)).toBe(false);
     const gone = yield* Effect.promise(() => fetch(`${base}/attachments/${image.id}`));

@@ -792,41 +792,41 @@ test("projects worktree removal: deleted threads vanish, kept threads are archiv
       provider: "claude",
       cwd: "/Users/me/hiramake",
     }),
-    // Worktree a: threads deleted (the default)
-    ev(7, { _tag: "ThreadDeleted", threadId: "t-a" }),
-    ev(8, { _tag: "WorktreeRemoved", worktreeId: "wa" }),
-    // Worktree b: threads kept
-    ev(9, { _tag: "SettingsUpdated", deleteThreadsWithWorktree: false }),
+    // Worktree a: threads kept (the default)
+    ev(7, { _tag: "WorktreeRemoved", worktreeId: "wa" }),
+    // Worktree b: threads deleted
+    ev(8, { _tag: "SettingsUpdated", deleteThreadsWithWorktree: true }),
+    ev(9, { _tag: "ThreadDeleted", threadId: "t-b" }),
     ev(10, { _tag: "WorktreeRemoved", worktreeId: "wb" }),
   ]);
 
-  expect(s1.threads.has("t-a")).toBe(false);
+  expect(s1.threads.has("t-b")).toBe(false);
   expect(s1.settings).toEqual({
     ...defaultSettings,
-    deleteThreadsWithWorktree: false,
+    deleteThreadsWithWorktree: true,
   });
   const project = s1.projects.get("p1")!;
   expect(worktreesForProject(s1, project).map(worktreeLabel)).toEqual(["main"]);
-  expect(findWorktree(s1, "/wt/hiramake/b")).toBeUndefined();
+  expect(findWorktree(s1, "/wt/hiramake/a")).toBeUndefined();
 
-  const kept = s1.threads.get("t-b")!;
+  const kept = s1.threads.get("t-a")!;
   expect(isThreadArchived(s1, kept)).toBe(true);
   expect(isThreadVisible(s1, kept)).toBe(true);
   const root = worktreesForProject(s1, project)[0]!;
-  expect(historyForWorktree(s1, root).map((t) => t.threadId)).toEqual(["t-root", "t-b"]);
+  expect(historyForWorktree(s1, root).map((t) => t.threadId)).toEqual(["t-root", "t-a"]);
   expect(threadsForWorktree(s1, root).map((t) => t.threadId)).toEqual(["t-root"]);
   expect(threadsForProject(s1, project).map((t) => t.threadId)).toEqual(["t-root"]);
 
   // Another worktree made at the same path starts without them
   const s2 = applyStoredEvent(
     s1,
-    ev(11, { _tag: "WorktreeCreated", worktreeId: "wc", projectId: "p1", path: "/wt/hiramake/b", branch: "b" }),
+    ev(11, { _tag: "WorktreeCreated", worktreeId: "wc", projectId: "p1", path: "/wt/hiramake/a", branch: "a" }),
   );
-  const again = findWorktree(s2, "/wt/hiramake/b")!;
+  const again = findWorktree(s2, "/wt/hiramake/a")!;
   expect(again.worktreeId).toBe("wc");
   expect(historyForWorktree(s2, again)).toEqual([]);
   expect(isThreadArchived(s2, kept)).toBe(true);
-  expect(historyForWorktree(s2, root).map((t) => t.threadId)).toEqual(["t-root", "t-b"]);
+  expect(historyForWorktree(s2, root).map((t) => t.threadId)).toEqual(["t-root", "t-a"]);
 });
 
 test("projects ApprovalRequested.options onto pendingApprovals", () => {

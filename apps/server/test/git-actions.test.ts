@@ -176,8 +176,7 @@ test("sends nothing in a thread that is gone, or whose worktree is", async () =>
   await run(
     makeClaude().queryFn,
     Effect.gen(function* () {
-      const { path, removeWorktree, sendGitAction, startThread, updateSettings } = yield* openWorktree(makeRepo());
-      yield* updateSettings({ payload: { deleteThreadsWithWorktree: false } });
+      const { path, removeWorktree, sendGitAction, startThread } = yield* openWorktree(makeRepo());
       const { threadId } = yield* startThread({ payload: { provider: "claude", cwd: path } });
       yield* removeWorktree({ query: { path } });
       const send = (threadId: string) => sendGitAction({ params: { threadId }, payload: { action: "commit" } });

@@ -432,7 +432,6 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
       ["/Users/me/wt/old", { ...makeWorktree("/Users/me/wt/old", "/Users/me/hiramake", "old"), removed: true }],
     ]),
     threads: new Map([[kept.threadId, kept]]),
-    settings: { ...defaultSettings, deleteThreadsWithWorktree: false },
   });
 
   Effect.gen(function* () {

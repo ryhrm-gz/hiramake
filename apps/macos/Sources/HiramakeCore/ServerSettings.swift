@@ -67,7 +67,7 @@ public struct AgentSettings: Decodable, Equatable, Sendable {
 public struct ServerSettings: Decodable, Equatable, Sendable {
   /// Nil for the server's default.
   public var worktreeRoot: String?
-  public var deleteThreadsWithWorktree = true
+  public var deleteThreadsWithWorktree = false
   public var deleteBranchWithWorktree = true
   public var pullMainWorktree = true
   /// Whether the agents' commits name hiramake as their co-author.

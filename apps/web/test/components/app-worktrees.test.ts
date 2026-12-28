@@ -45,6 +45,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
     projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
     worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login")]]),
     threads: new Map([[thread.threadId, thread]]),
+    settings: { ...defaultSettings, deleteThreadsWithWorktree: true },
   });
 
   Effect.gen(function* () {
@@ -118,7 +119,7 @@ test("App shows a worktree deletion failure and keeps the worktree, with its ban
     expect(s.pending[0]?.command.args).toEqual({
       branch: "feat/login",
       threadCount: 0,
-      deleteThreads: true,
+      deleteThreads: false,
       deleteBranch: true,
       merged: false,
     });

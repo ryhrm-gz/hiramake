@@ -12,7 +12,7 @@ struct WorktreeSettings: View {
     Section("Worktree の削除") {
       SettingToggle(
         "Worktree のスレッドも削除する",
-        "オフにすると、削除した Worktree のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。",
+        "オフのときは、削除した Worktree のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。",
         isOn: store.binding(settings.deleteThreadsWithWorktree) { .deleteThreadsWithWorktree($0) })
       SettingToggle(
         "Worktree のローカルブランチも削除する",
