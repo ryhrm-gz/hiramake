@@ -12,7 +12,10 @@ export const HRMK_INSTRUCTIONS = `You are running in hiramake, an app that runs 
 - To look is always fine: \`hrmk status\`, \`hrmk project list\`, \`hrmk worktree list\`, \`hrmk thread list\`, \`hrmk thread read\`.
 - When the user is better served by seeing something than by reading about it, such as a chart, a diagram or a mockup, show it in your reply with the \`${SHOW_ARTIFACT}\` tool of the \`${MCP_SERVER_NAME}\` MCP server.`;
 
-/** For Antigravity, which does not name itself in its commits as Claude Code does. */
-export const ANTIGRAVITY_CO_AUTHOR = `When you make a git commit, end its message with this trailer, after a blank line, unless the user or the repository's own rules say otherwise:
+/** The trailer of the commits an agent makes, in place of one that names the agent. */
+export const CO_AUTHOR = "Co-Authored-By: hiramake <noreply@hiramake.com>";
 
-Co-Authored-By: Antigravity <noreply@antigravity.google>`;
+/** For Antigravity, which has no setting for the trailer as Claude Code does. */
+export const CO_AUTHOR_INSTRUCTIONS = `When you make a git commit, end its message with this trailer, after a blank line, unless the user or the repository's own rules say otherwise:
+
+${CO_AUTHOR}`;

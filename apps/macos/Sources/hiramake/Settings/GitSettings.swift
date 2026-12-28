@@ -8,8 +8,8 @@ struct GitSettings: View {
   var body: some View {
     Section("コミット") {
       SettingToggle(
-        "エージェントを Co-Author に入れる",
-        "エージェントが作るコミットのメッセージに Co-Authored-By の行を付けます。変更は新しいスレッドから反映されます。",
+        "hiramake を Co-Author に入れる",
+        "エージェントが作るコミットのメッセージに、hiramake の Co-Authored-By の行を付けます。オフのときは、エージェント自身の名前も入れません。変更は新しいスレッドから反映されます。",
         isOn: store.binding(settings.coAuthor) { .coAuthor($0) })
     }
     Section("ブランチ") {

@@ -804,7 +804,7 @@ export const Settings = Schema.Struct({
    * changes of its own.
    */
   pullMainWorktree: Schema.Boolean,
-  /** Whether an agent names itself in the commits it makes, as their co-author. */
+  /** Whether the commits an agent makes name hiramake as their co-author. Without it they name none. */
   coAuthor: Schema.Boolean,
   /** Put before the name that a worktree's branch gets after the first prompt. It ends with a slash, or is empty for none. */
   branchPrefix: Schema.String,
@@ -821,7 +821,7 @@ export const defaultSettings: Settings = {
   deleteThreadsWithWorktree: true,
   deleteBranchWithWorktree: true,
   pullMainWorktree: true,
-  coAuthor: true,
+  coAuthor: false,
   branchPrefix: "hiramake/",
   branchNaming: null,
   threadNaming: null,

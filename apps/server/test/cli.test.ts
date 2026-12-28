@@ -128,14 +128,17 @@ const run = <A, E>(
   return Effect.runPromise(effect(claude).pipe(Effect.scoped, Effect.provide(layer)) as Effect.Effect<A, E>);
 };
 
-test("Claude names itself in its commits unless the settings say otherwise", () =>
+test("Claude names hiramake in its commits if the settings say so, and else nobody", () =>
   run(({ sessions }) =>
     Effect.gen(function* () {
       const repo = yield* setup();
       yield* userThread(repo);
-      yield* (yield* WorktreeService).updateSettings({ coAuthor: false });
+      yield* (yield* WorktreeService).updateSettings({ coAuthor: true });
       yield* userThread(repo);
-      expect(sessions.map(({ options }) => options.settings)).toEqual([undefined, { attribution: { commit: "" } }]);
+      expect(sessions.map(({ options }) => options.settings)).toEqual([
+        { attribution: { commit: "" } },
+        { attribution: { commit: "Co-Authored-By: hiramake <noreply@hiramake.com>" } },
+      ]);
     }),
   ));
 

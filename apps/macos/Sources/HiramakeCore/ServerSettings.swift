@@ -88,8 +88,8 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   public var deleteThreadsWithWorktree = true
   public var deleteBranchWithWorktree = true
   public var pullMainWorktree = true
-  /// Whether the agents name themselves in their commits.
-  public var coAuthor = true
+  /// Whether the agents' commits name hiramake as their co-author.
+  public var coAuthor = false
   /// Put before the names that worktrees' branches are given.
   public var branchPrefix = "hiramake/"
   /// Nil leaves it to the thread's own model.

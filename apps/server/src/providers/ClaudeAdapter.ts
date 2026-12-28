@@ -30,7 +30,7 @@ import {
   type ProviderSkill,
 } from "@hiramake/protocol";
 import { MCP_SERVER_NAME, SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
-import { HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
+import { CO_AUTHOR, HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
 import { EventStore } from "../store/EventStore";
 import { type ClaudeCli, makeClaudeCli } from "./ClaudeCli";
 import {
@@ -525,8 +525,10 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 ...environment,
               },
               systemPrompt: HRMK_INSTRUCTIONS,
-              // Claude Code names Claude by itself, unless the user's own settings say otherwise.
-              ...(coAuthor ? {} : { settings: { attribution: { commit: "" } } }),
+              // Claude Code would name Claude by itself.
+              settings: { attribution: { commit: coAuthor ? CO_AUTHOR : "" } },
+              // Over stdin it would take a newer Claude Code than the user may have.
+              settingsDelivery: "argv",
               mcpServers: {
                 [MCP_SERVER_NAME]: {
                   type: "http",

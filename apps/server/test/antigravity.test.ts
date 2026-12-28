@@ -1450,7 +1450,7 @@ test("antigravity links the files and folders a message mentions that exist", as
   }
 });
 
-test("antigravity is told to name itself in its commits unless the settings say otherwise", async () => {
+test("antigravity is told to name hiramake in its commits only if the settings say so", async () => {
   const { factory, recordedSessions } = makeFakeAcpTransportFactory();
   await run(
     factory,
@@ -1464,7 +1464,7 @@ test("antigravity is told to name itself in its commits unless the settings say 
       const told = recordedSessions
         .flatMap((session) => session.sent)
         .filter((m) => m.method === "session/prompt")
-        .map((m) => JSON.stringify(m.params).includes("Co-Authored-By: Antigravity"));
+        .map((m) => JSON.stringify(m.params).includes("Co-Authored-By: hiramake"));
       expect(told).toEqual([true, false]);
     }),
   );
