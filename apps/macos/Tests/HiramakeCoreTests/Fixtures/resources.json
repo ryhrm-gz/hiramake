@@ -1,0 +1,280 @@
+{
+  "read": {
+    "worktrees": [
+      {
+        "path": "/code/app",
+        "label": "main",
+        "project": "app"
+      },
+      {
+        "path": "/wt/search",
+        "label": "検索を追加",
+        "project": "app"
+      },
+      {
+        "path": "/wt/quiet",
+        "label": "quiet",
+        "project": "app"
+      }
+    ],
+    "threads": [
+      {
+        "threadId": "t3",
+        "title": "残したサーバー",
+        "provider": "antigravity",
+        "path": null,
+        "status": "stopped"
+      },
+      {
+        "threadId": "t2",
+        "title": "全文検索を追加",
+        "provider": "claude",
+        "path": "/wt/search",
+        "status": "running"
+      },
+      {
+        "threadId": "t1",
+        "title": "文字をそろえる",
+        "provider": "claude",
+        "path": "/code/app",
+        "status": "idle"
+      }
+    ],
+    "processes": [
+      {
+        "pid": 100,
+        "parentPid": null,
+        "startedAt": "1000",
+        "name": "hiramake",
+        "args": "",
+        "owner": {
+          "_tag": "App",
+          "part": "window"
+        },
+        "usage": {
+          "cpuPercent": 1.5,
+          "memoryBytes": 100663296
+        }
+      },
+      {
+        "pid": 101,
+        "parentPid": 100,
+        "startedAt": "1010",
+        "name": "hiramake-server",
+        "args": "--web web",
+        "owner": {
+          "_tag": "App",
+          "part": "server"
+        },
+        "usage": {
+          "cpuPercent": 2,
+          "memoryBytes": 155189248
+        }
+      },
+      {
+        "pid": 110,
+        "parentPid": null,
+        "startedAt": "1100",
+        "name": "com.apple.WebKit.WebContent",
+        "args": "",
+        "owner": {
+          "_tag": "App",
+          "part": "helper"
+        },
+        "usage": {
+          "cpuPercent": 6.5,
+          "memoryBytes": 222298112
+        }
+      },
+      {
+        "pid": 200,
+        "parentPid": 101,
+        "startedAt": "2000",
+        "name": "claude",
+        "args": "--output-format stream-json",
+        "owner": {
+          "_tag": "Thread",
+          "threadId": "t2"
+        },
+        "usage": {
+          "cpuPercent": 18.5,
+          "memoryBytes": 432013312
+        }
+      },
+      {
+        "pid": 201,
+        "parentPid": 200,
+        "startedAt": "2010",
+        "name": "zsh",
+        "args": "-c bun test",
+        "owner": {
+          "_tag": "Thread",
+          "threadId": "t2"
+        },
+        "usage": {
+          "cpuPercent": 0,
+          "memoryBytes": 2097152
+        }
+      },
+      {
+        "pid": 202,
+        "parentPid": 201,
+        "startedAt": "2020",
+        "name": "bun",
+        "args": "test",
+        "owner": {
+          "_tag": "Thread",
+          "threadId": "t2"
+        },
+        "usage": {
+          "cpuPercent": 243.75,
+          "memoryBytes": 1405091840
+        }
+      },
+      {
+        "pid": 203,
+        "parentPid": null,
+        "startedAt": "2030",
+        "name": "node",
+        "args": "dev.js",
+        "owner": {
+          "_tag": "Thread",
+          "threadId": "t2"
+        },
+        "usage": {
+          "cpuPercent": 0.5,
+          "memoryBytes": 62914560
+        }
+      },
+      {
+        "pid": 210,
+        "parentPid": 101,
+        "startedAt": "2100",
+        "name": "claude",
+        "args": "--output-format stream-json",
+        "owner": {
+          "_tag": "Thread",
+          "threadId": "t1"
+        },
+        "usage": {
+          "cpuPercent": 0.25,
+          "memoryBytes": 405798912
+        }
+      },
+      {
+        "pid": 220,
+        "parentPid": null,
+        "startedAt": "2200",
+        "name": "node",
+        "args": "server.js",
+        "owner": {
+          "_tag": "Thread",
+          "threadId": "t3"
+        },
+        "usage": {
+          "cpuPercent": 0.5,
+          "memoryBytes": 67108864
+        }
+      },
+      {
+        "pid": 300,
+        "parentPid": 101,
+        "startedAt": "3000",
+        "name": "zsh",
+        "args": "",
+        "owner": {
+          "_tag": "Terminal",
+          "terminalId": "terminal-1",
+          "cwd": "/code/app",
+          "run": null
+        },
+        "usage": {
+          "cpuPercent": 0,
+          "memoryBytes": 4194304
+        }
+      },
+      {
+        "pid": 301,
+        "parentPid": 300,
+        "startedAt": "3010",
+        "name": "node",
+        "args": "rsbuild dev",
+        "owner": {
+          "_tag": "Terminal",
+          "terminalId": "terminal-1",
+          "cwd": "/code/app",
+          "run": null
+        },
+        "usage": {
+          "cpuPercent": 4.5,
+          "memoryBytes": 299892736
+        }
+      },
+      {
+        "pid": 302,
+        "parentPid": 300,
+        "startedAt": null,
+        "name": "sudo",
+        "args": "",
+        "owner": {
+          "_tag": "Terminal",
+          "terminalId": "terminal-1",
+          "cwd": "/code/app",
+          "run": null
+        },
+        "usage": null
+      },
+      {
+        "pid": 310,
+        "parentPid": 101,
+        "startedAt": "3100",
+        "name": "zsh",
+        "args": "-c bun run dev",
+        "owner": {
+          "_tag": "Terminal",
+          "terminalId": "run-1",
+          "cwd": "/code/app",
+          "run": "Dev"
+        },
+        "usage": {
+          "cpuPercent": 0,
+          "memoryBytes": 3145728
+        }
+      },
+      {
+        "pid": 400,
+        "parentPid": null,
+        "startedAt": "4000",
+        "name": "postgres",
+        "args": "",
+        "owner": {
+          "_tag": "Worktree",
+          "path": "/wt/search"
+        },
+        "usage": {
+          "cpuPercent": 0.5,
+          "memoryBytes": 171966464
+        }
+      }
+    ]
+  },
+  "targets": [
+    {
+      "_tag": "Thread",
+      "threadId": "t2"
+    },
+    {
+      "_tag": "Terminal",
+      "terminalId": "terminal-1"
+    },
+    {
+      "_tag": "Processes",
+      "processes": [
+        {
+          "pid": 400,
+          "startedAt": "4000"
+        }
+      ]
+    }
+  ]
+}

@@ -45,6 +45,16 @@ public struct ServerClient: Sendable {
     return try await answer(to: request, refusal: refusal, as: Answer.self)
   }
 
+  /// For what the server answers without a word.
+  private func tell(_ method: String, _ path: String, _ body: any Encodable, timeout: TimeInterval) async throws {
+    var request = try request(path, timeout: timeout)
+    request.httpMethod = method
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(body)
+    let (_, response) = try await session.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw URLError(.badServerResponse) }
+  }
+
   private func answer<Answer: Decodable>(
     to request: URLRequest, refusal: any (Error & Decodable).Type = Refusal.self, as: Answer.Type
   ) async throws -> Answer {
@@ -170,6 +180,17 @@ extension ServerClient: UsageSource {
   public func usage(of provider: ProviderKind) async throws -> ProviderUsage {
     // The server starts the agent for it.
     try await send("GET", "/providers/\(provider.rawValue)/usage", timeout: 60, as: ProviderUsage.self)
+  }
+}
+
+extension ServerClient: ResourceSource {
+  public func resources() async throws -> Resources {
+    try await send("GET", "/host/resources", as: Resources.self)
+  }
+
+  public func stop(_ target: ResourceTarget) async throws {
+    // The server first asks what is to end, and waits for it.
+    try await tell("POST", "/host/resources/stop", target, timeout: 30)
   }
 }
 

@@ -100,6 +100,17 @@ On the first launch `OnboardingWindow` (`Sources/hiramake/Onboarding`) has the u
 - An error is never at the top of the page: what was not saved is in an alert (`saveError`), and what could not be read has a `Notice` in its place.
 - `Flexoki.swift` (the main window uses it too) is written by `flexoki.ts` from the UI's `theme.css`, on each build. Change a color there, not here.
 
+# Resources window
+
+`Sources/hiramake/Resources` is the window with what hiramake uses of the machine: the CPU (100% is one core) and the memory, as the Activity Monitor tells it, of all worktrees, their tabs and the processes in each. The button beside the settings' in the sidebar's footer opens it.
+
+- It is measured only while the window is open: `ResourceStore` (`HiramakeCore`) reads `GET /host/resources` every two seconds from `open` to `close`, and the server measures nothing by itself (`ResourceMonitor.ts` in `apps/server/src/host`). So the charts start empty, keep five minutes, and are gone once the window closes.
+- `ResourceTree` makes the rows out of what the server tells: worktrees, tabs, and processes under the one that started them. The last group is hiramake's own: the app, the server and what WebKit runs for the page. The names of the worktrees and threads come along with the processes (`resourceNames.ts`), as the page has no part in this window.
+- While the pointer is on the list its order stays (`holdsOrder`), or a row would move away from under a click on its stop button.
+- What is stopped is told by a `ResourceTarget` (`POST /host/resources/stop`): a thread's agent, a terminal, or processes, by their pid and start, as a pid may be used again. The server first ends the session or the terminal, then what is left with SIGTERM and at last SIGKILL, and never touches hiramake's own. The window always asks before.
+- The server tells whose a process is (`processOwners.ts`): by the terminal's shell or the `hrmk` token its agent was started with, else by what started it, else by the folder it runs in, which is 「その他のプロセス」. What outlives its parent is found by the app that the system holds responsible for it. In `bun run dev` that is the terminal it was typed in, so WebKit's processes are missing there, and so is what was left behind without a readable token.
+- The messages are in Swift too (`Resources.swift`), held to the protocol by `Fixtures/resources.json` in the same way as the settings.
+
 # Shortcuts
 
 The shortcuts of the main window are the app's own `Preferences.shortcuts`, set on the page 「ショートカット」. The page (`apps/web`) has none that act on the window.

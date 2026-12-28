@@ -6,6 +6,7 @@ import {
   Api,
   emptyWorkspace,
   type ProjectState,
+  type ResourceOwner,
   type ResourceProcess,
   type ThreadState,
   type WorktreeState,
@@ -15,6 +16,8 @@ import { Effect, Layer, Schedule } from "effect";
 import { HttpApiClient } from "effect/http-api";
 import { findOwnProcesses } from "../src/host/processOwners";
 import { openProcessTable, parseProcessArgs, processName, type ProcessTable } from "../src/host/processTable";
+import { targetedProcesses } from "../src/host/ResourceMonitor";
+import { resourceNames } from "../src/host/resourceNames";
 import { TerminalShellConfig } from "../src/host/TerminalService";
 import { isRunning } from "./processes";
 import { commit, initRepo } from "./repo";
@@ -134,6 +137,82 @@ test("what was left behind and WebKit's processes are found by the app that is r
   expect(Object.keys(ownersOf(inTerminal)).map(Number)).toEqual([APP, SERVER, 702, 703, 704]);
 });
 
+test("what is ended is the tab or the process with all it has started, never the app or another with its pid", () => {
+  const process = (pid: number, parentPid: number, owner: ResourceOwner) => ({
+    sample: { pid, parentPid, shortName: "", usage: { cpuNanos: 0, memoryBytes: 0, startedAt: BigInt(pid) } },
+    command: { name: "", args: "", token: null },
+    owner,
+  });
+  const thread = { _tag: "Thread", threadId: "t1" } as const;
+  const worktree = { _tag: "Worktree", path: "/repo" } as const;
+  const own = [
+    process(APP, 1, { _tag: "App", part: "window" }),
+    process(SERVER, APP, { _tag: "App", part: "server" }),
+    process(200, SERVER, thread),
+    process(201, 200, thread),
+    process(202, 1, thread),
+    process(300, SERVER, { _tag: "Terminal", terminalId: "terminal-1", cwd: "/repo", run: null }),
+    process(400, 1, worktree),
+    process(401, 400, worktree),
+  ];
+  const pids = (target: Parameters<typeof targetedProcesses>[1]) =>
+    targetedProcesses(own, target).map(({ pid }) => pid);
+  expect(pids(thread)).toEqual([200, 201, 202]);
+  expect(pids({ _tag: "Terminal", terminalId: "terminal-1" })).toEqual([300]);
+  expect(pids({ _tag: "Processes", processes: [{ pid: 400, startedAt: "400" }] })).toEqual([400, 401]);
+  expect(pids({ _tag: "Processes", processes: [{ pid: 400, startedAt: "399" }] })).toEqual([]);
+  expect(pids({ _tag: "Processes", processes: [{ pid: SERVER, startedAt: `${SERVER}` }] })).toEqual([]);
+});
+
+test("the worktrees go by the names of the sidebar, and only threads with processes are told", () => {
+  const thread = (threadId: string, createdSeq: number, more: Partial<ThreadState> = {}) =>
+    [
+      threadId,
+      {
+        ...{ threadId, title: null, provider: "claude", projectId: "p", worktreeId: null },
+        ...{ status: "idle", stopped: false, createdSeq },
+        ...more,
+      } as ThreadState,
+    ] as const;
+  const worktree = (worktreeId: string, createdSeq: number, more: Partial<WorktreeState>) =>
+    [
+      worktreeId,
+      {
+        ...{ worktreeId, projectId: "p", path: `/wt/${worktreeId}`, branch: "b", title: null },
+        ...{ removed: false, createdSeq },
+        ...more,
+      } as WorktreeState,
+    ] as const;
+  const named = {
+    ...emptyWorkspace,
+    projects: new Map([
+      ["p", { projectId: "p", cwd: "/code/app", name: null, branch: null, addedSeq: 1, removed: false } as ProjectState],
+    ]),
+    worktrees: new Map([
+      worktree("new", 2, { branch: "new" }),
+      worktree("titled", 3, { title: "検索を直す" }),
+      worktree("old", 4, { removed: true }),
+    ]),
+    threads: new Map([
+      thread("t1", 1, { title: "一つ目", worktreeId: "titled", status: "running" }),
+      thread("t2", 2, { worktreeId: "old", stopped: true }),
+      thread("t3", 3),
+    ]),
+  };
+  const processOf = (threadId: string) => ({ owner: { _tag: "Thread", threadId } }) as ResourceProcess;
+  expect(resourceNames(named, [processOf("t1"), processOf("t2"), processOf("t1")])).toEqual({
+    worktrees: [
+      { path: "/code/app", label: "app", project: "app" },
+      { path: "/wt/titled", label: "検索を直す", project: "app" },
+      { path: "/wt/new", label: "新しい Worktree", project: "app" },
+    ],
+    threads: [
+      { threadId: "t2", title: "新しいスレッド", provider: "claude", path: null, status: "stopped" },
+      { threadId: "t1", title: "一つ目", provider: "claude", path: "/wt/titled", status: "running" },
+    ],
+  });
+});
+
 test("the arguments and the environment of a process are told apart, also with empty ones", () => {
   const block = (count: number, text: string) => new Uint8Array([count, 0, 0, 0, ...new TextEncoder().encode(text)]);
   expect(parseProcessArgs(block(3, "/bin/node\0\0\0\0node\0\0--x=é\0A=1\0B=2\0\0junk\0"))).toEqual({
@@ -170,7 +249,7 @@ test("the table has this process, with its memory, its folder and what it was st
   expect(table.responsibleFor(process.pid)).toBeGreaterThan(0);
 });
 
-test("the server tells what a terminal and what an agent left behind use", async () => {
+test("the server tells what a terminal and what an agent left behind use, and ends them", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-resources-")));
   const repo = join(dir, "repo");
   initRepo(repo);
@@ -202,6 +281,20 @@ test("the server tells what a terminal and what an agent left behind use", async
       const left = yield* processWith("left", ({ parentPid }) => parentPid === null);
       expect(left.owner).toEqual({ _tag: "Worktree", path: repo });
       expect(left.usage!.memoryBytes).toBeGreaterThan(1024 * 1024);
+
+      const { pid, startedAt } = left;
+      // Not one that only has the same pid.
+      const stop = (startedAt: string) =>
+        client.stopResources({ payload: { _tag: "Processes", processes: [{ pid, startedAt }] } });
+      yield* stop("1");
+      expect(isRunning(pid)).toBe(true);
+      yield* stop(startedAt!);
+      expect(isRunning(pid)).toBe(false);
+      expect(isRunning(inTerminal.pid)).toBe(true);
+      yield* client.stopResources({ payload: { _tag: "Terminal", terminalId: "terminal-1" } });
+      expect(isRunning(inTerminal.pid)).toBe(false);
+      const { processes } = yield* client.getResources();
+      expect(processes.filter(({ owner }) => owner._tag !== "App")).toEqual([]);
     }).pipe(
       Effect.provide(
         testServer().pipe(

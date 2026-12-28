@@ -2165,6 +2165,8 @@ export const ResourceProcess = Schema.Struct({
   pid: Schema.Int,
   /** The process that started it, if that is one of these too. */
   parentPid: Schema.NullOr(Schema.Int),
+  /** With the pid it names one process, as a pid is used again. Null where the system does not tell. */
+  startedAt: Schema.NullOr(Schema.String),
   name: Schema.String,
   /** What it was started with after its name; the start of it if that is long. */
   args: Schema.String,
@@ -2173,6 +2175,36 @@ export const ResourceProcess = Schema.Struct({
   usage: Schema.NullOr(ResourceUsage),
 });
 export type ResourceProcess = typeof ResourceProcess.Type;
+
+/** The processes, and what those that they work for are called. */
+export const Resources = Schema.Struct({
+  /** All that are listed, in the order of the sidebar. */
+  worktrees: Schema.Array(Schema.Struct({ path: Schema.String, label: Schema.String, project: Schema.String })),
+  /** Those that have processes, the newest first. */
+  threads: Schema.Array(
+    Schema.Struct({
+      threadId: Schema.String,
+      title: Schema.String,
+      provider: ProviderKind,
+      /** Its worktree's folder; null once that was removed. */
+      path: Schema.NullOr(Schema.String),
+      /** `stopped`: its agent has ended, and what it had started goes on. */
+      status: Schema.Literals(["running", "idle", "stopped"]),
+    }),
+  ),
+  processes: Schema.Array(ResourceProcess),
+});
+export type Resources = typeof Resources.Type;
+
+/** What to end: a tab with all that it has started, or processes with all that they have. */
+export const ResourceTarget = Schema.Union([
+  Schema.TaggedStruct("Thread", { threadId: Schema.String }),
+  Schema.TaggedStruct("Terminal", { terminalId: Schema.String }),
+  Schema.TaggedStruct("Processes", {
+    processes: Schema.Array(Schema.Struct({ pid: Schema.Int, startedAt: Schema.String })),
+  }),
+]);
+export type ResourceTarget = typeof ResourceTarget.Type;
 
 // HTTP API (commands)
 
@@ -2668,7 +2700,15 @@ class HostApi extends HttpApiGroup.make("host", { topLevel: true }).add(
   }),
   /** Every process of hiramake and of what runs in it, with what each uses. */
   HttpApiEndpoint.get("getResources", "/host/resources", {
-    success: Schema.Struct({ processes: Schema.Array(ResourceProcess) }),
+    success: Resources,
+  }),
+  /**
+   * Ends them, and answers once they are gone. A thread goes on with its next message. What is of hiramake itself, or has
+   * ended already, is passed over.
+   */
+  HttpApiEndpoint.post("stopResources", "/host/resources/stop", {
+    payload: ResourceTarget,
+    success: HttpApiSchema.NoContent,
   }),
   /** Shows the system's dialog to pick a folder, and answers when it is closed: null if nothing was picked. */
   HttpApiEndpoint.post("pickDirectory", "/host/pick-directory", {

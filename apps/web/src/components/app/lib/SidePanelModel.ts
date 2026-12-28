@@ -3,7 +3,6 @@ import { UiSchema } from "effect/ui";
 import historySvg from "../../icon/svg/history.svg" with { type: "text" };
 import folderSvg from "../../icon/svg/folder.svg" with { type: "text" };
 import changesSvg from "../../icon/svg/file-diff.svg" with { type: "text" };
-import resourcesSvg from "../../icon/svg/pulse.svg" with { type: "text" };
 import pullRequestSvg from "../../icon/svg/git-pull-request.svg" with { type: "text" };
 import playSvg from "../../icon/svg/play.svg" with { type: "text" };
 import terminalSvg from "../../icon/svg/terminal.svg" with { type: "text" };
@@ -34,7 +33,6 @@ export const sidePanelKinds: ReadonlyArray<{
   { value: "files", label: "ファイル", icon: defineIcon(folderSvg) },
   { value: "history", label: "履歴", icon: defineIcon(historySvg) },
   { value: "run", label: "実行", icon: defineIcon(playSvg) },
-  { value: "resources", label: "リソース", icon: defineIcon(resourcesSvg) },
   { value: "terminal", label: "ターミナル", icon: defineIcon(terminalSvg) },
 ];
 

@@ -2,7 +2,7 @@ import AppKit
 import HiramakeCore
 
 /// The app in the menu bar. It runs the server for as long as it runs itself, and shows the UI, which the server has, in
-/// its window. The settings have one of their own.
+/// its window. The settings and the resources have windows of their own.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private enum State {
@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     didSet {
       menu.isRunning = client != nil
       settings.connect(to: client)
+      resources.connect(to: client)
       feed.connect(to: client)
       window.connect(to: client)
       onboarding?.connect(to: client)
@@ -32,16 +33,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private let preferences = Preferences()
   private let settings = SettingsStore()
+  private let resources = ResourceStore()
   private lazy var notifications = UserNotifications { [weak self] in self?.open($0) }
   private lazy var feed = NotificationFeed(preferences: preferences, display: self)
   /// Nil until it is first opened.
   private var settingsWindow: SettingsWindow?
+  private lazy var resourcesWindow = ResourcesWindow(store: resources)
   /// Only while it is open. Until then the main window waits.
   private var onboarding: OnboardingWindow?
   private lazy var window = MainWindow(
     preferences: preferences,
     onFailure: { [weak self] error in self?.couldNotOpen(error) },
-    onOpenSettings: { [weak self] in self?.openSettings(nil) }
+    onOpenSettings: { [weak self] in self?.openSettings(nil) },
+    onOpenResources: { [weak self] in self?.resourcesWindow.show() }
   )
   /// Whether the window has the UI of the server that runs now, or is loading it.
   private var hasPage = false

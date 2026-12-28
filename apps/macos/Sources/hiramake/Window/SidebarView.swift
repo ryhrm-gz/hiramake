@@ -6,6 +6,7 @@ import SwiftUI
 struct SidebarView: View {
   let frame: WindowFrame
   let onOpenSettings: () -> Void
+  let onOpenResources: () -> Void
 
   var body: some View {
     let state = frame.sidebar
@@ -25,7 +26,8 @@ struct SidebarView: View {
         .padding(.vertical, 4)
       }
       .scrollBounceBehavior(.basedOnSize)
-      SidebarFooter(frame: frame, state: state, onOpenSettings: onOpenSettings)
+      SidebarFooter(
+        frame: frame, state: state, onOpenSettings: onOpenSettings, onOpenResources: onOpenResources)
     }
     .foregroundStyle(Flexoki.tx)
     .background { Flexoki.side.ignoresSafeArea() }
@@ -43,15 +45,18 @@ private struct ProjectsHeading: View {
   }
 }
 
-/// Stays below the projects while they scroll: the settings, and at the other end the button that adds a project.
+/// Stays below the projects while they scroll: the settings and the resources, which have windows of their own, and at
+/// the other end the button that adds a project.
 private struct SidebarFooter: View {
   let frame: WindowFrame
   let state: SidebarState?
   let onOpenSettings: () -> Void
+  let onOpenResources: () -> Void
 
   var body: some View {
-    HStack {
+    HStack(spacing: 4) {
       SidebarIconButton(label: "設定", icon: .settings, isRound: true, action: onOpenSettings).help("設定")
+      SidebarIconButton(label: "リソース", icon: .pulse, isRound: true, action: onOpenResources).help("リソース")
       Spacer()
       AddProjectButton(frame: frame, isAdding: state?.addingProject ?? false)
         .disabled(state?.addingProject == true || state?.connected != true)

@@ -32,7 +32,10 @@ final class MainWindow: NSObject {
   /// To be opened once there is a page to do it.
   private var subjectToOpen: NoticeSubject?
 
-  init(preferences: Preferences, onFailure: @escaping (Error) -> Void, onOpenSettings: @escaping () -> Void) {
+  init(
+    preferences: Preferences, onFailure: @escaping (Error) -> Void, onOpenSettings: @escaping () -> Void,
+    onOpenResources: @escaping () -> Void
+  ) {
     self.onFailure = onFailure
     // An answer to an agent is often code, which these would change. The names are WebKit's own.
     UserDefaults.standard.register(defaults: [
@@ -68,7 +71,8 @@ final class MainWindow: NSObject {
     webView.navigationDelegate = self
     webView.uiDelegate = self
     window.contentViewController = WindowSplit(
-      sidebar: SidebarView(frame: frame, onOpenSettings: onOpenSettings), page: webView,
+      sidebar: SidebarView(frame: frame, onOpenSettings: onOpenSettings, onOpenResources: onOpenResources),
+      page: webView,
       composer: ComposerHost(model: composer),
       onSidebarWidth: { pageWindow.setSidebarWidth($0, over: $1) },
       onToolbarHeight: { pageWindow.setToolbarHeight($0) })

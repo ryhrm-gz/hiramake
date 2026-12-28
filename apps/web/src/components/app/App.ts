@@ -75,10 +75,7 @@ import { LiveThread } from "../../state/LiveThread";
 import { LiveWorkspace } from "../../state/LiveWorkspace";
 import { NewThreadPanel } from "../thread/NewThreadPanel";
 import { PullRequestPanelNoDeps } from "../pull-request/PullRequestPanel";
-import { buildResourcePanelProps } from "../resources/lib/ResourcePanelModel";
-import { ResourcePanelNoDeps } from "../resources/ResourcePanel";
 import { ProviderModels, RefreshProviderModels } from "../../services/ProviderQueries";
-import { LiveResources } from "../../services/ResourceQueries";
 import { SaveLayout } from "../../services/LayoutStore";
 import { SaveOpenTabs } from "../../services/OpenTabsStore";
 import { AddPassageComment } from "../../services/PassageComments";
@@ -601,13 +598,6 @@ const sidePanelContent = AppDef.fragment((h, model: AppModel, workspace: Workspa
     }
     case "run":
       return runPanel(h, model, workspace, path);
-    case "resources":
-      // One for all worktrees, so that it stays as it is when another is shown.
-      return ResourcePanelNoDeps(h, {
-        key: "resources",
-        props: buildResourcePanelProps(workspace, model.sidePanelTabs, isConnected(h.queries.workspace)),
-        fallback: () => PanelError(h, "リソース"),
-      });
     default:
       return terminalPanel(h, model, path, active);
   }
@@ -1672,7 +1662,6 @@ const AppDomainLive = Layer.mergeAll(
     MergeFromBase.layer,
     MergeIntoBase.layer,
     PullMainWorktrees.layer,
-    LiveResources.layer,
     WorktreeTerminals.layer,
     OpenTerminal.layer,
     CloseTerminal.layer,

@@ -57,7 +57,8 @@ const HostHandlers = HttpApiBuilder.group(
     const resources = yield* ResourceMonitor;
     return handlers.handleAll({
       getHost: () => Effect.succeed({ homeDir: host.homeDir }),
-      getResources: () => resources.read.pipe(Effect.map((processes) => ({ processes }))),
+      getResources: () => resources.read,
+      stopResources: ({ payload }) => resources.stop(payload),
       pickDirectory: () => host.pickDirectory.pipe(Effect.map((path) => ({ path }))),
       pickNewFolder: () => host.pickNewFolder.pipe(Effect.map((path) => ({ path }))),
       openInEditor: ({ payload }) => host.openInEditor(payload.path),

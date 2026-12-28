@@ -91,7 +91,6 @@ public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
   case changes, pullRequest, files, history
   /// The output of the project's run commands.
   case run
-  case resources
   /// The tab of one terminal, by its number. There can be many.
   case terminal(Int)
 
@@ -102,7 +101,6 @@ public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
     case "files": self = .files
     case "history": self = .history
     case "run": self = .run
-    case "resources": self = .resources
     default:
       guard rawValue.hasPrefix(Self.terminalPrefix), let number = Int(rawValue.dropFirst(Self.terminalPrefix.count))
       else { return nil }
@@ -117,7 +115,6 @@ public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
     case .files: "files"
     case .history: "history"
     case .run: "run"
-    case .resources: "resources"
     case .terminal(let number): "\(Self.terminalPrefix)\(number)"
     }
   }
@@ -143,7 +140,6 @@ public struct SidePanelTabs: Decodable, Equatable, Sendable {
     case .files: return "ファイル"
     case .history: return "履歴"
     case .run: return "実行"
-    case .resources: return "リソース"
     case .terminal(let number):
       let earlier = items.count { if case .terminal(let other) = $0 { other < number } else { false } }
       return earlier == 0 ? "ターミナル" : "ターミナル \(earlier + 1)"

@@ -97,12 +97,9 @@ export type WorktreeGitState = typeof WorktreeGitState.Type;
 export const TerminalTab = Schema.TemplateLiteral(["terminal-", Schema.Int]);
 export type TerminalTab = typeof TerminalTab.Type;
 
-/**
- * What the side panel shows of a worktree. `run` is the output of the project's run commands. `resources` is the same in
- * each: what all of hiramake uses.
- */
+/** What the side panel shows of a worktree. `run` is the output of the project's run commands. */
 export const SidePanelTab = Schema.Union([
-  Schema.Literals(["changes", "pullRequest", "files", "history", "run", "resources"]),
+  Schema.Literals(["changes", "pullRequest", "files", "history", "run"]),
   TerminalTab,
 ]);
 export type SidePanelTab = typeof SidePanelTab.Type;

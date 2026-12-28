@@ -96,7 +96,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(frame.tabBar?.tabs.map(\.provider) == [.claude, .antigravity, nil])
   #expect(frame.tabBar?.panel?.tabs.active == .files)
   #expect(frame.gitButton?.main.value == "commitAndPush")
-  #expect(frame.sidePanel?.tabs.items == [.changes, .pullRequest, .files, .history, .run, .resources, .terminal(1), .terminal(12)])
+  #expect(frame.sidePanel?.tabs.items == [.changes, .pullRequest, .files, .history, .run, .terminal(1), .terminal(12)])
   #expect(frame.panelButtons?.terminalRunning == true && frame.panelButtons?.runs.map(\.running) == [true, false])
   let composer = try #require(frame.composer)
   #expect(composer.id == "t1" && composer.state.variant == .start && composer.state.provider == .claude)
