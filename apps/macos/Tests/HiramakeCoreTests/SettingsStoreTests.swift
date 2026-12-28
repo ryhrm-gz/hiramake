@@ -18,7 +18,10 @@ private actor FakeServer: SettingsServer {
   private let catalogs = [
     ProviderCatalog(
       provider: .claude,
-      permissionModes: [ProviderPermissionMode(id: "default", name: "Manual")],
+      permissionModes: [
+        ProviderPermissionMode(id: "plan", name: "Plan"),
+        ProviderPermissionMode(id: "bypassPermissions", name: "Bypass permissions"),
+      ],
       models: [
         ProviderModel(id: "sonnet", name: "Sonnet", supportedEfforts: [.low, .high]),
         ProviderModel(id: "haiku", name: "Haiku", supportedEfforts: []),
@@ -125,12 +128,19 @@ struct SettingsStoreTests {
     #expect(store.projects.first?.commands.setup == "make")
   }
 
-  @Test func theChosenPermissionModeIsOfferedAlsoWhenTheProviderDoesNotListIt() async {
-    let manual = ProviderPermissionMode(id: "default", name: "Manual")
+  @Test func planIsOfferedAsAPermissionModeOnlyWhileItIsChosen() async {
     await connect()
-    #expect(store.permissionModes(of: .claude) == [manual])
+    #expect(store.permissionModes(of: .claude).map(\.name) == ["Bypass permissions"])
+    await store.save(.permissionMode(.claude, "plan"))?.value
+    #expect(store.permissionModes(of: .claude).map(\.name) == ["Plan", "Bypass permissions"])
+  }
+
+  @Test func theChosenPermissionModeIsOfferedAlsoWhenTheProviderDoesNotListIt() async {
+    let bypass = ProviderPermissionMode(id: "bypassPermissions", name: "Bypass permissions")
+    await connect()
+    #expect(store.permissionModes(of: .claude) == [bypass])
     await store.save(.permissionMode(.claude, "gone"))?.value
-    #expect(store.permissionModes(of: .claude) == [ProviderPermissionMode(id: "gone", name: "gone"), manual])
+    #expect(store.permissionModes(of: .claude) == [ProviderPermissionMode(id: "gone", name: "gone"), bypass])
   }
 
   @Test func nothingIsChangedWithoutAServer() async {

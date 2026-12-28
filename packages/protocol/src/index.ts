@@ -54,6 +54,9 @@ export type ProviderModel = typeof ProviderModel.Type;
 export const PermissionMode = Schema.NonEmptyString;
 export type PermissionMode = typeof PermissionMode.Type;
 
+/** Antigravity has this as a flag to start with, and does not list it among its modes. */
+export const SKIP_PERMISSIONS: PermissionMode = "--dangerously-skip-permissions";
+
 /** A mode as the provider presents it. */
 export const ProviderPermissionMode = Schema.Struct({
   id: PermissionMode,
@@ -740,8 +743,7 @@ export const AgentSettings = Schema.Struct({
 });
 export type AgentSettings = typeof AgentSettings.Type;
 
-const defaultAgentSettings: AgentSettings = {
-  permissionMode: "default",
+const defaultAgentSettings: Omit<AgentSettings, "permissionMode"> = {
   defaultModel: null,
   defaultEffort: null,
   visibleModels: null,
@@ -823,8 +825,9 @@ export const defaultSettings: Settings = {
   branchPrefix: "hiramake/",
   naming: null,
   agents: {
-    claude: defaultAgentSettings,
-    antigravity: defaultAgentSettings,
+    // Each agent goes on without asking.
+    claude: { permissionMode: "bypassPermissions", ...defaultAgentSettings },
+    antigravity: { permissionMode: SKIP_PERMISSIONS, ...defaultAgentSettings },
   },
 };
 

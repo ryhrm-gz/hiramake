@@ -239,6 +239,7 @@ test("thread round trip over HTTP and SSE", async () => {
       projectId: expect.any(String),
       provider: "claude",
       cwd: "/tmp",
+      permissionMode: "bypassPermissions",
     });
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "list files" } });
@@ -508,7 +509,7 @@ test("a stopped thread goes on with the next turn, in its session or in the firs
     expect(calls[1]).toEqual({
       cwd: "/tmp/proj",
       model: "claude-sonnet-4-5",
-      permissionMode: undefined,
+      permissionMode: "bypassPermissions",
       allowDangerouslySkipPermissions: true,
       forwardSubagentText: true,
       sessionId: threadId,
@@ -530,7 +531,7 @@ test("a stopped thread goes on with the next turn, in its session or in the firs
     expect(calls[2]).toEqual({
       cwd: "/tmp/proj",
       model: "claude-sonnet-4-5",
-      permissionMode: "default",
+      permissionMode: "bypassPermissions",
       allowDangerouslySkipPermissions: true,
       forwardSubagentText: true,
       sessionId: undefined,
@@ -1876,7 +1877,7 @@ test("per-agent settings validate defaultEffort, normalize defaultModel, and app
       },
     });
     expect(updated.settings.agents.claude).toEqual({
-      permissionMode: "default",
+      permissionMode: "bypassPermissions",
       defaultModel: "sonnet",
       defaultEffort: "high",
       visibleModels: null,

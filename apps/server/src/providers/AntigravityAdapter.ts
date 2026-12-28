@@ -28,6 +28,7 @@ import {
   isEffortLevel,
   parseFileMentions,
   ProviderSkillsFailed,
+  SKIP_PERMISSIONS,
   ThreadNotFound,
   TurnInProgress,
   type AppEvent,
@@ -64,7 +65,7 @@ import {
   UsageReadFailed,
 } from "./ProviderAdapter";
 import type { CommandOutput } from "../host/collectOutput";
-import { currentAcpMode, parseAcpModes, SKIP_PERMISSIONS } from "./antigravityModes";
+import { currentAcpMode, parseAcpModes } from "./antigravityModes";
 import {
   type AntigravitySubagents,
   antigravityConversations,

@@ -207,12 +207,12 @@ extension SettingsStore {
     settings?.agent(provider).visibleModels?.contains(model.id) ?? true
   }
 
-  /// The provider's modes, and the chosen one also when it is not among them, as before they are loaded.
+  /// The provider's modes to pick from, and the chosen one also when it is not among them, as before they are loaded.
+  /// Planning is for a single task, not for every thread.
   public func permissionModes(of provider: ProviderKind) -> [ProviderPermissionMode] {
-    let modes = catalogs[provider]?.permissionModes ?? []
-    guard let chosen = settings?.agent(provider).permissionMode, !modes.contains(where: { $0.id == chosen }) else {
-      return modes
-    }
+    let chosen = settings?.agent(provider).permissionMode
+    let modes = (catalogs[provider]?.permissionModes ?? []).filter { $0.id != "plan" || $0.id == chosen }
+    guard let chosen, !modes.contains(where: { $0.id == chosen }) else { return modes }
     return [ProviderPermissionMode(id: chosen, name: chosen)] + modes
   }
 

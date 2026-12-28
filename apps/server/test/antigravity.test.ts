@@ -7,12 +7,11 @@ import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { Cause, Effect, type Layer, Predicate, Queue, type Scope, Stream } from "effect";
 import { HttpServer } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Api, type EffortLevel, type PermissionMode } from "@hiramake/protocol";
+import { Api, type EffortLevel, type PermissionMode, SKIP_PERMISSIONS } from "@hiramake/protocol";
 import { EventStore } from "../src/store/EventStore";
 import { ProviderService } from "../src/providers/ProviderService";
 import { AcpError, type AcpTransport, type AcpTransportFactory } from "../src/providers/AcpClient";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
-import { SKIP_PERMISSIONS } from "../src/providers/antigravityModes";
 import { openEvents } from "./events";
 import { testServer, testServices } from "./server";
 
@@ -855,6 +854,19 @@ test("antigravity permissionMode passes the agent's own modes, deduplicates echo
   );
 });
 
+test("an antigravity thread skips permissions unless the user has set a mode", async () => {
+  const { factory, spawnArgs } = makeFakeAcpTransportFactory();
+  await run(
+    factory,
+    Effect.gen(function* () {
+      const { feed } = yield* openThread();
+      const ready = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
+      expect(ready).toMatchObject({ permissionMode: SKIP_PERMISSIONS });
+      expect(spawnArgs).toEqual([["acp", SKIP_PERMISSIONS]]);
+    }),
+  );
+});
+
 test("an antigravity thread in a mode the agent does not have tells so, and asks as by default", async () => {
   const { factory, spawnArgs } = makeFakeAcpTransportFactory();
   await run(
@@ -1047,7 +1059,10 @@ test("antigravity mid-session setPermissionMode restarts process to toggle --dan
   await run(
     factory,
     Effect.gen(function* () {
-      const { client, threadId, feed } = yield* openThread("/tmp/toggle", { model: "gemini-4-hydrogen-medium" });
+      const { client, threadId, feed } = yield* openThread("/tmp/toggle", {
+        model: "gemini-4-hydrogen-medium",
+        permissionMode: "default",
+      });
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
       expect(spawnArgs).toEqual([["acp"]]);
 
@@ -1122,7 +1137,7 @@ test("antigravity toggling --dangerously-skip-permissions while a turn is runnin
   await run(
     factory,
     Effect.gen(function* () {
-      const { client, threadId, feed } = yield* openThread();
+      const { client, threadId, feed } = yield* openThread("/tmp", { permissionMode: "default" });
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
 
       yield* client.sendTurn({ params: { threadId }, payload: { text: "slow turn" } });
@@ -1248,7 +1263,7 @@ test("antigravity mid-session setModel emits ModelChanged, blocks while running,
   await run(
     factory,
     Effect.gen(function* () {
-      const thread = yield* openThread("/tmp/m");
+      const thread = yield* openThread("/tmp/m", { permissionMode: "default" });
       const { client, threadId, feed } = thread;
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
 

@@ -76,7 +76,10 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   public var branchPrefix = "hiramake/"
   /// Names threads, worktrees and their branches. Nil leaves it to the thread's own model.
   public var naming: ModelChoice?
-  public var agents: [ProviderKind: AgentSettings] = [:]
+  public var agents: [ProviderKind: AgentSettings] = [
+    .claude: AgentSettings(permissionMode: "bypassPermissions"),
+    .antigravity: AgentSettings(permissionMode: "--dangerously-skip-permissions"),
+  ]
 
   public func agent(_ provider: ProviderKind) -> AgentSettings {
     agents[provider] ?? AgentSettings()

@@ -1,5 +1,4 @@
-import type { PermissionMode, ProviderKind } from "@hiramake/protocol";
-import { SKIP_PERMISSIONS } from "../providers/antigravityModes";
+import { type PermissionMode, type ProviderKind, SKIP_PERMISSIONS } from "@hiramake/protocol";
 
 /** A mode, which only means something together with the provider that has it. */
 export interface ProviderMode {

@@ -18,6 +18,7 @@ import {
   type ProviderSkill,
   type ProviderSkillsFailed,
   type ProviderUnavailable,
+  SKIP_PERMISSIONS,
   ThreadArchived,
   ThreadNotFound,
   type ThreadState,
@@ -35,7 +36,6 @@ import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
 import { projectAdded } from "../projects/ProjectService";
 import { AntigravityAdapter } from "./AntigravityAdapter";
-import { SKIP_PERMISSIONS } from "./antigravityModes";
 import { ClaudeAdapter } from "./ClaudeAdapter";
 import type { DelegateOutcome, ProviderAdapter, TextGenerationFailed, TurnInput } from "./ProviderAdapter";
 
