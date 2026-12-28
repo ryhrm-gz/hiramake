@@ -3,11 +3,12 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { Effect, Layer, Schedule, Stream } from "effect";
+import { Effect, Fiber, Layer, Schedule, Stream } from "effect";
 import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent, worktreeAt } from "@hiramake/protocol";
 import { BranchNamingLive, firstPrompt, parseBranchName } from "../src/projects/BranchNaming";
 import { EventStore } from "../src/store/EventStore";
 import { ProjectService } from "../src/projects/ProjectService";
+import { OngoingNaming } from "../src/providers/OngoingNaming";
 import { ProviderService } from "../src/providers/ProviderService";
 import { WorktreeNameGenerator, WorktreeService } from "../src/projects/WorktreeService";
 import { commit, git, initRepo } from "./repo";
@@ -100,6 +101,13 @@ test("the first prompt names the branch while its turn still runs, and the folde
   await Effect.gen(function* () {
     const providers = yield* ProviderService;
     const { path } = yield* addWorktree(repo);
+    const named = yield* (yield* OngoingNaming).updates.pipe(
+      Stream.map(({ worktreeIds }) => worktreeIds),
+      Stream.drop(1),
+      Stream.take(2),
+      Stream.runCollect,
+      Effect.forkScoped({ startImmediately: true }),
+    );
     yield* providers.startThread({
       provider: "claude",
       cwd: path,
@@ -107,10 +115,12 @@ test("the first prompt names the branch while its turn still runs, and the folde
       effort: "high",
       initialMessage: { text: "CSV で書き出せるようにして", attachmentIds: [] },
     });
+    const { worktreeId } = (yield* (yield* EventStore).workspace).worktrees.values().next().value!;
     expect(yield* branchRenamed).toMatchObject({
       path,
       branch: "hiramake/feat/export-csv",
     });
+    expect(yield* Fiber.join(named)).toEqual([[worktreeId], []]);
     expect(git(path, "branch", "--show-current")).toBe("hiramake/feat/export-csv");
     expect(basename(path)).toBe("wt-first");
     expect(git(repo, "branch", "--list", "wt-first")).toBe("");

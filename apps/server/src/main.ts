@@ -29,6 +29,7 @@ import { HttpLive } from "./http/Http";
 import { readStart, reportReady } from "./ManagedStart";
 import { ProjectService } from "./projects/ProjectService";
 import { AgentCliService } from "./providers/AgentCliService";
+import { OngoingNaming } from "./providers/OngoingNaming";
 import { ProviderService } from "./providers/ProviderService";
 import { ThreadNamingLive } from "./providers/ThreadNaming";
 import { UsageService } from "./providers/UsageService";
@@ -85,7 +86,7 @@ const ServicesLive = Layer.mergeAll(
       PullRequestService.layer,
     ),
   ),
-  Layer.provideMerge(MainWorktreeSync.layer),
+  Layer.provideMerge(Layer.mergeAll(MainWorktreeSync.layer, OngoingNaming.layer)),
   Layer.provide(GitHub.layer),
   Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer, HostService.layer)),
   Layer.provideMerge(

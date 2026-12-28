@@ -1,7 +1,13 @@
 import { Effect, Queue, Stream } from "effect";
 import { Query } from "effect/ui";
-import { applyStoredEvent, emptyWorkspace, type StoredEvent, WorkspaceState } from "@hiramake/protocol";
-import { HiramakeEvents, type EventStreamItem, reconnectSchedule, type FolderUpdate } from "../services/HiramakeEvents";
+import {
+  applyStoredEvent,
+  emptyWorkspace,
+  type NamingUpdated,
+  type StoredEvent,
+  WorkspaceState,
+} from "@hiramake/protocol";
+import { HiramakeEvents, type EventsItem, type EventStreamItem, reconnectSchedule } from "../services/HiramakeEvents";
 import { EventFeed } from "../services/EventFeed";
 import {
   allWorktreeReads,
@@ -101,8 +107,8 @@ const invalidateAll = Effect.all(
   { discard: true },
 );
 
-const isWorkspaceItem = (item: EventStreamItem | FolderUpdate): item is EventStreamItem =>
-  item._tag === "Snapshot" || item._tag === "Event";
+const isWorkspaceItem = (item: EventsItem): item is EventStreamItem | NamingUpdated =>
+  item._tag === "Snapshot" || item._tag === "Event" || item._tag === "NamingUpdated";
 
 /**
  * The projects, worktrees, threads and settings, live over the server's `/events`. What was said and done in a
@@ -130,7 +136,8 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("hiramak
                 const change = gitChangeOf(workspace, item.stored, running);
                 return change === null ? Effect.void : Queue.offer(gitChanges, change);
               }
-              workspace = item.workspace;
+              // What is being named comes on its own, and may have been first.
+              workspace = { ...item.workspace, naming: workspace.naming };
               // Their ToolCompleted, if it comes, reads git again anyway.
               running.clear();
               const stale = hasConnected
@@ -164,12 +171,16 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("hiramak
                 }
               }),
               Stream.filter(isWorkspaceItem),
-              Stream.mapEffect((item) =>
-                Effect.suspend(() => receive(item)).pipe(
+              Stream.mapEffect((item) => {
+                if (item._tag === "NamingUpdated") {
+                  const { threadIds, worktreeIds } = item;
+                  return Effect.sync(() => (workspace = { ...workspace, naming: { threadIds, worktreeIds } }));
+                }
+                return Effect.suspend(() => receive(item)).pipe(
                   Effect.andThen(feed.publish(item)),
                   Effect.andThen(Effect.sync(() => workspace)),
-                ),
-              ),
+                );
+              }),
             );
             const gitRefreshes = Stream.fromQueue(gitChanges).pipe(
               Stream.groupedWithin(Number.POSITIVE_INFINITY, GIT_REFRESH_WINDOW),

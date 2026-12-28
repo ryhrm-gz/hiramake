@@ -6,8 +6,8 @@
  *
  * `/events` first sends a `Snapshot`, the projects, worktrees, threads and settings as they are, and then every
  * event as it happens, with a `GitRefsUpdated` when the server has pulled a main worktree or fetched a remote, a
- * `PullRequestUpdated` when GitHub tells something new of a worktree's pull request, and a `TerminalsUpdated` when a
- * terminal or a run has started or ended.
+ * `PullRequestUpdated` when GitHub tells something new of a worktree's pull request, a `TerminalsUpdated` when a
+ * terminal or a run has started or ended, and a `NamingUpdated` with the threads and branches that get a name.
  * What was said and done in one thread is at `GET /threads/:threadId/events`.
  * `/events?threadId=` has one thread's events instead: those after `after`, then each as it happens.
  *
@@ -1317,6 +1317,9 @@ export const WorktreeState = Schema.Struct({
 });
 export type WorktreeState = typeof WorktreeState.Type;
 
+/** The threads that get a title right now, and the worktrees whose branch gets a name. */
+const Naming = { threadIds: Schema.Array(Schema.String), worktreeIds: Schema.Array(Schema.String) };
+
 /** When each provider's permission mode setting was last changed. */
 export const AgentPermissionModeSeq = Schema.Struct({ claude: Schema.Int, antigravity: Schema.Int });
 
@@ -1331,6 +1334,8 @@ export const WorkspaceState = Schema.Struct({
   threads: Schema.ReadonlyMap(Schema.String, ThreadState),
   settings: Settings,
   agentPermissionModeSeq: AgentPermissionModeSeq,
+  /** Not in the log, so only a client has it, from `NamingUpdated`. */
+  naming: Schema.Struct(Naming),
 });
 export type WorkspaceState = typeof WorkspaceState.Type;
 
@@ -1341,6 +1346,7 @@ export const emptyWorkspace: WorkspaceState = {
   threads: new Map(),
   settings: defaultSettings,
   agentPermissionModeSeq: { claude: 0, antigravity: 0 },
+  naming: { threadIds: [], worktreeIds: [] },
 };
 
 /** The projects that are listed, in the order they were added. */
@@ -1724,6 +1730,7 @@ export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState =
   threads: new Map(snapshot.threads.map((thread) => [thread.threadId, thread])),
   settings: snapshot.settings,
   agentPermissionModeSeq: snapshot.agentPermissionModeSeq,
+  naming: emptyWorkspace.naming,
 });
 
 /**
@@ -1741,6 +1748,13 @@ export type PullRequestUpdated = typeof PullRequestUpdated.Type;
 export const TerminalsUpdated = Schema.TaggedStruct("TerminalsUpdated", { cwd: Schema.String });
 export type TerminalsUpdated = typeof TerminalsUpdated.Type;
 
+/**
+ * All that is being named right now, by a model in the background. It comes with each connection and after each change.
+ * Not in the log, as what is under way ends with the server.
+ */
+export const NamingUpdated = Schema.TaggedStruct("NamingUpdated", Naming);
+export type NamingUpdated = typeof NamingUpdated.Type;
+
 /** What each message of `/events` carries. */
 export const EventMessage = Schema.Union([
   StoredEvent,
@@ -1748,6 +1762,7 @@ export const EventMessage = Schema.Union([
   GitRefsUpdated,
   PullRequestUpdated,
   TerminalsUpdated,
+  NamingUpdated,
 ]);
 export type EventMessage = typeof EventMessage.Type;
 

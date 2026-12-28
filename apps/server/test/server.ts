@@ -21,6 +21,7 @@ import { EventStreams } from "../src/http/EventStreams";
 import { HttpLive } from "../src/http/Http";
 import { ProjectService } from "../src/projects/ProjectService";
 import { AgentCliService } from "../src/providers/AgentCliService";
+import { OngoingNaming } from "../src/providers/OngoingNaming";
 import { ProviderService } from "../src/providers/ProviderService";
 import { UsageService } from "../src/providers/UsageService";
 import { AcpError, type AcpTransportFactory } from "../src/providers/AcpClient";
@@ -64,7 +65,7 @@ export const testServices = (options: TestServices = {}) =>
     GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
   ).pipe(
     Layer.provideMerge(PullRequestService.layer),
-    Layer.provideMerge(MainWorktreeSync.layer),
+    Layer.provideMerge(Layer.mergeAll(MainWorktreeSync.layer, OngoingNaming.layer)),
     Layer.provide(GitHub.layer.pipe(Layer.provide(Layer.succeed(GitHubCommand, options.gh ?? "hiramake-test-no-gh")))),
     (services) => Layer.provideMerge(CliService.layer, services),
     (services) => Layer.provideMerge(ResourceMonitor.layer({ appPid: process.pid }), services),

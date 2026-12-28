@@ -11,7 +11,7 @@ import {
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { HiramakeClient } from "../src/services/HiramakeClient";
-import { EventsDisconnected, type EventStreamItem, HiramakeEvents, type FolderUpdate } from "../src/services/HiramakeEvents";
+import { EventsDisconnected, type EventsItem, type EventStreamItem, HiramakeEvents } from "../src/services/HiramakeEvents";
 import { ServerConnection } from "../src/services/ServerConnection";
 import { EventFeed } from "../src/services/EventFeed";
 import { LiveThread } from "../src/state/LiveThread";
@@ -26,6 +26,7 @@ import { workbenchConnection } from "../src/fixtures/connection";
 
 const pulled = { _tag: "GitRefsUpdated" } as const;
 const pullRequestUpdated = { _tag: "PullRequestUpdated", path: "/tmp/repo" } as const;
+const namingUpdated = { _tag: "NamingUpdated", threadIds: ["t1"], worktreeIds: ["w1"] } as const;
 const terminalsUpdated = { _tag: "TerminalsUpdated", cwd: "/tmp/repo" } as const;
 
 const stored1: StoredEvent = {
@@ -77,7 +78,7 @@ const eventsServer = (messages: ReadonlyArray<unknown>, status = 200) => {
 
 /** What `HiramakeEvents` gives from the server at `url` until it fails, why it did, and whether the token was refused. */
 const follow = async (url: string) => {
-  const items: Array<EventStreamItem | FolderUpdate> = [];
+  const items: Array<EventsItem> = [];
   let refused = 0;
   const connection = Layer.succeed(ServerConnection, {
     url,
@@ -133,7 +134,7 @@ test("HiramakeEvents fails with EventsDisconnected when the server refuses or is
 });
 
 /** Stands in for the connection to the server: each connection gives its `items`, then drops, the last one excepted. */
-const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem | FolderUpdate>>) => {
+const connections = (...connections: ReadonlyArray<ReadonlyArray<EventsItem>>) => {
   let connected = 0;
   return Layer.succeed(
     HiramakeEvents,
@@ -397,6 +398,25 @@ test("LiveWorkspace reads git again when the server has pulled, with the workspa
     expect(fetches).toBe(2);
     expect(states).toHaveLength(1);
   }).pipe(Effect.scoped, Effect.provide(Layer.merge(workspaceLayer(layer), status)), Effect.runPromise);
+});
+
+test("LiveWorkspace has what is being named, whether that or the workspace comes first", async () => {
+  for (const items of [
+    [snapshot(stored1, stored2), namingUpdated],
+    [namingUpdated, snapshot(stored1, stored2)],
+  ]) {
+    await Effect.gen(function* () {
+      const workspace = yield* LiveWorkspace;
+      const states: Array<WorkspaceState> = [];
+      yield* workspace({}).pipe(
+        Stream.runForEach((state) => Effect.sync(() => states.push(state))),
+        Effect.forkChild,
+      );
+      yield* TestClock.adjust("50 millis");
+      const { threadIds, worktreeIds } = namingUpdated;
+      expect(states.at(-1)).toEqual({ ...workspaceAfter(stored1, stored2), naming: { threadIds, worktreeIds } });
+    }).pipe(Effect.scoped, Effect.provide(workspaceLayer(connections(items))), Effect.runPromise);
+  }
 });
 
 test("LiveWorkspace reads the pull request again that the server tells of", async () => {

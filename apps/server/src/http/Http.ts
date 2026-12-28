@@ -29,6 +29,7 @@ import { PullRequestService } from "../git/PullRequestService";
 import { ProjectService } from "../projects/ProjectService";
 import { AgentCliService } from "../providers/AgentCliService";
 import { notifications } from "../providers/notifications";
+import { OngoingNaming } from "../providers/OngoingNaming";
 import { ProviderService } from "../providers/ProviderService";
 import { searchThreads } from "../providers/threadSearch";
 import { UsageService } from "../providers/UsageService";
@@ -329,7 +330,8 @@ const EventsQuery = Schema.Struct({
 
 /**
  * Events as Server-Sent Events: GET /events, with a `GitRefsUpdated` when a pull changed git, a `PullRequestUpdated`
- * when GitHub told something new and a `TerminalsUpdated` when a terminal started or ended, or
+ * when GitHub told something new, a `TerminalsUpdated` when a terminal started or ended and a `NamingUpdated` with what
+ * is being named, or
  * GET /events?threadId=...&after=<seq> for one thread's.
  */
 const EventsRoute = HttpRouter.use(
@@ -338,6 +340,7 @@ const EventsRoute = HttpRouter.use(
     const mainWorktrees = yield* MainWorktreeSync;
     const pullRequests = yield* PullRequestService;
     const terminals = yield* TerminalService;
+    const naming = yield* OngoingNaming;
     const streams = yield* EventStreams;
 
     yield* router.add(
@@ -351,6 +354,7 @@ const EventsRoute = HttpRouter.use(
                 Stream.merge(mainWorktrees.updates),
                 Stream.merge(pullRequests.updates),
                 Stream.merge(terminals.updates),
+                Stream.merge(naming.updates),
               )
             : store.threadStream(query.threadId, query.after ?? 0);
         return eventStream(streams, messages, EventMessage);

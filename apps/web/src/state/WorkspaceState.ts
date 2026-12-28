@@ -105,6 +105,21 @@ export const isUnnamedWorktree = ({ path, branch, title, worktreeId }: WorktreeE
 export const worktreeLabel = (entry: WorktreeEntry): string =>
   isUnnamedWorktree(entry) ? "新しい Worktree" : (entry.title ?? entry.branch ?? basenameOf(entry.path));
 
+/** Whether a model is making a title for the thread. */
+export const isThreadBeingNamed = ({ naming }: WorkspaceState, { threadId }: ThreadState): boolean =>
+  naming.threadIds.includes(threadId);
+
+/** Whether a model is making a name for the branch of a worktree; null is the project's own folder. */
+export const isBranchBeingNamed = ({ naming }: WorkspaceState, worktreeId: string | null): boolean =>
+  worktreeId !== null && naming.worktreeIds.includes(worktreeId);
+
+/** Whether `worktreeLabel` is about to be another: the worktree has no title yet, and it or its branch gets one. */
+export const isWorktreeBeingNamed = (workspace: WorkspaceState, entry: WorktreeEntry): boolean =>
+  entry.worktreeId !== null &&
+  entry.title === null &&
+  (isBranchBeingNamed(workspace, entry.worktreeId) ||
+    threadsForWorktree(workspace, entry).some((thread) => isThreadBeingNamed(workspace, thread)));
+
 const isIn = (thread: ThreadState, { projectId, worktreeId }: WorktreeEntry): boolean =>
   thread.projectId === projectId && thread.worktreeId === worktreeId;
 

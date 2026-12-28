@@ -1,6 +1,7 @@
 import { Effect, FiberMap, Layer, Stream } from "effect";
-import { hasInitialBranch, type StoredEvent, type ThreadState } from "@hiramake/protocol";
+import { hasInitialBranch, type StoredEvent, type ThreadState, type WorktreeState } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
+import { OngoingNaming } from "../providers/OngoingNaming";
 import { ProviderService } from "../providers/ProviderService";
 import { WorktreeService } from "./WorktreeService";
 
@@ -59,10 +60,11 @@ export const BranchNamingLive = Layer.effectDiscard(
     const store = yield* EventStore;
     const providers = yield* ProviderService;
     const worktrees = yield* WorktreeService;
+    const ongoing = yield* OngoingNaming;
     const running = yield* FiberMap.make<string>();
 
     const nameBranch = Effect.fn("BranchNaming.nameBranch")(
-      function* (thread: ThreadState, request: string, path: string) {
+      function* (thread: ThreadState, request: string, { path }: WorktreeState) {
         const { naming, branchPrefix } = (yield* store.workspace).settings;
         const answer = yield* providers.generateText({
           ...(naming ?? {
@@ -77,8 +79,11 @@ export const BranchNamingLive = Layer.effectDiscard(
         if (name === null) return yield* Effect.logWarning(`No branch name for ${path} in the answer: ${answer}`);
         yield* worktrees.nameBranch(path, `${branchPrefix}${name}`);
       },
-      (effect, _thread, _request, path) =>
-        Effect.catch(effect, (err) => Effect.logWarning(`Could not name the branch of ${path}: ${err.message}`)),
+      (effect, _thread, _request, { worktreeId, path }) =>
+        effect.pipe(
+          ongoing.ofBranch(worktreeId),
+          Effect.catch((err) => Effect.logWarning(`Could not name the branch of ${path}: ${err.message}`)),
+        ),
     );
 
     const onTurnStarted = Effect.fnUntraced(function* (threadId: string) {
@@ -87,10 +92,9 @@ export const BranchNamingLive = Layer.effectDiscard(
       if (thread === undefined) return;
       const worktree = thread.worktreeId === null ? undefined : worktrees.get(thread.worktreeId);
       if (worktree === undefined || worktree.removed || !hasInitialBranch(worktree)) return;
-      const { path } = worktree;
       const request = firstPrompt(yield* store.threadEvents(threadId, 0));
       if (request === null) return;
-      yield* FiberMap.run(running, path, nameBranch(thread, request, path), { onlyIfMissing: true });
+      yield* FiberMap.run(running, worktree.path, nameBranch(thread, request, worktree), { onlyIfMissing: true });
     });
 
     yield* store.live.pipe(

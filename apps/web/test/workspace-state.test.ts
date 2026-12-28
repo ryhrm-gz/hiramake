@@ -29,6 +29,7 @@ import {
   isThreadArchived,
   isThreadVisible,
   isUnnamedWorktree,
+  isWorktreeBeingNamed,
   modelDisplayName,
   orderedThreads,
   orderedVisibleThreads,
@@ -743,6 +744,24 @@ test("a worktree goes by the first title of a thread in it, which outlives the t
     ev(14, { _tag: "ThreadRenamed", threadId: "t4", title: "リンク切れの修正" }),
   ].reduce(applyStoredEvent, s3);
   expect(worktreeLabel(findWorktree(s4, "/wt/hiramake/b")!)).toBe("リンク切れの修正");
+});
+
+test("a worktree is being named while it has no title and its branch or a thread in it gets a name", () => {
+  const path = "/wt/hiramake/brave-otter-x3k9q2";
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" }),
+    ev(3, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", worktreeId: "w1", provider: "claude", cwd: path }),
+  ]);
+  const isNamed = (workspace: typeof s1, naming: (typeof s1)["naming"], at = path) =>
+    isWorktreeBeingNamed({ ...workspace, naming }, findWorktree(workspace, at)!);
+  const thread = { threadIds: ["t1"], worktreeIds: [] };
+  expect(isNamed(s1, { threadIds: [], worktreeIds: [] })).toBe(false);
+  expect(isNamed(s1, thread)).toBe(true);
+  expect(isNamed(s1, { threadIds: [], worktreeIds: ["w1"] })).toBe(true);
+  expect(isNamed(s1, thread, "/Users/me/hiramake")).toBe(false);
+  const titled = applyStoredEvent(s1, ev(4, { _tag: "ThreadRenamed", threadId: "t1", title: "CSV 書き出し" }));
+  expect(isNamed(titled, { threadIds: ["t1"], worktreeIds: ["w1"] })).toBe(false);
 });
 
 test("projects worktree removal: deleted threads vanish, kept threads are archived into the project folder's history", () => {

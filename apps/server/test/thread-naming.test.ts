@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { Effect, Layer, Schedule } from "effect";
+import { Effect, Layer, Schedule, Stream } from "effect";
 import type { GitAction } from "@hiramake/protocol";
 import { parseTitle, ThreadNamingLive } from "../src/providers/ThreadNaming";
+import { OngoingNaming } from "../src/providers/OngoingNaming";
 import { ProviderService } from "../src/providers/ProviderService";
 import { WorktreeService } from "../src/projects/WorktreeService";
 import { EventStore } from "../src/store/EventStore";
@@ -105,6 +106,25 @@ test("the model chosen in the settings titles the thread, and a failure is tried
     ]);
     expect(calls[1]?.prompt).toContain("最初の依頼");
     expect(calls[1]?.prompt).not.toContain("次の依頼");
+  }).pipe(Effect.scoped, Effect.provide(live), Effect.runPromise);
+});
+
+test("a thread is among those being named only while a model makes its title, also when that fails", async () => {
+  const { live } = makeClaude((call) => (call === 1 ? "?" : "ログインの修正"));
+  await Effect.gen(function* () {
+    const store = yield* EventStore;
+    const naming = yield* OngoingNaming;
+    const updates: Array<ReadonlyArray<string>> = [];
+    yield* naming.updates.pipe(
+      Stream.runForEach(({ threadIds }) => Effect.sync(() => updates.push(threadIds))),
+      Effect.forkScoped({ startImmediately: true }),
+    );
+    const threadId = yield* start("最初の依頼");
+    yield* eventually(() => updates.length === 3);
+    yield* store.append({ _tag: "TurnStarted", threadId, turnId: "t2", text: "次の依頼" });
+    yield* titled(threadId, "ログインの修正");
+    yield* eventually(() => updates.length === 5);
+    expect(updates).toEqual([[], [threadId], [], [threadId], []]);
   }).pipe(Effect.scoped, Effect.provide(live), Effect.runPromise);
 });
 

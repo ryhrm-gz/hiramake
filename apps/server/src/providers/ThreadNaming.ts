@@ -1,6 +1,7 @@
 import { Effect, FiberMap, Layer, Stream } from "effect";
 import type { StoredEvent, ThreadState } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
+import { OngoingNaming } from "./OngoingNaming";
 import { ProviderService } from "./ProviderService";
 
 const MAX_REQUEST_CHARS = 4000;
@@ -49,6 +50,7 @@ export const ThreadNamingLive = Layer.effectDiscard(
   Effect.gen(function* () {
     const store = yield* EventStore;
     const providers = yield* ProviderService;
+    const ongoing = yield* OngoingNaming;
     const running = yield* FiberMap.make<string>();
     /**
      * The first text of each thread that has no title of its own yet, empty until there is one. Only of threads started
@@ -70,7 +72,10 @@ export const ThreadNamingLive = Layer.effectDiscard(
         yield* store.append({ _tag: "ThreadRenamed", threadId, title });
       },
       (effect, { threadId }) =>
-        Effect.catch(effect, (err) => Effect.logWarning(`Could not name thread ${threadId}: ${err.message}`)),
+        effect.pipe(
+          ongoing.ofThread(threadId),
+          Effect.catch((err) => Effect.logWarning(`Could not name thread ${threadId}: ${err.message}`)),
+        ),
     );
 
     const follow = Effect.fnUntraced(function* ({ event }: StoredEvent) {
