@@ -304,6 +304,33 @@ public struct CommentFormState: Decodable, Equatable, Sendable {
   public let end: PagePlace
 }
 
+/// The open menu of a button in the page, shown at the button.
+public struct MenuState: Decodable, Equatable, Sendable {
+  public struct Item: Decodable, Equatable, Sendable {
+    public enum Icon: String, Decodable, Sendable { case plus }
+
+    public let value: String
+    public let label: String
+    /// Shown in place of the label, with where it runs and whether it is at work.
+    public let thread: FoundThread?
+    public let icon: Icon?
+    /// It has the check mark.
+    public let picked: Bool
+    /// One that is not is only there to be read.
+    public let enabled: Bool
+  }
+
+  public enum Side: String, Decodable, Sendable { case top, bottom }
+
+  /// With a line between them.
+  public let groups: [[Item]]
+  /// Nil for one as wide as its longest item asks for.
+  public let width: Double?
+  /// The side of the button it opens on, if there is room.
+  public let side: Side
+  public let button: PagePlace
+}
+
 /// The two sides of the window that have tabs: the chat, and the side panel beside it.
 public enum WindowPane: String, Sendable { case main, panel }
 
@@ -363,6 +390,10 @@ public enum WindowAction: Equatable, Sendable {
   /// `send`: at once, with what is in the composer.
   case submitComment(id: String, String, send: Bool)
 
+  /// Without a pick, which closes it too.
+  case closeMenu(id: String)
+  case pickMenuItem(id: String, String)
+
   /// Where the user goes on by it. Nil if that says nothing of it.
   var pane: WindowPane? {
     switch self {
@@ -375,7 +406,9 @@ public enum WindowAction: Equatable, Sendable {
   /// Which one it is of, of a part there are many of.
   public var id: String {
     switch self {
-    case .composer(let id, _), .closeGitPrompt(let id), .closeCommentForm(let id), .submitComment(let id, _, _): id
+    case .composer(let id, _), .closeGitPrompt(let id), .closeCommentForm(let id), .submitComment(let id, _, _),
+      .closeMenu(let id), .pickMenuItem(let id, _):
+      id
     default: ""
     }
   }
@@ -423,6 +456,8 @@ public enum WindowAction: Equatable, Sendable {
     case .closeCommentForm: (.commentForm, action("Closed"))
     case .submitComment(_, let comment, let send):
       (.commentForm, action("Submitted", ["comment": comment, "send": send]))
+    case .closeMenu: (.menu, action("Closed"))
+    case .pickMenuItem(_, let value): (.menu, action("Picked", ["value": value]))
     }
   }
 }

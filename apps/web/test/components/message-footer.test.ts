@@ -1,17 +1,18 @@
 import { expect, test } from "bun:test";
+import { MenuAction } from "@hiramake/protocol/window";
 import { Effect, Layer } from "effect";
-import { Component } from "effect/ui";
+import { Component, type Mount, type View } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
-import { Menu, MenuEvents } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
+import { menuItem, ShowMenu } from "../../src/components/kit/lib/ShowMenu";
 import { ForwardMenu, ForwardMenuEvents } from "../../src/components/thread/ForwardMenu";
 import { MessageFooter, MessageFooterEvents } from "../../src/components/thread/MessageFooter";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
-import { threadCommandsFailingLayer, threadCommandsLayer } from "../../src/fixtures/commands";
+import { threadCommandsLayer } from "../../src/fixtures/commands";
 import { liveThreadsLayer } from "../../src/fixtures/live";
-import { assistantMessage, at, turnSummary } from "../../src/fixtures/workspace";
+import { assistantMessage, at, forwardTargets, turnSummary } from "../../src/fixtures/workspace";
 import { CommandError, CopyText, ShowToast } from "../../src/services/Commands";
-import { childProps, hasChild } from "./lib/scene";
+import { childProps, hasChild, mountArgs } from "./lib/scene";
 
 const copy = HtmlLocator.role("button", { name: "メッセージをコピー" });
 const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
@@ -49,38 +50,55 @@ test("MessageFooter forwards the message from its thread, to another or a new on
 });
 
 const forward = HtmlLocator.role("button", { name: "別のスレッドに転送" });
-const target = (name: string | RegExp) => HtmlLocator.role("menuitem", { name });
 
-test("ForwardMenu lists the threads by what tells them apart, and a new one", () =>
-  Effect.gen(function* () {
-    const p = yield* HtmlPlay.make(ForwardMenu.pipe(Component.provide(threadCommandsLayer)), { from: "t1" });
-    yield* p.click(forward);
-    yield* p.expect(target(/サイドバーの長い/)).toHaveText(/hiramake · feat\/sidebar-ellipsis実行中$/);
-    yield* p.expect(target(/WebGL/)).toHaveText(/12 分前$/);
-    yield* p.expect(target(/README/)).toHaveText(/sidebar2 日前$/);
-    yield* p.click(target(/WebGL/));
-    yield* p.expect(target(/WebGL/)).toBeAbsent();
-    yield* p.click(forward);
-    yield* p.click(target("新しいスレッド"));
-    yield* p.expect(target("新しいスレッド")).toBeAbsent();
-  }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise));
+/** What the app is given to show in the menu, a list for each group. Null while it is closed. */
+const shownMenu = (s: { readonly view: View.Node<any, any>; expectMount(mount: Mount.Any): unknown }) => {
+  const hit = mountArgs(s.view, ShowMenu);
+  if (hit === undefined) return null;
+  s.expectMount(ShowMenu(hit));
+  return hit.menu.groups;
+};
 
-test("ForwardMenu tells which thread was picked", () => {
+const newThread = menuItem({ value: "new-thread", label: "新しいスレッド", icon: "plus" });
+const notice = (label: string) => [menuItem({ value: "notice", label, enabled: false })];
+
+test("ForwardMenu has the app list a new thread and the others from one press to the next", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ForwardMenu, { from: "t1" });
-    const pick = (value: string) => s.childEmit(Menu, MenuEvents.Picked({ value }));
-    pick("t2").emitted(ForwardMenuEvents.Picked({ to: "t2" }));
-    pick("new-thread").emitted(ForwardMenuEvents.Picked({ to: null }));
+    expect(shownMenu(s)).toBeNull();
+    s.click(forward);
+    expect(shownMenu(s)).toEqual([[newThread], notice("スレッドを読み込み中…")]);
+    s.loaded("targets", forwardTargets);
+    expect(shownMenu(s)).toEqual([
+      [newThread],
+      forwardTargets.map((thread) => menuItem({ value: thread.threadId, label: thread.title, thread })),
+    ]);
+    s.click(forward);
+    expect(shownMenu(s)).toBeNull();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("a new thread is still there to forward to when the threads can't be read", () =>
+test("ForwardMenu tells which thread was picked, and closes", () => {
   Effect.gen(function* () {
-    const p = yield* HtmlPlay.make(ForwardMenu.pipe(Component.provide(threadCommandsFailingLayer("down"))), { from: "t1" });
-    yield* p.click(forward);
-    yield* p.expect(Locator.text("スレッドを読み込めませんでした。")).toExist();
-    yield* p.expect(target("新しいスレッド")).toExist();
-  }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise));
+    const s = yield* HtmlScene.make(ForwardMenu, { from: "t1" });
+    const pick = (value: string) => s.click(forward).mounted(ShowMenu, MenuAction.Picked({ value }));
+    pick("t2").emitted(ForwardMenuEvents.Picked({ to: "t2" }));
+    expect(shownMenu(s)).toBeNull();
+    pick("new-thread").emitted(ForwardMenuEvents.Picked({ to: null }));
+    s.click(forward).mounted(ShowMenu, MenuAction.Closed());
+    expect(shownMenu(s)).toBeNull();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("a new thread is still there to forward to without any others", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ForwardMenu, { from: "t1" });
+    s.click(forward).loaded("targets", []);
+    expect(shownMenu(s)).toEqual([[newThread], notice("ほかのスレッドはありません。")]);
+    s.loadFailed("targets", new CommandError({ message: "down" }));
+    expect(shownMenu(s)).toEqual([[newThread], notice("スレッドを読み込めませんでした。")]);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
 
 test("a reply has its footer once it is written, with the figures of the turn it ended", () => {
   Effect.gen(function* () {

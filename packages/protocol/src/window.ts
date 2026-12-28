@@ -1,14 +1,14 @@
 /**
  * What the page and the app's window tell each other. The window's frame is native: the sidebar, and the tabs and the
- * buttons in its toolbar. So are the composer, which the app lays over the page, and the popovers with the prompt of a
- * git action and with the form for a comment. The page has the state of all of it. It shows a part by its state, and gets
- * back what the user does with it as an action of that part.
+ * buttons in its toolbar. So are the composer, which the app lays over the page, the popovers with the prompt of a git
+ * action and with the form for a comment, and the menus of the page's buttons. The page has the state of all of it. It
+ * shows a part by its state, and gets back what the user does with it as an action of that part.
  *
  * The app has the same in Swift (`WindowParts.swift`, `ComposerParts.swift`), and `test/window.test.ts` in `apps/macos` holds both to one file.
  */
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Attachment, ContextUsage, ProjectIcon, ProviderKind, RunName, WorktreeSetupStatus } from "./index";
+import { Attachment, ContextUsage, FoundThread, ProjectIcon, ProviderKind, RunName, WorktreeSetupStatus } from "./index";
 
 /** The project's folder itself (`isRoot`), which is its main worktree, or another worktree of it. */
 const SidebarWorktreeItem = Schema.Struct({
@@ -355,6 +355,38 @@ export const CommentFormAction = UiSchema.TaggedEnum({
 });
 export type CommentFormAction = typeof CommentFormAction.Type;
 
+export const MenuItem = Schema.Struct({
+  value: Schema.String,
+  label: Schema.String,
+  /** Shown in place of the label, with where it runs and whether it is at work. */
+  thread: Schema.NullOr(FoundThread),
+  icon: Schema.NullOr(Schema.Literal("plus")),
+  /** It has the check mark. */
+  picked: Schema.Boolean,
+  /** One that is not is only there to be read. */
+  enabled: Schema.Boolean,
+});
+export type MenuItem = typeof MenuItem.Type;
+
+/** What a menu of the page has in it. */
+export const MenuContent = Schema.Struct({
+  /** With a line between them. */
+  groups: Schema.Array(Schema.Array(MenuItem)),
+  /** Null for one as wide as its longest item asks for. */
+  width: Schema.NullOr(Schema.Int),
+  /** The side of the button it opens on, if there is room. */
+  side: Schema.Literals(["top", "bottom"]),
+});
+export type MenuContent = typeof MenuContent.Type;
+
+/** The open menu of a button in the page, which the app shows there. It stays where it opened. */
+export const MenuState = Schema.Struct({ ...MenuContent.fields, button: PagePlace });
+export type MenuState = typeof MenuState.Type;
+
+/** Either closes it. */
+export const MenuAction = UiSchema.TaggedEnum({ Closed: {}, Picked: { value: Schema.String } });
+export type MenuAction = typeof MenuAction.Type;
+
 /** The state of each part, by the name the page and the app know it by. */
 export const WindowParts = {
   Sidebar: SidebarState,
@@ -367,6 +399,7 @@ export const WindowParts = {
   ComposerPlace,
   GitPrompt: GitPromptState,
   CommentForm: CommentFormState,
+  Menu: MenuState,
 } as const;
 
 /** What the user can do with a part. `WorktreeGit` and `ComposerPlace` only tell. */
@@ -379,6 +412,7 @@ export const WindowActions = {
   Composer: ComposerAction,
   GitPrompt: GitPromptAction,
   CommentForm: CommentFormAction,
+  Menu: MenuAction,
 } as const;
 
 /** The page's room at its left, under the sidebar: what `RESERVED_WIDTH` in the page counts on. */

@@ -100,7 +100,6 @@ const MethodPicker = (h: H, { mergeMethods }: PullRequest, method: MergeMethod) 
   selectMenu(h, {
     key: "method",
     label: "マージ方法",
-    labelClass: "sr-only",
     fieldClass: "flex",
     value: method,
     options: mergeMethods.map((value) => ({ value, label: MERGE_METHOD_LABELS[value] })),

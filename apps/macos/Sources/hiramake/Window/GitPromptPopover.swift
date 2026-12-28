@@ -9,7 +9,7 @@ final class GitPromptPopover {
   private let frame: WindowFrame
   private let page: NSView
   private var popover: InstantPopover<GitPromptText>?
-  private var shown: WindowFrame.GitPrompt?
+  private var shown: WindowFrame.Open<GitPromptState>?
   private var events: Any?
   private var deactivation: Task<Void, Never>?
 
@@ -22,7 +22,7 @@ final class GitPromptPopover {
     }
   }
 
-  private func show(_ prompt: WindowFrame.GitPrompt?) {
+  private func show(_ prompt: WindowFrame.Open<GitPromptState>?) {
     guard prompt != shown else { return }
     if prompt?.id != shown?.id { close() }
     guard let prompt else { return }
@@ -32,7 +32,7 @@ final class GitPromptPopover {
     popover.show(at: prompt.state.button.frame, of: page, edge: .minY)
   }
 
-  private func open(_ prompt: WindowFrame.GitPrompt) -> InstantPopover<GitPromptText> {
+  private func open(_ prompt: WindowFrame.Open<GitPromptState>) -> InstantPopover<GitPromptText> {
     let popover = InstantPopover(GitPromptText(text: prompt.state.text), behavior: .applicationDefined)
     popover.onClose = { [weak self] in
       self?.close()

@@ -366,6 +366,69 @@
           "height": 22
         }
       }
+    },
+    {
+      "part": "Menu",
+      "id": "s1",
+      "state": {
+        "groups": [
+          [
+            {
+              "value": "new-thread",
+              "label": "新しいスレッド",
+              "thread": null,
+              "icon": "plus",
+              "picked": false,
+              "enabled": true
+            }
+          ],
+          [
+            {
+              "value": "t-2",
+              "label": "Fix the login",
+              "thread": {
+                "threadId": "t-2",
+                "title": "Fix the login",
+                "provider": "claude",
+                "project": "app",
+                "branch": "fix/login",
+                "running": true,
+                "lastReply": {
+                  "text": "Done.",
+                  "at": "2026-12-13T09:00:00.000Z"
+                }
+              },
+              "icon": null,
+              "picked": false,
+              "enabled": true
+            },
+            {
+              "value": "b",
+              "label": "main との差分",
+              "thread": null,
+              "icon": null,
+              "picked": true,
+              "enabled": true
+            },
+            {
+              "value": "notice",
+              "label": "読み込み中…",
+              "thread": null,
+              "icon": null,
+              "picked": false,
+              "enabled": false
+            }
+          ]
+        ],
+        "width": 344,
+        "side": "top",
+        "button": {
+          "x": 286.5,
+          "y": 480,
+          "width": 28,
+          "height": 28
+        }
+      }
     }
   ],
   "actions": [
@@ -720,6 +783,21 @@
         "_tag": "Submitted",
         "comment": "Does it?",
         "send": true
+      }
+    },
+    {
+      "part": "Menu",
+      "id": "s1",
+      "action": {
+        "_tag": "Closed"
+      }
+    },
+    {
+      "part": "Menu",
+      "id": "s1",
+      "action": {
+        "_tag": "Picked",
+        "value": "t-2"
       }
     }
   ]

@@ -326,8 +326,8 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
       threadId: null,
     });
     s.loaded("status", clean).expect(heading).toExist();
-    expect(selectValues(s, "view", "表示する変更")).toEqual(["uncommitted", "branch"]);
-    expect(selectedValue(s, "view", "表示する変更")).toBe("uncommitted");
+    expect(selectValues(s, "view")).toEqual(["uncommitted", "branch"]);
+    expect(selectedValue(s, "view")).toBe("uncommitted");
 
     // What is committed is one press away from the clean state
     s.click(HtmlLocator.role("button", { name: "main との差分を表示" }))
@@ -341,7 +341,7 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
       .keepPending("diff")
       .expect(Locator.text("+6"))
       .toExist();
-    expect(selectedValue(s, "view", "表示する変更")).toBe("branch");
+    expect(selectedValue(s, "view")).toBe("branch");
     expect(childProps(s, DiffFileList, "file-list")).toEqual({
       groups: [
         {
@@ -387,9 +387,8 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
       .expect(HtmlLocator.role("heading", { name: "未コミット" }))
       .toExist()
       .expect(heading)
-      .toExist()
-      .expect(HtmlLocator.role("combobox", { name: "表示する変更" }))
-      .toBeAbsent();
+      .toExist();
+    expect(hasChild(s, SelectMenu, "view")).toBe(false);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -404,12 +403,12 @@ test("GitDiffPanelNoDeps shows what the last turn of the shown thread changed", 
     // Without a thread there is no turn to pick.
     const none = yield* HtmlScene.make(GitDiffPanelNoDeps, { ...props, threadId: null });
     none.loaded("status", status);
-    expect(selectValues(none, "view", "表示する変更")).toEqual(["uncommitted", "branch"]);
+    expect(selectValues(none, "view")).toEqual(["uncommitted", "branch"]);
 
     const s = yield* HtmlScene.make(GitDiffPanelNoDeps, { ...props, threadId: "t1" });
     s.loaded("status", status);
-    expect(selectValues(s, "view", "表示する変更")).toEqual(["turn", "uncommitted", "branch"]);
-    expect(selectedValue(s, "view", "表示する変更")).toBe("uncommitted");
+    expect(selectValues(s, "view")).toEqual(["turn", "uncommitted", "branch"]);
+    expect(selectedValue(s, "view")).toBe("uncommitted");
 
     s.childEmit(SelectMenu, "view", pick("turn"))
       .keepPending("turnChanges")
@@ -425,7 +424,7 @@ test("GitDiffPanelNoDeps shows what the last turn of the shown thread changed", 
       .keepPending("diff")
       .expect(Locator.text("+7"))
       .toExist();
-    expect(selectedValue(s, "view", "表示する変更")).toBe("turn");
+    expect(selectedValue(s, "view")).toBe("turn");
     expect(childProps(s, DiffFileList, "file-list").groups.map(({ name, entries }) => [name, entries.map(({ id }) => id)])).toEqual([
       ["turn", ["turn:src/app.ts", "turn:src/new.ts"]],
     ]);

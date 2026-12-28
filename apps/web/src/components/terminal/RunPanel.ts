@@ -119,7 +119,6 @@ const RunHeader = (h: H, runs: ReadonlyArray<Run>, shown: Run) =>
       selectMenu(h, {
         key: "run",
         label: "表示する実行コマンド",
-        labelClass: "sr-only",
         fieldClass: "min-w-0 -ml-2 flex",
         value: shown.runId,
         options: runs.map((run) => ({ value: run.runId, label: isRunning(run) ? `${run.name}（実行中）` : run.name })),

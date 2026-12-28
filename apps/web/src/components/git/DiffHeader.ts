@@ -66,7 +66,6 @@ const ViewPicker = (h: H, view: DiffView, hasThread: boolean, baseBranch: string
   return selectMenu(h, {
     key: "view",
     label: "表示する変更",
-    labelClass: "sr-only",
     fieldClass: "shrink-0 max-w-1/2 -ml-2 flex",
     value: view,
     options,

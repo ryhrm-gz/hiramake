@@ -76,10 +76,11 @@ test("RunPanel picks among several commands, the first that runs unless told, an
   const gone = { ...run, terminalId: "run-2", run: { runId: "gone", name: "Gone" } };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(RunPanelNoDeps, several);
-    s.loaded("terminals", [run])
-      .expectMount(output("run-1"))
-      .expect(HtmlLocator.role("combobox", { name: "表示する実行コマンド" }))
-      .toHaveText("Dev（実行中）");
+    s.loaded("terminals", [run]).expectMount(output("run-1"));
+    expect(childProps(s, SelectMenu, "run")).toMatchObject({
+      value: "dev",
+      options: [{ label: "bun test" }, { label: "Dev（実行中）" }],
+    });
     s.click(button("停止"))
       .emitted(RunPanelEvents.ClickedStop({ terminalId: "run-1" }))
       .childEmit(SelectMenu, "run", SelectMenuEvents.Picked({ value: "tests" }))

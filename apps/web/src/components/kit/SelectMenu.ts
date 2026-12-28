@@ -1,22 +1,21 @@
+import { MenuAction } from "@hiramake/protocol/window";
 import { Schema } from "effect";
-import { UiSchema } from "effect/ui";
+import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Select } from "effect/ui/kit";
-import checkSvg from "../icon/svg/check.svg" with { type: "text" };
+import { Button } from "effect/ui/kit";
 import chevronDownSvg from "../icon/svg/chevron-down.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
-import { menuClass, menuItemClass, popupMotionClass, selectTriggerClass } from "./lib/styles";
+import { menuItem, ShowMenu } from "./lib/ShowMenu";
+import { selectTriggerClass } from "./lib/styles";
 
 const ChevronIcon = defineIcon(chevronDownSvg, { size: 14 });
-const CheckIcon = defineIcon(checkSvg, { size: 14 });
 
 const SelectMenuOption = Schema.Struct({ value: Schema.String, label: Schema.String });
 type SelectMenuOption = typeof SelectMenuOption.Type;
 
 const SelectMenuMessage = UiSchema.TaggedEnum({
-  RequestedOpenSelect: {},
-  RequestedCloseSelect: {},
-  PickedOption: { value: Schema.String },
+  ClickedSelect: {},
+  Acted: { action: MenuAction },
 });
 
 export const SelectMenuEvents = UiSchema.TaggedEnum({
@@ -24,12 +23,21 @@ export const SelectMenuEvents = UiSchema.TaggedEnum({
 });
 
 /**
- * A kit `Select` that keeps its own open state and draws the app's trigger, popup and options.
+ * A button with the picked option, and the menu to pick another from, which the app draws (`PageMenu.swift`).
  * The value stays the caller's: it passes `value` and stores what `Picked` reports. Draw it with {@link selectMenu}.
+ *
+ * ```
+ * button
+ * ├─ span  the picked option
+ * ├─ chevron
+ * └─ span (while open)  ShowMenu
+ * ```
  */
 export const SelectMenu = Html.component({
   name: "SelectMenu",
   props: Schema.Struct({
+    /** What the options are for. */
+    label: Schema.String,
     value: Schema.String,
     options: Schema.Array(SelectMenuOption),
   }),
@@ -39,50 +47,41 @@ export const SelectMenu = Html.component({
 }).make({
   init: () => ({ open: false }),
   update: {
-    RequestedOpenSelect: ($) => $.evolve({ open: true }),
-    RequestedCloseSelect: ($) => $.evolve({ open: false }),
-    PickedOption: ($, { value }) => (value === $.props.value ? $.model : $.emit(SelectMenuEvents.Picked({ value }))),
+    ClickedSelect: ($) => $.evolve({ open: !$.model.open }),
+    Acted: ($, { action }) => {
+      const closed = $.evolve({ open: false });
+      return action._tag === "Closed" || action.value === $.props.value
+        ? closed
+        : closed.emit(SelectMenuEvents.Picked({ value: action.value }));
+    },
   },
-  parts: (p, model) =>
-    p.child(Select, {
-      props: {
-        open: model.open,
-        value: p.props.value,
-        items: p.props.options,
-        alignItemWithTrigger: false,
-        side: "bottom",
-        align: "start",
-        sideOffset: 4,
-      },
-      onEmit: {
-        RequestedOpen: () => SelectMenuMessage.RequestedOpenSelect(),
-        RequestedClose: () => SelectMenuMessage.RequestedCloseSelect(),
-        Picked: ({ value }) => SelectMenuMessage.PickedOption({ value: String(value) }),
-        Settled: () => undefined,
-      },
-      parts: (select) => ({
-        label: select.label,
-        trigger: select.trigger,
-        value: p.part(select.value, (b) => b.class("flex-1 min-w-0 truncate group-data-placeholder:opacity-70")),
-        icon: p.part(select.icon, (b) => b.class("shrink-0 inline-flex")),
-        positioner: p.part(select.positioner, (b) => b.class("z-50")),
-        popup: p.part(select.popup, (b) =>
-          b.class(
-            menuClass,
-            "min-w-(--anchor-width) max-h-[min(320px,var(--available-height))] overflow-y-auto",
-            popupMotionClass,
+  view: (h, { open }) => {
+    const { label, value, options } = h.props;
+    const picked = options.find((option) => option.value === value)?.label ?? "";
+    return Button(h, { onPress: SelectMenuMessage.ClickedSelect() })
+      .attrs({ "aria-label": `${label}: ${picked}`, "aria-haspopup": "menu", "aria-expanded": open ? "true" : "false" })
+      .class("relative", selectTriggerClass)
+      .children(
+        h.span.class("flex-1 min-w-0 truncate").children(picked),
+        ChevronIcon(h).class("shrink-0"),
+        open &&
+          h.span.class("absolute inset-0 pointer-events-none").onMount(
+            ShowMenu({
+              id: h.id("menu"),
+              menu: {
+                groups: [options.map((option) => menuItem({ ...option, picked: option.value === value }))],
+                width: null,
+                side: "bottom",
+              },
+            }).pipe(Mount.map((action) => SelectMenuMessage.Acted({ action }))),
           ),
-        ),
-        item: select.item,
-        itemText: p.part(select.itemText, (b) => b.class("flex-1 min-w-0")),
-        itemIndicator: select.itemIndicator,
-      }),
-    }),
+      );
+  },
 });
 
 /**
- * A labelled select: `selectMenu(h, { key, label, value, options, onPick })`. `fieldClass` and `labelClass` style the
- * wrapper and the label the way the caller's form does. The trigger is as wide as its value.
+ * A select: `selectMenu(h, { key, label, value, options, onPick })`. `label` is only for screen readers. `fieldClass`
+ * styles the wrapper the way the caller's form does. The button is as wide as its value.
  */
 export const selectMenu = <M>(
   h: Html.H<M>,
@@ -92,36 +91,13 @@ export const selectMenu = <M>(
     readonly value: string;
     readonly options: ReadonlyArray<SelectMenuOption>;
     readonly fieldClass?: string | undefined;
-    readonly labelClass?: string | undefined;
     readonly onPick: (value: string) => M;
   },
 ) =>
-  SelectMenu(h, {
-    key: options.key,
-    props: { value: options.value, options: options.options },
-    onEmit: { Picked: ({ value }) => options.onPick(value) },
-    view: (select) =>
-      h.div.class(options.fieldClass).children(
-        select.label(h.div.class(options.labelClass)).children(options.label),
-        select
-          .trigger(h.button.class(selectTriggerClass))
-          .children(select.value(h.span), select.icon(h.span).attr("aria-hidden", "true").children(ChevronIcon(h))),
-        select.positioner(h.div).children(
-          select.popup(h.div).children(
-            options.options.map((option) =>
-              select
-                .item({
-                  element: h.div.class("h-7.5", menuItemClass).attr("data-value", option.value),
-                  value: option.value,
-                })
-                .children(
-                  select.itemText(h.div).children(option.label),
-                  select
-                    .itemIndicator({ element: h.span.class("shrink-0 inline-flex"), value: option.value })
-                    ?.children(CheckIcon(h)),
-                ),
-            ),
-          ),
-        ),
-      ),
-  });
+  h.div.class(options.fieldClass).children(
+    SelectMenu(h, {
+      key: options.key,
+      props: { label: options.label, value: options.value, options: options.options },
+      onEmit: { Picked: ({ value }) => options.onPick(value) },
+    }),
+  );

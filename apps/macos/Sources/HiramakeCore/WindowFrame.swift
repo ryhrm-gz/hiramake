@@ -17,6 +17,7 @@ public final class WindowFrame {
     case composerPlace = "ComposerPlace"
     case gitPrompt = "GitPrompt"
     case commentForm = "CommentForm"
+    case menu = "Menu"
   }
 
   /// The shown tab's composer. There is room for it once the page has told its place too.
@@ -26,10 +27,37 @@ public final class WindowFrame {
     public let state: ComposerState
   }
 
-  /// The prompt of a git action that is open, one at a time.
-  public struct GitPrompt: Equatable, Sendable {
+  /// What the page has open of a part, of which the window shows one at a time.
+  public struct Open<State: Equatable & Sendable>: Equatable, Sendable {
     public let id: String
-    public let state: GitPromptState
+    public let state: State
+  }
+
+  private struct Opened<State: Equatable & Sendable> {
+    private(set) var shown: Open<State>?
+    /// One that was closed here, until the page has heard of it.
+    private var closed: String?
+
+    /// Takes in what the page tells of one. Gives the id of another that this one takes the place of.
+    mutating func receive(_ state: State?, of id: String) -> String? {
+      guard let state else {
+        if closed == id { closed = nil }
+        if shown?.id == id { shown = nil }
+        return nil
+      }
+      // The page may still have told of it.
+      guard closed != id else { return nil }
+      let before = shown.flatMap { $0.id == id ? nil : $0.id }
+      if let before { close(before) }
+      shown = Open(id: id, state: state)
+      return before
+    }
+
+    mutating func close(_ id: String) {
+      guard shown?.id == id else { return }
+      shown = nil
+      closed = id
+    }
   }
 
   // Each is nil while the page has none.
@@ -44,9 +72,13 @@ public final class WindowFrame {
   /// By the composer's id.
   public private(set) var composerPlaces: [String: ComposerPlace] = [:]
 
-  public private(set) var gitPrompt: GitPrompt?
-  /// One that was closed here, until the page has heard of it.
-  @ObservationIgnored private var closedGitPrompt: String?
+  private var gitPrompts = Opened<GitPromptState>()
+  /// The prompt of a git action that is open.
+  public var gitPrompt: Open<GitPromptState>? { gitPrompts.shown }
+
+  private var menus = Opened<MenuState>()
+  /// The menu of a button in the page that is open.
+  public var menu: Open<MenuState>? { menus.shown }
 
   /// By their ids. There can be one in the timeline and one beside it, each with a comment half written. Only the page
   /// closes one.
@@ -95,21 +127,12 @@ public final class WindowFrame {
         composer = nil
       }
     case .composerPlace: composerPlaces[header.id] = try state()
-    case .gitPrompt: receive(try state(), ofGitPrompt: header.id)
+    case .gitPrompt:
+      if let before = gitPrompts.receive(try state(), of: header.id) { send(.closeGitPrompt(id: before)) }
     case .commentForm: commentForms[header.id] = try state()
+    case .menu:
+      if let before = menus.receive(try state(), of: header.id) { send(.closeMenu(id: before)) }
     }
-  }
-
-  private func receive(_ state: GitPromptState?, ofGitPrompt id: String) {
-    guard let state else {
-      if closedGitPrompt == id { closedGitPrompt = nil }
-      if gitPrompt?.id == id { gitPrompt = nil }
-      return
-    }
-    // It may still have told where the button is.
-    guard closedGitPrompt != id else { return }
-    if let gitPrompt, gitPrompt.id != id { perform(.closeGitPrompt(id: gitPrompt.id)) }
-    gitPrompt = GitPrompt(id: id, state: state)
   }
 
   /// The page is loaded anew, and has not told anything yet.
@@ -122,9 +145,9 @@ public final class WindowFrame {
     panelButtons = nil
     composer = nil
     composerPlaces = [:]
-    gitPrompt = nil
-    closedGitPrompt = nil
+    gitPrompts = Opened()
     commentForms = [:]
+    menus = Opened()
     submits = [:]
     quotes = [:]
     pane = .main
@@ -196,9 +219,8 @@ public final class WindowFrame {
       tabBar?.panel?.front = true
     case .selectPanelTab(let tab?) where sidePanel?.tabs.items.contains(tab) == true:
       sidePanel?.tabs.active = tab
-    case .closeGitPrompt(let id) where gitPrompt?.id == id:
-      gitPrompt = nil
-      closedGitPrompt = id
+    case .closeGitPrompt(let id): gitPrompts.close(id)
+    case .closeMenu(let id), .pickMenuItem(let id, _): menus.close(id)
     default:
       break
     }

@@ -52,7 +52,7 @@ export const chipClass = (tone: keyof typeof CHIP_TONES = "neutral"): string =>
 
 /** What an entry of the timeline (`group/entry`) shows only while the pointer or the keyboard is on it, or a menu of it is open. */
 export const shownOnEntryHoverClass =
-  "opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/entry:opacity-100 has-focus-visible:opacity-100 has-data-popup-open:opacity-100";
+  "opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/entry:opacity-100 has-focus-visible:opacity-100 has-aria-expanded:opacity-100";
 
 /** The line of an agent that works for the thread's own, such as a subagent. */
 export const agentLineClass = `group/agent flex items-center gap-2 w-full min-h-5 px-2 rounded-lg text-start text-sm text-tx-2 cursor-pointer hover:text-tx ${focusRingClass}`;

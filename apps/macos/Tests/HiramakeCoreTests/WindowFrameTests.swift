@@ -61,6 +61,8 @@ private let actions: [WindowAction] = [
   .closeGitPrompt(id: "m1"),
   .closeCommentForm(id: "c1"),
   .submitComment(id: "c1", "Does it?", send: true),
+  .closeMenu(id: "s1"),
+  .pickMenuItem(id: "s1", "t-2"),
 ]
 
 private let shot = Attachment(id: "att-1", name: "shot.png", mimeType: "image/png", size: 2048)
@@ -118,6 +120,12 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(prompt.state.button.frame == CGRect(x: 276.5, y: 320, width: 20, height: 20))
   let form = try #require(frame.commentForms["c1"])
   #expect(form.passage == "It works." && form.end.frame == CGRect(x: 512.5, y: 240, width: 0, height: 22))
+  let open = try #require(frame.menu)
+  #expect(open.id == "s1" && open.state.side == .top && open.state.width == 344)
+  #expect(open.state.groups.map { $0.map(\.value) } == [["new-thread"], ["t-2", "b", "notice"]])
+  #expect(open.state.groups[0][0].icon == .plus && open.state.groups[1][0].thread?.place == "app · fix/login")
+  #expect(open.state.groups[1].map(\.picked) == [false, true, false])
+  #expect(open.state.groups[1].map(\.enabled) == [true, true, false])
 }
 
 /// The page tells of the prompt `id`, or that it is gone.
@@ -152,6 +160,31 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
   #expect(sent == [.closeGitPrompt(id: "m1")])
   try tellPrompt(frame, "m1", isOpen: false)
   #expect(frame.gitPrompt?.id == "m2")
+}
+
+/// The page tells of the menu `id`, or that it is gone.
+@MainActor
+private func tellMenu(_ frame: WindowFrame, _ id: String, isOpen: Bool = true) throws {
+  let button = #"{ "x": 0, "y": 0, "width": 20, "height": 20 }"#
+  let state = isOpen ? #"{ "groups": [], "width": null, "side": "bottom", "button": \#(button) }"# : "null"
+  try frame.receive(Data(#"{ "part": "Menu", "id": "\#(id)", "state": \#(state) }"#.utf8))
+}
+
+@MainActor
+@Test(arguments: [WindowAction.closeMenu(id: "s1"), .pickMenuItem(id: "s1", "a")])
+func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
+  let frame = WindowFrame()
+  var sent: [WindowAction] = []
+  frame.send = { sent.append($0) }
+  try tellMenu(frame, "s1")
+  frame.perform(action)
+  #expect(frame.menu == nil && sent == [action])
+  // The page has not heard of it yet.
+  try tellMenu(frame, "s1")
+  #expect(frame.menu == nil)
+  try tellMenu(frame, "s1", isOpen: false)
+  try tellMenu(frame, "s1")
+  #expect(frame.menu?.id == "s1")
 }
 
 @MainActor
@@ -251,7 +284,7 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
   frame.reset()
   #expect(frame.sidebar == nil && frame.gitButton == nil && frame.sidePanel == nil && frame.panelButtons == nil)
   #expect(frame.composer == nil && frame.composerPlaces.isEmpty && frame.gitPrompt == nil)
-  #expect(frame.commentForms.isEmpty)
+  #expect(frame.commentForms.isEmpty && frame.menu == nil)
   #expect(throws: (any Error).self) { try frame.receive(Data(#"{ "part": "Footer", "id": "", "state": null }"#.utf8)) }
 }
 

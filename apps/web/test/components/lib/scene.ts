@@ -65,30 +65,14 @@ export const openedToolCall = (props: {
 
 export const toolCallFold = Locator.testId("tool-call");
 
-interface SceneOfSelects {
-  givenChild(child: typeof SelectMenu, key: string, model: unknown): unknown;
-  all(locator: Locator.Locator): ReadonlyArray<Locator.Node>;
-}
+type SceneOfSelects = Parameters<typeof childProps>[0];
 
-/** The values a kit select offers, read by opening it for one render. */
-export const selectValues = (s: SceneOfSelects, key: string, name: string): ReadonlyArray<string> => {
-  s.givenChild(SelectMenu, key, { open: true });
-  const values = s
-    .all(HtmlLocator.role("option").pipe(Locator.inside(HtmlLocator.role("listbox", { name }))))
-    .map((node) => String(node.attrs?.["data-value"]));
-  s.givenChild(SelectMenu, key, { open: false });
-  return values;
-};
+/** The values a select offers. */
+export const selectValues = (s: SceneOfSelects, key: string): ReadonlyArray<string> =>
+  childProps(s, SelectMenu, key).options.map(({ value }) => value);
 
-/** The value of the option a kit select has selected. */
-export const selectedValue = (s: SceneOfSelects, key: string, name: string): string | undefined => {
-  s.givenChild(SelectMenu, key, { open: true });
-  const selected = s
-    .all(HtmlLocator.role("option").pipe(Locator.inside(HtmlLocator.role("listbox", { name }))))
-    .find((node) => node.attrs?.["aria-selected"] === "true");
-  s.givenChild(SelectMenu, key, { open: false });
-  return selected === undefined ? undefined : String(selected.attrs?.["data-value"]);
-};
+/** The value a select has picked. */
+export const selectedValue = (s: SceneOfSelects, key: string): string => childProps(s, SelectMenu, key).value;
 
 export const pick = (value: string) => SelectMenuEvents.Picked({ value });
 

@@ -85,17 +85,7 @@ export const inputClass =
   "w-full rounded-lg border border-ui-2 bg-bg text-tx px-2.5 py-1.75 text-sm focus:outline-2 focus:outline-offset-1 focus:outline-cy";
 
 /** A button that opens a select: borderless and as wide as its value, as the app's `GhostPopupButton.swift`. */
-export const selectTriggerClass = `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 h-7 min-w-0 max-w-65 gap-1.25 rounded-lg px-2 text-sm font-medium text-tx enabled:hover:bg-ui data-popup-open:bg-ui ${focusRingClass}`;
-
-/**
- * The card of a menu, its rows and the line between two groups of them. They look as the app's own menus do
- * (`GlassMenu/MenuParts.swift`, with the measures of `ModelMenuLayout.swift`), but for the glass: change both together.
- */
-export const menuClass =
-  "p-1.5 border border-ui-2 rounded-[14px] bg-bg-2 shadow-popup text-sm font-medium text-tx outline-none";
-export const menuItemClass =
-  "flex items-center gap-2 px-2.5 rounded-lg cursor-pointer select-none outline-none data-highlighted:bg-tx/14 data-disabled:opacity-45 data-disabled:cursor-not-allowed";
-export const menuDividerClass = "shrink-0 h-px my-1 mx-2.5 bg-tx/15";
+export const selectTriggerClass = `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 h-7 min-w-0 max-w-65 gap-1.25 rounded-lg px-2 text-sm font-medium text-tx enabled:hover:bg-ui aria-expanded:bg-ui ${focusRingClass}`;
 
 const CODE_BLOCKS = {
   card: "max-h-65 rounded-xl border border-ui",
@@ -112,10 +102,3 @@ export const codeBlockClass = (variant: keyof typeof CODE_BLOCKS = "card"): stri
 /** Fades a kit dialog in and out. */
 export const fadeClass =
   "transition-opacity duration-250 ease-smooth-out data-ending-style:duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0";
-
-/**
- * Grows a kit menu or select popup out of its trigger as it opens, and fades it, faster, as it closes, unless the
- * keyboard did it. Draw what is in it for as long as it is `mounted`, or it closes empty.
- */
-export const popupMotionClass =
-  "origin-(--transform-origin) transition-[opacity,scale] duration-250 ease-smooth-out data-ending-style:duration-150 motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-starting-style:scale-97 data-ending-style:opacity-0 data-ending-style:scale-99";

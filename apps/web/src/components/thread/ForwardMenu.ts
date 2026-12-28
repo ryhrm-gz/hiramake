@@ -1,31 +1,25 @@
+import { MenuAction, type MenuContent, type MenuItem } from "@hiramake/protocol/window";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { UiSchema } from "effect/ui";
+import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Menu } from "effect/ui/kit";
+import { Button } from "effect/ui/kit";
 import type { FoundThread } from "@hiramake/protocol";
 import { ForwardTargets } from "../../services/ThreadQueries";
-import { providerLabel } from "../../state/WorkspaceState";
 import { defineIcon } from "../icon/Icon";
-import { LoadingIcon } from "../icon/LoadingIcon";
-import { ProviderLogo } from "../icon/ProviderLogo";
-import { agoLabel } from "../kit/lib/agoLabel";
-import { iconButtonClass, menuClass, menuDividerClass, menuItemClass, popupMotionClass } from "../kit/lib/styles";
+import { menuItem, ShowMenu } from "../kit/lib/ShowMenu";
+import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
-import { TIMELINE_ID } from "./lib/styles";
 import arrowForwardSvg from "../icon/svg/arrow-forward.svg" with { type: "text" };
-import plusSvg from "../icon/svg/plus.svg" with { type: "text" };
 
 const ForwardIcon = defineIcon(arrowForwardSvg, { size: 14 });
-const NewIcon = defineIcon(plusSvg, { size: 14 });
 
 /** Stands in the menu for a thread that is yet to be started; no thread has it as its id. */
 const NEW_THREAD = "new-thread";
 
 const ForwardMenuMessage = UiSchema.TaggedEnum({
-  RequestedOpenMenu: {},
-  RequestedCloseMenu: {},
-  PickedItem: { value: Schema.String },
+  ClickedForward: {},
+  Acted: { action: MenuAction },
 });
 
 export const ForwardMenuEvents = UiSchema.TaggedEnum({
@@ -34,15 +28,12 @@ export const ForwardMenuEvents = UiSchema.TaggedEnum({
 });
 
 /**
- * The button that forwards a reply, and the menu of where to. The threads are read only while it is open.
+ * The button that forwards a reply, and the menu of where to, which the app draws (`PageMenu.swift`). The threads are
+ * read only while it is open.
  *
  * ```
- * Menu
- * ├─ button  forward
- * └─ div  popup
- *    ├─ div  TargetItem (one per thread) | TargetsNotice
- *    ├─ separator
- *    └─ NewThreadItem
+ * button forward
+ * └─ span (while open)  ShowMenu
  * ```
  */
 export const ForwardMenu = Html.component({
@@ -63,114 +54,52 @@ export const ForwardMenu = Html.component({
 }).make({
   init: () => ({ open: false }),
   update: {
-    RequestedOpenMenu: ($) => $.evolve({ open: true }),
-    RequestedCloseMenu: ($) => $.evolve({ open: false }),
-    PickedItem: ($, { value }) => $.emit(ForwardMenuEvents.Picked({ to: value === NEW_THREAD ? null : value })),
+    ClickedForward: ($) => $.evolve({ open: !$.model.open }),
+    Acted: ($, { action }) => {
+      const closed = $.evolve({ open: false });
+      if (action._tag === "Closed") return closed;
+      return closed.emit(ForwardMenuEvents.Picked({ to: action.value === NEW_THREAD ? null : action.value }));
+    },
   },
-  view: (h, { open }) => {
-    const { targets } = h.queries;
-    const { threads, now } = AsyncResult.isSuccess(targets) ? targets.value : { threads: [], now: "" };
-    return Menu(h, {
-      props: {
-        open,
-        items: [
-          ...threads.map(({ threadId, title }) => ({ value: threadId, label: title })),
-          { value: NEW_THREAD, label: "新しいスレッド" },
-        ],
-        // The app draws the composer over the page, below the timeline.
-        side: "top",
-        align: "start",
-        sideOffset: 4,
-        collisionBoundary: { id: TIMELINE_ID },
-      },
-      onEmit: {
-        RequestedOpen: () => ForwardMenuMessage.RequestedOpenMenu(),
-        RequestedClose: () => ForwardMenuMessage.RequestedCloseMenu(),
-        Picked: ({ value }) => ForwardMenuMessage.PickedItem({ value }),
-        Highlighted: () => undefined,
-        RequestedQuery: () => undefined,
-        Settled: () => undefined,
-      },
-      view: (menu) =>
-        h.span.class("contents").children(
-          withTip(h, {
-            key: "forward",
-            label: "別のスレッドに転送",
-            side: "top",
-            trigger: menu
-              .trigger({ element: h.button })
-              .attr("aria-label", "別のスレッドに転送")
-              .class(iconButtonClass({ active: open }), "shrink-0 -mr-1.5")
-              .children(ForwardIcon(h)),
-          }),
-          menu.positioner(h.div.class("z-50")).children(
-            menu.mounted &&
-              menu
-                .popup(h.div)
-                .class(
-                  menuClass,
-                  "flex flex-col w-86 max-w-(--available-width) max-h-[min(360px,var(--available-height))]",
-                  popupMotionClass,
-                )
-                .children(
-                  threads.length === 0
-                    ? TargetsNotice(h, targets)
-                    : h.div
-                        .key("threads")
-                        .class("min-h-0 overflow-y-auto")
-                        .children(
-                          threads.map((thread) =>
-                            menu
-                              .item({ element: h.div.key(thread.threadId).class("py-1.5", menuItemClass), value: thread.threadId })
-                              .children(...TargetItem(h, thread, now)),
-                          ),
-                        ),
-                  menu.separator(h.div.key("separator").class(menuDividerClass)),
-                  menu
-                    .item({ element: h.div.key(NEW_THREAD).class("shrink-0 h-7.5", menuItemClass), value: NEW_THREAD })
-                    .children(
-                      h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex text-tx-2").children(NewIcon(h)),
-                      "新しいスレッド",
-                    ),
+  view: (h, { open }) =>
+    withTip(h, {
+      key: "forward",
+      label: "別のスレッドに転送",
+      // The app draws the composer over the page, right below the last reply.
+      side: "top",
+      trigger: Button(h, { onPress: ForwardMenuMessage.ClickedForward() })
+        .attrs({ "aria-label": "別のスレッドに転送", "aria-haspopup": "menu", "aria-expanded": open ? "true" : "false" })
+        .class("relative", iconButtonClass({ active: open }), "shrink-0 -mr-1.5")
+        .children(
+          ForwardIcon(h),
+          open &&
+            h.span
+              .class("absolute inset-0 pointer-events-none")
+              .onMount(
+                ShowMenu({ id: h.id("menu"), menu: targetsMenu(h.queries.targets) }).pipe(
+                  Mount.map((action) => ForwardMenuMessage.Acted({ action })),
                 ),
-          ),
+              ),
         ),
-    });
-  },
+    }),
 });
 
-/** The provider's logo, the thread's title above where it runs, and at the end whether it is at work or when it last was. */
-const TargetItem = <M>(
-  h: Html.H<M>,
-  { title, provider, project, branch, running, lastReply }: FoundThread,
-  now: string,
-) => [
-  ProviderLogo(h, provider, { size: "14px", label: providerLabel(provider) }),
-  h.span.class("flex-1 min-w-0 flex flex-col").children(
-    h.span.attr("title", title).class("truncate").children(title),
-    h.span
-      .class("truncate text-xs font-normal text-tx-2")
-      .children(branch === null ? project : `${project} · ${branch}`),
-  ),
-  h.span
-    .class("shrink-0 inline-flex items-center gap-1.5 text-xs font-normal text-tx-2 tabular-nums")
-    .children(
-      ...(running
-        ? [LoadingIcon(h, { size: 12 }).class("text-cy"), "実行中"]
-        : [lastReply !== null && agoLabel(lastReply.at, now)]),
-    ),
-];
+/** A new thread, which is in sight however many there are, and then the others. */
+const targetsMenu = (targets: AsyncResult.AsyncResult<ReadonlyArray<FoundThread>, unknown>): MenuContent => ({
+  groups: [[menuItem({ value: NEW_THREAD, label: "新しいスレッド", icon: "plus" })], threadItems(targets)],
+  width: 344,
+  side: "top",
+});
 
-/** `div`: that there is no thread to pick from, or not yet. */
-const TargetsNotice = <M>(h: Html.H<M>, targets: AsyncResult.AsyncResult<unknown, unknown>) =>
-  h.div
-    .key("notice")
-    .attr("role", "status")
-    .class("py-1.5 px-2.5 text-xs font-normal text-tx-2")
-    .children(
-      AsyncResult.match(targets, {
-        onInitial: () => "スレッドを読み込み中…",
-        onFailure: () => "スレッドを読み込めませんでした。",
-        onSuccess: () => "ほかのスレッドはありません。",
-      }),
-    );
+/** The threads, or that there is none to pick from, or not yet. */
+const threadItems = (targets: AsyncResult.AsyncResult<ReadonlyArray<FoundThread>, unknown>): ReadonlyArray<MenuItem> => {
+  const notice = (label: string) => [menuItem({ value: "notice", label, enabled: false })];
+  return AsyncResult.match(targets, {
+    onInitial: () => notice("スレッドを読み込み中…"),
+    onFailure: () => notice("スレッドを読み込めませんでした。"),
+    onSuccess: ({ value: threads }) =>
+      threads.length === 0
+        ? notice("ほかのスレッドはありません。")
+        : threads.map((thread) => menuItem({ value: thread.threadId, label: thread.title, thread })),
+  });
+};

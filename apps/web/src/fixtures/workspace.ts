@@ -144,38 +144,35 @@ export const claudeProps = {
 };
 
 /** Threads to forward a reply to, as the server finds them. */
-export const forwardTargets: { readonly threads: ReadonlyArray<FoundThread>; readonly now: string } = {
-  now: at(3000),
-  threads: [
-    {
-      threadId: "t-feat",
-      title: "サイドバーの長いブランチ名を省略表示にして",
-      provider: "claude",
-      project: "hiramake",
-      branch: "feat/sidebar-ellipsis",
-      running: true,
-      lastReply: { text: "`ThreadFooter` を確認しています。", at: at(2990) },
-    },
-    {
-      threadId: "t-fix",
-      title: "WebGL のコンテキストが失われたときのちらつきを直して",
-      provider: "antigravity",
-      project: "hiramake",
-      branch: "fix/terminal-resize-flicker-after-webgl-context-loss",
-      running: false,
-      lastReply: { text: "コンテキストを作り直すようにしました。", at: at(2280) },
-    },
-    {
-      threadId: "t-long",
-      title: "README を整理して",
-      provider: "claude",
-      project: "an-unusually-long-repository-name-that-overflows-the-sidebar",
-      branch: null,
-      running: false,
-      lastReply: { text: "整理しました。", at: "2026-12-11T09:00:00.000Z" },
-    },
-  ],
-};
+export const forwardTargets: ReadonlyArray<FoundThread> = [
+  {
+    threadId: "t-feat",
+    title: "サイドバーの長いブランチ名を省略表示にして",
+    provider: "claude",
+    project: "hiramake",
+    branch: "feat/sidebar-ellipsis",
+    running: true,
+    lastReply: { text: "`ThreadFooter` を確認しています。", at: at(2990) },
+  },
+  {
+    threadId: "t-fix",
+    title: "WebGL のコンテキストが失われたときのちらつきを直して",
+    provider: "antigravity",
+    project: "hiramake",
+    branch: "fix/terminal-resize-flicker-after-webgl-context-loss",
+    running: false,
+    lastReply: { text: "コンテキストを作り直すようにしました。", at: at(2280) },
+  },
+  {
+    threadId: "t-long",
+    title: "README を整理して",
+    provider: "claude",
+    project: "an-unusually-long-repository-name-that-overflows-the-sidebar",
+    branch: null,
+    running: false,
+    lastReply: { text: "整理しました。", at: "2026-12-11T09:00:00.000Z" },
+  },
+];
 
 /** In a project folder, unless `worktreeId` says otherwise. */
 export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({

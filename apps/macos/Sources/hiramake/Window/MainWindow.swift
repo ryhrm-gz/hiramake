@@ -17,6 +17,7 @@ final class MainWindow: NSObject {
   private let composer: ComposerModel
   private let gitPrompt: GitPromptPopover
   private let comments: CommentPopovers
+  private let menu: PageMenu
   private let usage = UsageStore()
   private let preferences: Preferences
   private var background: NSKeyValueObservation?
@@ -52,6 +53,7 @@ final class MainWindow: NSObject {
     composer = ComposerModel(frame: frame, usage: usage, preferences: preferences)
     gitPrompt = GitPromptPopover(frame: frame, page: webView)
     comments = CommentPopovers(frame: frame, page: webView)
+    menu = PageMenu(frame: frame, page: webView)
     composer.onHeight = { pageWindow.setComposerHeight($0) }
     composer.onUsageWidth = { pageWindow.setUsageWidth($0) }
     webView.allowsLinkPreview = false
