@@ -3,18 +3,22 @@ import SwiftUI
 /// Something to do from a menu, in place of a `Button` in one of the system's.
 struct MenuAction {
   let label: String
-  let icon: PageIcon
+  let note: String?
+  let icon: PageIcon?
   let isEnabled: Bool
   let action: () -> Void
 
-  init(_ label: String, icon: PageIcon, isEnabled: Bool = true, action: @escaping () -> Void) {
+  init(
+    _ label: String, note: String? = nil, icon: PageIcon? = nil, isEnabled: Bool = true, action: @escaping () -> Void
+  ) {
     self.label = label
+    self.note = note
     self.icon = icon
     self.isEnabled = isEnabled
     self.action = action
   }
 
-  fileprivate var item: ListMenu.Item { ListMenu.Item(label: label, icon: icon, isEnabled: isEnabled) }
+  fileprivate var item: ListMenu.Item { ListMenu.Item(label: label, note: note, icon: icon, isEnabled: isEnabled) }
 }
 
 extension ListMenu {

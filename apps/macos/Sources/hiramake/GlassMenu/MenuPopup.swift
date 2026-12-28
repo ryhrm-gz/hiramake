@@ -26,8 +26,8 @@ final class MenuPopup {
   @ObservationIgnored private var pointer: NSPoint?
   /// Tells of the clicks that leave the panel the keyboard.
   @ObservationIgnored private var clicks: Any?
-  /// When the press was that took the keyboard from it. On its own button, that must not open it again.
-  @ObservationIgnored private var closingEvent: TimeInterval?
+  /// The press that took the keyboard from it. On its own button, that must not open it again.
+  @ObservationIgnored private var closingPress: NSEvent?
 
   /// For a press on the button: closes the menu if it is open, and otherwise answers where it can be opened.
   func toggled() -> Place? {
@@ -35,7 +35,8 @@ final class MenuPopup {
       close()
       return nil
     }
-    if let closingEvent, closingEvent == NSApp.currentEvent?.timestamp { return nil }
+    defer { closingPress = nil }
+    if let closingPress, let event = NSApp.currentEvent, event.belongs(to: closingPress) { return nil }
     return place
   }
 
@@ -116,7 +117,7 @@ final class MenuPopup {
   private func lostKeyboard() {
     // It also loses it by being closed.
     guard isOpen else { return }
-    if let event = NSApp.currentEvent, event.type == .leftMouseDown { closingEvent = event.timestamp }
+    if let event = NSApp.currentEvent, event.type == .leftMouseDown { closingPress = event }
     close()
   }
 }
@@ -256,6 +257,11 @@ struct ContextAnchor: NSViewRepresentable {
 }
 
 extension NSEvent {
+  /// Whether it is the `press` itself, or its end, with which the system's own buttons act.
+  fileprivate func belongs(to press: NSEvent) -> Bool {
+    timestamp == press.timestamp || type == .leftMouseUp && eventNumber == press.eventNumber
+  }
+
   fileprivate var isSecondaryClick: Bool {
     type == .rightMouseDown || type == .leftMouseDown && modifierFlags.contains(.control)
   }

@@ -22,7 +22,7 @@ final class ListMenu {
   /// How far the list is scrolled.
   @ObservationIgnored fileprivate var offset = 0.0
   @ObservationIgnored private var place: MenuPopup.Place?
-  /// Nil for one as wide as its longest label asks for.
+  /// Nil for one as wide as its longest row asks for.
   @ObservationIgnored private let width: CGFloat?
   /// Gets the item's place among those of all groups.
   @ObservationIgnored private var onPick: (Int) -> Void = { _ in }
@@ -71,7 +71,7 @@ final class ListMenu {
 
   private var layout: ListMenuLayout? {
     guard let place else { return nil }
-    let width = width ?? MenuRowWidth.fitting(items.map(\.label))
+    let width = width ?? MenuRowWidth.fitting(items)
     let groups = groups.map(\.count)
     return if let pointer = place.pointer {
       ListMenuLayout(pointer: pointer, screen: place.screen, width: width, groups: groups)
@@ -110,17 +110,23 @@ final class ListMenu {
   }
 }
 
-/// How wide a card is by the labels of its rows, as the panel has to know that before they are drawn.
+/// How wide a card is by the labels and notes of its rows, as the panel has to know that before they are drawn.
 @MainActor
 private enum MenuRowWidth {
   private static let range = 210.0...400.0
   /// The card's edges, the row's own and what is after the label: the least space and the check mark.
   private static let around = 2 * ModelMenuLayout.padding + 2 * 10 + 6 + 8 + 6 + 14.0
 
-  static func fitting(_ labels: [String]) -> CGFloat {
-    let font = NSFont.systemFont(ofSize: 13, weight: .medium)
-    let longest = labels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+  static func fitting(_ items: [ListMenu.Item]) -> CGFloat {
+    let longest = items.map { item in
+      width(of: item.label, .systemFont(ofSize: 13, weight: .medium))
+        + (item.note.map { width(of: $0, .systemFont(ofSize: 12)) + 6 } ?? 0)
+    }.max() ?? 0
     return min(max(longest.rounded(.up) + around, range.lowerBound), range.upperBound)
+  }
+
+  private static func width(of text: String, _ font: NSFont) -> CGFloat {
+    (text as NSString).size(withAttributes: [.font: font]).width
   }
 }
 
