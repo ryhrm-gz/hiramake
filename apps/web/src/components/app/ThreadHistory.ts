@@ -7,6 +7,7 @@ import {
   archivedWorktreeOf,
   historyForWorktree,
   isAtWork,
+  isThreadBeingNamed,
   isThreadUnread,
   pendingApprovalCount,
   providerLabel,
@@ -17,6 +18,7 @@ import { ProviderLogo } from "../icon/ProviderLogo";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { CenterState } from "../kit/CenterState";
+import { NameText } from "../kit/NameText";
 import { agoLabel } from "../kit/lib/agoLabel";
 import { iconButtonClass, insetFocusRingClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
@@ -31,6 +33,8 @@ const HistoryThreadItem = Schema.Struct({
   threadId: Schema.String,
   provider: ProviderKind,
   title: Schema.String,
+  /** A model is making another title for it. */
+  naming: Schema.Boolean,
   removedBranch: Schema.NullOr(Schema.String),
   approvalCount: Schema.Int,
   unread: Schema.Boolean,
@@ -74,6 +78,7 @@ export const buildThreadHistoryProps = (
     threadId: thread.threadId,
     provider: thread.provider,
     title: threadTitle(thread),
+    naming: isThreadBeingNamed(workspace, thread),
     removedBranch: archivedWorktreeOf(workspace, thread)?.branch ?? null,
     approvalCount: pendingApprovalCount(workspace, thread),
     unread: isThreadUnread(thread, watchedThread),
@@ -186,7 +191,9 @@ const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean, now: st
     )
     .children(
       ProviderLogo(h, item.provider, { size: "14px", label: providerLabel(item.provider) }),
-      h.span.class("flex-1 min-w-24 truncate").children(item.title),
+      h.span
+        .class("flex-1 min-w-24")
+        .children(NameText(h, { key: item.threadId, props: { text: item.title, naming: item.naming } })),
       item.removedBranch !== null &&
         h.span
           .attr("title", "削除された Worktree の履歴（読み取り専用）")

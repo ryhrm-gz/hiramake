@@ -16,6 +16,8 @@ const SidebarWorktreeItem = Schema.Struct({
   label: Schema.String,
   /** Neither it nor its branch has a name of its own yet, so `label` only stands in for one. */
   unnamed: Schema.Boolean,
+  /** A model is making a name to take the place of `label`. */
+  naming: Schema.Boolean,
   isRoot: Schema.Boolean,
   runningCount: Schema.Int,
   approvalCount: Schema.Int,
@@ -115,6 +117,8 @@ export type SidePanelTabs = typeof SidePanelTabs.Type;
 export const WorktreeTabItem = Schema.Struct({
   key: Schema.String,
   title: Schema.String,
+  /** A model is making a title to take the place of this one. */
+  naming: Schema.Boolean,
   /** The provider whose logo the tab shows before its title. */
   provider: Schema.NullOr(ProviderKind),
   running: Schema.Boolean,

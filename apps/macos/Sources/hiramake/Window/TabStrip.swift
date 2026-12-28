@@ -10,6 +10,8 @@ struct TabItem: Identifiable, Equatable {
 
   let id: String
   let title: String
+  /// A model is making another title.
+  var isNaming = false
   let icon: Icon
   var isRunning = false
   var approvals = 0
@@ -216,7 +218,7 @@ private struct TabButton: View {
   private var isStartUnderClose: Bool { (width - titleWidth) / 2 < closeWidth }
 
   var body: some View {
-    TabTitle(item: item, isStartHidden: isHovered && isStartUnderClose)
+    TabTitle(item: item, isSelected: isSelected, isStartHidden: isHovered && isStartUnderClose)
       .font(.system(size: 12, weight: isSelected ? .medium : .regular))
       .onGeometryChange(for: CGFloat.self, of: \.size.width) { titleWidth = $0 }
       .foregroundStyle(isSelected ? .primary : .secondary)
@@ -255,6 +257,7 @@ private struct TabButton: View {
 /// How a tab's thread is, and the tab's icon and title.
 private struct TabTitle: View {
   let item: TabItem
+  var isSelected = true
   /// Hides what comes first, the mark or else the icon. That is all the close button lies over.
   var isStartHidden = false
 
@@ -268,7 +271,9 @@ private struct TabTitle: View {
         TabMark(item: item).frame(width: Self.iconSize, height: Self.iconSize).opacity(isStartHidden ? 0 : 1)
       }
       TabIcon(icon: item.icon).opacity(isStartHidden && !item.hasMark ? 0 : 1)
-      Text(item.title).lineLimit(1).truncationMode(.tail)
+      NameText(
+        text: item.title, isNaming: item.isNaming, color: isSelected ? .primary : .secondary, standIn: .secondary,
+        lit: .primary)
     }
   }
 }

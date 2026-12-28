@@ -103,6 +103,7 @@ import {
   runningGitAction,
   delegatesOf,
   isAtWork,
+  isBranchBeingNamed,
   threadsForWorktree,
   threadTitle,
   type WorktreeEntry,
@@ -211,6 +212,7 @@ const AppDef = Html.component({
           return {
             thread,
             branch: worktreeOf(workspace, thread)?.branch ?? null,
+            branchNaming: isBranchBeingNamed(workspace, thread.worktreeId),
             homeDir: $.props.homeDir ?? null,
             connected,
             archived: isThreadArchived(workspace, thread),
@@ -236,6 +238,7 @@ const AppDef = Html.component({
             cwd: entry.path,
             homeDir: $.props.homeDir ?? null,
             branch: entry.branch,
+            branchNaming: isBranchBeingNamed(workspace, entry.worktreeId),
             connected,
             gitAction: gitActionFor($.model, entry.path, id),
             agentsSettings: workspace.settings.agents,

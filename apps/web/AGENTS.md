@@ -56,6 +56,8 @@ The UI is a page that the server also serves (`apps/server/src/http/WebFiles.ts`
 - A pull request is the branch's only if they share commits, as a fork may have a branch of the same name. A merged one is so only with the worktree's last commit in it.
 - A new event type goes into `applyStoredEvent` if it changes what is listed or a thread's state, which the server runs too: a new field of the state also needs a column in `Database.ts`. If it shows in the timeline it goes into `applyToTimeline`.
 
+- While a model makes a thread's title or a branch's name, the server says so in a `NamingUpdated` (`OngoingNaming.ts` in `apps/server/src/providers`), which is not in the log and comes with each connection. `LiveWorkspace` keeps it as `naming` of the workspace. What shows such a name draws it with `NameText` (`kit/NameText.ts`): a slit along "/", as in the icons, goes through the text there is until then, and the last one leaves the name behind it. A failure only ends it. The app has the same for the sidebar and the tabs (`NameText.swift`): change both together.
+
 # Settings
 
 The settings are no part of the page: the app shows them in a window of its own, in SwiftUI (`apps/macos/Sources/hiramake/Settings`). It opens from the menu bar icon's menu, from the app's menu (⌘,) and from the sidebar.

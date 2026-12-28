@@ -32,9 +32,9 @@ test("buildTabBarState sums up the threads, those that only start, and the compo
     path,
     activeKey: "new-1",
     tabs: [
-      { key: "t1", title: "Task", provider: "antigravity", running: true, approvals: 0, unread: false },
-      { key: "t-new", title: "開始中…", provider: null, running: true, approvals: 0, unread: false },
-      { key: "new-1", title: "新しいスレッド", provider: null, running: false, approvals: 0, unread: false },
+      { key: "t1", title: "Task", naming: false, provider: "antigravity", running: true, approvals: 0, unread: false },
+      { key: "t-new", title: "開始中…", naming: false, provider: null, running: true, approvals: 0, unread: false },
+      { key: "new-1", title: "新しいスレッド", naming: false, provider: null, running: false, approvals: 0, unread: false },
     ],
     panel: null,
   });
@@ -44,7 +44,7 @@ test("WorktreeView has the app show its tabs, and passes on what the user does w
   const state: TabBarState = {
     path: "/Users/me/hiramake",
     activeKey: "t1",
-    tabs: [{ key: "t1", title: "Task", provider: "claude", running: false, approvals: 0, unread: false }],
+    tabs: [{ key: "t1", title: "Task", naming: false, provider: "claude", running: false, approvals: 0, unread: false }],
     panel: { tabs: { items: ["changes"], active: "changes" }, front: false, order: ["changes", "t1"] },
   };
   Effect.gen(function* () {

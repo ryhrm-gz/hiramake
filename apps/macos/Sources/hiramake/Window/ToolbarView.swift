@@ -160,8 +160,9 @@ private struct WorktreeTabs: View {
       switch item {
       case .thread(let tab):
         TabItem(
-          id: tab.key, title: tab.title, icon: tab.provider.map(TabItem.Icon.provider) ?? .page(.message),
-          isRunning: tab.running, approvals: tab.approvals, isUnread: tab.unread, index: index)
+          id: tab.key, title: tab.title, isNaming: tab.naming,
+          icon: tab.provider.map(TabItem.Icon.provider) ?? .page(.message), isRunning: tab.running,
+          approvals: tab.approvals, isUnread: tab.unread, index: index)
       case .panel(let tab):
         // The launcher stays at the end.
         TabItem(panelTab: tab, title: state.panel?.tabs.title(of: tab) ?? "", index: tab == nil ? nil : index)

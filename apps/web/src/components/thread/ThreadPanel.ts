@@ -58,6 +58,8 @@ const ThreadPanelDef = Html.component({
     thread: ThreadState,
     /** The branch the server last reported for the thread's folder. */
     branch: Schema.optional(Schema.NullOr(Schema.String)),
+    /** A model is making another name for the branch. */
+    branchNaming: Schema.optional(Schema.Boolean),
     /** The user's home folder, shown as `~`. */
     homeDir: Schema.optional(Schema.NullOr(Schema.String)),
     connected: Schema.Boolean,

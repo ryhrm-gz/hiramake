@@ -6,6 +6,7 @@ import gitBranchSvg from "../icon/svg/git-branch.svg" with { type: "text" };
 import { WorktreeGitStatus } from "../../services/GitQueries";
 import { tildePath } from "../../state/WorkspaceState";
 import { defineIcon } from "../icon/Icon";
+import { NameText } from "../kit/NameText";
 import { LineStats } from "./ChangeMark";
 import { entriesOf, totalStats, uncommittedGroups } from "./lib/diffEntries";
 import { headLabel } from "./lib/headLabel";
@@ -22,6 +23,8 @@ export const WorktreeBranchNoDeps = Html.component({
     path: Schema.String,
     /** The branch the server last reported, shown until git's status is read. */
     branch: Schema.NullOr(Schema.String),
+    /** A model is making another name for it. */
+    naming: Schema.Boolean,
     /** The user's home folder, shown as `~`. */
     homeDir: Schema.NullOr(Schema.String),
     connected: Schema.Boolean,
@@ -47,7 +50,7 @@ export const WorktreeBranchNoDeps = Html.component({
       .class("min-w-0 flex items-center gap-1.5")
       .children(
         BranchIcon(h, { label: "ブランチ" }).class("shrink-0"),
-        h.span.class("truncate").children(label),
+        NameText(h, { key: "name", props: { text: label, naming: h.props.naming } }),
         lines.additions + lines.deletions > 0 && LineStats(h, lines),
       );
   },

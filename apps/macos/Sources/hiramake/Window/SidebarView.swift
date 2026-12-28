@@ -284,7 +284,7 @@ private struct WorktreeRow: View, @MainActor Equatable {
     SidebarRow(isActive: state.isActive, isLit: isHovered || menu.popup.isOpen, action: select) {
       WorktreeMark(worktree: worktree).frame(width: 16, height: 16)
       HStack(spacing: 6) {
-        Text(worktree.label).truncationMode(.tail).foregroundStyle(worktree.unnamed ? Flexoki.tx2 : Flexoki.tx)
+        NameText(text: worktree.label, isNaming: worktree.naming, color: nameColor).foregroundStyle(nameColor)
         if worktree.isRoot {
           PageIcon.star.image(size: 12)
             .foregroundStyle(Flexoki.tx2)
@@ -336,6 +336,7 @@ private struct WorktreeRow: View, @MainActor Equatable {
   }
 
   private var worktree: SidebarState.Worktree { state.worktree }
+  private var nameColor: Color { worktree.unnamed ? Flexoki.tx2 : Flexoki.tx }
 
   private func select() { frame.perform(.selectWorktree(path: worktree.path)) }
   private func remove() { frame.perform(.removeWorktree(path: worktree.path)) }

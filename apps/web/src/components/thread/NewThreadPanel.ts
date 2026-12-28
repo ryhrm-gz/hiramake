@@ -67,6 +67,8 @@ const NewThreadPanelProps = Schema.Struct({
   homeDir: Schema.optional(Schema.NullOr(Schema.String)),
   /** The branch the server last reported for it. */
   branch: Schema.optional(Schema.NullOr(Schema.String)),
+  /** A model is making another name for the branch. */
+  branchNaming: Schema.optional(Schema.Boolean),
   connected: Schema.Boolean,
   /** A git action to start a thread for, with the model that is picked here. */
   gitAction: Schema.optional(Schema.NullOr(GitAction)),

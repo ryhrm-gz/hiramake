@@ -461,6 +461,7 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
             props: {
               thread: kept,
               branch: null,
+              branchNaming: false,
               homeDir: null,
               connected: true,
               archived: true,
@@ -538,7 +539,17 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     state: {
       path: "/tmp/wt/repo-one/feat",
       activeKey: "t1",
-      tabs: [{ key: "t1", title: "Work on feat", provider: "claude", running: false, approvals: 0, unread: false }],
+      tabs: [
+        {
+          key: "t1",
+          title: "Work on feat",
+          naming: false,
+          provider: "claude",
+          running: false,
+          approvals: 0,
+          unread: false,
+        },
+      ],
       panel: null,
     },
   });

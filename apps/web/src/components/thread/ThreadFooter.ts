@@ -10,6 +10,7 @@ export const ThreadFooter = <M>(
   props: {
     readonly path: string;
     readonly branch?: string | null | undefined;
+    readonly branchNaming?: boolean | undefined;
     readonly homeDir?: string | null | undefined;
     readonly connected: boolean;
   },
@@ -23,6 +24,7 @@ export const ThreadFooter = <M>(
           props: {
             path: props.path,
             branch: props.branch ?? null,
+            naming: props.branchNaming ?? false,
             homeDir: props.homeDir ?? null,
             connected: props.connected,
           },

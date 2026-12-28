@@ -6,6 +6,7 @@ import { TabBarAction, TabBarState, type WorktreeTabItem } from "@hiramake/proto
 import type { Tab, WorktreeTabs } from "../../state/OpenTabs";
 import {
   isAtWork,
+  isThreadBeingNamed,
   isThreadUnread,
   pendingApprovalCount,
   threadTitle,
@@ -16,13 +17,14 @@ import { ShowTabBar } from "./lib/windowParts";
 
 const summarizeTab = (workspace: WorkspaceState, tab: Tab, watchedThread: string | null): WorktreeTabItem => {
   const key = tabKey(tab);
-  const quiet = { provider: null, running: false, approvals: 0, unread: false };
+  const quiet = { naming: false, provider: null, running: false, approvals: 0, unread: false };
   if (tab._tag === "NewThread") return { ...quiet, key, title: "新しいスレッド" };
   const thread = workspace.threads.get(tab.threadId);
   if (thread === undefined) return { ...quiet, key, title: "開始中…", running: true };
   return {
     key,
     title: threadTitle(thread),
+    naming: isThreadBeingNamed(workspace, thread),
     provider: thread.provider,
     running: isAtWork(thread),
     approvals: pendingApprovalCount(workspace, thread),

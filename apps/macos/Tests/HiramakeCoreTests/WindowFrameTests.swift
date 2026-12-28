@@ -328,7 +328,7 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
   let frame = WindowFrame()
   func tell(panel: String) throws {
     let tabs = ["t1", "t2"].map {
-      #"{ "key": "\#($0)", "title": "", "provider": null, "running": false, "approvals": 0, "unread": false }"#
+      #"{ "key": "\#($0)", "title": "", "naming": false, "provider": null, "running": false, "approvals": 0, "unread": false }"#
     }.joined(separator: ",")
     let state = #"{ "path": "/a", "activeKey": "t1", "tabs": [\#(tabs)], "panel": \#(panel) }"#
     try frame.receive(Data(#"{ "part": "TabBar", "id": "", "state": \#(state) }"#.utf8))
@@ -418,7 +418,7 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
   #expect(ShortcutCommand.allCases.allSatisfy { frame.action(for: $0) == nil })
   // The only tab there is.
   let tab = #"""
-    { "key": "t1", "title": "", "provider": "claude", "running": false, "approvals": 0, "unread": false }
+    { "key": "t1", "title": "", "naming": false, "provider": "claude", "running": false, "approvals": 0, "unread": false }
     """#
   try frame.receive(
     Data(

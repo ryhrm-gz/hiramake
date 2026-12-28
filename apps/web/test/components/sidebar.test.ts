@@ -26,6 +26,7 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
             path: "/code/app",
             label: "main",
             unnamed: false,
+            naming: false,
             isRoot: true,
             runningCount: 0,
             approvalCount: 0,

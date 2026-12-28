@@ -6,6 +6,7 @@ import { orderedProjects, projectName } from "@hiramake/protocol";
 import { SidebarAction, type SidebarProjectItem, SidebarState } from "@hiramake/protocol/window";
 import {
   isUnnamedWorktree,
+  isWorktreeBeingNamed,
   projectDisambiguator,
   projectPendingApprovalCount,
   threadsForProject,
@@ -53,6 +54,7 @@ export function buildSidebarState(options: {
                 path: entry.path,
                 label: worktreeLabel(entry),
                 unnamed: isUnnamedWorktree(entry),
+                naming: isWorktreeBeingNamed(workspace, entry),
                 isRoot: entry.worktreeId === null,
                 runningCount: threads.filter((thread) => thread.status === "running").length,
                 approvalCount: projectPendingApprovalCount(threads),

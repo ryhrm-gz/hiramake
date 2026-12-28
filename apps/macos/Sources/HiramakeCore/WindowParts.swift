@@ -30,6 +30,8 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public let label: String
     /// Neither it nor its branch has a name of its own yet, so `label` only stands in for one.
     public let unnamed: Bool
+    /// A model is making a name to take the place of `label`.
+    public let naming: Bool
     public let isRoot: Bool
     public let runningCount: Int
     public let approvalCount: Int
@@ -154,6 +156,8 @@ public struct TabBarState: Decodable, Equatable, Sendable {
   public struct Tab: Decodable, Equatable, Identifiable, Sendable {
     public let key: String
     public let title: String
+    /// A model is making a title to take the place of this one.
+    public let naming: Bool
     public let provider: ProviderKind?
     public let running: Bool
     public let approvals: Int

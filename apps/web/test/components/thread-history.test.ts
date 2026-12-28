@@ -12,8 +12,10 @@ import {
 } from "../../src/components/app/ThreadHistory";
 import { worktreesForProject } from "../../src/state/WorkspaceState";
 import { dayGroupLabel } from "../../src/components/app/lib/dayGroups";
+import { NameText } from "../../src/components/kit/NameText";
 import { agoLabel } from "../../src/components/kit/lib/agoLabel";
 import { at, makeProject, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
+import { childProps } from "./lib/scene";
 
 test("ThreadHistory lists the worktree's threads, marks the one shown, and reports the one clicked", () => {
   const latest = makeThread({
@@ -43,6 +45,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       [kept.threadId, kept],
     ]),
     settings: { ...defaultSettings, deleteThreadsWithWorktree: false },
+    naming: { threadIds: ["t-recent"], worktreeIds: [] },
   });
   const entry = worktreesForProject(workspace, makeProject("/Users/me/hiramake"))[0]!;
   Effect.gen(function* () {
@@ -51,9 +54,9 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-recent", canDelete: true, watchedThread: null }),
     );
     s.subscription("clock", ThreadHistoryMessage.Ticked({ now: at(12 * 60) }));
-    s.expect(HtmlLocator.role("button", { name: /^Antigravity.*Latest task/ }))
+    s.expect(HtmlLocator.role("button", { name: /^Antigravity/ }))
       .toHaveAttribute("aria-current", "true")
-      .expect(HtmlLocator.role("button", { name: /^Claude.*Kept task/ }))
+      .expect(HtmlLocator.role("button", { name: /^Claude/ }))
       .toHaveText(/削除済み Worktree old/)
       .expect(HtmlLocator.role("img", { name: "未読" }))
       .toExist();
@@ -64,10 +67,12 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       .expect(HtmlLocator.role("img", { name: "未読" }))
       .toBeAbsent();
     expect(s.all(HtmlLocator.role("listitem")).map((item) => Locator.textOf(item))).toEqual([
-      "Latest task実行中",
-      "Kept task削除済み Worktree old12 分前",
+      "実行中",
+      "削除済み Worktree old12 分前",
     ]);
-    s.click(HtmlLocator.role("button", { name: /^Claude.*Kept task/ }))
+    expect(childProps(s, NameText, "t-recent")).toEqual({ text: "Latest task", naming: true });
+    expect(childProps(s, NameText, "t-kept")).toEqual({ text: "Kept task", naming: false });
+    s.click(HtmlLocator.role("button", { name: /^Claude/ }))
       .emitted(ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
       .click(HtmlLocator.role("button", { name: "スレッド Kept task を削除" }))
       .emitted(ThreadHistoryEvents.ClickedDelete({ threadId: "t-kept" }))

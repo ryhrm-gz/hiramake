@@ -23,6 +23,7 @@ test("ThreadPanel shows the branch of its folder", () => {
     expect(childProps(s, WorktreeBranchNoDeps, "branch")).toEqual({
       path: thread.cwd,
       branch: "feat",
+      naming: false,
       homeDir: "/Users/me",
       connected: true,
     });
