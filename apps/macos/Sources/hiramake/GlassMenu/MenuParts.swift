@@ -28,14 +28,32 @@ struct MenuDivider: View {
 
 struct MenuRow<Content: View>: View {
   let isHighlighted: Bool
+  var height = ModelMenuLayout.rowHeight
   @ViewBuilder let content: Content
 
   var body: some View {
     HStack(spacing: 6) { content }
       .padding(.horizontal, 10)
-      .frame(height: ModelMenuLayout.rowHeight)
+      .frame(height: height)
       .background(isHighlighted ? Flexoki.tx.opacity(0.14) : .clear, in: .rect(cornerRadius: 8))
       .contentShape(.rect)
       .padding(.horizontal, ModelMenuLayout.padding)
+  }
+}
+
+/// Whether a thread is at work, or when it last was, as in the page's lists of threads.
+struct ThreadActivity: View {
+  let thread: FoundThread
+
+  var body: some View {
+    if let activity = thread.activity(at: .now) {
+      HStack(spacing: 6) {
+        if thread.running { LoadingIcon().accessibilityHidden(true) }
+        Text(activity)
+      }
+      .font(.system(size: 12))
+      .monospacedDigit()
+      .foregroundStyle(Flexoki.tx2)
+    }
   }
 }

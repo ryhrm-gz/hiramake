@@ -19,7 +19,10 @@ final class MenuPopup {
   static let margin = 24.0
 
   private(set) var isOpen = false
-  @ObservationIgnored fileprivate weak var anchor: NSView?
+  /// It was closed, by whatever.
+  @ObservationIgnored var onClose: () -> Void = {}
+  /// Its button, or what stands for that.
+  @ObservationIgnored weak var anchor: NSView?
   @ObservationIgnored private var panel: MenuPanel?
   /// Where the button was as it opened, and the pointer when last looked at.
   @ObservationIgnored private var openedAt: NSPoint?
@@ -102,6 +105,7 @@ final class MenuPopup {
     parent?.removeChildWindow(panel)
     panel.orderOut(nil)
     if hadKeyboard { parent?.makeKey() }
+    onClose()
   }
 
   private func followPointer(_ onPointer: (CGPoint, Bool) -> Void) {

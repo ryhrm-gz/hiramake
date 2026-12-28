@@ -11,11 +11,17 @@ final class ListMenu {
     let label: String
     var note: String?
     var icon: PageIcon?
+    /// Shown in place of the label, with where it runs and whether it is at work.
+    var thread: FoundThread?
     var isEnabled = true
     var isPicked = false
+
+    fileprivate var height: CGFloat { thread == nil ? ModelMenuLayout.rowHeight : ListMenuLayout.threadRowHeight }
   }
 
   let popup = MenuPopup()
+  /// It was closed without a pick.
+  @ObservationIgnored var onDismiss: () -> Void = {}
   /// With a line between them.
   fileprivate private(set) var groups: [[Item]] = []
   fileprivate private(set) var highlighted: Int?
@@ -24,10 +30,15 @@ final class ListMenu {
   @ObservationIgnored private var place: MenuPopup.Place?
   /// Nil for one as wide as its longest row asks for.
   @ObservationIgnored private let width: CGFloat?
+  @ObservationIgnored private let placement: ListMenuLayout.Placement
   /// Gets the item's place among those of all groups.
   @ObservationIgnored private var onPick: (Int) -> Void = { _ in }
 
-  init(width: CGFloat? = nil) { self.width = width }
+  init(width: CGFloat? = nil, placement: ListMenuLayout.Placement = .init()) {
+    self.width = width
+    self.placement = placement
+    popup.onClose = { [weak self] in self?.onDismiss() }
+  }
 
   fileprivate var items: [Item] { groups.flatMap(\.self) }
 
@@ -65,18 +76,21 @@ final class ListMenu {
 
   fileprivate func pick(_ index: Int) {
     guard popup.isOpen, canPick(index) else { return }
+    let onDismiss = onDismiss
+    self.onDismiss = {}
     popup.close()
+    self.onDismiss = onDismiss
     onPick(index)
   }
 
   private var layout: ListMenuLayout? {
     guard let place else { return nil }
     let width = width ?? MenuRowWidth.fitting(items)
-    let groups = groups.map(\.count)
+    let groups = groups.map { $0.map(\.height) }
     return if let pointer = place.pointer {
       ListMenuLayout(pointer: pointer, screen: place.screen, width: width, groups: groups)
     } else {
-      ListMenuLayout(button: place.button, screen: place.screen, width: width, groups: groups)
+      ListMenuLayout(button: place.button, screen: place.screen, width: width, groups: groups, placement: placement)
     }
   }
 
@@ -168,10 +182,14 @@ private struct ListMenuGroup: View {
       Button {
         menu.pick(index)
       } label: {
-        MenuRow(isHighlighted: index == menu.highlighted) {
-          if let icon = item.icon { icon.image(size: 16).padding(.trailing, 2) }
-          Text(item.label).truncationMode(.middle)
-          Spacer(minLength: 8)
+        MenuRow(isHighlighted: index == menu.highlighted, height: item.height) {
+          if let thread = item.thread {
+            ThreadLabel(thread: thread)
+          } else {
+            if let icon = item.icon { icon.image(size: 16).padding(.trailing, 2) }
+            Text(item.label).truncationMode(.middle)
+            Spacer(minLength: 8)
+          }
           if let note = item.note { Text(note).font(.system(size: 12)).foregroundStyle(Flexoki.tx2).fixedSize() }
           if item.isPicked { PageIcon.check.image(size: 14) }
         }
@@ -182,5 +200,21 @@ private struct ListMenuGroup: View {
       .accessibilityAddTraits(item.isPicked ? .isSelected : [])
       .id(index)
     }
+  }
+}
+
+/// A thread by its title, above where it runs, and at the end whether it is at work or when it last was.
+private struct ThreadLabel: View {
+  let thread: FoundThread
+
+  var body: some View {
+    ProviderLogo(provider: thread.provider, size: 14).padding(.trailing, 2)
+    VStack(alignment: .leading, spacing: 2) {
+      Text(thread.title)
+      Text(thread.place).font(.system(size: 12)).foregroundStyle(Flexoki.tx2)
+    }
+    .truncationMode(.tail)
+    Spacer(minLength: 8)
+    ThreadActivity(thread: thread).fixedSize()
   }
 }

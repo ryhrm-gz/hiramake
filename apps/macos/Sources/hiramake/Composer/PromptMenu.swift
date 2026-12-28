@@ -216,23 +216,6 @@ private struct SuggestionDetail: View {
   }
 }
 
-/// Whether a thread is at work, or when it last was, as in the page's lists of threads.
-private struct ThreadActivity: View {
-  let thread: FoundThread
-
-  var body: some View {
-    if let activity = thread.activity(at: .now) {
-      HStack(spacing: 6) {
-        if thread.running { LoadingIcon().accessibilityHidden(true) }
-        Text(activity)
-      }
-      .font(.system(size: 12))
-      .monospacedDigit()
-      .foregroundStyle(Flexoki.tx2)
-    }
-  }
-}
-
 /// A thread's title, where it runs, and the start of the last thing its agent said.
 private struct ThreadDetail: View {
   let thread: FoundThread
