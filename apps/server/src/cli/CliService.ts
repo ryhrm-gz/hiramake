@@ -4,6 +4,7 @@ import {
   type Decision,
   type EffortLevel,
   formatModelMention,
+  type GitAction,
   type ModelMention,
   normalizeCwd,
   orderedProjects,
@@ -33,9 +34,11 @@ import {
   CommandFailed,
   type CreatedWorktree,
   type Delegated,
+  type GitActionTarget,
   MAX_WAIT_SECONDS,
 } from "@hiramake/protocol/cli";
 import { Git } from "../git/Git";
+import { GitActionService } from "../git/GitActionService";
 import { serverMessages } from "../host/ServerLanguage";
 import { ProjectService } from "../projects/ProjectService";
 import { WorktreeService } from "../projects/WorktreeService";
@@ -57,8 +60,23 @@ interface NewThread {
 /** How often the agents may hand work to each other on one message of the user's, or they could go on forever. */
 const MAX_DELEGATIONS = 10;
 
+/** What a folder has to be like for each git action (`canRunGitAction`). */
+const GIT_ACTION_NEEDS: Record<GitAction, string> = {
+  commit: "uncommitted changes, and no unresolved conflicts",
+  commitAndPush: "uncommitted changes, no unresolved conflicts, and a remote whose branch has no commits that are missing here",
+  createPullRequest:
+    "a worktree with changes that its base branch lacks, no unresolved conflicts, no open pull request yet, and a remote whose branch has no commits that are missing here",
+  resolveConflicts: "unresolved conflicts, or a worktree whose branch has commits that its base branch lacks",
+  fixChecks:
+    "an open pull request on GitHub with a failed check, no unresolved conflicts, and no commits on the remote's branch that are missing here",
+  addressReview:
+    "an open pull request on GitHub with a review to address, no unresolved conflicts, and no commits on the remote's branch that are missing here",
+};
+
 type ServiceError =
   | SendError
+  | Effect.Error<ReturnType<GitActionService["Service"]["send"]>>
+  | Effect.Error<ReturnType<GitActionService["Service"]["start"]>>
   | Effect.Error<ReturnType<ProjectService["Service"]["addProject"]>>
   | Effect.Error<ReturnType<WorktreeService["Service"]["createWorktree"]>>
   | Effect.Error<ReturnType<WorktreeService["Service"]["discardWorktree"]>>;
@@ -100,6 +118,9 @@ const reasonOf = (err: ServiceError): string => {
       ]
         .filter((line) => line !== "")
         .join("\n");
+    case "GitActionUnavailable":
+      return `Nothing to do for \`${err.action}\` in ${err.path} as it is now. It needs ${GIT_ACTION_NEEDS[err.action]}. Tell the user`;
+    case "GitCommandFailed":
     case "ProjectSetupFailed":
     case "WorktreeCreationFailed":
     case "WorktreeRemovalFailed":
@@ -268,6 +289,11 @@ export class CliService extends Context.Service<
       threadId: string,
       message: { readonly text: string; readonly steer?: boolean | undefined },
     ): Effect.Effect<{ thread: CliThread }, CommandFailed>;
+    /** Has an agent carry out a git action with the prompt of the user's settings. */
+    runGitAction(
+      caller: Caller,
+      input: { readonly action: GitAction; readonly target: GitActionTarget; readonly key?: string | undefined },
+    ): Effect.Effect<{ threadId: string; path: string }, CommandFailed>;
     /** What is used of the user's plan with `provider`, or with the caller's agent; in a terminal, with every agent. */
     usage(caller: Caller, provider?: ProviderKind): Effect.Effect<CliUsage, CommandFailed>;
     /** Has the caller's own thread stop before the user's plan is used up, in place of any stop it had. */
@@ -303,6 +329,7 @@ export class CliService extends Context.Service<
     Effect.gen(function* () {
       const store = yield* EventStore;
       const git = yield* Git;
+      const gitActions = yield* GitActionService;
       const providers = yield* ProviderService;
       const projects = yield* ProjectService;
       const worktrees = yield* WorktreeService;
@@ -310,6 +337,7 @@ export class CliService extends Context.Service<
       const usageStops = yield* UsageStops;
       const createOnce = yield* makeStartOnce<CreatedWorktree>();
       const startOnce = yield* makeStartOnce<{ threadId: string; path: string }>();
+      const actOnce = yield* makeStartOnce<{ threadId: string; path: string }>();
 
       const findThread = (workspace: WorkspaceState, threadId: string) => {
         const thread = workspace.threads.get(threadId);
@@ -380,9 +408,9 @@ export class CliService extends Context.Service<
         );
       });
 
-      /** An agent in a thread must not answer for the user, nor needs to wait: it gets a message. */
+      /** The app's name. An agent in a thread must not answer for the user, nor needs to wait: it gets a message. */
       const onlyForApps = (caller: Caller) =>
-        caller._tag === "App" ? Effect.void : Effect.fail(failed("Only for agents in other apps, over MCP"));
+        caller._tag === "App" ? Effect.succeed(caller.name) : Effect.fail(failed("Only for agents in other apps, over MCP"));
 
       /** Fails for an app if the thread may do more without asking than those it starts. */
       const checkMode = (workspace: WorkspaceState, caller: Caller, to: ThreadState) => {
@@ -396,6 +424,16 @@ export class CliService extends Context.Service<
             )
           : Effect.void;
       };
+
+      /** Fails for an app if it may not have the thread's agent do something. */
+      const checkWritable = Effect.fnUntraced(function* (workspace: WorkspaceState, caller: Caller, to: ThreadState) {
+        yield* checkMode(workspace, caller, to);
+        if (caller._tag === "App" && to.usageStop?.reached != null) {
+          return yield* failed(
+            "This thread is paused, as it reached the limit that was set to save some of the user's plan. Only the user can have it go on, in hiramake. Tell them",
+          );
+        }
+      });
 
       const status = Effect.fn("CliService.status")(function* (caller: Caller) {
         const workspace = yield* store.workspace;
@@ -498,12 +536,8 @@ export class CliService extends Context.Service<
           .map((thread) => toThread(workspace, thread));
       });
 
-      const newThread = Effect.fn("CliService.startThread")(function* (
-        caller: Caller,
-        { path, ...thread }: Omit<Parameters<CliService["Service"]["startThread"]>[1], "key">,
-      ) {
-        const from = yield* askedByUser(caller);
-        const workspace = yield* store.workspace;
+      /** The project's folder or worktree at `path`, or the caller's own. */
+      const findFolder = Effect.fnUntraced(function* (workspace: WorkspaceState, caller: Caller, path?: string) {
         const place =
           path === undefined
             ? yield* placeOf(workspace, caller)
@@ -514,12 +548,46 @@ export class CliService extends Context.Service<
           return yield* failed(`Not a project or worktree directory: ${path ?? "current location"}`);
         }
         const worktree = "worktree" in place ? place.worktree : undefined;
-        const cwd = worktree?.path ?? place.project.cwd;
+        return worktree?.path ?? place.project.cwd;
+      });
+
+      const newThread = Effect.fn("CliService.startThread")(function* (
+        caller: Caller,
+        { path, ...thread }: Omit<Parameters<CliService["Service"]["startThread"]>[1], "key">,
+      ) {
+        const from = yield* askedByUser(caller);
+        const cwd = yield* findFolder(yield* store.workspace, caller, path);
         return { threadId: yield* start(caller, from, cwd, thread), path: cwd };
       });
 
       const startThread: CliService["Service"]["startThread"] = (caller, input) =>
         startOnce(caller, input, newThread(caller, input));
+
+      const newGitAction = Effect.fn("CliService.runGitAction")(function* (
+        caller: Caller,
+        action: GitAction,
+        target: GitActionTarget,
+      ) {
+        const fromApp = yield* onlyForApps(caller);
+        const workspace = yield* store.workspace;
+        if (target._tag === "Thread") {
+          const { threadId } = target;
+          const to = yield* findWritable(workspace, threadId).pipe(explained);
+          yield* checkWritable(workspace, caller, to);
+          yield* gitActions.send({ threadId, action, fromApp }).pipe(explained);
+          return { threadId, path: to.cwd };
+        }
+        const { path: named, provider = "claude", model, effort } = target;
+        const path = yield* findFolder(workspace, caller, named);
+        const permissionMode = mcpMode(provider, workspace.settings.mcpPermissionMode).mode;
+        const { threadId } = yield* gitActions
+          .start({ path, action, provider, model, effort, fromApp, permissionMode })
+          .pipe(explained);
+        return { threadId, path };
+      });
+
+      const runGitAction: CliService["Service"]["runGitAction"] = (caller, input) =>
+        actOnce(caller, input, newGitAction(caller, input.action, input.target));
 
       const checkDelegations = Effect.fnUntraced(function* (threadId: string) {
         const count = (yield* sinceMessage(threadId)).filter(({ _tag }) => _tag === "DelegateStarted").length;
@@ -604,12 +672,7 @@ export class CliService extends Context.Service<
             "Cannot send to a thread running in a freer permission mode than this thread. Tell the user",
           );
         }
-        yield* checkMode(workspace, caller, to);
-        if (caller._tag === "App" && to.usageStop?.reached != null) {
-          return yield* failed(
-            "This thread is paused, as it reached the limit that was set to save some of the user's plan. Only the user can have it go on, in hiramake. Tell them",
-          );
-        }
+        yield* checkWritable(workspace, caller, to);
         if (from !== null && to.delegatedBy === from.threadId) {
           yield* checkDelegations(from.threadId);
           yield* providers.delegateAgain(to, from.threadId, text).pipe(explained);
@@ -854,6 +917,7 @@ export class CliService extends Context.Service<
         delegate,
         stopThread,
         sendMessage,
+        runGitAction,
         readThread,
         usage,
         setUsageStop,

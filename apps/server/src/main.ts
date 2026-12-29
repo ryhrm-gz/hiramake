@@ -74,7 +74,7 @@ mkdirSync(stateDir, { recursive: true });
 
 const ServicesLive = Layer.mergeAll(
   BranchNamingLive,
-  CliService.layer,
+  CliService.layer.pipe(Layer.provideMerge(GitActionService.layer)),
   McpConnections.layer({
     stateDir,
     isDefaultStateDir: process.env.HIRAMAKE_HOME === undefined,
@@ -85,7 +85,6 @@ const ServicesLive = Layer.mergeAll(
     commands: { claude: claudeBin, codex: "codex", cursor: "cursor-agent" },
     env: process.env,
   }),
-  GitActionService.layer,
   MainBranchWatchLive,
   MainWorktreeSync.schedule,
   PullRequestService.watch,

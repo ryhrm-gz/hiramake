@@ -768,6 +768,49 @@ test("another app that starts the same thing again with its key gets what it sta
     }),
   ));
 
+test("another app has git actions carried out with the prompt of the user's settings, in a thread or a new one", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const cli = yield* appCliOf("codex");
+      const worktrees = yield* WorktreeService;
+      const custom = { from: "en", parts: { text: "Commit it my way." } } as const;
+      yield* worktrees.updateSettings({ prompts: { commit: { choice: "custom", custom } } });
+      const { name } = (yield* cli.listProjects()).projects[0]!;
+      const inProject = { action: "commit", target: { _tag: "NewThread", path: name }, key: "k1" } as const;
+      const idle = yield* Effect.flip(cli.runGitAction({ payload: inProject }));
+      expect(idle.message).toContain(`Nothing to do for \`commit\` in ${repo}`);
+      expect(sessions).toHaveLength(0);
+
+      writeFileSync(join(repo, "a.txt"), "a\n");
+      const started = yield* cli.runGitAction({ payload: inProject });
+      expect(started.path).toBe(repo);
+      // Called again after no response, it is not done twice.
+      expect(yield* cli.runGitAction({ payload: inProject })).toEqual(started);
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0]!.options.permissionMode).toBe("auto");
+      yield* until(Effect.sync(() => sessions[0]!.messages.length === 1));
+      expect(sessions[0]!.messages[0]).toStartWith('# Commit\n\nCommit it my way.\n\n<sent_from_app name="Codex">');
+      yield* until(isIdle(started.threadId));
+
+      // In a thread it waits for the running turn.
+      const { threadId } = yield* cli.startThread({ payload: { path: repo, text: "slow work" } });
+      const inThread = { action: "commit", target: { _tag: "Thread", threadId } } as const;
+      expect(yield* cli.runGitAction({ payload: { ...inThread, key: "k2" } })).toEqual({ threadId, path: repo });
+      yield* cli.runGitAction({ payload: { ...inThread, key: "k2" } });
+      const { threads } = yield* (yield* EventStore).workspace;
+      expect(threads.get(threadId)!.queuedMessages).toMatchObject([
+        { text: "# Commit\n\nCommit it my way.", gitAction: "commit", fromApp: "Codex" },
+      ]);
+
+      // Not in a freer thread than its own, nor for the agent of a thread.
+      const free = yield* userThread(repo);
+      const toFree = { ...inThread, target: { _tag: "Thread", threadId: free.threadId } } as const;
+      expect((yield* Effect.flip(cli.runGitAction({ payload: toFree }))).message).toContain("freer permission mode");
+      expect((yield* Effect.flip(free.cli.runGitAction({ payload: inThread }))).message).toContain("Only for agents in other apps");
+    }),
+  ));
+
 test("another app sees the threads of all projects, and what an agent did in its last turn", () =>
   run(({ sessions }) =>
     Effect.gen(function* () {

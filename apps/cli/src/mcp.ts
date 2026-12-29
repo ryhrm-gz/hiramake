@@ -1,6 +1,6 @@
 import { Effect, Layer, Predicate, Schedule, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
-import { EffortLevel, ProviderKind } from "@hiramake/protocol";
+import { EffortLevel, GitAction, ProviderKind } from "@hiramake/protocol";
 import {
   CliActivity,
   CliMessage,
@@ -25,7 +25,8 @@ import { HrmkError, reasonOf, type Failure } from "./Server";
 const INSTRUCTIONS = `hiramake is an app on this Mac that runs coding agents (Claude Code, Antigravity) in threads, each in a project's folder or in a Git worktree of its own. Use these tools when the user asks for something in hiramake, or wants work done there. Don't move work there that they gave to you.
 
 - Start with \`start_thread\`. The agent there knows nothing of your conversation, so write down all that it needs. For work that changes files, \`new_worktree\` keeps it apart from what the user has open.
-- After \`start_thread\`, \`send_message\` or \`answer_question\`, keep calling \`wait_thread\` without ending your turn while \`state\` is \`running\`. Once the thread has finished or needs something, tell the user. Stop waiting before that only if the user asked you not to wait: the thread goes on by itself.
+- After \`start_thread\`, \`send_message\`, \`run_git_action\` or \`answer_question\`, keep calling \`wait_thread\` without ending your turn while \`state\` is \`running\`. Once the thread has finished or needs something, tell the user. Stop waiting before that only if the user asked you not to wait: the thread goes on by itself.
+- When the user wants work in hiramake committed, committed and pushed, put in a pull request, or its conflicts, failed checks or review seen to, use \`run_git_action\`. hiramake has instructions of the user's own for each of these, so don't write yours with \`send_message\` or \`start_thread\`, and don't run git there yourself.
 - To see what goes on in hiramake, use \`list_threads\` without a project, and \`read_thread\` with \`activity\` for what an agent is doing right now.
 - When the agent asks a question, answer it with \`answer_question\` only if the user has already told you what decides it. Otherwise ask the user first, with the options if there are any. Never guess or pick a default for them.
 - When the agent needs approval, \`wait_thread\` asks the user itself if the app you are in can show it. If it returns the state \`approval\`, give the user the \`link\`, so that they can decide in hiramake. You can never approve for them, and must not try to with \`answer_question\` or \`send_message\`.
@@ -175,7 +176,7 @@ const StartThread = annotated(
 const SendMessage = annotated(
   Tool.make("send_message", {
     description:
-      "Sends a message to the agent of a thread. While it is working the message waits, and is read once the running turn is over, unless you set `steer`.",
+      "Sends a message to the agent of a thread. While it is working the message waits, and is read once the running turn is over, unless you set `steer`. To have work committed, pushed or put in a pull request, use `run_git_action` instead.",
     parameters: Schema.Struct({
       thread,
       text: described(Schema.NonEmptyString, "The message"),
@@ -191,6 +192,41 @@ const SendMessage = annotated(
     dependencies: [...dependencies],
   }),
   "Send a message",
+  "adds",
+);
+
+const RunGitAction = annotated(
+  Tool.make("run_git_action", {
+    description:
+      "Has an agent in hiramake carry out a git action, with the instructions that the user has set for it in hiramake, such as how to split commits and word their messages. Give either `thread` or `project`. While the agent of `thread` is working, the action waits until the running turn is over. It returns without waiting for the agent's work. If the call times out or fails without a response, call it again with the same `key` and input.",
+    parameters: Schema.Struct({
+      key: described(
+        Schema.NonEmptyString,
+        "A random ID that you make up for this action. Use another each time, and the same only to repeat a call that got no response",
+      ),
+      action: described(
+        GitAction,
+        "`commit`: commits all uncommitted changes, and pushes nothing. `commitAndPush`: does so and pushes. `createPullRequest`: commits what is uncommitted, pushes and opens a pull request. `resolveConflicts`: resolves the conflicts with the base branch, and pushes if there is a remote. `fixChecks`: fixes what fails the checks of the pull request, and pushes. `addressReview`: makes the changes that its reviews ask for, and pushes. Never pick one that pushes unless the user asked for that",
+      ),
+      thread: Schema.optional(
+        described(
+          Schema.NonEmptyString,
+          "The ID of the thread whose agent does it, in the thread's folder. Best if that agent did the work, as it knows what it is about",
+        ),
+      ),
+      project: Schema.optional(
+        described(
+          Schema.NonEmptyString,
+          "Where a new thread does it: the project's name for its own folder, or the absolute path of that or of one of its worktrees",
+        ),
+      ),
+      ...agent,
+    }),
+    success: Schema.Struct({ thread: Schema.String, path: Schema.String, link, next: Schema.String }),
+    failure: HrmkError,
+    dependencies: [...dependencies],
+  }),
+  "Run a git action",
   "adds",
 );
 
@@ -329,6 +365,7 @@ const HiramakeTools = Toolkit.make(
   ListThreads,
   StartThread,
   SendMessage,
+  RunGitAction,
   WaitThread,
   ReadThread,
   AnswerQuestion,
@@ -494,6 +531,28 @@ const HiramakeToolsLive = (appId: string | undefined) =>
               Effect.map(({ thread }) => ({ thread: withLink(connection, thread), next: WAIT_NEXT })),
             ),
           ),
+        run_git_action: Effect.fnUntraced(function* ({ key, action, thread, project, ...agent }) {
+          if ((thread === undefined) === (project === undefined)) {
+            return yield* new HrmkError({ message: "Give either `thread` or `project`" });
+          }
+          if (thread !== undefined && Object.values(agent).some((value) => value !== undefined)) {
+            return yield* new HrmkError({ message: "`provider`, `model` and `effort` are only for a new thread, with `project`" });
+          }
+          const target =
+            thread !== undefined
+              ? { _tag: "Thread" as const, threadId: thread }
+              : { _tag: "NewThread" as const, path: project!, ...agent };
+          return yield* ask((connection) =>
+            connection.server.runGitAction({ payload: { key, action, target } }).pipe(
+              Effect.map(({ threadId, path }) => ({
+                thread: threadId,
+                path,
+                link: linkTo(connection, threadId),
+                next: WAIT_NEXT,
+              })),
+            ),
+          );
+        }),
         wait_thread: Effect.fnUntraced(function* ({ thread, seconds = DEFAULT_WAIT_SECONDS }) {
           return yield* wait(yield* connect, thread, seconds).pipe(Effect.mapError(reasonOf));
         }),

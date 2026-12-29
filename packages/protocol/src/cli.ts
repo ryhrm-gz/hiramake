@@ -9,7 +9,7 @@
  */
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
-import { Decision, EffortLevel, ModelMention, ProviderKind, ProviderUsage, UsageLine, UsageStop, WorktreeSetupStatus } from "./index";
+import { Decision, EffortLevel, GitAction, ModelMention, ProviderKind, ProviderUsage, UsageLine, UsageStop, WorktreeSetupStatus } from "./index";
 
 /** The variables `hrmk` finds the server with. */
 export const CLI_ENV = { url: "HRMK_URL", token: "HRMK_TOKEN" } as const;
@@ -198,13 +198,21 @@ export const MAX_WAIT_SECONDS = 45;
 
 const Text = Schema.String.check(Schema.makeFilter((text) => text.trim() !== "" || "Expected some text"));
 
-/** A thread to start. What is left out is as for a thread the user starts, but the agent is the caller's own. */
-const NewThread = {
-  text: Text,
+const Agent = {
   provider: Schema.optional(ProviderKind),
   model: Schema.optional(Schema.NonEmptyString),
   effort: Schema.optional(EffortLevel),
 };
+
+/** A thread to start. What is left out is as for a thread the user starts, but the agent is the caller's own. */
+const NewThread = { text: Text, ...Agent };
+
+/** Who carries out a git action: the agent of a thread, or that of a new one in a project's folder or a worktree. */
+export const GitActionTarget = Schema.Union([
+  Schema.TaggedStruct("Thread", { threadId: Schema.String }),
+  Schema.TaggedStruct("NewThread", { path: Schema.NonEmptyString, ...Agent }),
+]);
+export type GitActionTarget = typeof GitActionTarget.Type;
 
 /**
  * The caller's own name for what it starts, for when it can't tell whether a call came to anything: another one with the
@@ -325,6 +333,12 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
       steer: Schema.optional(Schema.Boolean),
     }),
     success: Schema.Struct({ thread: CliThread }),
+    error: CommandFailed,
+  }),
+  /** Has an agent carry out a git action with the prompt that the user's settings have for it. Only for other apps. */
+  HttpApiEndpoint.post("runGitAction", "/git-actions", {
+    payload: Schema.Struct({ action: GitAction, target: GitActionTarget, key: StartKey }),
+    success: Schema.Struct({ threadId: Schema.String, path: Schema.String }),
     error: CommandFailed,
   }),
   /** What is used of the user's plan with `provider`, or with the caller's agent; in a terminal, with every agent. */

@@ -73,6 +73,7 @@ const server = Bun.serve({
     if (pathname === "/cli/threads" && request.method === "POST") {
       return Response.json({ threadId: "t1", path: "/code/app" });
     }
+    if (pathname === "/cli/git-actions") return Response.json({ threadId: "t1", path: "/code/app" });
     if (pathname === "/cli/worktrees") {
       return Response.json({ path: "/wt/fox", branch: "fox", baseBranch: "main", threadId: "t2" });
     }
@@ -189,6 +190,24 @@ test("the threads of all projects come with the last active first, and what an a
       "POST /cli/threads/t1/messages",
     ]);
     expect(asked.at(-1)!.body).toEqual({ text: "Not that file", steer: true });
+  }));
+
+test("a git action goes to a thread or a new one in a project, and never to both", () =>
+  withApp({}, async (call) => {
+    const sent = await call("run_git_action", { key: "k1", action: "commit", thread: "t1" });
+    expect(sent.structuredContent).toMatchObject({ thread: "t1", path: "/code/app", link: "hiramake://thread/t1" });
+    await call("run_git_action", { key: "k2", action: "commitAndPush", project: "app", model: "haiku" });
+    expect(asked.map(({ what, body }) => [what, body])).toEqual([
+      ["POST /cli/git-actions", { key: "k1", action: "commit", target: { _tag: "Thread", threadId: "t1" } }],
+      [
+        "POST /cli/git-actions",
+        { key: "k2", action: "commitAndPush", target: { _tag: "NewThread", path: "app", model: "haiku" } },
+      ],
+    ]);
+    for (const where of [{}, { thread: "t1", project: "app" }, { thread: "t1", model: "haiku" }]) {
+      expect(await call("run_git_action", { key: "k3", action: "commit", ...where })).toMatchObject({ isError: true });
+    }
+    expect(asked).toHaveLength(2);
   }));
 
 test("the wait for a thread tells its last words, or what it asks, which the agent may answer", () =>

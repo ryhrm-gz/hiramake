@@ -5,6 +5,7 @@ import {
   type EffortLevel,
   type GitAction,
   GitActionUnavailable,
+  type PermissionMode,
   type ProviderKind,
   type ProviderUnavailable,
 } from "@hiramake/protocol";
@@ -28,6 +29,8 @@ export class GitActionService extends Context.Service<
     send(input: {
       readonly threadId: string;
       readonly action: GitAction;
+      /** The app whose agent asks for it, for the user. */
+      readonly fromApp?: string | undefined;
     }): Effect.Effect<void, GitStatusError | GitActionUnavailable | Exclude<SendError, AttachmentNotFound>>;
     /** Starts a thread with the action's prompt. */
     start(input: {
@@ -36,6 +39,9 @@ export class GitActionService extends Context.Service<
       readonly provider: ProviderKind;
       readonly model?: string | undefined;
       readonly effort?: EffortLevel | undefined;
+      readonly fromApp?: string | undefined;
+      /** In place of the one that is set for the provider. */
+      readonly permissionMode?: PermissionMode | undefined;
     }): Effect.Effect<{ threadId: string }, GitStatusError | GitActionUnavailable | ProviderUnavailable>;
   }
 >()("hiramake/server/GitActionService") {
@@ -65,19 +71,26 @@ export class GitActionService extends Context.Service<
       });
 
       const send: GitActionService["Service"]["send"] = Effect.fn("GitActionService.send")(
-        function* ({ threadId, action }) {
+        function* ({ threadId, action, fromApp }) {
           const thread = yield* findWritable(yield* store.workspace, threadId);
           const { message } = yield* prepare(thread.cwd, action);
-          yield* providers.queueMessage(threadId, message);
+          yield* providers.queueMessage(threadId, { ...message, fromApp });
         },
         // The message has no files.
         Effect.catchTag("AttachmentNotFound", Effect.die),
       );
 
       const start: GitActionService["Service"]["start"] = Effect.fn("GitActionService.start")(
-        function* ({ path, action, provider, model, effort }) {
+        function* ({ path, action, provider, model, effort, fromApp, permissionMode }) {
           const { cwd, message } = yield* prepare(path, action);
-          return yield* providers.startThread({ provider, cwd, model, effort, initialMessage: message });
+          return yield* providers.startThread({
+            provider,
+            cwd,
+            model,
+            effort,
+            permissionMode,
+            initialMessage: { ...message, fromApp },
+          });
         },
         Effect.catchTag("AttachmentNotFound", Effect.die),
       );
