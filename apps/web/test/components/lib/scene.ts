@@ -7,6 +7,8 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Locator, Scene } from "effect/ui/testing";
 import { PaneViewNoDeps } from "../../../src/components/app/PaneView";
 import { SelectMenu, SelectMenuEvents } from "../../../src/components/kit/SelectMenu";
+import { SlideThreads } from "../../../src/components/thread/lib/SlideThreads";
+import { ThreadPanelNoDeps } from "../../../src/components/thread/ThreadPanel";
 import { TimelineItemView } from "../../../src/components/thread/TimelineItem";
 import type { ToolCallItem } from "../../../src/state/Timeline";
 
@@ -78,6 +80,12 @@ export const openedToolCall = (props: {
 
 /** The user presses the line of a fold in the timeline, which is the only one in its scene. */
 export const pressedFold = (open: boolean) => CollapsibleEvents.Toggled({ open, reason: "trigger-press" });
+
+/** A thread's panel, whose own timeline is shown, with what runs in it all along. */
+export const threadPanelScene = (props: Component.Props<typeof ThreadPanelNoDeps>) =>
+  Effect.map(HtmlScene.make(ThreadPanelNoDeps, props), (s) =>
+    s.expectMount(SlideThreads({ thread: "own:", depth: 0 })),
+  );
 
 type SceneOfSelects = Parameters<typeof childProps>[0];
 

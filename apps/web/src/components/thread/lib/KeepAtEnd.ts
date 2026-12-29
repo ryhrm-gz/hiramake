@@ -46,6 +46,8 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let following = true;
   let reported = true;
+  /** Whether it was off the screen when it last had another size, and so moves in as a whole. */
+  let hidden = scroller.clientHeight === 0;
   let sliding: Animation | null = null;
   let scrollTop = 0;
   /** Where the column's top was in the timeline, and the sizes it was laid out with. */
@@ -96,8 +98,9 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
   };
 
   const onResize = () => {
-    // It is not on screen.
-    if (scroller.clientHeight === 0) return;
+    const returning = hidden;
+    hidden = scroller.clientHeight === 0;
+    if (hidden) return;
     // All that was opened is closed again.
     if (distance() < 1) following = true;
     if (following) {
@@ -105,7 +108,7 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
       const grew = column.offsetHeight !== columnHeight;
       // A pane that is resized is followed at once, or the column would lag behind its edge.
       const resized = scroller.clientWidth !== paneWidth || scroller.clientHeight !== paneHeight;
-      if (grew && !resized && !isFolding()) slide(top - (column.offsetTop - scroller.scrollTop));
+      if (grew && !returning && !resized && !isFolding()) slide(top - (column.offsetTop - scroller.scrollTop));
     }
     remember();
   };

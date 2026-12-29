@@ -5,6 +5,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
+import { SlideThreads } from "../../src/components/thread/lib/SlideThreads";
 import { ThreadPanelNoDeps } from "../../src/components/thread/ThreadPanel";
 import { ThreadTimeline, TimelineEvents } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
@@ -13,7 +14,7 @@ import { gitLayer, makeGitStatus } from "../../src/fixtures/git";
 import { liveThreadsLayer } from "../../src/fixtures/live";
 import { approval, claudeProps, delegateTurn, FIXTURE_CWD, makeThread, userMessage } from "../../src/fixtures/workspace";
 import { InterruptThread } from "../../src/services/Commands";
-import { childProps, hasChild, nth } from "./lib/scene";
+import { childProps, hasChild, nth, threadPanelScene } from "./lib/scene";
 
 const { threads, timelines } = delegateTurn();
 const waiting = {
@@ -60,7 +61,7 @@ test("a delegate's line says what it does right now, and it and its report open 
 
 test("the thread waits only while its turn is over, and stops all it waits for, or the one that is shown", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, waiting);
+    const s = yield* threadPanelScene(waiting);
     const stopped = () => s.pending.map(({ command }) => command.args);
     s.click(stop);
     expect(stopped()).toEqual([{ threadId: "d1" }, { threadId: "d2" }]);
@@ -72,7 +73,8 @@ test("the thread waits only while its turn is over, and stops all it waits for, 
     s.props({ ...waiting, thread: { ...waiting.thread, status: "running", activeTurnId: "turn-2" } })
       .expect(wait)
       .toBeAbsent();
-    s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedDelegate({ threadId: "d1" })).click(stop);
+    s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedDelegate({ threadId: "d1" }))
+      .click(stop);
     expect(stopped()).toEqual([{ threadId: "d1" }]);
     s.resolve(InterruptThread, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -82,14 +84,16 @@ test("a delegate asks in the thread it works for, and a comment on what it said 
   Effect.gen(function* () {
     const asks = approval("Bash", { command: "ls" }, { requestId: "req-d" });
     const delegates = [{ ...threads[0]!, cwd: "/elsewhere", pendingApprovals: [asks] }];
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { ...waiting, delegates });
+    const s = yield* threadPanelScene({ ...waiting, delegates });
     expect(childProps(s, ApprovalCardNoDeps, "req-d")).toMatchObject({ threadId: "d1", cwd: "/elsewhere" });
     s.expect(HtmlLocator.role("region", { name: "Waiting for approval" })).toHaveText("Gemini 4 Neon · UI の文体を確認して修正");
 
     s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedDelegate({ threadId: "d1" }));
+    s.expectMount(SlideThreads({ thread: "d1:", depth: 1 }));
     expect(childProps(s, ThreadTimeline, "own").shown).toBe(false);
     expect(childProps(s, ThreadTimeline, "delegate:d1")).toMatchObject({ threadId: "d1", provider: "antigravity" });
     s.childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.Commented());
+    s.expectMount(SlideThreads({ thread: "own:", depth: 0 }));
     expect(hasChild(s, ThreadTimeline, "delegate:d1")).toBe(false);
   }).pipe(Effect.scoped, Effect.runSync);
 });

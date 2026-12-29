@@ -10,7 +10,7 @@ import { threadCommandsLayer } from "../../src/fixtures/commands";
 import { gitLayer, makeGitStatus } from "../../src/fixtures/git";
 import { liveThreadsLayer } from "../../src/fixtures/live";
 import { claudeProps, FIXTURE_CWD, makeThread, toolCall } from "../../src/fixtures/workspace";
-import { childProps } from "./lib/scene";
+import { childProps, threadPanelScene } from "./lib/scene";
 
 const plan = HtmlLocator.role("region", { name: "Plan" });
 const header = HtmlLocator.role("button", { name: /Working through plan/ });
@@ -55,7 +55,7 @@ test("ThreadPlan shows nothing without a plan, or once its turn is over", () => 
 test("ThreadPanel keeps the plan folded once the user has folded it", () => {
   const thread = makeThread({ status: "running", activeTurnId: "turn-1" });
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true, ...claudeProps });
+    const s = yield* threadPanelScene({ thread, connected: true, ...claudeProps });
     const props = { threadId: "t1", activeTurnId: "turn-1", open: true };
     expect(childProps(s, ThreadPlan, "plan")).toEqual(props);
     s.childEmit(ThreadPlan, "plan", ThreadPlanEvents.Toggled({ open: false }));

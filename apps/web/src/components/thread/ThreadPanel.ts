@@ -44,6 +44,7 @@ import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
 import { ThreadPlan } from "./ThreadPlan";
 import { ThreadTimeline } from "./Timeline";
 import { UsageStopCardNoDeps } from "./UsageStopCard";
+import { SlideThreads } from "./lib/SlideThreads";
 import { noticeCardClass, THREAD_PANE, threadColumnClass, threadPaneClass } from "./lib/styles";
 
 type H = Html.H<ThreadPanelMessage>;
@@ -166,8 +167,9 @@ const stopDelegate = (threadId: string) =>
 /**
  * ```
  * section panel
- * ├─ div  ThreadTimeline (hidden while a delegate's is shown)
- * ├─ ThreadTimeline (of `delegate`)
+ * ├─ div threads  SlideThreads
+ * │  ├─ div  ThreadTimeline (hidden while a delegate's is shown)
+ * │  └─ ThreadTimeline (of `delegate`)
  * ├─ section approvals-panel  h.children.approvals(...) (while approvals are pending)
  * ├─ div  h.children.queue() (while messages are queued)
  * ├─ div  ErrorAlert (while there is an error)
@@ -244,35 +246,44 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     const approvals = pendingApprovals(h.props);
     const atWork = delegatesAtWork(h.props);
     const stopping = h.isRunning(InterruptThread);
-    return h.section.attr(THREAD_PANE, "").class("flex-1 min-h-0 flex flex-col bg-bg", threadPaneClass).children(
+    const shownThread = `${delegate?.threadId ?? "own"}:${subagent ?? ""}`;
+    const depth = (delegate === undefined ? 0 : 1) + (subagent === null ? 0 : 1);
+    const paneClass = "flex-1 min-h-0 flex flex-col overflow-x-clip bg-bg";
+    return h.section.attr(THREAD_PANE, "").class(paneClass, threadPaneClass).children(
       h.div
-        .key("own")
-        .class(delegate === undefined ? "flex-1 min-h-0 flex flex-col" : "hidden")
+        .key("threads")
+        .class("flex-1 min-h-0 flex flex-col")
+        .onMount(SlideThreads({ thread: shownThread, depth }))
         .children(
-          ThreadTimeline(h, {
-            key: "own",
-            props: {
-              ...timelineProps(thread),
-              subagent: delegate === undefined ? subagent : null,
-              mentionable,
-              threads,
-              terminals,
-              shown: delegate === undefined,
-              rewindable:
-                h.props.archived !== true &&
-                h.props.connected &&
-                !h.isRunning(ConfirmRewindThread) &&
-                !h.isRunning(RewindThread),
-            },
-            onEmit: timelineEvents,
-          }),
+          h.div
+            .key("own")
+            .class(delegate === undefined ? "flex-1 min-h-0 flex flex-col" : "hidden")
+            .children(
+              ThreadTimeline(h, {
+                key: "own",
+                props: {
+                  ...timelineProps(thread),
+                  subagent: delegate === undefined ? subagent : null,
+                  mentionable,
+                  threads,
+                  terminals,
+                  shown: delegate === undefined,
+                  rewindable:
+                    h.props.archived !== true &&
+                    h.props.connected &&
+                    !h.isRunning(ConfirmRewindThread) &&
+                    !h.isRunning(RewindThread),
+                },
+                onEmit: timelineEvents,
+              }),
+            ),
+          delegate !== undefined &&
+            ThreadTimeline(h, {
+              key: `delegate:${delegate.threadId}`,
+              props: { ...timelineProps(delegate), subagent, mentionable, threads, terminals, shown: true },
+              onEmit: timelineEvents,
+            }),
         ),
-      delegate !== undefined &&
-        ThreadTimeline(h, {
-          key: `delegate:${delegate.threadId}`,
-          props: { ...timelineProps(delegate), subagent, mentionable, threads, terminals, shown: true },
-          onEmit: timelineEvents,
-        }),
       approvals.length > 0 &&
         h.section
           .attr("aria-label", tr("approval.waitingLabel"))

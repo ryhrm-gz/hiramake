@@ -34,6 +34,8 @@ const noFiles: ReadonlyArray<string> = [];
 const TimelineListMessage = UiSchema.TaggedEnum({
   /** `sent`: with a message of the user's own among what came. */
   AppendedTimeline: { sent: Schema.Boolean },
+  /** Another thread is shown in its place, as that of a subagent. */
+  HidTimeline: {},
   ReachedEnd: {},
   LeftEnd: {},
   ClickedLatest: {},
@@ -121,11 +123,15 @@ export const TimelineList = Html.component({
   // A thread is first shown once its first message is sent, so that one has only just arrived.
   init: ($) => ({ rising: timelineEntries($.props.items).length <= 1, atEnd: true, returns: 0 }),
   onPropsChange: (props, prev) =>
-    timelineEntries(props.items).length > timelineEntries(prev.items).length
-      ? TimelineListMessage.AppendedTimeline({ sent: countSent(props.items) > countSent(prev.items) })
-      : undefined,
+    prev.shown && !props.shown
+      ? TimelineListMessage.HidTimeline()
+      : timelineEntries(props.items).length > timelineEntries(prev.items).length
+        ? TimelineListMessage.AppendedTimeline({ sent: countSent(props.items) > countSent(prev.items) })
+        : undefined,
   update: {
-    AppendedTimeline: ($, { sent }) => $.evolve({ rising: true, returns: $.model.returns + (sent ? 1 : 0) }),
+    // All of them would rise once it is shown again.
+    AppendedTimeline: ($, { sent }) => $.evolve({ rising: $.props.shown, returns: $.model.returns + (sent ? 1 : 0) }),
+    HidTimeline: ($) => $.evolve({ rising: false }),
     ReachedEnd: ($) => $.evolve({ atEnd: true }),
     LeftEnd: ($) => $.evolve({ atEnd: false }),
     ClickedLatest: ($) => $.evolve({ returns: $.model.returns + 1 }),

@@ -7,19 +7,18 @@ import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
 import { ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
 import { ApprovalCardEvents } from "../../src/components/thread/lib/ApprovalCardModel";
-import { ThreadPanelNoDeps } from "../../src/components/thread/ThreadPanel";
 import { ThreadTimeline, TimelineEvents } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { approval, assistantMessage, claudeProps, makeThread } from "../../src/fixtures/workspace";
 import { CommandError, ConfirmRewindThread, RewindThread } from "../../src/services/Commands";
 import { AddPassageComment } from "../../src/services/PassageComments";
-import { childProps, hasChild } from "./lib/scene";
+import { childProps, hasChild, threadPanelScene } from "./lib/scene";
 
 test("ThreadPanel shows the branch of its folder", () => {
   const thread = makeThread();
   const props = { thread, branch: "feat", homeDir: "/Users/me", connected: true, ...claudeProps };
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, props);
+    const s = yield* threadPanelScene(props);
     expect(childProps(s, WorktreeBranchNoDeps, "branch")).toEqual({
       path: thread.cwd,
       branch: "feat",
@@ -46,7 +45,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
   });
 
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
+    const s = yield* threadPanelScene({
       thread,
       connected: true,
       ...claudeProps,
@@ -111,7 +110,7 @@ test("TimelineItemView names Antigravity as the one who replies", () => {
 test("ThreadPanel for a thread kept from a deleted worktree is read-only", () => {
   const archivedThread = makeThread();
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
+    const s = yield* threadPanelScene({
       thread: archivedThread,
       connected: true,
       archived: true,
@@ -129,7 +128,7 @@ test("ThreadPanel takes its thread back to before a message once the user agrees
   const turn = { turnId: "turn-2", text: "Fix the bug" };
   const rewindable = (s: Parameters<typeof childProps>[0]) => childProps(s, ThreadTimeline, "own").rewindable;
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, props);
+    const s = yield* threadPanelScene(props);
     expect(rewindable(s)).toBe(true);
 
     // Declined: nothing happens.
