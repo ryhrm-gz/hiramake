@@ -51,7 +51,12 @@ export class GitActionService extends Context.Service<
       const prepare = Effect.fnUntraced(function* (path: string, action: GitAction) {
         const status = yield* git.getStatus(path);
         // Not for the others: GitHub may take its time to answer, or be out of reach.
-        const { pullRequest } = NEEDS_PULL_REQUEST.has(action) ? yield* pullRequests.get(path) : { pullRequest: null };
+        const needsPullRequest = NEEDS_PULL_REQUEST.has(action);
+        let { pullRequest } = needsPullRequest ? yield* pullRequests.get(path) : { pullRequest: null };
+        // What is known may be old, all the more if another app asks and no page shows it.
+        if (needsPullRequest && !canRunGitAction(status, pullRequest, action)) {
+          ({ pullRequest } = yield* pullRequests.refresh(path));
+        }
         if (!canRunGitAction(status, pullRequest, action)) {
           return yield* new GitActionUnavailable({ path: status.path, action });
         }

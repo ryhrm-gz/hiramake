@@ -244,6 +244,10 @@ test("has the checks and the reviews of the open pull request seen to", async ()
       yield* refreshPullRequest({ payload: { path } });
       expect(yield* Effect.flip(start("fixChecks"))).toMatchObject({ _tag: "GitActionUnavailable" });
       expect(yield* Effect.flip(start("addressReview"))).toMatchObject({ _tag: "GitActionUnavailable" });
+
+      // Failed since GitHub was last asked.
+      github.has(listed(12, [head], { headRefName: branch, ...rollup(checkRun("test", "FAILURE")) }));
+      expect((yield* startedBy("fixChecks")).prompt).toContain(url);
     }),
     github.command,
   );
