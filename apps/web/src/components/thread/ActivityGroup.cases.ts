@@ -71,7 +71,7 @@ const toolGallery = [
 const steps = [
   thinking("The label probably lacks `text-overflow: ellipsis`. Let me look at App.ts first.", { at: at(8) }),
   toolCall("Read", { file_path: file("src/App.ts") }, { output: "…", at: at(9) }),
-  toolCall("Grep", { pattern: "projectLabel", path: file("src") }, { output: "src/App.ts:212", at: at(11) }),
+  toolCall("Grep", { pattern: "repositoryLabel", path: file("src") }, { output: "src/App.ts:212", at: at(11) }),
   toolCall("Bash", { command: "bun test" }, { status: "error", output: "1 fail", at: at(64) }),
   toolCall(
     "Edit",

@@ -1,7 +1,7 @@
 import Foundation
 
-/// What stands for a project in the sidebar, as the server has it: one character, or a small PNG as a data URL.
-public enum ProjectIcon: Equatable, Sendable {
+/// What stands for a repository in the sidebar, as the server has it: one character, or a small PNG as a data URL.
+public enum RepositoryIcon: Equatable, Sendable {
   case character(String)
   case image(Data)
 

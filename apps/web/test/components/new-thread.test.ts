@@ -16,7 +16,7 @@ import {
 } from "../../src/services/Commands";
 import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
-import { makeProject, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { makeRepository, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
 import {
   NewThreadPanelEvents,
   NewThreadPanelMessage,
@@ -31,7 +31,7 @@ import { makePane, makePanes, newThreadTab, toolTab } from "../../src/fixtures/p
 import { noOpenTabs } from "../../src/state/OpenTabs";
 import { act, shownComposer, typed } from "../composer";
 import { makeGitStatus } from "../../src/fixtures/git";
-import { unusedGitLayers, unusedProjectLayers, unusedTerminalLayers } from "./lib/layers";
+import { unusedGitLayers, unusedRepositoryLayers, unusedTerminalLayers } from "./lib/layers";
 import { childProps } from "./lib/scene";
 
 const agentsSettings: Settings["agents"] = {
@@ -212,12 +212,12 @@ test("NewThreadPanel says why a file is not attached", () => {
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-/** The app on a project with a changed file and no thread, and what it asks the server for. */
+/** The app on a repository with a changed file and no thread, and what it asks the server for. */
 const makeApp = () => {
   const requests: Array<{ method: string; url: string; body: unknown }> = [];
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
-    projects: new Map([["/tmp/my-app", makeProject("/tmp/my-app", { addedSeq: 1 })]]),
+    repositories: new Map([["/tmp/my-app", makeRepository("/tmp/my-app", { addedSeq: 1 })]]),
   });
 
   const AppTest = AppNoDeps.pipe(
@@ -226,7 +226,7 @@ const makeApp = () => {
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
-        unusedProjectLayers,
+        unusedRepositoryLayers,
         unusedGitLayers,
         // In place of that of `unusedGitLayers`.
         WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path, { totalFiles: 1 }))),

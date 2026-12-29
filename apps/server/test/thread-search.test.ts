@@ -12,7 +12,7 @@ const run = <A, E>(body: Effect.Effect<A, E, EventStore>) =>
 /** The events of a thread in `/code/app`, or in the worktree given, that was asked `title`. */
 const thread = (threadId: string, title: string, options: { worktreeId?: string; delegatedBy?: string } = {}) =>
   [
-    { _tag: "ThreadStarted", threadId, projectId: "p-app", provider: "claude", cwd: "/code/app", ...options },
+    { _tag: "ThreadStarted", threadId, repositoryId: "p-app", provider: "claude", cwd: "/code/app", ...options },
     { _tag: "TurnStarted", threadId, turnId: `turn-${threadId}`, text: title },
   ] satisfies ReadonlyArray<AppEvent>;
 
@@ -25,8 +25,8 @@ const reply = (threadId: string, text: string, parentToolUseId?: string): AppEve
 });
 
 const events: ReadonlyArray<AppEvent> = [
-  { _tag: "ProjectAdded", projectId: "p-app", cwd: "/code/app", branch: "main" },
-  { _tag: "WorktreeCreated", worktreeId: "w-old", projectId: "p-app", path: "/wt/old", branch: "feat/old" },
+  { _tag: "RepositoryAdded", repositoryId: "p-app", cwd: "/code/app", branch: "main" },
+  { _tag: "WorktreeCreated", worktreeId: "w-old", repositoryId: "p-app", path: "/wt/old", branch: "feat/old" },
   ...thread("t-login", "Fix the login"),
   ...thread("t-old", "Try a new store", { worktreeId: "w-old" }),
   ...thread("t-quiet", "Say nothing yet"),
@@ -38,7 +38,7 @@ const events: ReadonlyArray<AppEvent> = [
   { _tag: "WorktreeRemoved", worktreeId: "w-old" },
 ];
 
-test("searchThreads finds threads by title, project or branch, the last to reply first, and no delegates", () =>
+test("searchThreads finds threads by title, repository or branch, the last to reply first, and no delegates", () =>
   run(
     Effect.gen(function* () {
       const store = yield* EventStore;
@@ -50,7 +50,7 @@ test("searchThreads finds threads by title, project or branch, the last to reply
       expect(login).toMatchObject({
         threadId: "t-login",
         title: "Fix the login",
-        project: "app",
+        repository: "app",
         branch: "main",
         running: true,
         lastReply: { text: "Found it" },
@@ -63,7 +63,7 @@ test("searchThreads finds threads by title, project or branch, the last to reply
       expect(yield* ids({ query: "app", except: "t-login" })).toEqual(["t-old", "t-quiet"]);
       // Its worktree is gone, so it can be read and not written to.
       expect(yield* ids({ query: "", writable: true })).toEqual(["t-login", "t-quiet"]);
-      yield* store.append({ _tag: "ProjectRemoved", projectId: "p-app" });
+      yield* store.append({ _tag: "RepositoryRemoved", repositoryId: "p-app" });
       expect(yield* ids({ query: "" })).toEqual([]);
     }),
   ));

@@ -48,7 +48,7 @@ export const gitActionPrompt = (
 const resolveConflictsParts = (status: GitStatus): ReadonlyArray<string> => {
   const { baseBranch, push } = status;
   const started = hasConflicts(status) || baseBranch === null;
-  // Without a base branch this is a project's own folder, or a rebase: what to push is then the user's to decide.
+  // Without a base branch this is a repository's own folder, or a rebase: what to push is then the user's to decide.
   const pushes = baseBranch !== null && push !== null;
   return [
     "rules",

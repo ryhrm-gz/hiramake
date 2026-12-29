@@ -3,21 +3,21 @@ import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { type Language } from "@hiramake/i18n";
-import { orderedProjects, projectName } from "@hiramake/protocol";
-import { SidebarAction, type SidebarProjectItem, SidebarState } from "@hiramake/protocol/window";
+import { orderedRepositories, repositoryName } from "@hiramake/protocol";
+import { SidebarAction, type SidebarRepositoryItem, SidebarState } from "@hiramake/protocol/window";
 import {
   failedThreadCount,
   isUnnamedWorktree,
   isWorktreeBeingNamed,
-  projectDisambiguator,
-  projectPendingApprovalCount,
+  repositoryDisambiguator,
+  repositoryPendingApprovalCount,
   runningThreadCount,
-  threadsForProject,
+  threadsForRepository,
   threadsForWorktree,
   unreadThreadCount,
   usageStopIn,
   worktreeLabel,
-  worktreesForProject,
+  worktreesForRepository,
 } from "../../state/WorkspaceState";
 import { type AppModel } from "./lib/AppModel";
 import { isConnected, type WorkspaceResult } from "./lib/selection";
@@ -32,31 +32,31 @@ export function buildSidebarState(options: {
   readonly activePath: string | null;
   /** The thread the user has before them. */
   readonly watchedThreads: ReadonlyArray<string>;
-  readonly addingProject: boolean;
-  readonly removingProject: boolean;
+  readonly addingRepository: boolean;
+  readonly removingRepository: boolean;
   readonly confirmingRemoval: boolean;
   readonly language?: Language | undefined;
 }): SidebarState {
   const { model, workspaceResult, watchedThreads } = options;
   const connected = isConnected(workspaceResult);
   const workspace = AsyncResult.isSuccess(workspaceResult) ? workspaceResult.value : null;
-  const projects: Array<SidebarProjectItem> =
+  const repositories: Array<SidebarRepositoryItem> =
     workspace === null
       ? []
-      : orderedProjects(workspace).map((project, _index, ordered) => {
-          const projectThreads = threadsForProject(workspace, project);
+      : orderedRepositories(workspace).map((repository, _index, ordered) => {
+          const repositoryThreads = threadsForRepository(workspace, repository);
           return {
-            cwd: project.cwd,
-            name: projectName(project),
-            disambiguator: projectDisambiguator(project, ordered),
-            icon: project.icon,
-            collapsed: model.collapsedProjects.includes(project.cwd),
-            creating: model.creatingWorktrees.includes(project.cwd),
-            runningCount: runningThreadCount(projectThreads),
-            approvalCount: projectPendingApprovalCount(projectThreads),
-            unreadCount: unreadThreadCount(projectThreads, watchedThreads),
-            failedCount: failedThreadCount(projectThreads, watchedThreads),
-            worktrees: worktreesForProject(workspace, project).map((entry) => {
+            cwd: repository.cwd,
+            name: repositoryName(repository),
+            disambiguator: repositoryDisambiguator(repository, ordered),
+            icon: repository.icon,
+            collapsed: model.collapsedRepositories.includes(repository.cwd),
+            creating: model.creatingWorktrees.includes(repository.cwd),
+            runningCount: runningThreadCount(repositoryThreads),
+            approvalCount: repositoryPendingApprovalCount(repositoryThreads),
+            unreadCount: unreadThreadCount(repositoryThreads, watchedThreads),
+            failedCount: failedThreadCount(repositoryThreads, watchedThreads),
+            worktrees: worktreesForRepository(workspace, repository).map((entry) => {
               const threads = threadsForWorktree(workspace, entry);
               return {
                 path: entry.path,
@@ -65,11 +65,11 @@ export function buildSidebarState(options: {
                 naming: isWorktreeBeingNamed(workspace, entry),
                 isRoot: entry.worktreeId === null,
                 runningCount: runningThreadCount(threads),
-                approvalCount: projectPendingApprovalCount(threads),
+                approvalCount: repositoryPendingApprovalCount(threads),
                 unreadCount: unreadThreadCount(threads, watchedThreads),
                 failedCount: failedThreadCount(threads, watchedThreads),
                 stopped: usageStopIn(threads),
-                hasSetup: entry.worktreeId !== null && project.commands.setup !== "",
+                hasSetup: entry.worktreeId !== null && repository.commands.setup !== "",
                 setupStatus: entry.setup?.status ?? null,
                 deleting: model.removingWorktrees.includes(entry.path),
               };
@@ -79,11 +79,11 @@ export function buildSidebarState(options: {
 
   return {
     connected,
-    projects,
+    repositories,
     activePath: options.activePath,
     error: model.error,
-    addingProject: options.addingProject,
-    removingProject: options.removingProject,
+    addingRepository: options.addingRepository,
+    removingRepository: options.removingRepository,
     confirmingRemoval: options.confirmingRemoval,
   };
 }
@@ -91,7 +91,7 @@ export function buildSidebarState(options: {
 const SidebarMessage = UiSchema.TaggedEnum({ Acted: { action: SidebarAction } });
 
 /**
- * The window's sidebar with the projects and their worktrees, which the app draws (`SidebarView.swift`). What git says
+ * The window's sidebar with the repositories and their worktrees, which the app draws (`SidebarView.swift`). What git says
  * of each worktree goes there on its own, and so does what runs in it.
  *
  * ```
@@ -114,8 +114,8 @@ export const SidebarNoDeps = Html.component({
       .class("hidden")
       .onMount(ShowSidebar({ state: h.props }).pipe(Mount.map((action) => SidebarMessage.Acted({ action }))))
       .children(
-        h.props.projects.flatMap((project) =>
-          project.worktrees.flatMap(({ path }) => {
+        h.props.repositories.flatMap((repository) =>
+          repository.worktrees.flatMap(({ path }) => {
             const props = { path, connected: h.props.connected };
             return [WorktreeGitNoDeps(h, { key: path, props }), WorktreeRunsNoDeps(h, { key: path, props })];
           }),

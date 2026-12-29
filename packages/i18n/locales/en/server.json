@@ -9,7 +9,7 @@
   "externalApp.unknownCode": "unknown",
   "externalApp.pathMustBeAbsolute": "Path must be absolute: {targetPath}",
   "externalApp.pathMissing": "Path does not exist: {targetPath}",
-  "project.invalidIcon": "Icon must be a single character or a small PNG image",
+  "repository.invalidIcon": "Icon must be a single character or a small PNG image",
   "settings.unsupportedEffort": "Effort level \"{effort}\" is not supported by {provider}",
   "settings.invalidWorktreeRoot": "Enter an absolute path or a path starting with ~/.",
   "settings.invalidBranchPrefix": "\"{branchPrefix}\" cannot be used as a branch prefix. Spaces and characters like ~ ^ : ? * [ \\ are not allowed.",

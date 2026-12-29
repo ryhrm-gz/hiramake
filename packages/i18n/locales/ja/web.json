@@ -56,7 +56,7 @@
   "apiError.approvalNotFound": "承認リクエストはすでに処理されています",
   "apiError.attachmentNotFound": "添付ファイルが見つかりません。削除してから添付し直してください",
   "apiError.toolOutputNotFound": "出力は利用できなくなりました",
-  "apiError.projectNotFound": "プロジェクトが見つかりません ({cwd})",
+  "apiError.repositoryNotFound": "リポジトリが見つかりません ({cwd})",
   "apiError.notAGitRepository": "Git リポジトリではありません — 先に `git init` を実行してください ({cwd})",
   "apiError.worktreeCreationFailed": "Worktree を作成できませんでした: {message}",
   "apiError.worktreeNotFound": "Worktree が見つかりません ({path})",
@@ -82,8 +82,8 @@
   "app.connectionFailedText": "hiramake を終了して、もう一度開いてください。",
   "app.thisThread": "このスレッド",
   "app.startingThread": "スレッドを開始中…",
-  "app.noProjectsTitle": "プロジェクトがまだありません",
-  "app.noProjectsText": "プロジェクトを作成するか、既存のフォルダを追加してスレッドを開始してください。",
+  "app.noRepositoriesTitle": "リポジトリがまだありません",
+  "app.noRepositoriesText": "リポジトリを作成するか、既存のフォルダを追加してスレッドを開始してください。",
   "app.branchDeleteFailed": "Worktree は削除されましたが、ブランチを削除できませんでした: {error}",
   "app.copiedPath": "パスをコピーしました",
   "app.prMerged": "PR #{number} をマージしました",
@@ -119,14 +119,14 @@
   "comment.button": "コメント",
   "comment.onLine": "{line} 行目にコメント",
   "comment.onLines": "{from}–{to} 行目にコメント",
-  "confirm.removeProjectTitle": "プロジェクト「{name}」を削除しますか？",
-  "confirm.removeProjectDetail": "一覧から削除され、開いているターミナルは終了します。フォルダ、Worktree、スレッドは残るため、もう一度追加すると元に戻ります。",
+  "confirm.removeRepositoryTitle": "「{name}」を一覧から外しますか？",
+  "confirm.removeRepositoryDetail": "開いているターミナルは終了します。フォルダ、Worktree、スレッドは残るため、もう一度追加すると元に戻ります。",
   "confirm.removeWorktreeTitle": "Worktree「{branch}」を削除しますか？",
   "confirm.removeWorktreeThreadsDeleted": {
     "other": "{count} 件のスレッドも削除されます。"
   },
   "confirm.removeWorktreeThreadsKept": {
-    "other": "{count} 件のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。"
+    "other": "{count} 件のスレッドはリポジトリフォルダの履歴に読み取り専用として残ります。"
   },
   "confirm.removeWorktreeMerged": "プルリクエストはマージ済みです。Worktree のフォルダは削除されます。",
   "confirm.removeWorktreeUnmerged": "Worktree のフォルダは未コミットの変更を含めて削除されます。",
@@ -368,7 +368,7 @@
   "run.selectorLabel": "表示する実行コマンド",
   "run.optionRunning": "{name}（実行中）",
   "run.emptyHeading": "実行コマンドが設定されていません",
-  "run.emptyText": "設定の「プロジェクト」で、開発サーバーの起動などのコマンドを設定できます。",
+  "run.emptyText": "設定の「リポジトリ」で、開発サーバーの起動などのコマンドを設定できます。",
   "run.notStarted": "実行コマンドはまだ実行されていません。",
   "run.stopped": "停止しました",
   "run.exited": "終了しました（終了コード {code}）",

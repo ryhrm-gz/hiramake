@@ -9,7 +9,7 @@ const dir = realpathSync(mkdtempSync(join(tmpdir(), "hrmk-mcp-")));
 const thread = {
   id: "t1",
   title: "Fix it",
-  project: "app",
+  repository: "app",
   provider: "claude",
   model: null,
   status: "idle",
@@ -40,7 +40,7 @@ const asked: Array<Asked> = [];
 /** How the thread stands, until its request is answered. */
 let progress: CliProgress = done;
 
-/** In the server's place. Every look at the projects, by which it is found, is left out of `asked`. */
+/** In the server's place. Every look at the repositories, by which it is found, is left out of `asked`. */
 const server = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -49,9 +49,9 @@ const server = Bun.serve({
     const token = request.headers.get("authorization");
     if (pathname === "/cli/status") {
       const inThread = token === "Bearer of-a-thread" ? thread : null;
-      return Response.json({ project: null, worktree: null, baseBranch: null, thread: inThread, askedBy: null });
+      return Response.json({ repository: null, worktree: null, baseBranch: null, thread: inThread, askedBy: null });
     }
-    if (pathname === "/cli/projects" && request.method === "GET") return Response.json({ projects: [] });
+    if (pathname === "/cli/repositories" && request.method === "GET") return Response.json({ repositories: [] });
     const text = await request.text();
     const app = request.headers.get(APP_HEADER);
     const body = text === "" ? null : JSON.parse(text, (_, value) => value ?? undefined);
@@ -62,7 +62,7 @@ const server = Bun.serve({
       return new Response(null, { status: 204 });
     }
     if (pathname === "/cli/threads" && request.method === "GET") {
-      const older = { ...thread, id: "t0", project: "site", lastActiveAt: "2026-12-28T10:00:00.000Z" };
+      const older = { ...thread, id: "t0", repository: "site", lastActiveAt: "2026-12-28T10:00:00.000Z" };
       return Response.json({ threads: [older, thread] });
     }
     if (pathname === "/cli/threads/t1/messages") {
@@ -153,28 +153,31 @@ const withApp = async (
   expect(await child.exited).toBe(0);
 };
 
-test("a thread is started in the project, or in a worktree of its own, with a link to it", () =>
+test("a thread is started in the repository, or in a worktree of its own, with a link to it", () =>
   withApp({ args: ["--home", home, "--app", "codex"] }, async (call) => {
-    const started = await call("start_thread", { key: "k1", project: "app", prompt: "Fix it", model: "haiku" });
+    const started = await call("start_thread", { key: "k1", repository: "app", prompt: "Fix it", model: "haiku" });
     expect(started.structuredContent).toMatchObject({ thread: "t1", branch: null, link: "hiramake://thread/t1" });
-    const apart = await call("start_thread", { key: "k2", project: "app", prompt: "Fix it", new_worktree: true });
+    const apart = await call("start_thread", { key: "k2", repository: "app", prompt: "Fix it", new_worktree: true });
     expect(apart.structuredContent).toMatchObject({ thread: "t2", path: "/wt/fox", branch: "fox" });
     const from = { app: "codex", token: "Bearer apps-token" };
     expect(asked).toEqual([
       { ...from, what: "POST /cli/threads", body: { key: "k1", path: "app", text: "Fix it", model: "haiku" } },
-      { ...from, what: "POST /cli/worktrees", body: { key: "k2", project: "app", thread: { text: "Fix it" } } },
+      { ...from, what: "POST /cli/worktrees", body: { key: "k2", repository: "app", thread: { text: "Fix it" } } },
     ]);
-    const wrong = await call("start_thread", { key: "k3", project: "app", prompt: "Fix it", branch: "mine" });
+    const wrong = await call("start_thread", { key: "k3", repository: "app", prompt: "Fix it", branch: "mine" });
     expect(wrong).toMatchObject({ isError: true });
     const failed = await call("send_message", { thread: "nope", text: "hi" });
     expect(failed).toMatchObject({ isError: true, content: [{ text: "Thread not found: nope" }] });
   }));
 
-test("the threads of all projects come with the last active first, and what an agent does only when asked for", () =>
+test("the threads of all repositories come with the last active first, and what an agent does only when asked for", () =>
   withApp({}, async (call) => {
     const { threads } = (await call("list_threads")).structuredContent;
-    expect(threads.map(({ id, project }: any) => [id, project])).toEqual([["t1", "app"], ["t0", "site"]]);
-    expect((await call("list_threads", { project: "app", last: 1 })).structuredContent.threads).toHaveLength(1);
+    expect(threads.map(({ id, repository }: any) => [id, repository])).toEqual([
+      ["t1", "app"],
+      ["t0", "site"],
+    ]);
+    expect((await call("list_threads", { repository: "app", last: 1 })).structuredContent.threads).toHaveLength(1);
     expect((await call("read_thread", { thread: "t1" })).structuredContent.activity).toBeNull();
     const read = await call("read_thread", { thread: "t1", activity: true });
     expect(read.structuredContent).toMatchObject({
@@ -184,7 +187,7 @@ test("the threads of all projects come with the last active first, and what an a
     await call("send_message", { thread: "t1", text: "Not that file", steer: true });
     expect(asked.map(({ what }) => what)).toEqual([
       "GET /cli/threads",
-      "GET /cli/threads?project=app",
+      "GET /cli/threads?repository=app",
       "GET /cli/threads/t1/messages?last=10",
       "GET /cli/threads/t1/messages?last=10&activity=true",
       "POST /cli/threads/t1/messages",
@@ -192,11 +195,11 @@ test("the threads of all projects come with the last active first, and what an a
     expect(asked.at(-1)!.body).toEqual({ text: "Not that file", steer: true });
   }));
 
-test("a git action goes to a thread or a new one in a project, and never to both", () =>
+test("a git action goes to a thread or a new one in a repository, and never to both", () =>
   withApp({}, async (call) => {
     const sent = await call("run_git_action", { key: "k1", action: "commit", thread: "t1" });
     expect(sent.structuredContent).toMatchObject({ thread: "t1", path: "/code/app", link: "hiramake://thread/t1" });
-    await call("run_git_action", { key: "k2", action: "commitAndPush", project: "app", model: "haiku" });
+    await call("run_git_action", { key: "k2", action: "commitAndPush", repository: "app", model: "haiku" });
     expect(asked.map(({ what, body }) => [what, body])).toEqual([
       ["POST /cli/git-actions", { key: "k1", action: "commit", target: { _tag: "Thread", threadId: "t1" } }],
       [
@@ -204,7 +207,7 @@ test("a git action goes to a thread or a new one in a project, and never to both
         { key: "k2", action: "commitAndPush", target: { _tag: "NewThread", path: "app", model: "haiku" } },
       ],
     ]);
-    for (const where of [{}, { thread: "t1", project: "app" }, { thread: "t1", model: "haiku" }]) {
+    for (const where of [{}, { thread: "t1", repository: "app" }, { thread: "t1", model: "haiku" }]) {
       expect(await call("run_git_action", { key: "k3", action: "commit", ...where })).toMatchObject({ isError: true });
     }
     expect(asked).toHaveLength(2);
@@ -294,17 +297,17 @@ test("without a server it says so, as in a thread of hiramake, whose agent has h
   writeFileSync(join(gone, MCP_ACCESS_FILE), JSON.stringify({ url: "http://127.0.0.1:9", token: "x", scheme: "x" }));
   for (const args of [["--home", join(dir, "nowhere")], ["--home", gone]]) {
     await withApp({ args }, async (call) => {
-      expect(await call("list_projects")).toMatchObject({
+      expect(await call("list_repositories")).toMatchObject({
         isError: true,
         content: [{ text: "hiramake is not running. Ask the user to open it" }],
       });
     });
   }
   await withApp({ env: { [CLI_ENV.url]: url, [CLI_ENV.token]: "of-a-thread" } }, async (call) => {
-    expect((await call("list_projects")).content[0].text).toContain("inside a hiramake thread");
+    expect((await call("list_repositories")).content[0].text).toContain("inside a hiramake thread");
   });
   // In a terminal of hiramake it is the user who runs the other app.
   await withApp({ env: { [CLI_ENV.url]: url, [CLI_ENV.token]: "of-a-terminal" } }, async (call) => {
-    expect((await call("list_projects")).structuredContent).toEqual({ projects: [] });
+    expect((await call("list_repositories")).structuredContent).toEqual({ repositories: [] });
   });
 });

@@ -20,7 +20,7 @@ import {
 } from "@hiramake/protocol";
 import { CliAccess } from "../cli/CliAccess";
 import { serverMessages } from "./ServerLanguage";
-import { placeVariables, signalGroup, WorktreeShell } from "../projects/worktreeCommand";
+import { placeVariables, signalGroup, WorktreeShell } from "../repositories/worktreeCommand";
 import { EventStore } from "../store/EventStore";
 import { TerminalHistory } from "./TerminalHistory";
 import { type TerminalText, terminalText } from "./terminalText";
@@ -151,7 +151,7 @@ export interface TerminalShell {
   readonly run: string | null;
 }
 
-/** Manages interactive PTY terminal sessions per project or worktree, and the runs of the projects' run commands. */
+/** Manages interactive PTY terminal sessions per repository or worktree, and the runs of the repositories' run commands. */
 export class TerminalService extends Context.Service<
   TerminalService,
   {
@@ -161,7 +161,7 @@ export class TerminalService extends Context.Service<
       readonly terminalId: string;
       readonly cwd: string;
     }): Effect.Effect<TerminalInfo, WorktreeNotFound | TerminalCreationFailed>;
-    /** One of the project's run commands in the folder, started unless it already runs there. */
+    /** One of the repository's run commands in the folder, started unless it already runs there. */
     run(cwd: string, runId: string): Effect.Effect<TerminalInfo, WorktreeNotFound | TerminalCreationFailed>;
     /** Ends what runs in it, and keeps its output. */
     stop(terminalId: string): Effect.Effect<void, TerminalNotFound>;
@@ -406,10 +406,10 @@ export class TerminalService extends Context.Service<
 
         const place = placeAt(yield* store.workspace, cwd);
         if (place === undefined) return yield* new WorktreeNotFound({ path: rawCwd });
-        const { project, worktree } = place;
+        const { repository, worktree } = place;
         const previous = [...sessions.values()].find((session) => session.run?.runId === runId && session.cwd === cwd);
         if (previous?.status === "running") return toTerminalInfo(previous);
-        const command = project.commands.runs.find((run) => run.runId === runId);
+        const command = repository.commands.runs.find((run) => run.runId === runId);
         if (command === undefined || command.command === "") {
           return yield* new TerminalCreationFailed({ cwd, message: serverMessages()("terminal.noRunCommand") });
         }
@@ -419,7 +419,7 @@ export class TerminalService extends Context.Service<
           cwd,
           run: runNameOf(command),
           argv: [...(runShell ?? userShell("-c")), command.command],
-          env: placeVariables({ projectCwd: project.cwd, path: cwd, branch: (worktree ?? project).branch }),
+          env: placeVariables({ repositoryCwd: repository.cwd, path: cwd, branch: (worktree ?? repository).branch }),
         });
         if (previous !== undefined) yield* terminateSession(previous);
         return toTerminalInfo(session);

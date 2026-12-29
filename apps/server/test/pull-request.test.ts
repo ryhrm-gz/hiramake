@@ -20,7 +20,7 @@ interface Input {
   readonly head: string;
   readonly github: ReturnType<typeof fakeGitHub>;
 }
-/** Runs `body` with a project and a worktree on `feat`, which has a commit of its own. */
+/** Runs `body` with a repository and a worktree on `feat`, which has a commit of its own. */
 const withWorktree = <E>(
   body: (
     input: Input & PullRequestService["Service"],
@@ -38,8 +38,8 @@ const withWorktree = <E>(
     const github = fakeGitHub(join(base, "gh"));
     return Effect.gen(function* () {
       const store = yield* EventStore;
-      yield* store.append({ _tag: "ProjectAdded", projectId: "p", cwd: repo, branch: "main" });
-      yield* store.append({ _tag: "WorktreeCreated", worktreeId: "w", projectId: "p", path, branch: "feat" });
+      yield* store.append({ _tag: "RepositoryAdded", repositoryId: "p", cwd: repo, branch: "main" });
+      yield* store.append({ _tag: "WorktreeCreated", worktreeId: "w", repositoryId: "p", path, branch: "feat" });
       yield* body({ repo, path, head, github, ...(yield* PullRequestService) });
     }).pipe(Effect.scoped, Effect.provide(testServices({ gh: github.command })));
   }).pipe(Effect.runPromise);
@@ -163,7 +163,7 @@ test("takes only a pull request for the branch's that has its commits", () =>
       github.has(merged(5, head));
       expect(yield* numberOf(path)).toBeNull();
 
-      // Removing the project's own folder takes no branch along.
+      // Removing the repository's own folder takes no branch along.
       git(repo, "switch", "-q", "-c", "other");
       github.has(listed(6, [git(repo, "rev-parse", "HEAD")], { headRefName: "other" }));
       expect((yield* refresh(repo)).pullRequest).toMatchObject({ number: 6, ofWorktree: false });
@@ -204,7 +204,9 @@ test("says that gh is not installed", () =>
     const repo = join(dir, "no-gh");
     initRepo(repo);
     commit(repo, "one");
-    yield* EventStore.use((store) => store.append({ _tag: "ProjectAdded", projectId: "p", cwd: repo, branch: "main" }));
+    yield* EventStore.use((store) =>
+      store.append({ _tag: "RepositoryAdded", repositoryId: "p", cwd: repo, branch: "main" }),
+    );
     const { refresh } = yield* PullRequestService;
     expect(yield* refresh(repo)).toEqual({ pullRequest: null, problem: "notInstalled" });
   }).pipe(Effect.scoped, Effect.provide(testServices()), Effect.runPromise));
@@ -223,7 +225,7 @@ test("asks GitHub once for what is known, and tells of what changes", () =>
       yield* refresh(path);
       expect(yield* updated).toHaveLength(2);
 
-      // Only the project's own folder was never read.
+      // Only the repository's own folder was never read.
       const before = github.reads().length;
       yield* refreshDue;
       expect(github.reads().slice(before)).toEqual([["main"]]);
@@ -237,7 +239,7 @@ test("asks for all worktrees at once, and one that GitHub fails to answer for do
       const others = Array.from({ length: 3 }, (_, i) => ({ branch: `more-${i}`, path: `${path}-${i}` }));
       for (const { branch, path } of others) {
         git(repo, "worktree", "add", "-q", "-b", branch, path);
-        yield* store.append({ _tag: "WorktreeCreated", worktreeId: branch, projectId: "p", path, branch });
+        yield* store.append({ _tag: "WorktreeCreated", worktreeId: branch, repositoryId: "p", path, branch });
       }
       const inMore = git(repo, "rev-parse", "HEAD");
       github.tell({
@@ -376,7 +378,7 @@ test("looks again when a turn in the worktree is over", () =>
       yield* store.append({
         _tag: "ThreadStarted",
         threadId: "t",
-        projectId: "p",
+        repositoryId: "p",
         worktreeId: "w",
         provider: "claude",
         cwd: path,

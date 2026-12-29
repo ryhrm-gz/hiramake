@@ -6,7 +6,7 @@ import {
   type EventMessage,
   fromSnapshot,
   hasInitialBranch,
-  projectName,
+  repositoryName,
   type ThreadNotice,
   type NotificationMessage,
   type ThreadState,
@@ -57,22 +57,22 @@ const waitingThreads = (workspace: WorkspaceState): WaitingThreads["threads"] =>
     // More than one can wait in the same thread, with those that work for it.
     .filter(({ threadId }, i, all) => all.findIndex((other) => other.threadId === threadId) === i);
 
-/** Whether the thread's project is still there for the user to open it in. */
-const isListed = (workspace: WorkspaceState, { projectId }: ThreadState): boolean =>
-  workspace.projects.get(projectId)?.removed === false;
+/** Whether the thread's repository is still there for the user to open it in. */
+const isListed = (workspace: WorkspaceState, { repositoryId }: ThreadState): boolean =>
+  workspace.repositories.get(repositoryId)?.removed === false;
 
 const named = (workspace: WorkspaceState, thread: ThreadState) => {
   // A delegate goes by the thread that it is shown in.
-  const { threadId, title, projectId, worktreeId } = workspace.threads.get(thread.delegatedBy ?? "") ?? thread;
-  const project = workspace.projects.get(projectId);
+  const { threadId, title, repositoryId, worktreeId } = workspace.threads.get(thread.delegatedBy ?? "") ?? thread;
+  const repository = workspace.repositories.get(repositoryId);
   const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
   const branch =
     worktree === undefined
-      ? project?.branch
+      ? repository?.branch
       : hasInitialBranch(worktree)
         ? serverMessages()("common.newWorktree")
         : worktree.branch;
-  const name = project === undefined ? null : projectName(project);
+  const name = repository === undefined ? null : repositoryName(repository);
   return {
     threadId,
     title: (title ?? serverMessages()("common.newThread")).toWellFormed(),

@@ -122,10 +122,10 @@ export class TurnCheckpoints extends Context.Service<
         Effect.catch((err) => Effect.logWarning(`No checkpoint of the turn: ${err.message}`)),
       );
 
-      /** Drops the checkpoints of threads that are gone, in every project's repository. */
+      /** Drops the checkpoints of threads that are gone, in every repository. */
       const prune = Effect.gen(function* () {
-        const { projects, threads } = yield* store.workspace;
-        for (const { cwd } of projects.values()) {
+        const { repositories, threads } = yield* store.workspace;
+        for (const { cwd } of repositories.values()) {
           yield* Effect.gen(function* () {
             const gone = yield* Effect.forEach([TURN_REFS, REWOUND_REFS], (prefix) =>
               Effect.map(git.listRefs(cwd, `${prefix}/`), (refs) =>

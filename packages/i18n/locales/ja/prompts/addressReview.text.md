@@ -24,7 +24,7 @@
 1. `git status --short` でワーキングツリーの状態を確認する。
 2. `gh pr view {pr_url} --json reviews,comments` でレビューとコメントを読む。行に付いた指摘は、`gh api graphql` でプルリクエストの `reviewThreads`（`isResolved`、`isOutdated`、`path`、`line`、`comments`）を取得し、未解決のものを読む。
 3. 指摘ごとに、該当するコードと周りの実装を確認し、対応するかどうかを決める。
-4. 対応する指摘を直す。プロジェクトに型検査やテストがあれば実行する。
+4. 対応する指摘を直す。リポジトリに型検査やテストがあれば実行する。
 5. 修正をコミットする。
 6. `git rev-parse --abbrev-ref --symbolic-full-name @{upstream}` で upstream を確認し、明示的にプッシュする。
    - upstream がない: `git push --set-upstream {remote} HEAD`

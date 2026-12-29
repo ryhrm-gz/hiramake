@@ -183,7 +183,7 @@ export class MergeFromBase extends Command.Service<MergeFromBase>()("hiramake/we
 }
 
 /**
- * Asks the server to pull each project's main worktree now. What it changes comes as `GitRefsUpdated` over
+ * Asks the server to pull each repository's main worktree now. What it changes comes as `GitRefsUpdated` over
  * `/events`, which reads git again; a failure is the next pull's to mend, so it shows nothing.
  */
 export class PullMainWorktrees extends Command.Service<PullMainWorktrees>()("hiramake/web/PullMainWorktrees", {}) {

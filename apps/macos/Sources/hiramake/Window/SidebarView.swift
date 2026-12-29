@@ -1,7 +1,7 @@
 import HiramakeCore
 import SwiftUI
 
-/// The projects and their worktrees, of which the page shows the picked one. It looks as the page does, in the colors
+/// The repositories and their worktrees, of which the page shows the picked one. It looks as the page does, in the colors
 /// and sizes of its theme, and not as the system's own lists.
 struct SidebarView: View {
   let frame: WindowFrame
@@ -13,13 +13,13 @@ struct SidebarView: View {
     VStack(spacing: 0) {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
-          ProjectsHeading()
-          if let state, !state.projects.isEmpty {
+          RepositoriesHeading()
+          if let state, !state.repositories.isEmpty {
             VStack(spacing: 12) {
-              ForEach(state.projects) { ProjectGroup(frame: frame, state: state, project: $0) }
+              ForEach(state.repositories) { RepositoryGroup(frame: frame, state: state, repository: $0) }
             }
           } else {
-            NoProjects(isConnected: state?.connected ?? false)
+            NoRepositories(isConnected: state?.connected ?? false)
           }
         }
         .padding(.horizontal, 8)
@@ -34,11 +34,11 @@ struct SidebarView: View {
   }
 }
 
-private struct ProjectsHeading: View {
+private struct RepositoriesHeading: View {
   @Environment(Preferences.self) private var preferences
 
   var body: some View {
-    Text(preferences.language.strings.sidebar.projects)
+    Text(preferences.language.strings.sidebar.repositories)
       .font(.system(size: 12))
       .foregroundStyle(Flexoki.tx2)
       .accessibilityAddTraits(.isHeader)
@@ -47,8 +47,8 @@ private struct ProjectsHeading: View {
   }
 }
 
-/// Stays below the projects while they scroll: the settings and the resources, which have windows of their own, and at
-/// the other end the button that adds a project.
+/// Stays below the repositories while they scroll: the settings and the resources, which have windows of their own, and at
+/// the other end the button that adds a repository.
 private struct SidebarFooter: View {
   @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
@@ -62,8 +62,8 @@ private struct SidebarFooter: View {
       SidebarIconButton(label: s.settings, icon: .settings, isRound: true, action: onOpenSettings).help(s.settings)
       SidebarIconButton(label: s.resources, icon: .pulse, isRound: true, action: onOpenResources).help(s.resources)
       Spacer()
-      AddProjectButton(frame: frame, isAdding: state?.addingProject ?? false)
-        .disabled(state?.addingProject == true || state?.connected != true)
+      AddRepositoryButton(frame: frame, isAdding: state?.addingRepository ?? false)
+        .disabled(state?.addingRepository == true || state?.connected != true)
     }
     // The icons are in line with those of the rows.
     .padding(.horizontal, 12)
@@ -71,8 +71,8 @@ private struct SidebarFooter: View {
   }
 }
 
-/// Opens a menu of the ways to add a project.
-private struct AddProjectButton: View {
+/// Opens a menu of the ways to add a repository.
+private struct AddRepositoryButton: View {
   @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
   let isAdding: Bool
@@ -81,25 +81,25 @@ private struct AddProjectButton: View {
   var body: some View {
     let s = preferences.language.strings.sidebar
     // The keys and VoiceOver press this one, the pointer what lies over it.
-    SidebarIconButton(label: s.addProject, icon: .folderPlus, isRound: true, isOpen: menu.popup.isOpen) {
+    SidebarIconButton(label: s.addRepository, icon: .folderPlus, isRound: true, isOpen: menu.popup.isOpen) {
       menu.toggle(actions)
     }
     .opens(menu, actions)
-    .help(isAdding ? s.addingProject : s.addProject)
+    .help(isAdding ? s.addingRepository : s.addRepository)
   }
 
   private var actions: [[MenuAction]] {
-    let s = preferences.language.strings.project
+    let s = preferences.language.strings.repository
     return [
       [
-        MenuAction(s.create, icon: .folderPlus) { frame.perform(.createProject) },
-        MenuAction(s.addExisting, icon: .folder) { frame.perform(.addExistingProject) },
+        MenuAction(s.create, icon: .folderPlus) { frame.perform(.createRepository) },
+        MenuAction(s.addExisting, icon: .folder) { frame.perform(.addExistingRepository) },
       ]
     ]
   }
 }
 
-private struct NoProjects: View {
+private struct NoRepositories: View {
   @Environment(Preferences.self) private var preferences
   let isConnected: Bool
 
@@ -113,21 +113,21 @@ private struct NoProjects: View {
   }
 }
 
-/// The project's row, and under it, unless it is collapsed, those of its worktrees.
-private struct ProjectGroup: View {
+/// The repository's row, and under it, unless it is collapsed, those of its worktrees.
+private struct RepositoryGroup: View {
   @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
   let state: SidebarState
-  let project: SidebarState.Project
+  let repository: SidebarState.Repository
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     let language = preferences.language
     VStack(spacing: 1) {
-      ProjectRow(frame: frame, state: state.row(of: project), language: language).equatable()
-      if !project.collapsed {
+      RepositoryRow(frame: frame, state: state.row(of: repository), language: language).equatable()
+      if !repository.collapsed {
         VStack(spacing: 1) {
-          ForEach(project.worktrees) {
+          ForEach(repository.worktrees) {
             WorktreeRow(
               frame: frame, state: state.row(of: $0, git: frame.git[$0.path], runs: frame.runs[$0.path]),
               language: language
@@ -138,15 +138,15 @@ private struct ProjectGroup: View {
       }
     }
     .clipped()
-    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.25), value: project.collapsed)
+    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.25), value: repository.collapsed)
   }
 }
 
-/// The project's icon, which turns into a chevron while the pointer is on the row, its name, and what can be done with
+/// The repository's icon, which turns into a chevron while the pointer is on the row, its name, and what can be done with
 /// it.
-private struct ProjectRow: View, @MainActor Equatable {
+private struct RepositoryRow: View, @MainActor Equatable {
   let frame: WindowFrame
-  let state: ProjectRowState
+  let state: RepositoryRowState
   let language: AppLanguage
   @State private var isPickingIcon = false
   @State private var isHovered = false
@@ -159,9 +159,9 @@ private struct ProjectRow: View, @MainActor Equatable {
 
   var body: some View {
     if isRenaming {
-      ProjectNameField(icon: project.icon, name: project.name, language: language) { name in
+      RepositoryNameField(icon: repository.icon, name: repository.name, language: language) { name in
         isRenaming = false
-        if let name, name != project.name { frame.perform(.renameProject(cwd: project.cwd, name: name)) }
+        if let name, name != repository.name { frame.perform(.renameRepository(cwd: repository.cwd, name: name)) }
       }
     } else {
       row
@@ -173,56 +173,56 @@ private struct ProjectRow: View, @MainActor Equatable {
     return SidebarRow(isLit: isHovered || menu.popup.isOpen || isPickingIcon, action: toggle) {
       Group {
         if isHovered {
-          PageIcon.chevronRight.image().rotationEffect(.degrees(project.collapsed ? 0 : 90))
+          PageIcon.chevronRight.image().rotationEffect(.degrees(repository.collapsed ? 0 : 90))
         } else {
-          ProjectIconView(icon: project.icon)
+          RepositoryIconView(icon: repository.icon)
         }
       }
       .foregroundStyle(Flexoki.tx2)
       .accessibilityHidden(true)
-      Text(project.name).truncationMode(.tail).layoutPriority(1)
-      if let disambiguator = project.disambiguator {
+      Text(repository.name).truncationMode(.tail).layoutPriority(1)
+      if let disambiguator = repository.disambiguator {
         Text(disambiguator).font(.system(size: 11)).foregroundStyle(Flexoki.tx2)
       }
       Spacer(minLength: 0)
-      if project.collapsed && !showsActions {
+      if repository.collapsed && !showsActions {
         // As in the row of a worktree, which is folded away.
-        if project.approvalCount > 0 {
+        if repository.approvalCount > 0 {
           HStack(spacing: 6) {
             WaitingIcon().accessibilityHidden(true)
-            ApprovalsText(count: project.approvalCount, language: language)
+            ApprovalsText(count: repository.approvalCount, language: language)
           }
-        } else if project.unreadCount > 0 {
-          UnreadDot(count: project.unreadCount, failedCount: project.failedCount, language: language)
-        } else if project.runningCount > 0 {
+        } else if repository.unreadCount > 0 {
+          UnreadDot(count: repository.unreadCount, failedCount: repository.failedCount, language: language)
+        } else if repository.runningCount > 0 {
           LoadingIcon().accessibilityElement().accessibilityLabel(s.common.running)
         }
       }
       // Room for the buttons, which are not part of the row's own.
       if showsActions { Color.clear.frame(width: 48, height: 1) }
     }
-    .accessibilityValue(project.collapsed ? s.sidebar.collapsed : s.sidebar.expanded)
+    .accessibilityValue(repository.collapsed ? s.sidebar.collapsed : s.sidebar.expanded)
     .overlay(alignment: .trailing) {
       HStack(spacing: 0) {
         SidebarIconButton(
-          label: s.sidebar.removeProjectLabel(name: project.name), icon: .trash, size: 14, action: remove
+          label: s.sidebar.removeRepositoryLabel(name: repository.name), icon: .trash, size: 14, action: remove
         )
-        .help(s.sidebar.removeProject)
+        .help(s.sidebar.removeRepository)
         .disabled(!state.canRemove)
         SidebarIconButton(
-          label: s.sidebar.newWorktreeForProject(name: project.name), icon: .plus, size: 18,
-          isPulsing: project.creating, action: createWorktree
+          label: s.sidebar.newWorktreeForRepository(name: repository.name), icon: .plus, size: 18,
+          isPulsing: repository.creating, action: createWorktree
         )
-        .help(project.creating ? s.sidebar.creatingWorktree : s.common.newWorktree)
+        .help(repository.creating ? s.sidebar.creatingWorktree : s.common.newWorktree)
         .disabled(!state.canCreate)
       }
       .padding(.trailing, 4)
       .opacity(showsActions ? 1 : 0)
     }
     .onHover { isHovered = $0 }
-    .help(project.cwd)
+    .help(repository.cwd)
     .instantPopover(isPresented: $isPickingIcon, edge: .maxX, takesKeyboard: true) {
-      ProjectIconPicker(icon: project.icon) {
+      RepositoryIconPicker(icon: repository.icon) {
         isPickingIcon = false
         pickIcon($0)
       }
@@ -235,32 +235,32 @@ private struct ProjectRow: View, @MainActor Equatable {
           MenuAction(s.sidebar.rename, icon: .pencil, isEnabled: state.canRename) { isRenaming = true },
           MenuAction(s.sidebar.changeIcon, icon: .photo, isEnabled: state.canChangeIcon) { isPickingIcon = true },
         ],
-        [MenuAction(s.sidebar.removeProjectEllipsis, icon: .trash, isEnabled: state.canRemove, action: remove)],
+        [MenuAction(s.sidebar.removeRepositoryEllipsis, icon: .trash, isEnabled: state.canRemove, action: remove)],
       ])
   }
 
-  private var project: SidebarState.Project { state.project }
-  private var showsActions: Bool { isHovered || project.creating }
+  private var repository: SidebarState.Repository { state.repository }
+  private var showsActions: Bool { isHovered || repository.creating }
 
-  private func toggle() { frame.perform(.toggleProject(cwd: project.cwd, open: project.collapsed)) }
-  private func createWorktree() { frame.perform(.createWorktree(projectCwd: project.cwd)) }
-  private func remove() { frame.perform(.removeProject(cwd: project.cwd)) }
+  private func toggle() { frame.perform(.toggleRepository(cwd: repository.cwd, open: repository.collapsed)) }
+  private func createWorktree() { frame.perform(.createWorktree(repositoryCwd: repository.cwd)) }
+  private func remove() { frame.perform(.removeRepository(cwd: repository.cwd)) }
 
-  private func pickIcon(_ pick: ProjectIconPicker.Pick) {
+  private func pickIcon(_ pick: RepositoryIconPicker.Pick) {
     switch pick {
-    case .icon(let icon): frame.perform(.pickProjectIcon(cwd: project.cwd, icon: icon?.text))
+    case .icon(let icon): frame.perform(.pickRepositoryIcon(cwd: repository.cwd, icon: icon?.text))
     case .file:
       Task {
-        guard let icon = await ProjectIcon.fromFile(in: language) else { return }
-        frame.perform(.pickProjectIcon(cwd: project.cwd, icon: icon.text))
+        guard let icon = await RepositoryIcon.fromFile(in: language) else { return }
+        frame.perform(.pickRepositoryIcon(cwd: repository.cwd, icon: icon.text))
       }
     }
   }
 }
 
-/// In place of the project's row while the user types a name for it. Enter or going elsewhere keeps what is typed, Esc
+/// In place of the repository's row while the user types a name for it. Enter or going elsewhere keeps what is typed, Esc
 /// does not.
-private struct ProjectNameField: View {
+private struct RepositoryNameField: View {
   let icon: String?
   let language: AppLanguage
   /// Gets nil if the name is to stay.
@@ -279,8 +279,8 @@ private struct ProjectNameField: View {
   var body: some View {
     let s = language.strings.sidebar
     HStack(spacing: 10) {
-      ProjectIconView(icon: icon).foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
-      TextField(s.projectName, text: $name, prompt: Text(s.projectNamePrompt).foregroundStyle(Flexoki.tx3))
+      RepositoryIconView(icon: icon).foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
+      TextField(s.repositoryName, text: $name, prompt: Text(s.repositoryNamePrompt).foregroundStyle(Flexoki.tx3))
         .labelsHidden()
         .textFieldStyle(.plain)
         .focused($isTyping)
@@ -379,7 +379,7 @@ private struct WorktreeRow: View, @MainActor Equatable {
 
 /// How the worktree is, first what asks something of the user: an approval, then a thread to read. After that comes that
 /// it is at work, could not be set up or was stopped, of which its note says more. The place is kept without any, so that
-/// the names line up with the project's.
+/// the names line up with the repository's.
 private struct WorktreeMark: View {
   let worktree: SidebarState.Worktree
   let language: AppLanguage
@@ -403,7 +403,7 @@ private struct WorktreeMark: View {
   }
 }
 
-/// What there is to say of the worktree in a word, that commands of the project's run in it, and what git says of it.
+/// What there is to say of the worktree in a word, that commands of the repository's run in it, and what git says of it.
 private struct WorktreeNote: View {
   let state: WorktreeRowState
   let language: AppLanguage

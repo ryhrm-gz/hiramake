@@ -27,8 +27,8 @@ const pickDirectoryScript = () => {
   const panel = $.NSOpenPanel.openPanel;
   panel.canChooseFiles = false;
   panel.canChooseDirectories = true;
-  panel.prompt = ${JSON.stringify(t("project.pickFolderPrompt"))};
-  panel.message = ${JSON.stringify(t("project.pickFolderMessage"))};
+  panel.prompt = ${JSON.stringify(t("repository.pickFolderPrompt"))};
+  panel.message = ${JSON.stringify(t("repository.pickFolderMessage"))};
 `);
 };
 
@@ -37,12 +37,12 @@ const pickNewFolderScript = () => {
   const t = serverMessages();
   return pickScript(`
   const panel = $.NSSavePanel.savePanel;
-  panel.title = ${JSON.stringify(t("project.createDialogTitle"))};
-  panel.message = ${JSON.stringify(t("project.createDialogMessage"))};
-  panel.nameFieldLabel = ${JSON.stringify(t("project.createDialogNameLabel"))};
+  panel.title = ${JSON.stringify(t("repository.createDialogTitle"))};
+  panel.message = ${JSON.stringify(t("repository.createDialogMessage"))};
+  panel.nameFieldLabel = ${JSON.stringify(t("repository.createDialogNameLabel"))};
   panel.nameFieldStringValue = "";
   panel.showsTagField = false;
-  panel.prompt = ${JSON.stringify(t("project.createDialogPrompt"))};
+  panel.prompt = ${JSON.stringify(t("repository.createDialogPrompt"))};
 `);
 };
 

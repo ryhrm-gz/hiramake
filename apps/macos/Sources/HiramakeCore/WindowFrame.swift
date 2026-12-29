@@ -220,18 +220,18 @@ public final class WindowFrame {
   /// changed; the page then tells the same.
   public func perform(_ action: WindowAction) {
     switch action {
-    case .toggleProject(let cwd, let open):
-      guard let index = sidebar?.projects.firstIndex(where: { $0.cwd == cwd }) else { break }
-      sidebar?.projects[index].collapsed = !open
-    case .renameProject(let cwd, let name):
-      guard let index = sidebar?.projects.firstIndex(where: { $0.cwd == cwd }) else { break }
+    case .toggleRepository(let cwd, let open):
+      guard let index = sidebar?.repositories.firstIndex(where: { $0.cwd == cwd }) else { break }
+      sidebar?.repositories[index].collapsed = !open
+    case .renameRepository(let cwd, let name):
+      guard let index = sidebar?.repositories.firstIndex(where: { $0.cwd == cwd }) else { break }
       // The page tells which one a blank name stands for.
-      if !name.allSatisfy(\.isWhitespace) { sidebar?.projects[index].name = name }
+      if !name.allSatisfy(\.isWhitespace) { sidebar?.repositories[index].name = name }
     case .selectWorktree(let path):
       sidebar?.activePath = path
-    case .pickProjectIcon(let cwd, let icon):
-      guard let index = sidebar?.projects.firstIndex(where: { $0.cwd == cwd }) else { break }
-      sidebar?.projects[index].icon = icon
+    case .pickRepositoryIcon(let cwd, let icon):
+      guard let index = sidebar?.repositories.firstIndex(where: { $0.cwd == cwd }) else { break }
+      sidebar?.repositories[index].icon = icon
     case .focusPane(let pane):
       // The page has heard of it already.
       guard paneStates[pane]?.focused == false else { return }

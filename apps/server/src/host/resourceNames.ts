@@ -1,8 +1,8 @@
 import { basename } from "node:path";
 import {
   hasInitialBranch,
-  orderedProjects,
-  projectName,
+  orderedRepositories,
+  repositoryName,
   type ResourceProcess,
   type Resources,
   type WorkspaceState,
@@ -14,32 +14,36 @@ export const resourceNames = (
   workspace: WorkspaceState,
   processes: ReadonlyArray<ResourceProcess>,
 ): Omit<Resources, "processes"> => {
-  const projects = orderedProjects(workspace);
-  const listed = new Map(projects.map((project) => [project.projectId, project]));
+  const repositories = orderedRepositories(workspace);
+  const listed = new Map(repositories.map((repository) => [repository.repositoryId, repository]));
   const owners = new Set(processes.flatMap(({ owner }) => (owner._tag === "Thread" ? [owner.threadId] : [])));
   return {
-    worktrees: projects.flatMap((project) => [
-      { path: project.cwd, label: project.branch ?? basename(project.cwd), project: projectName(project) },
+    worktrees: repositories.flatMap((repository) => [
+      {
+        path: repository.cwd,
+        label: repository.branch ?? basename(repository.cwd),
+        repository: repositoryName(repository),
+      },
       ...[...workspace.worktrees.values()]
-        .filter(({ projectId, removed }) => projectId === project.projectId && !removed)
+        .filter(({ repositoryId, removed }) => repositoryId === repository.repositoryId && !removed)
         .sort((a, b) => b.createdSeq - a.createdSeq)
         .map((worktree) => ({
           path: worktree.path,
           label: worktree.title ?? (hasInitialBranch(worktree) ? serverMessages()("common.newWorktree") : worktree.branch),
-          project: projectName(project),
+          repository: repositoryName(repository),
         })),
     ]),
     threads: [...workspace.threads.values()]
       .filter(({ threadId }) => owners.has(threadId))
       .sort((a, b) => b.createdSeq - a.createdSeq)
-      .map(({ threadId, title, provider, projectId, worktreeId, status, stopped }) => {
+      .map(({ threadId, title, provider, repositoryId, worktreeId, status, stopped }) => {
         const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
-        const path = worktreeId === null ? listed.get(projectId)?.cwd : worktree?.path;
+        const path = worktreeId === null ? listed.get(repositoryId)?.cwd : worktree?.path;
         return {
           threadId,
           title: (title ?? serverMessages()("common.newThread")).toWellFormed(),
           provider,
-          path: path === undefined || worktree?.removed === true || !listed.has(projectId) ? null : path,
+          path: path === undefined || worktree?.removed === true || !listed.has(repositoryId) ? null : path,
           status: stopped ? "stopped" : status,
         };
       }),

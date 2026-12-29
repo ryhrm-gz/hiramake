@@ -81,7 +81,7 @@ private struct SettingsPage: View {
       case .mcp: OfServer { McpSettings(settings: $0) }
       case .git: OfServer { GitSettings(settings: $0) }
       case .worktree: OfServer { WorktreeSettings(settings: $0) }
-      case .projects: OfServer { _ in ProjectsSettings() }
+      case .repositories: OfServer { _ in RepositoriesSettings() }
       }
     }
     .formStyle(.grouped)

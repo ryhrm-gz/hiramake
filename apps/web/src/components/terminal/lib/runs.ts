@@ -4,13 +4,13 @@ import type { RunName, TerminalInfo } from "@hiramake/protocol";
 export interface Run extends RunName {
   /** Where it runs, or last did. */
   readonly terminal: TerminalInfo | null;
-  /** Whether it is still among the project's commands. */
+  /** Whether it is still among the repository's commands. */
   readonly startable: boolean;
 }
 
 export const isRunning = ({ terminal }: Run): boolean => terminal?.status === "running";
 
-/** The project's run commands, and after them those that were taken out of the settings since they were started. */
+/** The repository's run commands, and after them those that were taken out of the settings since they were started. */
 export const runsIn = (
   commands: ReadonlyArray<RunName>,
   terminals: ReadonlyArray<TerminalInfo>,

@@ -1,4 +1,4 @@
-import { orderedProjects, type ResourceOwner, type WorkspaceState } from "@hiramake/protocol";
+import { orderedRepositories, type ResourceOwner, type WorkspaceState } from "@hiramake/protocol";
 import type { Caller } from "@hiramake/protocol/cli";
 import type { ProcessCommand, ProcessSample, ProcessTable } from "./processTable";
 import type { TerminalShell } from "./TerminalService";
@@ -9,12 +9,12 @@ export interface OwnedProcess {
   readonly owner: ResourceOwner;
 }
 
-/** The listed project's folder or worktree that `cwd` is in: the innermost, as worktrees can be in the project's folder. */
+/** The listed repository's folder or worktree that `cwd` is in: the innermost, as worktrees can be in the repository's folder. */
 const folderAround = (workspace: WorkspaceState, cwd: string): string | undefined => {
-  const projects = orderedProjects(workspace);
-  const listed = new Set(projects.map(({ projectId }) => projectId));
-  const worktrees = [...workspace.worktrees.values()].filter((wt) => !wt.removed && listed.has(wt.projectId));
-  return [...projects.map((project) => project.cwd), ...worktrees.map(({ path }) => path)]
+  const repositories = orderedRepositories(workspace);
+  const listed = new Set(repositories.map(({ repositoryId }) => repositoryId));
+  const worktrees = [...workspace.worktrees.values()].filter((wt) => !wt.removed && listed.has(wt.repositoryId));
+  return [...repositories.map((repository) => repository.cwd), ...worktrees.map(({ path }) => path)]
     .filter((folder) => cwd === folder || cwd.startsWith(folder.endsWith("/") ? folder : `${folder}/`))
     .sort((a, b) => b.length - a.length)[0];
 };

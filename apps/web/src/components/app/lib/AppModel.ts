@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { ProjectIcon, WorktreeUse } from "@hiramake/protocol";
+import { RepositoryIcon, WorktreeUse } from "@hiramake/protocol";
 import { PaneAction, TerminalTab } from "@hiramake/protocol/window";
 import { PullRequestMerge } from "../../../services/PullRequestQueries";
 import { PassageComment } from "../../../services/PassageComments";
@@ -14,7 +14,7 @@ import { ForwardedReply } from "../../thread/lib/forwarding";
 
 export const AppModel = Schema.Struct({
   selectedWorktree: Schema.NullOr(Schema.String),
-  /** Workspace seq a just-created project or worktree arrives at. */
+  /** Workspace seq a just-created repository or worktree arrives at. */
   pendingSeq: Schema.NullOr(Schema.Int),
   ...OpenTabs.fields,
   ...Layout.fields,
@@ -69,29 +69,29 @@ export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = d
 });
 
 export const AppMessage = UiSchema.TaggedEnum({
-  ClickedCreateProject: {},
+  ClickedCreateRepository: {},
   CompletedPickNewFolder: { path: Schema.NullOr(Schema.String) },
-  ClickedAddExistingProject: {},
+  ClickedAddExistingRepository: {},
   CompletedPickDirectory: { path: Schema.NullOr(Schema.String) },
   /** The picked folder has no repository of its own. */
   FoundFolderWithoutGit: { cwd: Schema.String, outerRepository: Schema.NullOr(Schema.String) },
   CompletedConfirmInitGit: { cwd: Schema.String, confirmed: Schema.Boolean },
-  SucceededAddProject: { cwd: Schema.String, seq: Schema.Int },
-  FailedAddProject: { message: Schema.String },
-  ClickedRemoveProject: { cwd: Schema.String },
-  CompletedConfirmRemoveProject: { cwd: Schema.String, confirmed: Schema.Boolean },
-  SucceededRemoveProject: { cwd: Schema.String },
-  FailedRemoveProject: { message: Schema.String },
-  RenamedProject: { cwd: Schema.String, name: Schema.String },
-  SucceededRenameProject: {},
-  FailedRenameProject: { message: Schema.String },
-  ToggledProject: { cwd: Schema.String, open: Schema.Boolean },
-  PickedProjectIcon: { cwd: Schema.String, icon: ProjectIcon },
-  SucceededChangeProjectIcon: {},
-  FailedChangeProjectIcon: { message: Schema.String },
-  ClickedCreateWorktree: { projectCwd: Schema.String },
-  SucceededCreateWorktree: { projectCwd: Schema.String, path: Schema.String, seq: Schema.Int },
-  FailedCreateWorktree: { projectCwd: Schema.String, message: Schema.String },
+  SucceededAddRepository: { cwd: Schema.String, seq: Schema.Int },
+  FailedAddRepository: { message: Schema.String },
+  ClickedRemoveRepository: { cwd: Schema.String },
+  CompletedConfirmRemoveRepository: { cwd: Schema.String, confirmed: Schema.Boolean },
+  SucceededRemoveRepository: { cwd: Schema.String },
+  FailedRemoveRepository: { message: Schema.String },
+  RenamedRepository: { cwd: Schema.String, name: Schema.String },
+  SucceededRenameRepository: {},
+  FailedRenameRepository: { message: Schema.String },
+  ToggledRepository: { cwd: Schema.String, open: Schema.Boolean },
+  PickedRepositoryIcon: { cwd: Schema.String, icon: RepositoryIcon },
+  SucceededChangeRepositoryIcon: {},
+  FailedChangeRepositoryIcon: { message: Schema.String },
+  ClickedCreateWorktree: { repositoryCwd: Schema.String },
+  SucceededCreateWorktree: { repositoryCwd: Schema.String, path: Schema.String, seq: Schema.Int },
+  FailedCreateWorktree: { repositoryCwd: Schema.String, message: Schema.String },
   ClickedRemoveWorktree: { path: Schema.String },
   CompletedConfirmRemoveWorktree: { path: Schema.String, confirmed: Schema.Boolean },
   /** The worktree is still there. */

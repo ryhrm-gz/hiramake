@@ -21,7 +21,7 @@ import {
   at,
   claudeProps,
   FIXTURE_CWD,
-  makeProject,
+  makeRepository,
   makeThread,
   makeWorkspace,
   makeWorktree,
@@ -240,7 +240,7 @@ test("App: live MessageDelta stream and ResizedPanes isolate unrelated panels an
   const wtPath = "/Users/me/wt/feat";
   const initialThread = makeThread({
     threadId: "t1",
-    projectId: repoPath,
+    repositoryId: repoPath,
     worktreeId: wtPath,
     cwd: wtPath,
     status: "running",
@@ -249,7 +249,7 @@ test("App: live MessageDelta stream and ResizedPanes isolate unrelated panels an
   });
   const initialWorkspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
+    repositories: new Map([[repoPath, makeRepository(repoPath, { addedSeq: 1 })]]),
     worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login", { createdSeq: 2 })]]),
     threads: new Map([["t1", initialThread]]),
   });

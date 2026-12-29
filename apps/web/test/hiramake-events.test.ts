@@ -32,7 +32,7 @@ const terminalsUpdated = { _tag: "TerminalsUpdated", cwd: "/tmp/repo" } as const
 const stored1: StoredEvent = {
   seq: 1,
   at: "2026-12-13T10:00:01.000Z",
-  event: { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp/repo" },
+  event: { _tag: "ThreadStarted", threadId: "t1", repositoryId: "p1", provider: "claude", cwd: "/tmp/repo" },
 };
 
 const stored2: StoredEvent = {
@@ -110,7 +110,10 @@ test("HiramakeEvents gives the workspace as it is, then each event and pull, and
 test("HiramakeEvents takes the workspace however large it is", async () => {
   const output = "x".repeat(11 * 1024 * 1024);
   const large = workspaceAfter(
-    { ...stored1, event: { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path: "/wt/a", branch: "a" } },
+    {
+      ...stored1,
+      event: { _tag: "WorktreeCreated", worktreeId: "w1", repositoryId: "p1", path: "/wt/a", branch: "a" },
+    },
     {
       ...stored2,
       event: { _tag: "WorktreeSetupCompleted", worktreeId: "w1", status: "failed", command: "x", output, error: null },
@@ -323,17 +326,17 @@ test("gitChangeOf finds git changed by a tool that may write, and not by one tha
   expect(running.size).toBe(1);
 });
 
-test("gitChangeOf finds git changed in the project's folder when another branch is checked out there", () => {
+test("gitChangeOf finds git changed in the repository's folder when another branch is checked out there", () => {
   const at = "2026-12-13T10:00:01.000Z";
   const workspace = workspaceAfter({
     seq: 1,
     at,
-    event: { _tag: "ProjectAdded", projectId: "p1", cwd: "/tmp/repo", branch: "main" },
+    event: { _tag: "RepositoryAdded", repositoryId: "p1", cwd: "/tmp/repo", branch: "main" },
   });
-  const switched = (projectId: string): StoredEvent => ({
+  const switched = (repositoryId: string): StoredEvent => ({
     seq: 2,
     at,
-    event: { _tag: "ProjectBranchChanged", projectId, branch: "develop" },
+    event: { _tag: "RepositoryBranchChanged", repositoryId, branch: "develop" },
   });
   expect(gitChangeOf(workspace, switched("p1"), new Map())).toEqual({ path: "/tmp/repo" });
   expect(gitChangeOf(workspace, switched("p2"), new Map())).toBeNull();

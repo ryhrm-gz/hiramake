@@ -9,8 +9,8 @@ import {
   type EventMessage,
   fromSnapshot,
   PendingApproval,
-  ProjectCommands,
-  ProjectState,
+  RepositoryCommands,
+  RepositoryState,
   QueuedMessage,
   Settings,
   type StoredEvent,
@@ -29,7 +29,7 @@ import { cutOutput, MAX_KEPT_CHARS, MAX_PREVIEW_CHARS } from "./ToolOutput";
  * The event log and what it adds up to, in SQLite, and a PubSub for live subscribers. Every event reaches clients
  * through here, in seq order.
  *
- * The projects, worktrees, threads and settings have tables of their own, which are the truth about them: each is
+ * The repositories, worktrees, threads and settings have tables of their own, which are the truth about them: each is
  * saved with the event that changed it, and none is ever worked out from the log again. The log is there for what
  * was said and done in a thread.
  */
@@ -47,7 +47,7 @@ export class EventStore extends Context.Service<
     append(event: AppEvent): Effect.Effect<number>;
     /** Appends the events that `decide` finds called for in the workspace, which nothing else changes meanwhile. */
     appendFrom(decide: (workspace: WorkspaceState) => ReadonlyArray<AppEvent>): Effect.Effect<void>;
-    /** The projects, worktrees, threads and settings as they are now. */
+    /** The repositories, worktrees, threads and settings as they are now. */
     readonly workspace: Effect.Effect<WorkspaceState>;
     /** The workspace, then every event from there on, with no gap and no duplicates. */
     readonly stream: Stream.Stream<EventMessage>;
@@ -84,9 +84,9 @@ interface EventRow {
 
 const EventJson = Schema.fromJsonString(AppEvent);
 
-const ProjectRow = Schema.Struct({
-  ...ProjectState.fields,
-  commands: Schema.fromJsonString(ProjectCommands),
+const RepositoryRow = Schema.Struct({
+  ...RepositoryState.fields,
+  commands: Schema.fromJsonString(RepositoryCommands),
   removed: Schema.BooleanFromBit,
 });
 const WorktreeRow = Schema.Struct({
@@ -119,7 +119,7 @@ const decodeToolOutput = Schema.decodeUnknownEffect(ToolOutputJson);
 
 const encodeEvent = Schema.encodeSync(EventJson);
 const decodeEvent = Schema.decodeUnknownEffect(EventJson);
-const encodeProject = Schema.encodeSync(ProjectRow);
+const encodeRepository = Schema.encodeSync(RepositoryRow);
 const encodeWorktree = Schema.encodeSync(WorktreeRow);
 const encodeThread = Schema.encodeSync(ThreadRow);
 const encodeSettings = Schema.encodeSync(SettingsRow);
@@ -141,7 +141,8 @@ const make = Effect.gen(function* () {
   const upsert = (table: string, key: string, row: Record<string, unknown>) =>
     sql`INSERT INTO ${sql(table)} ${sql.insert(row)}
       ON CONFLICT (${sql(key)}) DO UPDATE SET ${sql.update(row, [key])}`;
-  const saveProject = (project: ProjectState) => upsert("projects", "projectId", encodeProject(project));
+  const saveRepository = (repository: RepositoryState) =>
+    upsert("repositories", "repositoryId", encodeRepository(repository));
   const saveWorktree = (worktree: WorktreeState) => upsert("worktrees", "worktreeId", encodeWorktree(worktree));
   const saveThread = ({ status: _, ...thread }: ThreadState) => upsert("threads", "threadId", encodeThread(thread));
   const saveSettings = (settings: typeof SettingsRow.Type) =>
@@ -149,7 +150,7 @@ const make = Effect.gen(function* () {
 
   /** Saves what is different in `next`. */
   const saveChanges = Effect.fnUntraced(function* (next: WorkspaceState) {
-    yield* Effect.forEach(changes(workspace.projects, next.projects).saved, saveProject, { discard: true });
+    yield* Effect.forEach(changes(workspace.repositories, next.repositories).saved, saveRepository, { discard: true });
     yield* Effect.forEach(changes(workspace.worktrees, next.worktrees).saved, saveWorktree, { discard: true });
     const threads = changes(workspace.threads, next.threads);
     yield* Effect.forEach(threads.saved, saveThread, { discard: true });
@@ -353,7 +354,7 @@ const loadWorkspace = Effect.gen(function* () {
   const [settings = emptyWorkspace] = yield* all(SettingsRow, "settings", "id");
   return fromSnapshot({
     lastSeq: last!.seq,
-    projects: yield* all(ProjectRow, "projects", "addedSeq"),
+    repositories: yield* all(RepositoryRow, "repositories", "addedSeq"),
     worktrees: yield* all(WorktreeRow, "worktrees", "createdSeq"),
     threads: threads.map((thread): ThreadState => ({
       ...thread,

@@ -20,7 +20,7 @@ export const ToolbarButtonsEvents = UiSchema.TaggedEnum({
 });
 
 /**
- * The button at the end of the window's toolbar that starts and stops the project's run commands, if it has any. The
+ * The button at the end of the window's toolbar that starts and stops the repository's run commands, if it has any. The
  * app's shortcut for the terminal comes by here too.
  */
 export const ToolbarButtonsNoDeps = Html.component({
@@ -29,7 +29,7 @@ export const ToolbarButtonsNoDeps = Html.component({
     /** The shown worktree's folder. */
     path: Schema.String,
     connected: Schema.Boolean,
-    /** The project's run commands. */
+    /** The repository's run commands. */
     commands: Schema.Array(RunName),
   }),
   model: Schema.Null,

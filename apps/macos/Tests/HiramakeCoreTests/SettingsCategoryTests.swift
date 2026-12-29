@@ -28,8 +28,8 @@ import Testing
   ("codex", [[.mcp]]),
   ("ほかのアプリ", [[.mcp]]),
   ("co-author", [[.git]]),
-  ("run", [[.projects]]),
-  ("クリーンアップ", [[.projects]]),
+  ("run", [[.repositories]]),
+  ("クリーンアップ", [[.repositories]]),
   ("ブランチ", [[.agents, .prompts], [.git, .worktree]]),
   ("ないもの", []),
 ])
@@ -48,7 +48,7 @@ func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsC
   ("claude", [[.agents, .mcp]]),
   ("other apps", [[.mcp]]),
   ("co-author", [[.git]]),
-  ("cleanup", [[.projects]]),
+  ("cleanup", [[.repositories]]),
   ("branch", [[.agents, .prompts], [.git, .worktree]]),
   ("nonexistent", []),
 ])
@@ -66,11 +66,11 @@ func aSearchInEnglishFindsTheCategoriesWithTheSetting(search: String, groups: [[
   #expect(!navigation.canGoBack && !navigation.canGoForward)
   navigation.show(.git)
   navigation.show(.git)
-  navigation.show(.projects)
+  navigation.show(.repositories)
   navigation.goBack()
   #expect(navigation.category == .git)
   navigation.goForward()
-  #expect(navigation.category == .projects)
+  #expect(navigation.category == .repositories)
   navigation.goBack()
   navigation.goBack()
   #expect(navigation.category == .general && !navigation.canGoBack)

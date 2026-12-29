@@ -19,7 +19,7 @@ import {
   WorktreeRemovalResult,
 } from "../../src/services/Commands";
 import {
-  makeProject,
+  makeRepository,
   makeThread,
   makeWorkspace,
   makeWorktree,
@@ -31,10 +31,10 @@ import { childProps, paneKey, paneState } from "./lib/scene";
 
 const removed = WorktreeRemovalResult.Removed({ branchError: null });
 
-test("App deletes a worktree after confirmation and falls back to the project folder", () => {
+test("App deletes a worktree after confirmation and falls back to the repository folder", () => {
   const thread = makeThread({
     threadId: "t1",
-    projectId: "/Users/me/hiramake",
+    repositoryId: "/Users/me/hiramake",
     worktreeId: "/Users/me/wt/feat",
     cwd: "/Users/me/wt/feat",
     createdSeq: 3,
@@ -42,7 +42,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
   });
   const workspace = makeWorkspace({
     lastSeq: 3,
-    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    repositories: new Map([["/Users/me/hiramake", makeRepository("/Users/me/hiramake")]]),
     worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login")]]),
     threads: new Map([[thread.threadId, thread]]),
     settings: { ...defaultSettings, deleteThreadsWithWorktree: true },
@@ -73,7 +73,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
       .expectExact(RemoveWorktree);
     expect(s.pending[0]?.command.args).toEqual({ path: "/Users/me/wt/feat", skipTeardown: false });
     expect(
-      childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting,
+      childProps(s, SidebarNoDeps).repositories[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting,
     ).toBe(true);
 
     s.resolve(RemoveWorktree, removed).resolve(SaveOpenTabs, Component.noop);
@@ -94,7 +94,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
     );
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
       activePath: "/Users/me/hiramake",
-      projects: [{ worktrees: [{ path: "/Users/me/hiramake", label: "main" }] }],
+      repositories: [{ worktrees: [{ path: "/Users/me/hiramake", label: "main" }] }],
     });
     expect(paneState(s, "/Users/me/hiramake")).toMatchObject({
       activeKey: "auto:/Users/me/hiramake",
@@ -105,7 +105,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
 test("App shows a worktree deletion failure and keeps the worktree, with its banner closed", () => {
   const workspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    repositories: new Map([["/Users/me/hiramake", makeRepository("/Users/me/hiramake")]]),
     worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login")]]),
   });
   const banner = "setup-banner:/Users/me/wt/feat";
@@ -130,17 +130,17 @@ test("App shows a worktree deletion failure and keeps the worktree, with its ban
     expect(childProps(s, SidebarNoDeps).error).toMatch(/not a working tree/);
     expect(childProps(s, WorktreeSetupBannerNoDeps, banner).dismissed).toBe(true);
     expect(
-      childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting,
+      childProps(s, SidebarNoDeps).repositories[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting,
     ).toBe(false);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
 test("App goes on waiting for a new worktree while another one is removed", () => {
-  const [project, path] = ["/Users/me/hiramake", "/Users/me/wt/feat"];
+  const [repository, path] = ["/Users/me/hiramake", "/Users/me/wt/feat"];
   const workspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([[project, makeProject(project)]]),
-    worktrees: new Map([[path, makeWorktree(path, project, "feat/login")]]),
+    repositories: new Map([[repository, makeRepository(repository)]]),
+    worktrees: new Map([[path, makeWorktree(path, repository, "feat/login")]]),
   });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
@@ -149,7 +149,7 @@ test("App goes on waiting for a new worktree while another one is removed", () =
       .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path }))
       .resolve(ConfirmRemoveWorktree, true)
       .keepPending(RemoveWorktree)
-      .childEmit(SidebarNoDeps, SidebarAction.ClickedCreateWorktree({ projectCwd: project }))
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedCreateWorktree({ repositoryCwd: repository }))
       .resolve(CreateWorktree, { path: "/Users/me/wt/new", branch: "new", seq: 3 })
       .resolve(SaveLayout, Component.noop)
       .expect(Locator.text("Loading…"))
@@ -164,7 +164,7 @@ test("App goes on waiting for a new worktree while another one is removed", () =
 test("App reports a branch that could not be deleted after removing its worktree", () => {
   const workspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    repositories: new Map([["/Users/me/hiramake", makeRepository("/Users/me/hiramake")]]),
     worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login")]]),
     settings: { ...defaultSettings, deleteBranchWithWorktree: false },
   });
@@ -193,7 +193,7 @@ const newWorktree = "/Users/me/wt/brave-otter-x3k9q2";
 const workspaceWithNewWorktree = (threads: ReadonlyArray<ThreadState> = []) =>
   makeWorkspace({
     lastSeq: 2,
-    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    repositories: new Map([["/Users/me/hiramake", makeRepository("/Users/me/hiramake")]]),
     worktrees: new Map([[newWorktree, makeWorktree(newWorktree, "/Users/me/hiramake", "brave-otter-x3k9q2")]]),
     threads: new Map(threads.map((thread) => [thread.threadId, thread])),
   });
@@ -206,7 +206,8 @@ const closeLastTab = Effect.fnUntraced(function* (workspace: WorkspaceState, pat
     .childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path }))
     .childEmit(PaneViewNoDeps, paneKey(path), PaneAction.ClosedTab({ key: `auto:${path}` }))
     .resolve(SaveOpenTabs, Component.noop);
-  const isDeleting = () => childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === path)?.deleting;
+  const isDeleting = () =>
+    childProps(s, SidebarNoDeps).repositories[0]?.worktrees.find((w) => w.path === path)?.deleting;
   return { s, isDeleting };
 });
 
@@ -245,10 +246,10 @@ test("App asks before removing a closed worktree that has changes, and keeps one
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App keeps a worktree with a thread, and the project folder, when their last tab closes", () => {
+test("App keeps a worktree with a thread, and the repository folder, when their last tab closes", () => {
   const thread = makeThread({
     threadId: "t1",
-    projectId: "/Users/me/hiramake",
+    repositoryId: "/Users/me/hiramake",
     worktreeId: newWorktree,
     cwd: newWorktree,
     createdSeq: 3,

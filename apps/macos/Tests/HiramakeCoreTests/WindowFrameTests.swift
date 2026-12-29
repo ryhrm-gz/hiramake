@@ -17,14 +17,14 @@ private struct Fixture {
 
 /// Every action, in the order of the fixture.
 private let actions: [WindowAction] = [
-  .createProject,
-  .addExistingProject,
+  .createRepository,
+  .addExistingRepository,
   .dismissError,
-  .toggleProject(cwd: "/code/app", open: false),
-  .createWorktree(projectCwd: "/code/app"),
-  .renameProject(cwd: "/code/app", name: "App"),
-  .removeProject(cwd: "/code/app"),
-  .pickProjectIcon(cwd: "/code/app", icon: nil),
+  .toggleRepository(cwd: "/code/app", open: false),
+  .createWorktree(repositoryCwd: "/code/app"),
+  .renameRepository(cwd: "/code/app", name: "App"),
+  .removeRepository(cwd: "/code/app"),
+  .pickRepositoryIcon(cwd: "/code/app", icon: nil),
   .selectWorktree(path: "/wt/two"),
   .removeWorktree(path: "/wt/two"),
   .openInEditor(path: "/wt/two"),
@@ -85,10 +85,10 @@ private func frameWithEveryPart() throws -> WindowFrame {
 @Test func thePageTellsEachPart() throws {
   let frame = try frameWithEveryPart()
   let sidebar = try #require(frame.sidebar)
-  #expect(sidebar.projects.map(\.disambiguator) == ["code", nil])
-  #expect(sidebar.projects[0].worktrees.compactMap(\.setupStatus) == SidebarState.Worktree.SetupStatus.allCases)
-  // A project's own worktree has its path.
-  #expect(sidebar.projects[0].id != sidebar.projects[0].worktrees[0].id)
+  #expect(sidebar.repositories.map(\.disambiguator) == ["code", nil])
+  #expect(sidebar.repositories[0].worktrees.compactMap(\.setupStatus) == SidebarState.Worktree.SetupStatus.allCases)
+  // A repository's own worktree has its path.
+  #expect(sidebar.repositories[0].id != sidebar.repositories[0].worktrees[0].id)
   #expect(frame.git["/wt/two"]?.changedFiles == 3)
   #expect(frame.git["/wt/two"]?.pullRequest?.checksFailed == true)
   #expect(frame.git["/wt/two"]?.standing == .conflicts && frame.runs["/wt/two"]?.names == ["dev"])
@@ -344,7 +344,7 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
   let told = actions.filter { $0 != .focusPane(pane: "pane-0") }
   for action in actions { frame.perform(action) }
   #expect(sent == told)
-  #expect(frame.sidebar?.projects[0].collapsed == true)
+  #expect(frame.sidebar?.repositories[0].collapsed == true)
   #expect(frame.sidebar?.activePath == "/wt/two")
   let pane = try #require(frame.pane("pane-0")?.state)
   #expect(pane.activeKey == "t2")
@@ -441,7 +441,7 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
   #expect(frame.action(for: .toggleTerminal) == nil)
   try frame.receive(Data(#"{ "part": "ToolbarButtons", "id": "", "state": { "runs": [] } }"#.utf8))
   #expect(frame.action(for: .toggleTerminal) == .toggleTerminal)
-  // The project has no command to run.
+  // The repository has no command to run.
   #expect(frame.action(for: .toggleRun) == nil)
 }
 

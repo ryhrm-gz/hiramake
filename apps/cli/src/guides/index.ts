@@ -18,8 +18,8 @@ Read the guide before you act:
 
 Creating, starting and sending need an explicit request of the user's. To look is always fine:
 
-- \`hrmk status\`: the project, worktree, branch and thread you are in
-- \`hrmk project list\`, \`hrmk worktree list\`, \`hrmk thread list\`
+- \`hrmk status\`: the repository, worktree, branch and thread you are in
+- \`hrmk repo list\`, \`hrmk worktree list\`, \`hrmk thread list\`
 - \`hrmk thread read <id>\`: what was said in a thread
 - \`hrmk usage\`: what is left of the user's plan with the agent
 

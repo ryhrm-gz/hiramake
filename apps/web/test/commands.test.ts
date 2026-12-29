@@ -3,18 +3,18 @@ import { BaseBranchNotFound, MergeConflicts } from "@hiramake/protocol";
 import { Cause, Effect, Layer, Result } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import {
-  AddProject,
-  AddProjectResult,
+  AddRepository,
+  AddRepositoryResult,
   CommandError,
   ConfirmDeleteThread,
   ConfirmDialog,
   ConfirmInitGit,
   type ConfirmOptions,
-  ConfirmRemoveProject,
+  ConfirmRemoveRepository,
   ConfirmRemoveWorktree,
   ConfirmSkipTeardown,
   ConfirmRewindThread,
-  CreateProject,
+  CreateRepository,
   DiscardWorktree,
   RemoveWorktree,
   WorktreeRemovalResult,
@@ -115,7 +115,7 @@ describe("confirmations", () => {
 
     const kept = await ask({ threadCount: 1, deleteThreads: false, deleteBranch: false });
     expect(kept.detail).toContain('Branch "feat/login" will be kept.');
-    expect(kept.detail).toContain("1 thread will remain read-only in the project folder's history.");
+    expect(kept.detail).toContain("1 thread will remain read-only in the repository folder's history.");
 
     const empty = await ask({ threadCount: 0, deleteThreads: true, deleteBranch: true });
     expect(empty.detail).not.toContain("thread");
@@ -185,15 +185,15 @@ describe("confirmations", () => {
     expect((await ask("/repo")).detail).toContain("/repo");
   });
 
-  test("removing a project gives back that the user declined", async () => {
+  test("removing a repository gives back that the user declined", async () => {
     const options = await asked(
       (dialog) =>
-        ConfirmRemoveProject.make({ name: "hiramake" }).effect.pipe(
-          Effect.provide(ConfirmRemoveProject.layer.pipe(Layer.provide(dialog))),
+        ConfirmRemoveRepository.make({ name: "hiramake" }).effect.pipe(
+          Effect.provide(ConfirmRemoveRepository.layer.pipe(Layer.provide(dialog))),
         ),
       false,
     );
-    expect(options.message).toBe('Remove project "hiramake"?');
+    expect(options.message).toBe('Remove "hiramake" from the list?');
   });
 });
 
@@ -320,24 +320,26 @@ describe("requests to the server", () => {
       new CommandError({ message: "This thread is already running" }),
     );
 
-    const create = CreateProject.make({ cwd: "/tmp/x" }).effect.pipe(
+    const create = CreateRepository.make({ cwd: "/tmp/x" }).effect.pipe(
       Effect.provide(
-        CreateProject.layer.pipe(Layer.provide(fakeServer(409, { _tag: "ProjectFolderExists", cwd: "/tmp/x" }).layer)),
+        CreateRepository.layer.pipe(
+          Layer.provide(fakeServer(409, { _tag: "RepositoryFolderExists", cwd: "/tmp/x" }).layer),
+        ),
       ),
     );
     expect((await Effect.runPromise(Effect.flip(create))).message).toContain("already exists");
   });
 
-  test("AddProject tells a folder without git from one that could not be added", async () => {
+  test("AddRepository tells a folder without git from one that could not be added", async () => {
     const add = (server: ReturnType<typeof fakeServer>) =>
-      AddProject.make({ cwd: "/x", initGit: false }).effect.pipe(
-        Effect.provide(AddProject.layer.pipe(Layer.provide(server.layer))),
+      AddRepository.make({ cwd: "/x", initGit: false }).effect.pipe(
+        Effect.provide(AddRepository.layer.pipe(Layer.provide(server.layer))),
       );
-    const needsGit = fakeServer(422, { _tag: "ProjectNeedsGit", cwd: "/x", outerRepository: null });
+    const needsGit = fakeServer(422, { _tag: "RepositoryNeedsGit", cwd: "/x", outerRepository: null });
     expect(await Effect.runPromise(add(needsGit))).toEqual(
-      AddProjectResult.NeedsGit({ cwd: "/x", outerRepository: null }),
+      AddRepositoryResult.NeedsGit({ cwd: "/x", outerRepository: null }),
     );
-    const failed = fakeServer(500, { _tag: "ProjectSetupFailed", cwd: "/x", message: "disk full" });
+    const failed = fakeServer(500, { _tag: "RepositorySetupFailed", cwd: "/x", message: "disk full" });
     expect((await Effect.runPromise(Effect.flip(add(failed)))).message).toContain("disk full");
   });
 });

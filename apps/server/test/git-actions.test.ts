@@ -69,11 +69,11 @@ const run = <A, E>(
     Effect.runPromise,
   );
 
-/** A client of a server that has `repo` as a project, and a worktree made from it. */
+/** A client of a server that has `repo` as a repository, and a worktree made from it. */
 const openWorktree = Effect.fnUntraced(function* (repo: string) {
   const client = yield* HttpApiClient.make(Api);
-  yield* client.addProject({ payload: { cwd: repo } });
-  const { path, branch } = yield* client.createWorktree({ payload: { projectCwd: repo } });
+  yield* client.addRepository({ payload: { cwd: repo } });
+  const { path, branch } = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
   const start = (action: GitAction) => client.startGitAction({ payload: { path, action, provider: "claude" } });
   const eventsOf = (threadId: string) =>
     client
@@ -324,7 +324,7 @@ test("starts nothing where there is nothing to do, or outside the known worktree
       for (const action of GitActions) {
         expect(yield* Effect.flip(start(action))).toMatchObject({ _tag: "GitActionUnavailable", path, action });
       }
-      // A project's own folder has no base branch.
+      // A repository's own folder has no base branch.
       commitFile(repo, "b.txt", "new");
       expect(
         yield* Effect.flip(

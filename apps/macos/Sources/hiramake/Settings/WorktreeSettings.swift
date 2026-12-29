@@ -76,7 +76,7 @@ private struct WorktreeFolder: View {
     panel.canChooseFiles = false
     panel.canChooseDirectories = true
     panel.canCreateDirectories = true
-    panel.prompt = preferences.language.strings.project.pickFolderPrompt
+    panel.prompt = preferences.language.strings.repository.pickFolderPrompt
     if let root { panel.directoryURL = URL(filePath: root) }
     Task {
       // No window is key while another app is at the front, as when VoiceOver presses the menu.

@@ -24,7 +24,7 @@ Address the review comments on pull request {pr_url} and push.
 1. Inspect the working tree with `git status --short`.
 2. Read reviews and comments with `gh pr view {pr_url} --json reviews,comments`. For inline comments, fetch the pull request's `reviewThreads` (`isResolved`, `isOutdated`, `path`, `line`, `comments`) via `gh api graphql` and read the unresolved ones.
 3. For each comment, inspect the relevant code and surrounding implementation and decide whether to address it.
-4. Fix the valid points. Run typechecks and tests if the project has them.
+4. Fix the valid points. Run typechecks and tests if the repository has them.
 5. Commit the fixes.
 6. Check the upstream with `git rev-parse --abbrev-ref --symbolic-full-name @{upstream}` and push explicitly.
    - No upstream: `git push --set-upstream {remote} HEAD`

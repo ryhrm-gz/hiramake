@@ -5,12 +5,12 @@ import {
   type AgentSettingsPatch,
   type EffortLevel,
   hasInitialBranch,
-  InvalidProjectPath,
+  InvalidRepositoryPath,
   InvalidSettings,
   type ModelChoice,
   normalizeCwd,
   NotAGitRepository,
-  ProjectNotFound,
+  RepositoryNotFound,
   ProviderEffortLevels,
   type ProviderKind,
   ProviderKinds,
@@ -29,7 +29,7 @@ import { EventStore } from "../store/EventStore";
 import { Git, type GitError } from "../git/Git";
 import { ProviderService } from "../providers/ProviderService";
 import { TerminalService } from "../host/TerminalService";
-import { listedProject } from "./ProjectService";
+import { listedRepository } from "./RepositoryService";
 import { makeCommandRunner } from "./worktreeCommand";
 import { WorktreeSetupService } from "./WorktreeSetupService";
 import { randomWorktreeName } from "./worktreeName";
@@ -41,17 +41,17 @@ export const WorktreeNameGenerator = Context.Reference<{
   defaultValue: () => ({ generate: Effect.sync(randomWorktreeName) }),
 });
 
-/** How long a project's teardown command may take, after which it is stopped and has failed. */
+/** How long a repository's teardown command may take, after which it is stopped and has failed. */
 export const WorktreeTeardownLimit = Context.Reference<Duration.Input>("hiramake/server/WorktreeTeardownLimit", {
   defaultValue: () => "5 minutes",
 });
 
-/** Marks a folder under the worktree root as belonging to one project, so same-named projects get separate folders. */
-export const projectMarkerFile = ".hiramake-project";
+/** Marks a folder under the worktree root as belonging to one repository, so same-named repositories get separate folders. */
+export const repositoryMarkerFile = ".hiramake-repo";
 
-const toProjectDirName = (name: string): string => {
+const toRepositoryDirName = (name: string): string => {
   const cleaned = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, "");
-  return cleaned === "" ? "project" : cleaned;
+  return cleaned === "" ? "repository" : cleaned;
 };
 
 const maxNameAttempts = 10;
@@ -65,7 +65,7 @@ const checkModelChoice = ({ provider, model, effort }: ModelChoice) =>
     : Effect.succeed({ provider, model: model?.trim() || null, effort });
 
 /**
- * Creates git worktrees for projects, laid out as `<worktreeRoot>/<project>/<worktree>`,
+ * Creates git worktrees for repositories, laid out as `<worktreeRoot>/<repository>/<worktree>`,
  * and checks and saves the app's settings.
  */
 export class WorktreeService extends Context.Service<
@@ -73,11 +73,11 @@ export class WorktreeService extends Context.Service<
   {
     /**
      * On a new branch named `branch`, which stays its name, or one that is named after the first prompt. It starts from
-     * what is checked out in the project's own folder, or in `from`, a folder or worktree of the project. Without a
+     * what is checked out in the repository's own folder, or in `from`, a folder or worktree of the repository. Without a
      * `title` it gets that of the first thread in it.
      */
     createWorktree(
-      projectCwd: string,
+      repositoryCwd: string,
       options?: {
         readonly branch?: string | undefined;
         readonly title?: string | undefined;
@@ -85,10 +85,10 @@ export class WorktreeService extends Context.Service<
       },
     ): Effect.Effect<
       { path: string; branch: string; seq: number },
-      ProjectNotFound | InvalidProjectPath | NotAGitRepository | WorktreeCreationFailed
+      RepositoryNotFound | InvalidRepositoryPath | NotAGitRepository | WorktreeCreationFailed
     >;
     /**
-     * Stops the worktree's threads, runs the project's teardown command in it, unless told not to, and removes its folder,
+     * Stops the worktree's threads, runs the repository's teardown command in it, unless told not to, and removes its folder,
      * uncommitted changes included. The worktree stays if the teardown fails.
      * Per the settings, also deletes its threads and force-deletes its local branch;
      * a branch that can't be deleted is reported, not a failure.
@@ -131,21 +131,21 @@ export class WorktreeService extends Context.Service<
         /** The worktrees that are being removed, by their ids. */
         const removing = new Set<string>();
 
-        const failed = (projectCwd: string) => (cause: { readonly message: string }) =>
-          new WorktreeCreationFailed({ projectCwd, message: cause.message });
+        const failed = (repositoryCwd: string) => (cause: { readonly message: string }) =>
+          new WorktreeCreationFailed({ repositoryCwd, message: cause.message });
 
-        // Reuse the folder whose marker names this project; otherwise take the first free `<name>`, `<name>-2`, …
-        const projectDir = Effect.fnUntraced(function* (root: string, projectCwd: string) {
-          const base = toProjectDirName(path.basename(projectCwd));
+        // Reuse the folder whose marker names this repository; otherwise take the first free `<name>`, `<name>-2`, …
+        const repositoryDir = Effect.fnUntraced(function* (root: string, repositoryCwd: string) {
+          const base = toRepositoryDirName(path.basename(repositoryCwd));
           for (let i = 1; ; i++) {
             const dir = path.join(root, i === 1 ? base : `${base}-${i}`);
-            const marker = path.join(dir, projectMarkerFile);
+            const marker = path.join(dir, repositoryMarkerFile);
             if (!(yield* fs.exists(dir))) {
               yield* fs.makeDirectory(dir, { recursive: true });
-              yield* fs.writeFileString(marker, `${projectCwd}\n`);
+              yield* fs.writeFileString(marker, `${repositoryCwd}\n`);
               return dir;
             }
-            if ((yield* fs.exists(marker)) && (yield* fs.readFileString(marker)) === `${projectCwd}\n`) {
+            if ((yield* fs.exists(marker)) && (yield* fs.readFileString(marker)) === `${repositoryCwd}\n`) {
               return dir;
             }
           }
@@ -157,31 +157,31 @@ export class WorktreeService extends Context.Service<
             { branch: wanted, title, from }: Parameters<WorktreeService["Service"]["createWorktree"]>[1] = {},
           ) {
             const workspace = yield* store.workspace;
-            const { projectId, cwd: projectCwd } = yield* listedProject(workspace, rawCwd);
-            if (!(yield* git.isRepository(projectCwd))) return yield* new NotAGitRepository({ cwd: projectCwd });
+            const { repositoryId, cwd: repositoryCwd } = yield* listedRepository(workspace, rawCwd);
+            if (!(yield* git.isRepository(repositoryCwd))) return yield* new NotAGitRepository({ cwd: repositoryCwd });
 
             const root = workspace.settings.worktreeRoot ?? options.defaultRoot;
-            const dir = yield* projectDir(root, projectCwd).pipe(Effect.mapError(failed(projectCwd)));
+            const dir = yield* repositoryDir(root, repositoryCwd).pipe(Effect.mapError(failed(repositoryCwd)));
 
-            const baseBranch = yield* git.currentBranch(from ?? projectCwd);
+            const baseBranch = yield* git.currentBranch(from ?? repositoryCwd);
             const startPoint =
-              from === undefined ? undefined : yield* git.head(from).pipe(Effect.mapError(failed(projectCwd)));
+              from === undefined ? undefined : yield* git.head(from).pipe(Effect.mapError(failed(repositoryCwd)));
             for (let attempt = 0; attempt < maxNameAttempts; attempt++) {
               // The folder never has the name that was asked for, as `hasInitialBranch` goes by that.
               const name = yield* names.generate;
               const branch = wanted ?? name;
               const worktreePath = path.join(dir, name);
               const taken =
-                (yield* git.branchExists(projectCwd, name).pipe(Effect.mapError(failed(projectCwd)))) ||
-                (yield* fs.exists(worktreePath).pipe(Effect.mapError(failed(projectCwd))));
+                (yield* git.branchExists(repositoryCwd, name).pipe(Effect.mapError(failed(repositoryCwd)))) ||
+                (yield* fs.exists(worktreePath).pipe(Effect.mapError(failed(repositoryCwd))));
               if (taken) continue;
               yield* git
-                .addWorktree({ repoCwd: projectCwd, path: worktreePath, branch, baseBranch, startPoint })
-                .pipe(Effect.mapError(failed(projectCwd)));
+                .addWorktree({ repoCwd: repositoryCwd, path: worktreePath, branch, baseBranch, startPoint })
+                .pipe(Effect.mapError(failed(repositoryCwd)));
               const seq = yield* store.append({
                 _tag: "WorktreeCreated",
                 worktreeId: crypto.randomUUID(),
-                projectId,
+                repositoryId,
                 path: normalizeCwd(worktreePath),
                 branch,
                 title,
@@ -190,7 +190,7 @@ export class WorktreeService extends Context.Service<
               return { path: worktreePath, branch, seq };
             }
             return yield* new WorktreeCreationFailed({
-              projectCwd,
+              repositoryCwd,
               message: serverMessages()("worktree.noUnusedName"),
             });
           },
@@ -202,8 +202,8 @@ export class WorktreeService extends Context.Service<
         });
 
         /** The repository it was created from. */
-        const repoOf = ({ projectId }: WorktreeState) =>
-          Effect.map(store.workspace, ({ projects }) => projects.get(projectId)!.cwd);
+        const repoOf = ({ repositoryId }: WorktreeState) =>
+          Effect.map(store.workspace, ({ repositories }) => repositories.get(repositoryId)!.cwd);
 
         const threadIdsIn = ({ worktreeId }: WorktreeState) =>
           Effect.map(store.workspace, ({ threads }) =>
@@ -220,13 +220,13 @@ export class WorktreeService extends Context.Service<
         const tearDown = Effect.fnUntraced(function* (
           worktree: WorktreeState,
         ): Effect.fn.Return<void, WorktreeTeardownFailed> {
-          const { cwd, commands } = (yield* store.workspace).projects.get(worktree.projectId)!;
+          const { cwd, commands } = (yield* store.workspace).repositories.get(worktree.repositoryId)!;
           if (commands.teardown === "") return;
           // Already deleted by hand: there is nowhere to run it.
           if (!(yield* fs.exists(worktree.path).pipe(Effect.orElseSucceed(() => true)))) return;
           yield* stopAllIn(worktree);
           const { output, error } = yield* runCommand(
-            { ...worktree, projectCwd: cwd },
+            { ...worktree, repositoryCwd: cwd },
             commands.teardown,
             teardownLimit,
           );
@@ -346,13 +346,13 @@ export class WorktreeService extends Context.Service<
             const worktree = yield* findWorktree(rawPath).pipe(Effect.orElseSucceed(() => undefined));
             if (worktree === undefined || !hasInitialBranch(worktree)) return;
             const { worktreeId, branch: initial } = worktree;
-            const projectCwd = yield* repoOf(worktree);
+            const repositoryCwd = yield* repoOf(worktree);
             const renamed = (branch: string) => store.append({ _tag: "WorktreeBranchRenamed", worktreeId, branch });
 
             const current = yield* git.currentBranch(worktree.path);
             if (current !== initial) {
               // Renamed by hand, unless the worktree only switched to another branch, which isn't its own.
-              if (current !== undefined && !(yield* git.branchExists(projectCwd, initial))) yield* renamed(current);
+              if (current !== undefined && !(yield* git.branchExists(repositoryCwd, initial))) yield* renamed(current);
               return;
             }
 
@@ -361,13 +361,13 @@ export class WorktreeService extends Context.Service<
             let base = name;
             for (let i = 1; i < parts.length; i++) {
               const group = parts.slice(0, i).join("/");
-              if (!(yield* git.branchExists(projectCwd, group))) continue;
+              if (!(yield* git.branchExists(repositoryCwd, group))) continue;
               base = `${group}-${parts.slice(i).join("-")}`;
               break;
             }
             let branch = base;
-            for (let i = 2; yield* git.branchNameTaken(projectCwd, branch); i++) branch = `${base}-${i}`;
-            yield* git.renameBranch(projectCwd, initial, branch);
+            for (let i = 2; yield* git.branchNameTaken(repositoryCwd, branch); i++) branch = `${base}-${i}`;
+            yield* git.renameBranch(repositoryCwd, initial, branch);
             yield* renamed(branch);
           },
           Semaphore.withPermits(lock, 1),

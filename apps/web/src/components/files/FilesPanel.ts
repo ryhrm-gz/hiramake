@@ -24,7 +24,7 @@ const FilesPanelDef = Html.component({
   name: "FilesPanel",
   props: Schema.Struct({
     path: Schema.String,
-    /** What the worktree's own folder is called: the name of its project. */
+    /** What the worktree's own folder is called: the name of its repository. */
     name: Schema.String,
     location: FilesLocation,
     connected: Schema.Boolean,

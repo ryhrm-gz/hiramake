@@ -11,7 +11,7 @@ import { AttachmentStore } from "./store/AttachmentStore";
 import { CliAccess } from "./cli/CliAccess";
 import { CliService } from "./cli/CliService";
 import { McpConnections } from "./cli/McpConnections";
-import { BranchNamingLive } from "./projects/BranchNaming";
+import { BranchNamingLive } from "./repositories/BranchNaming";
 import * as Database from "./store/Database";
 import { EventStore } from "./store/EventStore";
 import { Git } from "./git/Git";
@@ -28,7 +28,7 @@ import { MainWorktreeSync } from "./git/MainWorktreeSync";
 import { PullRequestService } from "./git/PullRequestService";
 import { HttpLive } from "./http/Http";
 import { readStart, reportReady } from "./ManagedStart";
-import { ProjectService } from "./projects/ProjectService";
+import { RepositoryService } from "./repositories/RepositoryService";
 import { AgentCliService } from "./providers/AgentCliService";
 import { OngoingNaming } from "./providers/OngoingNaming";
 import { ProviderService } from "./providers/ProviderService";
@@ -40,8 +40,8 @@ import { AntigravityAdapter } from "./providers/AntigravityAdapter";
 import { ClaudeAdapter } from "./providers/ClaudeAdapter";
 import { TerminalService } from "./host/TerminalService";
 import * as WebFiles from "./http/WebFiles";
-import { WorktreeService } from "./projects/WorktreeService";
-import { WorktreeSetupService } from "./projects/WorktreeSetupService";
+import { WorktreeService } from "./repositories/WorktreeService";
+import { WorktreeSetupService } from "./repositories/WorktreeSetupService";
 
 const { values: args } = parseArgs({
   options: {
@@ -58,7 +58,7 @@ const port = Number(process.env.HIRAMAKE_PORT ?? 4100);
 // This machine only: whoever has the token can run commands on it, and it goes over plain HTTP.
 const hostname = process.env.HIRAMAKE_HOST ?? "127.0.0.1";
 const stateDir = process.env.HIRAMAKE_HOME ?? join(homedir(), ".hiramake");
-// Where new git worktrees go by default (`<root>/<project>/<worktree>`); the app's settings can override it.
+// Where new git worktrees go by default (`<root>/<repository>/<worktree>`); the app's settings can override it.
 const worktreeRoot = process.env.HIRAMAKE_WORKTREE_ROOT ?? join(homedir(), "hiramake");
 // The agents the user installed, from the PATH unless told otherwise.
 const claudeBin = process.env.HIRAMAKE_CLAUDE_BIN ?? "claude";
@@ -93,7 +93,7 @@ const ServicesLive = Layer.mergeAll(
 ).pipe(
   Layer.provideMerge(
     Layer.mergeAll(
-      ProjectService.layer,
+      RepositoryService.layer,
       WorktreeService.layer({ defaultRoot: worktreeRoot }),
       GitService.layer,
       PullRequestService.layer,

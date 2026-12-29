@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { type FoundThread, projectName, type ThreadState, type WorkspaceState } from "@hiramake/protocol";
+import { type FoundThread, repositoryName, type ThreadState, type WorkspaceState } from "@hiramake/protocol";
 import type { EventStore } from "../store/EventStore";
 
 const MAX_FOUND = 20;
@@ -12,14 +12,14 @@ export interface ThreadSearch {
   readonly writable?: boolean | undefined;
 }
 
-/** Where the thread runs or ran; undefined once its project was removed. */
-const placeOf = (workspace: WorkspaceState, { projectId, worktreeId }: ThreadState) => {
-  const project = workspace.projects.get(projectId);
-  if (project === undefined || project.removed) return undefined;
+/** Where the thread runs or ran; undefined once its repository was removed. */
+const placeOf = (workspace: WorkspaceState, { repositoryId, worktreeId }: ThreadState) => {
+  const repository = workspace.repositories.get(repositoryId);
+  if (repository === undefined || repository.removed) return undefined;
   const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
   return {
-    project: projectName(project),
-    branch: worktreeId === null ? project.branch : (worktree?.branch ?? null),
+    repository: repositoryName(repository),
+    branch: worktreeId === null ? repository.branch : (worktree?.branch ?? null),
     archived: worktreeId !== null && worktree?.removed !== false,
   };
 };
@@ -36,17 +36,17 @@ export const searchThreads = Effect.fn("searchThreads")(function* (
     const place = placeOf(workspace, thread);
     if (threadId === except || title === null || delegatedBy !== null || place === undefined) return [];
     if (writable && place.archived) return [];
-    const isMatch = [title, place.project, place.branch ?? ""].some((name) => name.toLowerCase().includes(wanted));
+    const isMatch = [title, place.repository, place.branch ?? ""].some((name) => name.toLowerCase().includes(wanted));
     return isMatch ? [{ thread, title, place }] : [];
   });
-  const found = yield* Effect.forEach(matching, ({ thread, title, place: { project, branch } }) =>
+  const found = yield* Effect.forEach(matching, ({ thread, title, place: { repository, branch } }) =>
     Effect.map(store.lastReply(thread.threadId), (reply) => ({
       seq: reply?.seq ?? thread.createdSeq,
       thread: {
         threadId: thread.threadId,
         title,
         provider: thread.provider,
-        project,
+        repository,
         branch,
         running: thread.status === "running",
         lastReply: reply === undefined ? null : { text: reply.text.trim().slice(0, MAX_REPLY_CHARS), at: reply.at },

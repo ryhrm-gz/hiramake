@@ -11,7 +11,7 @@ The command that agents (in a thread) and the user (in a terminal of the app) st
 
 - The server puts the folder with `hrmk` first in the `PATH` of each agent session and terminal, with `HRMK_URL` and `HRMK_TOKEN` (`CliAccess`). The token is the caller's own: it tells the server which thread or terminal calls, and opens nothing but `/cli` and, for an agent, the tools at `/mcp` (`McpHttp.ts`). Never give an agent the server's own token: it could answer its own requests for approval.
 - The app brings the command along as `Contents/Resources/bin/hrmk`, a script that runs it with the server's Bun (`apps/macos/build.ts`). In `bun run dev` the script runs `src/main.ts`, so a change here works at once.
-- It runs in the user's projects, so nothing of theirs may get in: the script turns off `.env` files and `bunfig.toml`.
+- It runs in the user's repositories, so nothing of theirs may get in: the script turns off `.env` files and `bunfig.toml`.
 
 # Rules
 

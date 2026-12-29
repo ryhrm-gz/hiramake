@@ -5,27 +5,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Fiber, Layer, Schedule, Stream } from "effect";
 import { SqlClient } from "effect/sql";
-import { type AppEvent, applyStoredEvent, defaultProjectCommands, type StoredEvent } from "@hiramake/protocol";
+import { type AppEvent, applyStoredEvent, defaultRepositoryCommands, type StoredEvent } from "@hiramake/protocol";
 import * as Database from "../src/store/Database";
 import { EventStore } from "../src/store/EventStore";
 import { sessionHistory } from "../src/providers/sessionHistory";
 
 const run = <A, E>(body: Effect.Effect<A, E, EventStore>, filename = ":memory:") =>
   body.pipe(
-    Effect.provide(EventStore.layer.pipe(Layer.provide(withProject), Layer.provide(Database.layer(filename)))),
+    Effect.provide(EventStore.layer.pipe(Layer.provide(withRepository), Layer.provide(Database.layer(filename)))),
     Effect.runPromise,
   );
 
-/** The project that `thread` is in, without an event, so that a test's own events are numbered from 1. */
-const withProject = Layer.effectDiscard(
+/** The repository that `thread` is in, without an event, so that a test's own events are numbered from 1. */
+const withRepository = Layer.effectDiscard(
   SqlClient.SqlClient.use(
     (sql) =>
-      sql`INSERT OR IGNORE INTO projects ${sql.insert({
-        projectId: "p-tmp",
+      sql`INSERT OR IGNORE INTO repositories ${sql.insert({
+        repositoryId: "p-tmp",
         cwd: "/tmp",
         name: null,
         branch: null,
-        commands: JSON.stringify(defaultProjectCommands),
+        commands: JSON.stringify(defaultRepositoryCommands),
         icon: null,
         addedSeq: 0,
         removed: 0,
@@ -38,7 +38,7 @@ const turn = { threadId: "t1", turnId: "turn-1" };
 const thread = (threadId: string): AppEvent => ({
   _tag: "ThreadStarted",
   threadId,
-  projectId: "p-tmp",
+  repositoryId: "p-tmp",
   provider: "claude",
   cwd: "/tmp",
 });
@@ -99,7 +99,7 @@ test("a stream sends the workspace as it is and then every event, and a thread's
       expect(snapshot).toMatchObject({
         _tag: "Snapshot",
         lastSeq: 4,
-        projects: [{ cwd: "/tmp" }],
+        repositories: [{ cwd: "/tmp" }],
         threads: [{ threadId: "t1", title: "hi", status: "running", pendingApprovals: [{ requestId: "waiting" }] }],
       });
       expect(rest.map((message) => "seq" in message && message.seq)).toEqual([5, 6]);
@@ -121,25 +121,25 @@ const withFile = async (body: (filename: string) => Promise<void>) => {
 test("the workspace is the same after a restart, and the same as the events add up to", () =>
   withFile(async (filename) => {
     const events: ReadonlyArray<AppEvent> = [
-      { _tag: "ProjectAdded", projectId: "p1", cwd: "/hiramake", branch: "main" },
-      { _tag: "ProjectAdded", projectId: "p2", cwd: "/gone" },
-      { _tag: "ProjectRemoved", projectId: "p2" },
-      { _tag: "ProjectBranchChanged", projectId: "p1", branch: "develop" },
-      { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path: "/wt/a", branch: "a" },
+      { _tag: "RepositoryAdded", repositoryId: "p1", cwd: "/hiramake", branch: "main" },
+      { _tag: "RepositoryAdded", repositoryId: "p2", cwd: "/gone" },
+      { _tag: "RepositoryRemoved", repositoryId: "p2" },
+      { _tag: "RepositoryBranchChanged", repositoryId: "p1", branch: "develop" },
+      { _tag: "WorktreeCreated", worktreeId: "w1", repositoryId: "p1", path: "/wt/a", branch: "a" },
       { _tag: "WorktreeBranchRenamed", worktreeId: "w1", branch: "feat/a" },
-      { _tag: "WorktreeCreated", worktreeId: "w2", projectId: "p1", path: "/wt/b", branch: "b" },
+      { _tag: "WorktreeCreated", worktreeId: "w2", repositoryId: "p1", path: "/wt/b", branch: "b" },
       { _tag: "WorktreeRemoved", worktreeId: "w2" },
-      // Another at the path of one that was removed, and the first project again, now after the others.
-      { _tag: "WorktreeCreated", worktreeId: "w3", projectId: "p1", path: "/wt/b", branch: "b" },
-      { _tag: "ProjectRemoved", projectId: "p1" },
-      { _tag: "ProjectAdded", projectId: "p1", cwd: "/hiramake", branch: "main" },
-      { _tag: "ProjectBranchChanged", projectId: "p1", branch: null },
+      // Another at the path of one that was removed, and the first repository again, now after the others.
+      { _tag: "WorktreeCreated", worktreeId: "w3", repositoryId: "p1", path: "/wt/b", branch: "b" },
+      { _tag: "RepositoryRemoved", repositoryId: "p1" },
+      { _tag: "RepositoryAdded", repositoryId: "p1", cwd: "/hiramake", branch: "main" },
+      { _tag: "RepositoryBranchChanged", repositoryId: "p1", branch: null },
       { _tag: "SettingsUpdated", deleteThreadsWithWorktree: false },
       { _tag: "SettingsUpdated", agents: { claude: { permissionMode: "plan" } } },
       {
         _tag: "ThreadStarted",
         threadId: "t1",
-        projectId: "p1",
+        repositoryId: "p1",
         worktreeId: "w1",
         provider: "claude",
         cwd: "/wt/a",
@@ -177,7 +177,7 @@ test("the workspace is the same after a restart, and the same as the events add 
       }),
       filename,
     );
-    expect([...before.projects.values()].map(({ cwd, removed }) => [cwd, removed])).toEqual([
+    expect([...before.repositories.values()].map(({ cwd, removed }) => [cwd, removed])).toEqual([
       ["/tmp", false],
       ["/gone", true],
       ["/hiramake", false],
@@ -203,7 +203,7 @@ test("the workspace is the same after a restart, and the same as the events add 
         const store = yield* EventStore;
         const after = yield* store.workspace;
         expect(after).toEqual(before);
-        expect([...after.projects.keys()]).toEqual([...before.projects.keys()]);
+        expect([...after.repositories.keys()]).toEqual([...before.repositories.keys()]);
         expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(27);
       }),
       filename,
@@ -214,7 +214,7 @@ test("a worktree's setup is kept until the worktree is removed", () =>
   withFile(async (filename) => {
     const setup = { status: "failed", command: "bun install", output: "boom", error: "exit 1" } as const;
     const worktree = (worktreeId: string): ReadonlyArray<AppEvent> => [
-      { _tag: "WorktreeCreated", worktreeId, projectId: "p-tmp", path: `/wt/${worktreeId}`, branch: worktreeId },
+      { _tag: "WorktreeCreated", worktreeId, repositoryId: "p-tmp", path: `/wt/${worktreeId}`, branch: worktreeId },
       { _tag: "WorktreeSetupCompleted", worktreeId, ...setup },
     ];
     const setups = Effect.gen(function* () {

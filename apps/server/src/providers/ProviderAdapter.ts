@@ -227,7 +227,7 @@ const terminalsNote = (text: string, sources: ReadonlyArray<string>): string | n
 
     hrmk terminal read ${names[0]} --last 200
 
-A name that starts with \`run-\` is a command of the project, such as a development server. You can read ${one ? "it" : "them"} again whenever you need to see what came since, but can't type in ${one ? "it" : "them"}.`,
+A name that starts with \`run-\` is a command of the repository, such as a development server. You can read ${one ? "it" : "them"} again whenever you need to see what came since, but can't type in ${one ? "it" : "them"}.`,
     sources.length === 0
       ? null
       : `A quote that begins with ${mentions(sources)} is what the user selected in that terminal. Take the quote as all there is to see: other parts of a terminal can only be read if the user names it outside of a quote.`,

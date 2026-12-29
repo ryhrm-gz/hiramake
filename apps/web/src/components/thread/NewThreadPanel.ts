@@ -64,7 +64,7 @@ type NewThreadPanelModel = typeof NewThreadPanelModel.Type;
 const NewThreadPanelProps = Schema.Struct({
   /** The tab's, which its composer has too. */
   id: Schema.String,
-  /** Folder the thread runs in: a project folder or one of its worktrees. */
+  /** Folder the thread runs in: a repository folder or one of its worktrees. */
   cwd: Schema.String,
   /** The user's home folder, shown as `~`. */
   homeDir: Schema.optional(Schema.NullOr(Schema.String)),

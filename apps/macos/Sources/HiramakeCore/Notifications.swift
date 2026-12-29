@@ -7,7 +7,7 @@ import Foundation
 public struct NamedThread: Decodable, Equatable, Identifiable, Sendable {
   public let threadId: String
   public let title: String
-  /// The project and the branch it runs in.
+  /// The repository and the branch it runs in.
   public let place: String
 
   public var id: String { threadId }
@@ -72,7 +72,7 @@ public enum NoticeSubject: Hashable, Sendable {
 public struct UserNotice: Equatable, Sendable {
   public let subject: NoticeSubject
   public let title: String
-  /// The project and the branch.
+  /// The repository and the branch.
   public let place: String
   public let kind: NoticeKind
   /// What the agent asks for or said last, why it failed, or which checks did; it may be empty.

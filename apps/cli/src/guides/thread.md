@@ -1,6 +1,6 @@
 # Threads
 
-A thread is a conversation with an agent, in a project's folder or in a worktree. Read this before you start one or send a message to one.
+A thread is a conversation with an agent, in a repository's folder or in a worktree. Read this before you start one or send a message to one.
 
 ## When
 
@@ -77,7 +77,7 @@ A thread in the user's message, such as `@thread:3f2a`, is what they refer to: w
 
 ## A terminal the user pointed at
 
-A terminal in the user's message, such as `@terminal:terminal-1`, is one of theirs in this folder, or a command of the project that runs there, such as a development server (`@terminal:run-...`). What is on it matters for the request.
+A terminal in the user's message, such as `@terminal:terminal-1`, is one of theirs in this folder, or a command of the repository that runs there, such as a development server (`@terminal:run-...`). What is on it matters for the request.
 
     hrmk terminal read terminal-1 --last 200
 

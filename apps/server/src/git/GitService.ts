@@ -67,7 +67,7 @@ type PushError = GitStatusError | NothingToPush | PushRejected;
 type MergeError = GitStatusError | NothingToMerge | MergeConflicts;
 type ReadFileError = WorktreeNotFound | NotAGitRepository | InvalidGitFilePath | FileNotFound | FileReadFailed;
 
-/** Provides git status, unified diffs, and the files of registered projects and active worktrees. */
+/** Provides git status, unified diffs, and the files of the listed repositories and active worktrees. */
 export class GitService extends Context.Service<
   GitService,
   {

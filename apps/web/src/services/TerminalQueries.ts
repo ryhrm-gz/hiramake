@@ -40,7 +40,7 @@ export class OpenTerminal extends Command.Service<OpenTerminal>()("hiramake/web/
   );
 }
 
-/** Starts one of the project's run commands in the folder, unless it already runs there. */
+/** Starts one of the repository's run commands in the folder, unless it already runs there. */
 export class StartRun extends Command.Service<StartRun>()("hiramake/web/StartRun", {
   args: { cwd: Schema.String, runId: Schema.String },
   group: ["cwd", "runId"],

@@ -7,7 +7,7 @@ import {
   formatForwardedReply,
   type GitAction,
   placeAt,
-  projectName,
+  repositoryName,
   type RunName,
   runNameOf,
   type TerminalInfo,
@@ -18,17 +18,17 @@ import { HiramakeClient } from "../../services/HiramakeClient";
 import { HiramakeEvents } from "../../services/HiramakeEvents";
 import { EventFeed } from "../../services/EventFeed";
 import {
-  AddProject,
-  AddProjectResult,
-  ChangeProjectIcon,
+  AddRepository,
+  AddRepositoryResult,
+  ChangeRepositoryIcon,
   type CommandError,
   ConfirmDeleteThread,
   ConfirmInitGit,
-  ConfirmRemoveProject,
+  ConfirmRemoveRepository,
   ConfirmRemoveWorktree,
   ConfirmSkipTeardown,
   CopyText,
-  CreateProject,
+  CreateRepository,
   CreateWorktree,
   DeleteThread,
   DiscardWorktree,
@@ -37,8 +37,8 @@ import {
   OpenInTerminal,
   PickDirectory,
   PickNewFolder,
-  RemoveProject,
-  RenameProject,
+  RemoveRepository,
+  RenameRepository,
   RemoveWorktree,
   RunWorktreeSetup,
   SendGitAction,
@@ -103,7 +103,7 @@ import {
   findWorktree,
   isThreadArchived,
   isThreadVisible,
-  projectCwdOf,
+  repositoryCwdOf,
   runningGitAction,
   delegatesOf,
   isAtWork,
@@ -301,10 +301,10 @@ const AppDef = Html.component({
       files: Component.childMany<typeof FilesPanelNoDeps, AppMessage>(FilesPanelNoDeps, {
         keys: worktreePaths,
         props: (path) => {
-          const project = placeAt(workspace, path)?.project;
+          const repository = placeAt(workspace, path)?.repository;
           return {
             path,
-            name: project === undefined ? basenameOf(path) : projectName(project),
+            name: repository === undefined ? basenameOf(path) : repositoryName(repository),
             location: $.model.filesLocations[path] ?? filesTop,
             connected,
             active: isShown(path, "files"),
@@ -418,15 +418,15 @@ const isToolShown = (model: AppModel, path: string, tool: ToolTab): boolean =>
 
 /** The run commands that can be started in the worktree. */
 const runCommandsOf = (workspace: WorkspaceState, path: string): ReadonlyArray<RunName> =>
-  (placeAt(workspace, path)?.project.commands.runs ?? []).filter(({ command }) => command !== "").map(runNameOf);
+  (placeAt(workspace, path)?.repository.commands.runs ?? []).filter(({ command }) => command !== "").map(runNameOf);
 
-/** Whether a project is on its way, from its folder's dialog until it is on the list. */
-const isAddingProject = (h: Pick<Html.H<AppMessage>, "isRunning">): boolean =>
+/** Whether a repository is on its way, from its folder's dialog until it is on the list. */
+const isAddingRepository = (h: Pick<Html.H<AppMessage>, "isRunning">): boolean =>
   h.isRunning(PickNewFolder) ||
-  h.isRunning(CreateProject) ||
+  h.isRunning(CreateRepository) ||
   h.isRunning(PickDirectory) ||
   h.isRunning(ConfirmInitGit) ||
-  h.isRunning(AddProject);
+  h.isRunning(AddRepository);
 
 /** The window's sidebar. The page only makes room for it (`--sidebar-width`). */
 const sidebar = AppDef.fragment((h, model: AppModel) => {
@@ -438,21 +438,21 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       workspaceResult,
       activePath: shown !== null && shown !== "loading" ? shown.path : null,
       watchedThreads: AsyncResult.isSuccess(workspaceResult) ? watchedThreadsOf(model, workspaceResult.value) : [],
-      addingProject: isAddingProject(h),
-      removingProject: h.isRunning(RemoveProject),
+      addingRepository: isAddingRepository(h),
+      removingRepository: h.isRunning(RemoveRepository),
       confirmingRemoval:
-        h.isRunning(ConfirmRemoveProject) || h.isRunning(ConfirmRemoveWorktree) || h.isRunning(ConfirmSkipTeardown),
+        h.isRunning(ConfirmRemoveRepository) || h.isRunning(ConfirmRemoveWorktree) || h.isRunning(ConfirmSkipTeardown),
       language: h.reads.lang,
     }),
     onEmit: {
-      ClickedCreateProject: () => AppMessage.ClickedCreateProject(),
-      ClickedAddExistingProject: () => AppMessage.ClickedAddExistingProject(),
+      ClickedCreateRepository: () => AppMessage.ClickedCreateRepository(),
+      ClickedAddExistingRepository: () => AppMessage.ClickedAddExistingRepository(),
       DismissedError: () => AppMessage.DismissedSidebarError(),
-      ToggledProject: ({ cwd, open }) => AppMessage.ToggledProject({ cwd, open }),
-      ClickedCreateWorktree: ({ projectCwd }) => AppMessage.ClickedCreateWorktree({ projectCwd }),
-      RenamedProject: ({ cwd, name }) => AppMessage.RenamedProject({ cwd, name }),
-      ClickedRemoveProject: ({ cwd }) => AppMessage.ClickedRemoveProject({ cwd }),
-      PickedProjectIcon: ({ cwd, icon }) => AppMessage.PickedProjectIcon({ cwd, icon }),
+      ToggledRepository: ({ cwd, open }) => AppMessage.ToggledRepository({ cwd, open }),
+      ClickedCreateWorktree: ({ repositoryCwd }) => AppMessage.ClickedCreateWorktree({ repositoryCwd }),
+      RenamedRepository: ({ cwd, name }) => AppMessage.RenamedRepository({ cwd, name }),
+      ClickedRemoveRepository: ({ cwd }) => AppMessage.ClickedRemoveRepository({ cwd }),
+      PickedRepositoryIcon: ({ cwd, icon }) => AppMessage.PickedRepositoryIcon({ cwd, icon }),
       SelectedWorktree: ({ path }) => AppMessage.SelectedWorktree({ path }),
       ClickedRemoveWorktree: ({ path }) => AppMessage.ClickedRemoveWorktree({ path }),
       ClickedOpenInEditor: ({ path }) => AppMessage.ClickedOpenInEditor({ path }),
@@ -479,7 +479,7 @@ const rectStyle = ({ x, y, width, height }: PaneRect) => ({
  *
  * ```
  * main panes
- * └─ worktreePanes | Unpaned (LoadingState | CenterState (offline) | noProjects)
+ * └─ worktreePanes | Unpaned (LoadingState | CenterState (offline) | noRepositories)
  * ```
  */
 const panes = AppDef.fragment((h, model: AppModel) => {
@@ -502,7 +502,7 @@ const panes = AppDef.fragment((h, model: AppModel) => {
         ],
         onSuccess: ({ value }) => {
           const entry = resolveWorktree(model, value);
-          if (entry === null) return [Unpaned(h, noProjects(h))];
+          if (entry === null) return [Unpaned(h, noRepositories(h))];
           return entry === "loading"
             ? [Unpaned(h, LoadingState(h, tr("common.loading")))]
             : worktreePanes(h, model, value, entry);
@@ -622,7 +622,7 @@ const terminalPanel = AppDef.fragment((h, model: AppModel, workspace: WorkspaceS
   }),
 );
 
-/** The output of the project's run commands in the worktree. */
+/** The output of the repository's run commands in the worktree. */
 const runPanel = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, path: string) => {
   const commands = runCommandsOf(workspace, path);
   return RunPanelNoDeps(h, {
@@ -727,36 +727,36 @@ const threadPanel = AppDef.fragment((h, workspace: WorkspaceState, tab: ThreadTa
   return h.children.panels(tab.threadId, { fallback: () => PanelError(h, tr("app.thisThread"), lang) });
 });
 
-/** The empty workspace, with the ways to add the first project. */
-const noProjects = AppDef.fragment((h) => {
+/** The empty workspace, with the ways to add the first repository. */
+const noRepositories = AppDef.fragment((h) => {
   const tr = t(h.reads.lang);
-  const disabled = !isConnected(h.queries.workspace) || isAddingProject(h);
+  const disabled = !isConnected(h.queries.workspace) || isAddingRepository(h);
   return CenterState(h, {
-    heading: tr("app.noProjectsTitle"),
-    text: tr("app.noProjectsText"),
+    heading: tr("app.noRepositoriesTitle"),
+    text: tr("app.noRepositoriesText"),
   }).children(
     h.div
       .class("mt-2 flex flex-wrap justify-center gap-2")
       .children(
-        Button(h, { props: { disabled }, onPress: AppMessage.ClickedCreateProject() })
+        Button(h, { props: { disabled }, onPress: AppMessage.ClickedCreateRepository() })
           .class(buttonClass("primary"))
-          .children(tr("project.create")),
-        Button(h, { props: { disabled }, onPress: AppMessage.ClickedAddExistingProject() })
+          .children(tr("repository.create")),
+        Button(h, { props: { disabled }, onPress: AppMessage.ClickedAddExistingRepository() })
           .class(buttonClass("secondary"))
-          .children(tr("project.addExisting")),
+          .children(tr("repository.addExisting")),
       ),
   );
 });
 
 /** Adds the folder, or tells that it has no repository of its own. */
-const addProject = (cwd: string, options: { readonly initGit: boolean }) =>
-  AddProject.make({ cwd, ...options }).pipe(
+const addRepository = (cwd: string, options: { readonly initGit: boolean }) =>
+  AddRepository.make({ cwd, ...options }).pipe(
     Command.match({
-      onSuccess: AddProjectResult.match({
-        Added: ({ cwd, seq }) => AppMessage.SucceededAddProject({ cwd, seq }),
+      onSuccess: AddRepositoryResult.match({
+        Added: ({ cwd, seq }) => AppMessage.SucceededAddRepository({ cwd, seq }),
         NeedsGit: ({ cwd, outerRepository }) => AppMessage.FoundFolderWithoutGit({ cwd, outerRepository }),
       }),
-      onFailure: (err) => AppMessage.FailedAddProject({ message: err.message }),
+      onFailure: (err) => AppMessage.FailedAddRepository({ message: err.message }),
     }),
   );
 
@@ -888,10 +888,10 @@ const showThread = (
   if (!AsyncResult.isSuccess(workspaceResult)) return null;
   const workspace = workspaceResult.value;
   const thread = workspace.threads.get(threadId);
-  // It may have been deleted since, or its project removed.
+  // It may have been deleted since, or its repository removed.
   if (thread === undefined || !isThreadVisible(workspace, thread)) return null;
-  // One kept from a removed worktree is in the history of the project's folder.
-  const path = worktreeOf(workspace, thread)?.path ?? workspace.projects.get(thread.projectId)!.cwd;
+  // One kept from a removed worktree is in the history of the repository's folder.
+  const path = worktreeOf(workspace, thread)?.path ?? workspace.repositories.get(thread.repositoryId)!.cwd;
   const current = currentWorktreePath(model, workspaceResult);
   return {
     panes: openThreadIn(current === path ? model.panes : materialize(model.panes, current), path, threadId),
@@ -1088,13 +1088,13 @@ export const AppNoDeps = AppDef.make({
     ];
   },
   update: {
-    ClickedCreateProject: ($) => {
+    ClickedCreateRepository: ($) => {
       if (!isConnected($.queries.workspace)) return $.model;
       return $.evolve({ error: null }).run(
         PickNewFolder.make().pipe(
           Command.match({
             onSuccess: (path) => AppMessage.CompletedPickNewFolder({ path }),
-            onFailure: (err) => AppMessage.FailedAddProject({ message: err.message }),
+            onFailure: (err) => AppMessage.FailedAddRepository({ message: err.message }),
           }),
         ),
       );
@@ -1102,26 +1102,26 @@ export const AppNoDeps = AppDef.make({
     CompletedPickNewFolder: ($, { path }) => {
       if (path === null) return $.model;
       return $.run(
-        CreateProject.make({ cwd: path }).pipe(
+        CreateRepository.make({ cwd: path }).pipe(
           Command.match({
-            onSuccess: ({ cwd, seq }) => AppMessage.SucceededAddProject({ cwd, seq }),
-            onFailure: (err) => AppMessage.FailedAddProject({ message: err.message }),
+            onSuccess: ({ cwd, seq }) => AppMessage.SucceededAddRepository({ cwd, seq }),
+            onFailure: (err) => AppMessage.FailedAddRepository({ message: err.message }),
           }),
         ),
       );
     },
-    ClickedAddExistingProject: ($) => {
+    ClickedAddExistingRepository: ($) => {
       if (!isConnected($.queries.workspace)) return $.model;
       return $.evolve({ error: null }).run(
         PickDirectory.make().pipe(
           Command.match({
             onSuccess: (path) => AppMessage.CompletedPickDirectory({ path }),
-            onFailure: (err) => AppMessage.FailedAddProject({ message: err.message }),
+            onFailure: (err) => AppMessage.FailedAddRepository({ message: err.message }),
           }),
         ),
       );
     },
-    CompletedPickDirectory: ($, { path }) => (path === null ? $.model : $.run(addProject(path, { initGit: false }))),
+    CompletedPickDirectory: ($, { path }) => (path === null ? $.model : $.run(addRepository(path, { initGit: false }))),
     FoundFolderWithoutGit: ($, { cwd, outerRepository }) =>
       $.run(
         Command.map(ConfirmInitGit.make({ name: basenameOf(cwd), outerRepository }), (confirmed) =>
@@ -1129,117 +1129,120 @@ export const AppNoDeps = AppDef.make({
         ),
       ),
     CompletedConfirmInitGit: ($, { cwd, confirmed }) =>
-      confirmed ? $.run(addProject(cwd, { initGit: true })) : $.model,
-    SucceededAddProject: ($, { cwd, seq }) => {
+      confirmed ? $.run(addRepository(cwd, { initGit: true })) : $.model,
+    SucceededAddRepository: ($, { cwd, seq }) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
       const next = $.evolve({
         panes: (panes) => materialize(panes, current),
         ...selectWorktree(cwd, seq),
-        collapsedProjects: (list) => list.filter((item) => item !== cwd),
+        collapsedRepositories: (list) => list.filter((item) => item !== cwd),
         error: null,
       });
       return next.run(saveLayout(next.model));
     },
-    FailedAddProject: ($, { message }) => $.evolve({ error: message }),
-    ClickedRemoveProject: ($, { cwd }) => {
+    FailedAddRepository: ($, { message }) => $.evolve({ error: message }),
+    ClickedRemoveRepository: ($, { cwd }) => {
       const workspaceResult = $.queries.workspace;
       if (!isConnected(workspaceResult)) return $.model;
-      const project = AsyncResult.isSuccess(workspaceResult) ? placeAt(workspaceResult.value, cwd)?.project : undefined;
-      if (project === undefined) return $.model;
+      const repository = AsyncResult.isSuccess(workspaceResult)
+        ? placeAt(workspaceResult.value, cwd)?.repository
+        : undefined;
+      if (repository === undefined) return $.model;
       return $.evolve({ error: null }).run(
-        Command.map(ConfirmRemoveProject.make({ name: projectName(project) }), (confirmed) =>
-          AppMessage.CompletedConfirmRemoveProject({ cwd, confirmed }),
+        Command.map(ConfirmRemoveRepository.make({ name: repositoryName(repository) }), (confirmed) =>
+          AppMessage.CompletedConfirmRemoveRepository({ cwd, confirmed }),
         ),
       );
     },
-    CompletedConfirmRemoveProject: ($, { cwd, confirmed }) => {
+    CompletedConfirmRemoveRepository: ($, { cwd, confirmed }) => {
       if (!confirmed) return $.model;
       return $.run(
-        RemoveProject.make({ cwd }).pipe(
+        RemoveRepository.make({ cwd }).pipe(
           Command.match({
-            onSuccess: () => AppMessage.SucceededRemoveProject({ cwd }),
-            onFailure: (err) => AppMessage.FailedRemoveProject({ message: err.message }),
+            onSuccess: () => AppMessage.SucceededRemoveRepository({ cwd }),
+            onFailure: (err) => AppMessage.FailedRemoveRepository({ message: err.message }),
           }),
         ),
       );
     },
-    SucceededRemoveProject: ($, { cwd }) => {
+    SucceededRemoveRepository: ($, { cwd }) => {
       const workspaceResult = $.queries.workspace;
-      const belongsToProject = (path: string) =>
-        path === cwd || (AsyncResult.isSuccess(workspaceResult) && projectCwdOf(workspaceResult.value, path) === cwd);
+      const belongsToRepository = (path: string) =>
+        path === cwd ||
+        (AsyncResult.isSuccess(workspaceResult) && repositoryCwdOf(workspaceResult.value, path) === cwd);
       const ofOthers = <A>(map: Readonly<Record<string, A>>) =>
-        Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path)));
+        Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToRepository(path)));
       const selected = $.model.selectedWorktree;
       const next = $.evolve({
-        collapsedProjects: (list) => list.filter((item) => item !== cwd),
+        collapsedRepositories: (list) => list.filter((item) => item !== cwd),
         panes: ofOthers,
         lastTerminals: ofOthers,
         pickedRuns: ofOthers,
         gitOperations: ofOthers,
-        ...(selected !== null && belongsToProject(selected) ? selectWorktree(null) : {}),
+        ...(selected !== null && belongsToRepository(selected) ? selectWorktree(null) : {}),
         error: null,
       });
       return next.run(saveOpenTabs(next.model), saveLayout(next.model));
     },
-    FailedRemoveProject: ($, { message }) => $.evolve({ error: message }),
-    RenamedProject: ($, { cwd, name }) =>
+    FailedRemoveRepository: ($, { message }) => $.evolve({ error: message }),
+    RenamedRepository: ($, { cwd, name }) =>
       $.evolve({ error: null }).run(
-        RenameProject.make({ cwd, name }).pipe(
+        RenameRepository.make({ cwd, name }).pipe(
           Command.match({
-            onSuccess: () => AppMessage.SucceededRenameProject(),
-            onFailure: (err) => AppMessage.FailedRenameProject({ message: err.message }),
+            onSuccess: () => AppMessage.SucceededRenameRepository(),
+            onFailure: (err) => AppMessage.FailedRenameRepository({ message: err.message }),
           }),
         ),
       ),
-    SucceededRenameProject: ($) => $.model,
-    FailedRenameProject: ($, { message }) => $.evolve({ error: message }),
-    ToggledProject: ($, { cwd, open }) => {
+    SucceededRenameRepository: ($) => $.model,
+    FailedRenameRepository: ($, { message }) => $.evolve({ error: message }),
+    ToggledRepository: ($, { cwd, open }) => {
       const next = $.evolve({
-        collapsedProjects: (list) => {
+        collapsedRepositories: (list) => {
           const others = list.filter((item) => item !== cwd);
           return open ? others : [...others, cwd];
         },
       });
       return next.run(saveLayout(next.model));
     },
-    PickedProjectIcon: ($, { cwd, icon }) =>
+    PickedRepositoryIcon: ($, { cwd, icon }) =>
       $.evolve({ error: null }).run(
-        ChangeProjectIcon.make({ cwd, icon }).pipe(
+        ChangeRepositoryIcon.make({ cwd, icon }).pipe(
           Command.match({
-            onSuccess: () => AppMessage.SucceededChangeProjectIcon(),
-            onFailure: (err) => AppMessage.FailedChangeProjectIcon({ message: err.message }),
+            onSuccess: () => AppMessage.SucceededChangeRepositoryIcon(),
+            onFailure: (err) => AppMessage.FailedChangeRepositoryIcon({ message: err.message }),
           }),
         ),
       ),
-    SucceededChangeProjectIcon: ($) => $.model,
-    FailedChangeProjectIcon: ($, { message }) => $.evolve({ error: message }),
-    ClickedCreateWorktree: ($, { projectCwd }) => {
-      if (!isConnected($.queries.workspace) || $.model.creatingWorktrees.includes(projectCwd)) return $.model;
+    SucceededChangeRepositoryIcon: ($) => $.model,
+    FailedChangeRepositoryIcon: ($, { message }) => $.evolve({ error: message }),
+    ClickedCreateWorktree: ($, { repositoryCwd }) => {
+      if (!isConnected($.queries.workspace) || $.model.creatingWorktrees.includes(repositoryCwd)) return $.model;
       return $.evolve({
-        creatingWorktrees: (list) => [...list, projectCwd],
+        creatingWorktrees: (list) => [...list, repositoryCwd],
         error: null,
       }).run(
-        CreateWorktree.make({ projectCwd }).pipe(
+        CreateWorktree.make({ repositoryCwd }).pipe(
           Command.match({
-            onSuccess: ({ path, seq }) => AppMessage.SucceededCreateWorktree({ projectCwd, path, seq }),
-            onFailure: (err) => AppMessage.FailedCreateWorktree({ projectCwd, message: err.message }),
+            onSuccess: ({ path, seq }) => AppMessage.SucceededCreateWorktree({ repositoryCwd, path, seq }),
+            onFailure: (err) => AppMessage.FailedCreateWorktree({ repositoryCwd, message: err.message }),
           }),
         ),
       );
     },
-    SucceededCreateWorktree: ($, { projectCwd, path, seq }) => {
+    SucceededCreateWorktree: ($, { repositoryCwd, path, seq }) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
       const next = $.evolve({
-        creatingWorktrees: (list) => list.filter((item) => item !== projectCwd),
+        creatingWorktrees: (list) => list.filter((item) => item !== repositoryCwd),
         panes: (panes) => materialize(panes, current),
         ...selectWorktree(path, seq),
-        collapsedProjects: (list) => list.filter((item) => item !== projectCwd),
+        collapsedRepositories: (list) => list.filter((item) => item !== repositoryCwd),
       });
       return next.run(saveLayout(next.model));
     },
-    FailedCreateWorktree: ($, { projectCwd, message }) =>
+    FailedCreateWorktree: ($, { repositoryCwd, message }) =>
       $.evolve({
-        creatingWorktrees: (list) => list.filter((item) => item !== projectCwd),
+        creatingWorktrees: (list) => list.filter((item) => item !== repositoryCwd),
         error: message,
       }),
     ClickedRemoveWorktree: ($, { path }) => {
@@ -1284,20 +1287,22 @@ export const AppNoDeps = AppDef.make({
     },
     SucceededRemoveWorktree: ($, { path, branchError }) => {
       const workspaceResult = $.queries.workspace;
-      const projectCwd = AsyncResult.isSuccess(workspaceResult) ? projectCwdOf(workspaceResult.value, path) : null;
+      const repositoryCwd = AsyncResult.isSuccess(workspaceResult)
+        ? repositoryCwdOf(workspaceResult.value, path)
+        : null;
       const current = currentWorktreePath($.model, $.queries.workspace);
       const next = $.evolve({
         removingWorktrees: (list) => list.filter((item) => item !== path),
         runningSetups: (list) => list.filter((item) => item !== path),
         dismissedSetupErrors: (list) => list.filter((item) => item !== path),
-        // Its tabs go with it; if it was shown, its project folder is shown instead.
+        // Its tabs go with it; if it was shown, its repository folder is shown instead.
         panes: (panes) => withoutPath(panes, path),
         lastTerminals: (map) => withoutPath(map, path),
         pickedRuns: (map) => withoutPath(map, path),
         filesLocations: (map) => withoutPath(map, path),
         fileTargets: (map) => withoutPath(map, path),
         gitOperations: (operations) => withoutPath(operations, path),
-        ...(current === path || $.model.selectedWorktree === path ? selectWorktree(projectCwd) : {}),
+        ...(current === path || $.model.selectedWorktree === path ? selectWorktree(repositoryCwd) : {}),
         error: branchError === null ? null : t()("app.branchDeleteFailed", { error: branchError }),
       });
       return next.run(saveOpenTabs(next.model));
@@ -1815,12 +1820,12 @@ const AppDomainLive = Layer.mergeAll(
     CloseTerminal.layer,
     StartRun.layer,
     StopRun.layer,
-    AddProject.layer,
-    CreateProject.layer,
-    RemoveProject.layer,
-    RenameProject.layer,
+    AddRepository.layer,
+    CreateRepository.layer,
+    RemoveRepository.layer,
+    RenameRepository.layer,
     CreateWorktree.layer,
-    ChangeProjectIcon.layer,
+    ChangeRepositoryIcon.layer,
     RemoveWorktree.layer,
     DiscardWorktree.layer,
     RunWorktreeSetup.layer,
@@ -1837,7 +1842,7 @@ const AppDomainLive = Layer.mergeAll(
   RefreshAllPullRequests.layer,
   RefreshProviderModels.layer,
   ConfirmInitGit.layer,
-  ConfirmRemoveProject.layer,
+  ConfirmRemoveRepository.layer,
   ConfirmRemoveWorktree.layer,
   ConfirmSkipTeardown.layer,
   ConfirmDeleteThread.layer,

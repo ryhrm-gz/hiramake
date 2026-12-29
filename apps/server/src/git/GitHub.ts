@@ -501,7 +501,7 @@ export class GitHub extends Context.Service<
         return undefined;
       });
 
-      /** The repository `gh` takes for the project's, by its remotes. They are the key, so that a change is seen. */
+      /** The one on GitHub that `gh` takes for the repository's, by its remotes. They are the key, so that a change is seen. */
       const repositories = yield* Cache.makeWith(
         Effect.fnUntraced(function* (key: string) {
           const [cwd = ""] = key.split("\n", 1);

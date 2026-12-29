@@ -53,17 +53,17 @@ const CliHandlers = HttpApiBuilder.group(
     const cli = yield* CliService;
     return handlers.handleAll({
       status: () => CurrentCaller.use(cli.status),
-      listProjects: () => cli.listProjects.pipe(Effect.map((projects) => ({ projects }))),
-      addProject: ({ payload }) => CurrentCaller.use((caller) => cli.addProject(caller, payload.path)),
+      listRepositories: () => cli.listRepositories.pipe(Effect.map((repositories) => ({ repositories }))),
+      addRepository: ({ payload }) => CurrentCaller.use((caller) => cli.addRepository(caller, payload.path)),
       listModels: () => cli.listModels.pipe(Effect.map((agents) => ({ agents }))),
       listWorktrees: ({ query }) =>
-        CurrentCaller.use((caller) => cli.listWorktrees(caller, query.project)).pipe(
+        CurrentCaller.use((caller) => cli.listWorktrees(caller, query.repository)).pipe(
           Effect.map((worktrees) => ({ worktrees })),
         ),
       createWorktree: ({ payload }) => CurrentCaller.use((caller) => cli.createWorktree(caller, payload)),
       discardWorktree: ({ payload }) => CurrentCaller.use((caller) => cli.discardWorktree(caller, payload.path)),
       listThreads: ({ query }) =>
-        CurrentCaller.use((caller) => cli.listThreads(caller, query.project)).pipe(
+        CurrentCaller.use((caller) => cli.listThreads(caller, query.repository)).pipe(
           Effect.map((threads) => ({ threads })),
         ),
       startThread: ({ payload }) => CurrentCaller.use((caller) => cli.startThread(caller, payload)),

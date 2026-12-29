@@ -7,12 +7,12 @@ import { HttpClient, HttpClientRequest, HttpServer } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import {
   Api,
-  defaultProjectCommands,
+  defaultRepositoryCommands,
   signPath,
   TerminalClientMessage,
   TerminalServerMessage,
 } from "@hiramake/protocol";
-import { WorktreeShell } from "../src/projects/worktreeCommand";
+import { WorktreeShell } from "../src/repositories/worktreeCommand";
 import * as RequestGuard from "../src/http/RequestGuard";
 import { TerminalLimits, TerminalService, TerminalShellConfig } from "../src/host/TerminalService";
 import { isRunning } from "./processes";
@@ -175,8 +175,8 @@ test("HTTP terminal lifecycle validates targets, lists by cwd, and deletes termi
       const delMissing = yield* Effect.flip(client.closeTerminal({ params: { terminalId: "nope" } }));
       expect(delMissing._tag).toBe("TerminalNotFound");
 
-      yield* client.addProject({ payload: { cwd: repo } });
-      const wt = yield* client.createWorktree({ payload: { projectCwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
+      const wt = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
 
       const t1 = yield* client.openTerminal({
         params: { terminalId: "terminal-1" },
@@ -219,7 +219,7 @@ test("WebSocket streams PTY I/O, handles Resize, replays scrollback, and reports
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
       const wsBase = base.replace(/^http/, "ws");
 
-      yield* client.addProject({ payload: { cwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
       const term = yield* client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: repo } });
 
       const conn1 = yield* Effect.promise(() => connectTerminalWs(`${wsBase}/terminals/${term.terminalId}/ws`));
@@ -286,7 +286,7 @@ for (const [name, maxUnreadBytes, maxScrollbackBytes] of [
       await Effect.gen(function* () {
         const client = yield* HttpApiClient.make(Api);
         const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
-        yield* client.addProject({ payload: { cwd: repo } });
+        yield* client.addRepository({ payload: { cwd: repo } });
         const term = yield* client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: repo } });
         const connect = Effect.promise(() =>
           connectTerminalWs(`${base.replace(/^http/, "ws")}/terminals/${term.terminalId}/ws`),
@@ -346,7 +346,7 @@ test("a terminal's WebSocket opens with a signed path, and not without one or fr
       });
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
-      yield* client.addProject({ payload: { cwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
       const term = yield* client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: repo } });
       const path = `/terminals/${term.terminalId}/ws`;
       const signed = yield* signPath(guard.token, path, "30 seconds");
@@ -381,8 +381,8 @@ test("removeWorktree kills active terminals and deletes the worktree folder", as
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
       const wsBase = base.replace(/^http/, "ws");
 
-      yield* client.addProject({ payload: { cwd: repo } });
-      const wt = yield* client.createWorktree({ payload: { projectCwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
+      const wt = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
       const term = yield* client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: wt.path } });
 
       const conn = yield* Effect.promise(() => connectTerminalWs(`${wsBase}/terminals/${term.terminalId}/ws`));
@@ -416,7 +416,7 @@ test("server shutdown closes open terminal WebSockets promptly without hanging",
         yield* Effect.gen(function* () {
           const client = yield* HttpApiClient.make(Api);
           const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
-          yield* client.addProject({ payload: { cwd: repo } });
+          yield* client.addRepository({ payload: { cwd: repo } });
           const { terminalId } = yield* client.openTerminal({
             params: { terminalId: "terminal-1" },
             payload: { cwd: repo },
@@ -454,7 +454,7 @@ test("server shutdown ends all terminals at once, also those that ignore being h
         const ctx = yield* Layer.build(live);
         yield* Effect.gen(function* () {
           const client = yield* HttpApiClient.make(Api);
-          yield* client.addProject({ payload: { cwd: repo } });
+          yield* client.addRepository({ payload: { cwd: repo } });
           const terminals = yield* TerminalService;
           for (let i = 0; i < 8; i++) yield* terminals.open({ terminalId: `terminal-${i}`, cwd: repo });
         }).pipe(Effect.provide(ctx));
@@ -477,7 +477,7 @@ const apiClient = HttpApiClient.make(Api);
 /** A second run command, which goes by its first line. */
 const tests = { runId: "tests", name: " ", command: "sleep 30\nexit 1" };
 
-/** A folder with a repository as a project, whose first run command is `run`, and what a test needs of the server. */
+/** A repository whose first run command is `run`, and what a test needs of the server. */
 const withRun =
   (
     run: (baseDir: string) => string,
@@ -495,13 +495,13 @@ const withRun =
       await Effect.gen(function* () {
         const client = yield* apiClient;
         const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
-        yield* client.addProject({ payload: { cwd: repo } });
+        yield* client.addRepository({ payload: { cwd: repo } });
         const setRun = (command: string) =>
           client
-            .updateProjectCommands({
+            .updateRepositoryCommands({
               payload: {
                 cwd: repo,
-                commands: { ...defaultProjectCommands, runs: [{ runId: "dev", name: "Server", command }, tests] },
+                commands: { ...defaultRepositoryCommands, runs: [{ runId: "dev", name: "Server", command }, tests] },
               },
             })
             .pipe(Effect.asVoid, Effect.orDie);
@@ -529,11 +529,11 @@ test(
   "a run has the place in its environment, is one per folder, and keeps its output when it ends by itself",
   withRun(
     () =>
-      'printf "%s|%s|%s\\n" "$HIRAMAKE_PROJECT_DIR" "$HIRAMAKE_WORKTREE_DIR" "$HIRAMAKE_WORKTREE_BRANCH"; read line; exit 3',
+      'printf "%s|%s|%s\\n" "$HIRAMAKE_REPO_DIR" "$HIRAMAKE_WORKTREE_DIR" "$HIRAMAKE_WORKTREE_BRANCH"; read line; exit 3',
     ({ repo, attach }) =>
       Effect.gen(function* () {
         const client = yield* apiClient;
-        const wt = yield* client.createWorktree({ payload: { projectCwd: repo } });
+        const wt = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
         const inRepo = yield* client.startRun({ payload: { cwd: repo, runId: "dev" } });
         const inWorktree = yield* client.startRun({ payload: { cwd: wt.path, runId: "dev" } });
         expect(inWorktree).toMatchObject({
@@ -600,7 +600,7 @@ test(
 );
 
 test(
-  "the run commands of a project run next to each other, each once",
+  "the run commands of a repository run next to each other, each once",
   withRun(
     () => "sleep 30",
     ({ repo }) =>

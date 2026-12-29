@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Effect, Layer, Schedule } from "effect";
 import type { AppEvent } from "@hiramake/protocol";
 import { MainBranchWatchLive } from "../src/git/MainBranchWatch";
-import { ProjectService } from "../src/projects/ProjectService";
+import { RepositoryService } from "../src/repositories/RepositoryService";
 import { EventStore } from "../src/store/EventStore";
 import { commit, git, initRepo } from "./repo";
 import { testServices } from "./server";
@@ -22,7 +22,7 @@ const makeRepo = () => {
 };
 
 const run = <A, E>(
-  effect: Effect.Effect<A, E, EventStore | ProjectService | Layer.Success<ReturnType<typeof testServices>>>,
+  effect: Effect.Effect<A, E, EventStore | RepositoryService | Layer.Success<ReturnType<typeof testServices>>>,
 ) =>
   effect.pipe(
     Effect.scoped,
@@ -30,24 +30,26 @@ const run = <A, E>(
     Effect.runPromise,
   );
 
-const projectAt = (cwd: string) =>
+const repositoryAt = (cwd: string) =>
   EventStore.use((store) =>
-    Effect.map(store.workspace, ({ projects }) => [...projects.values()].find((project) => project.cwd === cwd)!),
+    Effect.map(store.workspace, ({ repositories }) =>
+      [...repositories.values()].find((repository) => repository.cwd === cwd)!,
+    ),
   );
 
-/** Waits until the project has the branch; the test's own timeout ends a wait for nothing. */
+/** Waits until the repository has the branch; the test's own timeout ends a wait for nothing. */
 const untilBranch = (cwd: string, branch: string | null) =>
-  projectAt(cwd).pipe(
-    Effect.repeat({ until: (project) => project.branch === branch, schedule: Schedule.spaced("10 millis") }),
+  repositoryAt(cwd).pipe(
+    Effect.repeat({ until: (repository) => repository.branch === branch, schedule: Schedule.spaced("10 millis") }),
   );
 
 const append = (event: AppEvent) => EventStore.use((store) => store.append(event));
 
-test("follows the branch that is checked out in the project's folder", async () => {
+test("follows the branch that is checked out in the repository's folder", async () => {
   const repo = makeRepo();
   await run(
     Effect.gen(function* () {
-      yield* (yield* ProjectService).addProject(repo);
+      yield* (yield* RepositoryService).addRepository(repo);
       yield* untilBranch(repo, "main");
       // Before the folder is watched, or after: neither is missed.
       git(repo, "switch", "-q", "-c", "feat/a");
@@ -64,42 +66,42 @@ test("follows the branch that is checked out in the project's folder", async () 
   );
 });
 
-test("finds the branch of a project that was listed with another one, or none", async () => {
+test("finds the branch of a repository that was listed with another one, or none", async () => {
   const [stale, unknown] = [makeRepo(), makeRepo()];
   await run(
     Effect.gen(function* () {
-      yield* append({ _tag: "ProjectAdded", projectId: "p1", cwd: stale, branch: "gone" });
-      yield* append({ _tag: "ProjectAdded", projectId: "p2", cwd: unknown });
+      yield* append({ _tag: "RepositoryAdded", repositoryId: "p1", cwd: stale, branch: "gone" });
+      yield* append({ _tag: "RepositoryAdded", repositoryId: "p2", cwd: unknown });
       yield* untilBranch(stale, "main");
       yield* untilBranch(unknown, "main");
     }),
   );
 });
 
-test("follows a project whose folder is a linked worktree", async () => {
+test("follows a repository whose folder is a linked worktree", async () => {
   const repo = makeRepo();
   const linked = `${repo}-linked`;
   git(repo, "worktree", "add", "-q", "-b", "linked", linked);
   await run(
     Effect.gen(function* () {
-      yield* (yield* ProjectService).addProject(linked);
+      yield* (yield* RepositoryService).addRepository(linked);
       git(linked, "switch", "-q", "-c", "other");
       yield* untilBranch(linked, "other");
     }),
   );
 });
 
-test("appends nothing for a commit, for a repository that is gone, or once the project is removed", async () => {
+test("appends nothing for a commit, for a repository that is gone, or once the repository is removed", async () => {
   const [repo, gone, removed] = [makeRepo(), makeRepo(), makeRepo()];
   await run(
     Effect.gen(function* () {
-      const projects = yield* ProjectService;
-      for (const cwd of [repo, gone, removed]) yield* projects.addProject(cwd);
+      const repositories = yield* RepositoryService;
+      for (const cwd of [repo, gone, removed]) yield* repositories.addRepository(cwd);
       for (const cwd of [repo, gone, removed]) {
         git(cwd, "switch", "-q", "-c", "feat");
         yield* untilBranch(cwd, "feat");
       }
-      yield* projects.removeProject(removed);
+      yield* repositories.removeRepository(removed);
       const { lastSeq } = yield* (yield* EventStore).workspace;
 
       commit(repo, "two");

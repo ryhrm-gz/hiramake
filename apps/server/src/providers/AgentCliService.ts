@@ -69,7 +69,7 @@ export class AgentCliService extends Context.Service<
         const run = Effect.fnUntraced(function* (executable: string) {
           const handle = yield* spawner.spawn(
             ChildProcess.make(executable, ["update"], {
-              // No project, whose settings it would load.
+              // No repository, whose settings it would load.
               cwd: tmpdir(),
               stdin: "ignore",
               forceKillAfter: "5 seconds",

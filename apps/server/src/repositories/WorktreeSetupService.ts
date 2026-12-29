@@ -5,14 +5,14 @@ import { serverMessages } from "../host/ServerLanguage";
 import { makeCommandRunner } from "./worktreeCommand";
 
 /**
- * Runs a project's setup command in the background for each worktree, publishing progress through `EventStore`.
+ * Runs a repository's setup command in the background for each worktree, publishing progress through `EventStore`.
  */
 export class WorktreeSetupService extends Context.Service<
   WorktreeSetupService,
   {
     /**
-     * Starts the project's worktree setup in the background for the worktree at `path`.
-     * Does nothing if the project has no setup configured or a setup is already running for that worktree.
+     * Starts the repository's worktree setup in the background for the worktree at `path`.
+     * Does nothing if the repository has no setup configured or a setup is already running for that worktree.
      */
     run(path: string): Effect.Effect<void, WorktreeNotFound>;
     /** Cancels a running setup for `worktreeId`, if any (e.g. before removing its folder). */
@@ -48,7 +48,7 @@ export class WorktreeSetupService extends Context.Service<
       }
 
       const execute = Effect.fn("WorktreeSetupService.execute")(function* (
-        projectCwd: string,
+        repositoryCwd: string,
         worktree: WorktreeState,
         command: string,
       ) {
@@ -58,7 +58,7 @@ export class WorktreeSetupService extends Context.Service<
           command,
         });
 
-        const { output, error } = yield* runCommand({ ...worktree, projectCwd }, command);
+        const { output, error } = yield* runCommand({ ...worktree, repositoryCwd }, command);
 
         const latest = (yield* store.workspace).worktrees.get(worktree.worktreeId);
         if (latest === undefined || latest.removed) return;
@@ -77,11 +77,16 @@ export class WorktreeSetupService extends Context.Service<
         const workspace = yield* store.workspace;
         const worktree = worktreeAt(workspace, rawPath);
         if (worktree === undefined) return yield* new WorktreeNotFound({ path: rawPath });
-        const project = workspace.projects.get(worktree.projectId);
-        if (project === undefined || project.commands.setup === "") return;
-        yield* FiberMap.run(running, worktree.worktreeId, execute(project.cwd, worktree, project.commands.setup), {
-          onlyIfMissing: true,
-        });
+        const repository = workspace.repositories.get(worktree.repositoryId);
+        if (repository === undefined || repository.commands.setup === "") return;
+        yield* FiberMap.run(
+          running,
+          worktree.worktreeId,
+          execute(repository.cwd, worktree, repository.commands.setup),
+          {
+            onlyIfMissing: true,
+          },
+        );
       });
 
       const cancel = Effect.fn("WorktreeSetupService.cancel")(function* (worktreeId: string) {

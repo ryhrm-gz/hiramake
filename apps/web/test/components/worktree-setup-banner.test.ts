@@ -8,7 +8,7 @@ import { WorktreeSetupBannerEvents, WorktreeSetupBannerNoDeps } from "../../src/
 import { AppNoDeps } from "../../src/components/app/App";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { CommandError, RunWorktreeSetup } from "../../src/services/Commands";
-import { makeProject, makeWorkspace, makeWorktree, sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { makeRepository, makeWorkspace, makeWorktree, sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { childProps } from "./lib/scene";
 
 test("WorktreeSetupBanner shows running and failed setups, stays quiet when completed, and emits rerun/dismiss", () => {
@@ -76,7 +76,7 @@ test("App runs a worktree's setup again, and hides its failure until it is run o
   } as const;
   const workspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    repositories: new Map([["/Users/me/hiramake", makeRepository("/Users/me/hiramake")]]),
     worktrees: new Map([[path, { ...makeWorktree(path, "/Users/me/hiramake", "feat"), setup: failedSetup }]]),
   });
   Effect.gen(function* () {

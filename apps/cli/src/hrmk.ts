@@ -8,7 +8,7 @@ import {
   showConversation,
   showCreated,
   showDelegated,
-  showProjects,
+  showRepositories,
   showStatus,
   showStopped,
   showTerminal,
@@ -23,13 +23,13 @@ const json = Flag.Boolean("json").pipe(Flag.withDescription("Output as JSON"), F
 const print = <A>(value: A, asJson: boolean, show: (value: A) => string) =>
   Console.log(asJson ? JSON.stringify(value, null, 2) : show(value));
 
-/** The server knows folders by their whole path, and a project also by its name. */
-const asProject = (project: string) =>
-  project.includes("/") || project === "." || project === ".." ? resolve(project) : project;
+/** The server knows folders by their whole path, and a repository also by its name. */
+const asRepository = (repository: string) =>
+  repository.includes("/") || repository === "." || repository === ".." ? resolve(repository) : repository;
 
-const project = Flag.String("project").pipe(
-  Flag.withDescription("Project name or directory (defaults to the current project)"),
-  Flag.map(asProject),
+const repository = Flag.String("repo").pipe(
+  Flag.withDescription("Repository name or directory (defaults to the current repository)"),
+  Flag.map(asRepository),
   Flag.optional,
 );
 
@@ -117,26 +117,26 @@ const status = Command.make("status", { json }, ({ json }) =>
     ask((server) => server.status()),
     (status) => print(status, json, showStatus),
   ),
-).pipe(Command.withDescription("Show the current project, worktree, and thread"), Command.provide(Server.layer));
+).pipe(Command.withDescription("Show the current repository, worktree, and thread"), Command.provide(Server.layer));
 
-const projectList = Command.make("list", { json }, ({ json }) =>
+const repositoryList = Command.make("list", { json }, ({ json }) =>
   Effect.flatMap(
-    ask((server) => server.listProjects()),
-    ({ projects }) => print(projects, json, showProjects),
+    ask((server) => server.listRepositories()),
+    ({ repositories }) => print(repositories, json, showRepositories),
   ),
-).pipe(Command.withDescription("List projects"));
+).pipe(Command.withDescription("List repositories"));
 
-const worktreeList = Command.make("list", { project, json }, ({ project, json }) =>
+const worktreeList = Command.make("list", { repository, json }, ({ repository, json }) =>
   Effect.flatMap(
-    ask((server) => server.listWorktrees({ query: { project: Option.getOrUndefined(project) } })),
+    ask((server) => server.listWorktrees({ query: { repository: Option.getOrUndefined(repository) } })),
     ({ worktrees }) => print(worktrees, json, showWorktrees),
   ),
-).pipe(Command.withDescription("List worktrees in a project"));
+).pipe(Command.withDescription("List worktrees in a repository"));
 
 const worktreeCreate = Command.make(
   "create",
   {
-    project,
+    repository,
     branch: Flag.String("branch").pipe(
       Flag.withDescription("New branch name (generated automatically if omitted)"),
       Flag.optional,
@@ -151,7 +151,7 @@ const worktreeCreate = Command.make(
     ...agentFlags,
     json,
   },
-  Effect.fnUntraced(function* ({ project, branch, title, prompt, file, json, ...agent }) {
+  Effect.fnUntraced(function* ({ repository, branch, title, prompt, file, json, ...agent }) {
     if (Option.isSome(title) && title.value.trim() === "") return yield* new HrmkError({ message: "Title is empty" });
     const text = yield* readPrompt({ prompt, file });
     if (text === null && Object.values(agent).some(Option.isSome)) {
@@ -162,7 +162,7 @@ const worktreeCreate = Command.make(
     const created = yield* ask((server) =>
       server.createWorktree({
         payload: {
-          project: Option.getOrUndefined(project),
+          repository: Option.getOrUndefined(repository),
           branch: Option.getOrUndefined(branch),
           title: Option.getOrUndefined(title),
           thread: text === null ? undefined : { text, ...agentOf(agent) },
@@ -186,16 +186,16 @@ const worktreeDiscard = Command.make(
 const threadList = Command.make(
   "list",
   {
-    project,
+    repository,
     last: last("Number of threads to show (newest first)", 20),
     json,
   },
-  ({ project, last, json }) =>
+  ({ repository, last, json }) =>
     Effect.flatMap(
-      ask((server) => server.listThreads({ query: { project: Option.getOrUndefined(project) } })),
+      ask((server) => server.listThreads({ query: { repository: Option.getOrUndefined(repository) } })),
       ({ threads }) => print(threads.slice(0, last), json, showThreads),
     ),
-).pipe(Command.withDescription("List threads in a project"));
+).pipe(Command.withDescription("List threads in a repository"));
 
 const threadId = Argument.String("thread").pipe(Argument.withDescription("Thread ID"));
 
@@ -203,7 +203,7 @@ const threadStart = Command.make(
   "start",
   {
     path: Flag.String("path").pipe(
-      Flag.withDescription("Project or worktree directory (defaults to the current location)"),
+      Flag.withDescription("Repository or worktree directory (defaults to the current location)"),
       Flag.optional,
     ),
     ...promptFlags,
@@ -389,13 +389,13 @@ const mcp = Command.make(
 ).pipe(Command.withDescription("Serve hiramake to another app over MCP (stdio)"));
 
 export const hrmk = Command.make("hrmk").pipe(
-  Command.withDescription("Manage hiramake projects, worktrees, and threads"),
+  Command.withDescription("Manage hiramake repositories, worktrees, and threads"),
   Command.withSubcommands([
     instructions,
     status,
-    Command.make("project").pipe(
-      Command.withDescription("Manage projects"),
-      Command.withSubcommands([projectList]),
+    Command.make("repo").pipe(
+      Command.withDescription("Manage repositories"),
+      Command.withSubcommands([repositoryList]),
       Command.provide(Server.layer),
     ),
     Command.make("worktree").pipe(

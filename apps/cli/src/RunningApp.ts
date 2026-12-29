@@ -74,7 +74,7 @@ export class RunningApp extends Context.Service<
             const text = yield* fs.readFileString(file);
             const { url, token, scheme } = yield* Schema.decodeEffect(Schema.fromJsonString(McpAccessFile))(text);
             const server = yield* makeServer(url, token, caller);
-            yield* server.listProjects();
+            yield* server.listRepositories();
             return { server, scheme };
           },
           Effect.mapError(() => new NotRunning()),

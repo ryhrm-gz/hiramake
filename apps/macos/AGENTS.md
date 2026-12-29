@@ -84,15 +84,15 @@ Left of the model in the composer is a ring with how much of the agent's context
 
 # Onboarding
 
-On the first launch `OnboardingWindow` (`Sources/hiramake/Onboarding`) has the user set the theme, the notifications and a first project. Each step that is done folds a strip of paper once, and after the third it is the "h" of the app's icon. It is shown until `Preferences.hasOnboarded`, which closing it sets too, and again with 「初期設定…」 in the app's menu.
+On the first launch `OnboardingWindow` (`Sources/hiramake/Onboarding`) has the user set the theme, the notifications and a first repository. Each step that is done folds a strip of paper once, and after the third it is the "h" of the app's icon. It is shown until `Preferences.hasOnboarded`, which closing it sets too, and again with 「初期設定…」 in the app's menu.
 
 - It is native, so it is there while the server and the page still start. `AppDelegate` loads the page behind it (`MainWindow.load`) and shows the main window only at its end. Whatever would open the main window brings the onboarding to the front until then.
-- `Onboarding` (`HiramakeCore`) has the step and adds the project. All else is a setting with a value, so any step can be passed over. Whether an agent can be used comes from `SettingsStore.catalogs`, asked for as soon as the server runs, and again when the user comes back to the window.
+- `Onboarding` (`HiramakeCore`) has the step and adds the repository. All else is a setting with a value, so any step can be passed over. Whether an agent can be used comes from `SettingsStore.catalogs`, asked for as soon as the server runs, and again when the user comes back to the window.
 - The system's question for notifications comes when the second step is left, not over the window as it opens. Don't ask for it elsewhere while the onboarding is open.
 - `PaperStrip` (`HiramakeCore`) has the strip's places for any moment of the folds, in the icon's own measures, and `PaperStripView` draws them. `PaperStage` moves it, one movement after the other, however fast the user goes on. The colors are the icon's, in both themes. `PaperTile` is drawn over all of the window, above the steps, so it must let clicks through.
 - At the end the "h" flies to the menu bar (`IconFlight`), and a hint there says that the app stays (`StatusMenu.showHint`). Without room for the icon in the menu bar, or on another screen, it does not fly.
 - With the system's 「視差効果を減らす」 nothing moves (`PaperStage.isStill`): each step just shows the strip as folded.
-- The errors of adding a project are in Swift too (`ProjectError`), held to the protocol by `Fixtures/projectErrors.json`, with the words of the page (`Commands.ts`). The dialogs are those of `HostService.ts` and `Commands.ts`: change both together.
+- The errors of adding a repository are in Swift too (`RepositoryError`), held to the protocol by `Fixtures/repositoryErrors.json`, with the words of the page (`Commands.ts`). The dialogs are those of `HostService.ts` and `Commands.ts`: change both together.
 
 # Settings window
 
@@ -123,7 +123,7 @@ On the first launch `OnboardingWindow` (`Sources/hiramake/Onboarding`) has the u
 The shortcuts of the main window are the app's own `Preferences.shortcuts`, set on the page 「ショートカット」. The page (`apps/web`) has none that act on the window.
 
 - `ShortcutCommand` (`HiramakeCore`) is what can have one, with its title and its standard shortcuts. For a new command, give it a place in `groups`, a menu item in `MainMenu.swift`, and what it does in `WindowFrame.action(for:)`, or in `MainWindow.run` if the page has no part in it. A `WindowAction` that is new also needs the protocol.
-- `toggleRun` starts or stops the project's only run command. With several it opens the menu of the toolbar's button (`WindowToolbar.toggleRun`), as the button does.
+- `toggleRun` starts or stops the repository's only run command. With several it opens the menu of the toolbar's button (`WindowToolbar.toggleRun`), as the button does.
 - `MainWindow` takes the keys before the page and the composer do (`takesShortcut`), or a terminal would get them. It goes by all shortcuts of a command, the menu shows only the first. Only the input method comes before, while its text is marked.
 - Only what differs from the standard is kept, so a new standard reaches everyone who has not changed that command.
 - A shortcut has ⌘ or ⌃, or is a function key. It is kept by what the key types without Shift. `KeyPress.matches` also takes what it types with Shift, as ⌃` is ⌃⇧@ on a Japanese keyboard.

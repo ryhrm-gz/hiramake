@@ -1,7 +1,7 @@
 import type { UsageStop, UsageWindow, UsageWindowKind } from "@hiramake/protocol";
 import type {
   CliMessage,
-  CliProject,
+  CliRepository,
   CliStatus,
   CliTerminal,
   CliThread,
@@ -22,9 +22,9 @@ const list = (items: ReadonlyArray<string>, empty: string): string => (items.len
 
 const DETACHED = "(detached HEAD)";
 
-export const showStatus = ({ project, worktree, baseBranch, thread, askedBy }: CliStatus): string =>
+export const showStatus = ({ repository, worktree, baseBranch, thread, askedBy }: CliStatus): string =>
   fields({
-    project: project === null ? "(none)" : `${project.name} (${project.path})`,
+    repository: repository === null ? "(none)" : `${repository.name} (${repository.path})`,
     worktree: worktree === null ? null : `${worktree.path}${worktree.main ? " (main worktree)" : ""}`,
     branch: worktree === null ? null : (worktree.branch ?? DETACHED),
     base: baseBranch,
@@ -34,10 +34,10 @@ export const showStatus = ({ project, worktree, baseBranch, thread, askedBy }: C
     "asked by": askedBy === null ? null : `the agent of thread ${askedBy}`,
   });
 
-export const showProjects = (projects: ReadonlyArray<CliProject>): string =>
+export const showRepositories = (repositories: ReadonlyArray<CliRepository>): string =>
   list(
-    projects.map(({ name, path, branch }) => fields({ project: name, path, branch: branch ?? DETACHED })),
-    "No projects",
+    repositories.map(({ name, path, branch }) => fields({ repository: name, path, branch: branch ?? DETACHED })),
+    "No repositories",
   );
 
 export const showWorktrees = (worktrees: ReadonlyArray<CliWorktree>): string =>

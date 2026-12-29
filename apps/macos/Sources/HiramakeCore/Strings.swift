@@ -71,9 +71,9 @@ public struct Strings: Sendable {
   public var notices: Notices { Notices(language) }
   public var onboarding: Onboarding { Onboarding(language) }
   public var preferences: Preferences { Preferences(language) }
-  public var project: Project { Project(language) }
-  public var projectIcon: ProjectIcon { ProjectIcon(language) }
   public var prompts: Prompts { Prompts(language) }
+  public var repository: Repository { Repository(language) }
+  public var repositoryIcon: RepositoryIcon { RepositoryIcon(language) }
   public var resources: Resources { Resources(language) }
   public var server: Server { Server(language) }
   public var settings: Settings { Settings(language) }
@@ -1001,7 +1001,7 @@ public struct Strings: Sendable {
     let _language: AppLanguage
     init(_ language: AppLanguage) { self._language = language }
 
-    public var addProjectDescription: String {
+    public var addRepositoryDescription: String {
       switch _language {
       case .en: "Add an existing local repository."
       case .ja: "既存のローカルリポジトリを追加します。"
@@ -1057,7 +1057,7 @@ public struct Strings: Sendable {
       }
     }
 
-    public var createProjectDescription: String {
+    public var createRepositoryDescription: String {
       switch _language {
       case .en: "Start from a new folder."
       case .ja: "新しいフォルダから始めます。"
@@ -1106,20 +1106,6 @@ public struct Strings: Sendable {
       }
     }
 
-    public var projectDescription: String {
-      switch _language {
-      case .en: "You can add more anytime later."
-      case .ja: "後からいつでも追加できます。"
-      }
-    }
-
-    public var projectTitle: String {
-      switch _language {
-      case .en: "First Project"
-      case .ja: "最初のプロジェクト"
-      }
-    }
-
     public var readyDescription: String {
       switch _language {
       case .en: "hiramake stays in the menu bar even after you close the window."
@@ -1131,6 +1117,20 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "All Set"
       case .ja: "準備ができました"
+      }
+    }
+
+    public var repositoryDescription: String {
+      switch _language {
+      case .en: "You can add more anytime later."
+      case .ja: "後からいつでも追加できます。"
+      }
+    }
+
+    public var repositoryTitle: String {
+      switch _language {
+      case .en: "First Repository"
+      case .ja: "最初のリポジトリ"
       }
     }
 
@@ -1248,170 +1248,6 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Used"
       case .ja: "使用済み"
-      }
-    }
-  }
-
-  public struct Project: Sendable {
-    let _language: AppLanguage
-    init(_ language: AppLanguage) { self._language = language }
-
-    public var addExisting: String {
-      switch _language {
-      case .en: "Add Existing Folder…"
-      case .ja: "既存のフォルダを追加…"
-      }
-    }
-
-    public func confirmInitGitDetail(outerNote: String) -> String {
-      switch _language {
-      case .en: "A Git repository is required to add a project. One empty commit will be created; existing files in the folder will remain untouched and uncommitted.\(outerNote)"
-      case .ja: "プロジェクトとして追加するには Git リポジトリが必要です。空のコミットを 1 つ作成しますが、フォルダ内のファイルは変更されず、未コミットのまま残ります。\(outerNote)"
-      }
-    }
-
-    public func confirmInitGitOuterNote(outerRepository: String) -> String {
-      switch _language {
-      case .en: "\nThis folder is inside another Git repository (\(outerRepository)). Continuing will create an independent repository inside it."
-      case .ja: "\nこのフォルダは別の Git リポジトリ（\(outerRepository)）の中にあります。このまま進めると、その中に独立したリポジトリが作成されます。"
-      }
-    }
-
-    public func confirmInitGitTitle(name: String) -> String {
-      switch _language {
-      case .en: "Initialize \"\(name)\" as a Git repository?"
-      case .ja: "「\(name)」を Git リポジトリとして初期化しますか？"
-      }
-    }
-
-    public var create: String {
-      switch _language {
-      case .en: "Create Project…"
-      case .ja: "プロジェクトを作成…"
-      }
-    }
-
-    public var createDialogMessage: String {
-      switch _language {
-      case .en: "Choose a name and location for the project"
-      case .ja: "プロジェクトの名前と作成場所を指定してください"
-      }
-    }
-
-    public var createDialogNameLabel: String {
-      switch _language {
-      case .en: "Project Name:"
-      case .ja: "プロジェクト名:"
-      }
-    }
-
-    public var createDialogPrompt: String {
-      switch _language {
-      case .en: "Create"
-      case .ja: "作成"
-      }
-    }
-
-    public var createDialogTitle: String {
-      switch _language {
-      case .en: "Create Project"
-      case .ja: "プロジェクトを作成"
-      }
-    }
-
-    public func errorFolderExists(cwd: String) -> String {
-      switch _language {
-      case .en: "A folder or file with this name already exists. Choose another name or use \"Add Existing Folder\" (\(cwd))"
-      case .ja: "同じ名前のフォルダまたはファイルがすでに存在します。別の名前を指定するか、「既存のフォルダを追加」から追加してください (\(cwd))"
-      }
-    }
-
-    public func errorInvalidPath(cwd: String) -> String {
-      switch _language {
-      case .en: "Invalid project folder (\(cwd))"
-      case .ja: "無効なプロジェクトフォルダです (\(cwd))"
-      }
-    }
-
-    public func errorNeedsGit(cwd: String) -> String {
-      switch _language {
-      case .en: "Not a Git repository (\(cwd))"
-      case .ja: "Git リポジトリではありません (\(cwd))"
-      }
-    }
-
-    public func errorSetupFailed(message: String) -> String {
-      switch _language {
-      case .en: "Could not add project: \(message)"
-      case .ja: "プロジェクトを追加できませんでした: \(message)"
-      }
-    }
-
-    public var pickFolderMessage: String {
-      switch _language {
-      case .en: "Choose a folder"
-      case .ja: "フォルダを選択してください"
-      }
-    }
-
-    public var pickFolderPrompt: String {
-      switch _language {
-      case .en: "Choose"
-      case .ja: "選択"
-      }
-    }
-  }
-
-  public struct ProjectIcon: Sendable {
-    let _language: AppLanguage
-    init(_ language: AppLanguage) { self._language = language }
-
-    public var chooseImage: String {
-      switch _language {
-      case .en: "Choose Image…"
-      case .ja: "画像を選択…"
-      }
-    }
-
-    public var emoji: String {
-      switch _language {
-      case .en: "Emoji"
-      case .ja: "絵文字"
-      }
-    }
-
-    public var emojiPrompt: String {
-      switch _language {
-      case .en: "Enter emoji"
-      case .ja: "絵文字を入力"
-      }
-    }
-
-    public var loadFailed: String {
-      switch _language {
-      case .en: "Could not load this image."
-      case .ja: "この画像は読み込めませんでした。"
-      }
-    }
-
-    public var picker: String {
-      switch _language {
-      case .en: "Browse…"
-      case .ja: "選択…"
-      }
-    }
-
-    public var pickerHelp: String {
-      switch _language {
-      case .en: "Emoji & Symbols"
-      case .ja: "絵文字と記号"
-      }
-    }
-
-    public var reset: String {
-      switch _language {
-      case .en: "Reset to Folder"
-      case .ja: "フォルダアイコンに戻す"
       }
     }
   }
@@ -1820,6 +1656,170 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Variables"
       case .ja: "変数"
+      }
+    }
+  }
+
+  public struct Repository: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var addExisting: String {
+      switch _language {
+      case .en: "Add Existing Folder…"
+      case .ja: "既存のフォルダを追加…"
+      }
+    }
+
+    public func confirmInitGitDetail(outerNote: String) -> String {
+      switch _language {
+      case .en: "The folder has to be a Git repository to be added. One empty commit will be created; existing files in the folder will remain untouched and uncommitted.\(outerNote)"
+      case .ja: "追加するには Git リポジトリである必要があります。空のコミットを 1 つ作成しますが、フォルダ内のファイルは変更されず、未コミットのまま残ります。\(outerNote)"
+      }
+    }
+
+    public func confirmInitGitOuterNote(outerRepository: String) -> String {
+      switch _language {
+      case .en: "\nThis folder is inside another Git repository (\(outerRepository)). Continuing will create an independent Git repository inside it."
+      case .ja: "\nこのフォルダは別の Git リポジトリ（\(outerRepository)）の中にあります。このまま進めると、その中に独立した Git リポジトリが作成されます。"
+      }
+    }
+
+    public func confirmInitGitTitle(name: String) -> String {
+      switch _language {
+      case .en: "Initialize \"\(name)\" as a Git repository?"
+      case .ja: "「\(name)」を Git リポジトリとして初期化しますか？"
+      }
+    }
+
+    public var create: String {
+      switch _language {
+      case .en: "Create Repository…"
+      case .ja: "リポジトリを作成…"
+      }
+    }
+
+    public var createDialogMessage: String {
+      switch _language {
+      case .en: "Choose a name and location for the repository"
+      case .ja: "リポジトリの名前と作成場所を指定してください"
+      }
+    }
+
+    public var createDialogNameLabel: String {
+      switch _language {
+      case .en: "Repository Name:"
+      case .ja: "リポジトリ名:"
+      }
+    }
+
+    public var createDialogPrompt: String {
+      switch _language {
+      case .en: "Create"
+      case .ja: "作成"
+      }
+    }
+
+    public var createDialogTitle: String {
+      switch _language {
+      case .en: "Create Repository"
+      case .ja: "リポジトリを作成"
+      }
+    }
+
+    public func errorFolderExists(cwd: String) -> String {
+      switch _language {
+      case .en: "A folder or file with this name already exists. Choose another name or use \"Add Existing Folder\" (\(cwd))"
+      case .ja: "同じ名前のフォルダまたはファイルがすでに存在します。別の名前を指定するか、「既存のフォルダを追加」から追加してください (\(cwd))"
+      }
+    }
+
+    public func errorInvalidPath(cwd: String) -> String {
+      switch _language {
+      case .en: "Invalid repository folder (\(cwd))"
+      case .ja: "無効なリポジトリフォルダです (\(cwd))"
+      }
+    }
+
+    public func errorNeedsGit(cwd: String) -> String {
+      switch _language {
+      case .en: "Not a Git repository (\(cwd))"
+      case .ja: "Git リポジトリではありません (\(cwd))"
+      }
+    }
+
+    public func errorSetupFailed(message: String) -> String {
+      switch _language {
+      case .en: "Could not add repository: \(message)"
+      case .ja: "リポジトリを追加できませんでした: \(message)"
+      }
+    }
+
+    public var pickFolderMessage: String {
+      switch _language {
+      case .en: "Choose a folder"
+      case .ja: "フォルダを選択してください"
+      }
+    }
+
+    public var pickFolderPrompt: String {
+      switch _language {
+      case .en: "Choose"
+      case .ja: "選択"
+      }
+    }
+  }
+
+  public struct RepositoryIcon: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var chooseImage: String {
+      switch _language {
+      case .en: "Choose Image…"
+      case .ja: "画像を選択…"
+      }
+    }
+
+    public var emoji: String {
+      switch _language {
+      case .en: "Emoji"
+      case .ja: "絵文字"
+      }
+    }
+
+    public var emojiPrompt: String {
+      switch _language {
+      case .en: "Enter emoji"
+      case .ja: "絵文字を入力"
+      }
+    }
+
+    public var loadFailed: String {
+      switch _language {
+      case .en: "Could not load this image."
+      case .ja: "この画像は読み込めませんでした。"
+      }
+    }
+
+    public var picker: String {
+      switch _language {
+      case .en: "Browse…"
+      case .ja: "選択…"
+      }
+    }
+
+    public var pickerHelp: String {
+      switch _language {
+      case .en: "Emoji & Symbols"
+      case .ja: "絵文字と記号"
+      }
+    }
+
+    public var reset: String {
+      switch _language {
+      case .en: "Reset to Folder"
+      case .ja: "フォルダアイコンに戻す"
       }
     }
   }
@@ -2356,17 +2356,17 @@ public struct Strings: Sendable {
       }
     }
 
-    public var categoryProjects: String {
-      switch _language {
-      case .en: "Projects"
-      case .ja: "プロジェクト"
-      }
-    }
-
     public var categoryPrompts: String {
       switch _language {
       case .en: "Prompts"
       case .ja: "プロンプト"
+      }
+    }
+
+    public var categoryRepositories: String {
+      switch _language {
+      case .en: "Repositories"
+      case .ja: "リポジトリ"
       }
     }
 
@@ -2540,8 +2540,8 @@ public struct Strings: Sendable {
 
     public var gitPullMainWorktreeDescription: String {
       switch _language {
-      case .en: "Fast-forwards the branch checked out in each project's main worktree on launch, every 5 minutes, and when returning to the window. Skipped if there are local commits or uncommitted changes."
-      case .ja: "起動時、5 分ごと、およびウィンドウ復帰時に、各プロジェクトのメイン Worktree でチェックアウト中のブランチをリモートに合わせて fast-forward で更新します。ローカルコミットや未コミットの変更がある場合はスキップされます。"
+      case .en: "Fast-forwards the branch checked out in each repository's main worktree on launch, every 5 minutes, and when returning to the window. Skipped if there are local commits or uncommitted changes."
+      case .ja: "起動時、5 分ごと、およびウィンドウ復帰時に、各リポジトリのメイン Worktree でチェックアウト中のブランチをリモートに合わせて fast-forward で更新します。ローカルコミットや未コミットの変更がある場合はスキップされます。"
       }
     }
 
@@ -2776,91 +2776,91 @@ public struct Strings: Sendable {
       }
     }
 
-    public var projectsAddRun: String {
+    public var repositoriesAddRun: String {
       switch _language {
       case .en: "Add Run Command"
       case .ja: "実行コマンドを追加"
       }
     }
 
-    public var projectsDeleteRun: String {
+    public var repositoriesDeleteRun: String {
       switch _language {
       case .en: "Delete run command"
       case .ja: "実行コマンドを削除"
       }
     }
 
-    public var projectsEmptyDescription: String {
+    public var repositoriesEmptyDescription: String {
       switch _language {
-      case .en: "Add a project from the main window's sidebar to configure setup, run, and cleanup commands for its worktrees."
-      case .ja: "メインウィンドウのサイドバーからプロジェクトを追加すると、Worktree のセットアップ・実行・クリーンアップのコマンドをここで設定できます。"
+      case .en: "Add a repository from the main window's sidebar to configure setup, run, and cleanup commands for its worktrees."
+      case .ja: "メインウィンドウのサイドバーからリポジトリを追加すると、Worktree のセットアップ・実行・クリーンアップのコマンドをここで設定できます。"
       }
     }
 
-    public var projectsEmptyTitle: String {
+    public var repositoriesEmptyTitle: String {
       switch _language {
-      case .en: "No projects yet"
-      case .ja: "プロジェクトがまだありません"
+      case .en: "No repositories yet"
+      case .ja: "リポジトリがまだありません"
       }
     }
 
-    public var projectsRunCommandLabel: String {
+    public var repositoriesRunCommandLabel: String {
       switch _language {
       case .en: "Run command"
       case .ja: "実行コマンド"
       }
     }
 
-    public var projectsRunCommands: String {
+    public var repositoriesRunCommands: String {
       switch _language {
       case .en: "Run Commands"
       case .ja: "実行コマンド"
       }
     }
 
-    public var projectsRunDescription: String {
+    public var repositoriesRunDescription: String {
       switch _language {
       case .en: "For starting dev servers and similar tasks. Add as many as you like and start or stop each from the toolbar's Run button. Output appears in the Run tab."
       case .ja: "開発サーバーの起動などに使います。いくつでも設定でき、ツールバーの実行ボタンで 1 つずつ開始・停止します。出力は「実行」タブに表示されます。"
       }
     }
 
-    public var projectsRunNameLabel: String {
+    public var repositoriesRunNameLabel: String {
       switch _language {
       case .en: "Run command name"
       case .ja: "実行コマンドの名前"
       }
     }
 
-    public var projectsRunNamePrompt: String {
+    public var repositoriesRunNamePrompt: String {
       switch _language {
       case .en: "Name (optional; defaults to command)"
       case .ja: "名前（省略するとコマンドを表示）"
       }
     }
 
-    public var projectsSetupCommand: String {
+    public var repositoriesSetupCommand: String {
       switch _language {
       case .en: "Setup Command"
       case .ja: "セットアップコマンド"
       }
     }
 
-    public var projectsSetupDescription: String {
+    public var repositoriesSetupDescription: String {
       switch _language {
-      case .en: "Runs in the folder right after a worktree is created. Environment variables HIRAMAKE_PROJECT_DIR, HIRAMAKE_WORKTREE_DIR, and HIRAMAKE_WORKTREE_BRANCH are available in all commands."
-      case .ja: "Worktree を作成した直後に、そのフォルダで実行します。環境変数 HIRAMAKE_PROJECT_DIR・HIRAMAKE_WORKTREE_DIR・HIRAMAKE_WORKTREE_BRANCH は、どのコマンドでも使えます。"
+      case .en: "Runs in the folder right after a worktree is created. Environment variables HIRAMAKE_REPO_DIR, HIRAMAKE_WORKTREE_DIR, and HIRAMAKE_WORKTREE_BRANCH are available in all commands."
+      case .ja: "Worktree を作成した直後に、そのフォルダで実行します。環境変数 HIRAMAKE_REPO_DIR・HIRAMAKE_WORKTREE_DIR・HIRAMAKE_WORKTREE_BRANCH は、どのコマンドでも使えます。"
       }
     }
 
-    public var projectsTeardownCommand: String {
+    public var repositoriesTeardownCommand: String {
       switch _language {
       case .en: "Cleanup Command"
       case .ja: "クリーンアップコマンド"
       }
     }
 
-    public var projectsTeardownDescription: String {
+    public var repositoriesTeardownDescription: String {
       switch _language {
       case .en: "Runs in the folder right before a worktree is deleted. If it fails or takes over 5 minutes, you'll be asked whether to delete anyway."
       case .ja: "Worktree を削除する直前に、そのフォルダで実行します。失敗したときや 5 分以内に終わらないときは、そのまま削除するかを確認します。"
@@ -2909,13 +2909,6 @@ public struct Strings: Sendable {
       }
     }
 
-    public var searchProjects: [String] {
-      switch _language {
-      case .en: ["Setup Command", "Run Command", "Cleanup Command", "Teardown", "Script", "Run", "Setup"]
-      case .ja: ["セットアップコマンド", "実行コマンド", "クリーンアップコマンド", "スクリプト", "Run", "Setup", "Teardown"]
-      }
-    }
-
     public var searchPrompt: String {
       switch _language {
       case .en: "Search Settings"
@@ -2927,6 +2920,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: ["Prompt", "Instructions", "English", "Japanese", "Custom", "Tab Name", "Worktree Name", "Pull Request", "Review", "Conflict", "Push"]
       case .ja: ["プロンプト", "指示", "英語", "日本語", "カスタム", "タブ名", "Worktree 名", "プルリクエスト", "レビュー", "競合", "プッシュ"]
+      }
+    }
+
+    public var searchRepositories: [String] {
+      switch _language {
+      case .en: ["Setup Command", "Run Command", "Cleanup Command", "Teardown", "Script", "Run", "Setup"]
+      case .ja: ["セットアップコマンド", "実行コマンド", "クリーンアップコマンド", "スクリプト", "Run", "Setup", "Teardown"]
       }
     }
 
@@ -3093,8 +3093,8 @@ public struct Strings: Sendable {
 
     public var worktreeDeleteThreadsDescription: String {
       switch _language {
-      case .en: "When off, threads from deleted worktrees remain read-only in the project folder's history."
-      case .ja: "オフのときは、削除した Worktree のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。"
+      case .en: "When off, threads from deleted worktrees remain read-only in the repository folder's history."
+      case .ja: "オフのときは、削除した Worktree のスレッドはリポジトリフォルダの履歴に読み取り専用として残ります。"
       }
     }
 
@@ -3114,8 +3114,8 @@ public struct Strings: Sendable {
 
     public func worktreeLocationDescription(root: String) -> String {
       switch _language {
-      case .en: "New worktrees are created in \(root)/<project>/<worktree>. Existing worktrees are not moved."
-      case .ja: "新しい Worktree は \(root)/<プロジェクト>/<worktree> に作成されます。既存の Worktree は移動されません。"
+      case .en: "New worktrees are created in \(root)/<repository>/<worktree>. Existing worktrees are not moved."
+      case .ja: "新しい Worktree は \(root)/<リポジトリ>/<worktree> に作成されます。既存の Worktree は移動されません。"
       }
     }
 
@@ -3227,17 +3227,17 @@ public struct Strings: Sendable {
     let _language: AppLanguage
     init(_ language: AppLanguage) { self._language = language }
 
-    public var addProject: String {
+    public var addRepository: String {
       switch _language {
-      case .en: "Add Project"
-      case .ja: "プロジェクトを追加"
+      case .en: "Add Repository"
+      case .ja: "リポジトリを追加"
       }
     }
 
-    public var addingProject: String {
+    public var addingRepository: String {
       switch _language {
-      case .en: "Adding project…"
-      case .ja: "プロジェクトを追加中…"
+      case .en: "Adding repository…"
+      case .ja: "リポジトリを追加中…"
       }
     }
 
@@ -3346,8 +3346,8 @@ public struct Strings: Sendable {
 
     public var empty: String {
       switch _language {
-      case .en: "No projects yet. Create one below or add an existing folder."
-      case .ja: "プロジェクトがまだありません。下のボタンから新規作成するか、既存のフォルダを追加してください。"
+      case .en: "No repositories yet. Create one below or add an existing folder."
+      case .ja: "リポジトリがまだありません。下のボタンから新規作成するか、既存のフォルダを追加してください。"
       }
     }
 
@@ -3390,7 +3390,7 @@ public struct Strings: Sendable {
       }
     }
 
-    public func newWorktreeForProject(name: String) -> String {
+    public func newWorktreeForRepository(name: String) -> String {
       switch _language {
       case .en: "Create new worktree in \(name)"
       case .ja: "\(name) に新しい Worktree を作成"
@@ -3432,27 +3432,6 @@ public struct Strings: Sendable {
       }
     }
 
-    public var projectName: String {
-      switch _language {
-      case .en: "Project Name"
-      case .ja: "プロジェクト名"
-      }
-    }
-
-    public var projectNamePrompt: String {
-      switch _language {
-      case .en: "Use folder name"
-      case .ja: "フォルダ名を使用"
-      }
-    }
-
-    public var projects: String {
-      switch _language {
-      case .en: "Projects"
-      case .ja: "プロジェクト"
-      }
-    }
-
     public var removable: String {
       switch _language {
       case .en: "Removable"
@@ -3467,24 +3446,24 @@ public struct Strings: Sendable {
       }
     }
 
-    public var removeProject: String {
+    public var removeRepository: String {
       switch _language {
-      case .en: "Remove Project"
-      case .ja: "プロジェクトを削除"
+      case .en: "Remove from List"
+      case .ja: "一覧から外す"
       }
     }
 
-    public var removeProjectEllipsis: String {
+    public var removeRepositoryEllipsis: String {
       switch _language {
-      case .en: "Remove Project…"
-      case .ja: "プロジェクトを削除…"
+      case .en: "Remove from List…"
+      case .ja: "一覧から外す…"
       }
     }
 
-    public func removeProjectLabel(name: String) -> String {
+    public func removeRepositoryLabel(name: String) -> String {
       switch _language {
-      case .en: "Remove project \(name)"
-      case .ja: "プロジェクト \(name) を削除"
+      case .en: "Remove \(name) from list"
+      case .ja: "\(name) を一覧から外す"
       }
     }
 
@@ -3511,8 +3490,29 @@ public struct Strings: Sendable {
 
     public var rename: String {
       switch _language {
-      case .en: "Rename"
-      case .ja: "名前を変更"
+      case .en: "Change Display Name"
+      case .ja: "表示名を変更"
+      }
+    }
+
+    public var repositories: String {
+      switch _language {
+      case .en: "Repositories"
+      case .ja: "リポジトリ"
+      }
+    }
+
+    public var repositoryName: String {
+      switch _language {
+      case .en: "Display Name"
+      case .ja: "表示名"
+      }
+    }
+
+    public var repositoryNamePrompt: String {
+      switch _language {
+      case .en: "Use folder name"
+      case .ja: "フォルダ名を使用"
       }
     }
 

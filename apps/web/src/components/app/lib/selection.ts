@@ -1,12 +1,12 @@
 import { AsyncResult } from "effect/reactivity";
-import { orderedProjects, type WorkspaceState } from "@hiramake/protocol";
+import { orderedRepositories, type WorkspaceState } from "@hiramake/protocol";
 import {
   findWorktree,
   orderedVisibleThreads,
   threadsForWorktree,
   type WorktreeEntry,
   worktreeOf,
-  worktreesForProject,
+  worktreesForRepository,
 } from "../../../state/WorkspaceState";
 
 export type WorkspaceResult = AsyncResult.AsyncResult<WorkspaceState, never>;
@@ -21,7 +21,7 @@ interface SelectionModel {
 
 /**
  * The selected worktree, or — before the user picks one — the worktree of the most
- * recent thread, then the first project. While a just-created project or worktree
+ * recent thread, then the first repository. While a just-created repository or worktree
  * hasn't arrived over the event stream yet, it is "loading" rather than a fallback.
  */
 export const resolveWorktree = (model: SelectionModel, workspace: WorkspaceState): WorktreeEntry | "loading" | null => {
@@ -35,8 +35,8 @@ export const resolveWorktree = (model: SelectionModel, workspace: WorkspaceState
     const entry = worktreeOf(workspace, recent);
     if (entry !== undefined) return entry;
   }
-  const first = orderedProjects(workspace)[0];
-  return first === undefined ? null : (worktreesForProject(workspace, first)[0] ?? null);
+  const first = orderedRepositories(workspace)[0];
+  return first === undefined ? null : (worktreesForRepository(workspace, first)[0] ?? null);
 };
 
 /** Whether the worktree at `path` can go when its last tab closes: no message was ever sent in it. */

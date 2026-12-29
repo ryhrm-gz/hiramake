@@ -8,7 +8,7 @@ import { buildPaneState, PaneViewNoDeps } from "../../src/components/app/PaneVie
 import { ToolbarButtonsEvents, ToolbarButtonsNoDeps } from "../../src/components/app/ToolbarButtons";
 import { makePane, makePanes, makeSplit, newThreadTab, threadTab, toolTab } from "../../src/fixtures/panes";
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
-import { makeProject, makeThread, makeWorkspace } from "../../src/fixtures/workspace";
+import { makeRepository, makeThread, makeWorkspace } from "../../src/fixtures/workspace";
 
 const quiet = { naming: false, tool: null, file: null, provider: null, running: false, approvals: 0, unread: false, failed: false };
 
@@ -17,7 +17,7 @@ test("buildPaneState sums up the threads, those that only start, the composers a
   const thread = makeThread({ threadId: "t1", cwd: path, title: "Task", provider: "antigravity", status: "running" });
   const workspace = makeWorkspace({
     lastSeq: 1,
-    projects: new Map([[path, makeProject(path)]]),
+    repositories: new Map([[path, makeRepository(path)]]),
     threads: new Map([[thread.threadId, thread]]),
   });
   const first = makePane("pane-0", [threadTab("t1"), threadTab("t-new"), newThreadTab("new-1")], "new-1");

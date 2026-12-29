@@ -16,7 +16,7 @@ import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { GitDiffPanelEvents } from "../../src/components/git/lib/GitDiffPanelModel";
 import { ThreadPanel, ThreadPanelEvents } from "../../src/components/thread/ThreadPanel";
 import { makePane, makePanes, makeSplit, threadBesideTools, threadTab, toolTab } from "../../src/fixtures/panes";
-import { makeProject, makeThread, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { makeRepository, makeThread, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { ShowToast } from "../../src/services/Commands";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { AddPassageComment } from "../../src/services/PassageComments";
@@ -28,7 +28,7 @@ const path = "/Users/me/hiramake";
 const threads = ["t1", "t2"].map((threadId, i) => makeThread({ threadId, cwd: path, createdSeq: i + 2, title: threadId }));
 const workspace = makeWorkspace({
   lastSeq: 3,
-  projects: new Map([[path, makeProject(path, { addedSeq: 1 })]]),
+  repositories: new Map([[path, makeRepository(path, { addedSeq: 1 })]]),
   threads: new Map(threads.map((thread) => [thread.threadId, thread])),
 });
 
@@ -38,7 +38,7 @@ const saved = (panes: WorktreePanes, counters: Partial<OpenTabs> = {}): OpenTabs
   ...counters,
 });
 
-/** The App on the project's folder with `openTabs`, and what the user does in one of its panes. */
+/** The App on the repository's folder with `openTabs`, and what the user does in one of its panes. */
 const app = Effect.fnUntraced(function* (openTabs?: OpenTabs) {
   const s = yield* HtmlScene.make(AppNoDeps, openTabs === undefined ? {} : { openTabs });
   s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });

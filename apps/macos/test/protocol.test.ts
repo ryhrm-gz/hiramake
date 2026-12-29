@@ -3,14 +3,14 @@ import {
   AgentCli,
   AgentCliUpdate,
   applySettingsUpdate,
-  InvalidProjectPath,
+  InvalidRepositoryPath,
   McpApps,
   McpConnections,
   NotificationMessage,
-  ProjectFolderExists,
-  ProjectNeedsGit,
-  ProjectSetupFailed,
-  ProjectState,
+  RepositoryFolderExists,
+  RepositoryNeedsGit,
+  RepositorySetupFailed,
+  RepositoryState,
   PromptLayouts,
   ProviderEffortLevels,
   ProviderKinds,
@@ -29,7 +29,7 @@ import { Schema } from "effect";
 import agentClis from "../Tests/HiramakeCoreTests/Fixtures/agentClis.json";
 import mcpConnections from "../Tests/HiramakeCoreTests/Fixtures/mcpConnections.json";
 import notifications from "../Tests/HiramakeCoreTests/Fixtures/notifications.json";
-import projectErrors from "../Tests/HiramakeCoreTests/Fixtures/projectErrors.json";
+import repositoryErrors from "../Tests/HiramakeCoreTests/Fixtures/repositoryErrors.json";
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/settings.json";
 import resources from "../Tests/HiramakeCoreTests/Fixtures/resources.json";
 import usage from "../Tests/HiramakeCoreTests/Fixtures/usage.json";
@@ -46,8 +46,8 @@ test("the settings in the fixture are the protocol's", () => {
   expect(changes.reduce(applySettingsUpdate, before)).toEqual(strictly(Settings, fixture.after));
 });
 
-test("the projects and the models in the fixture are the protocol's", () => {
-  strictly(Schema.Array(ProjectState), fixture.projects);
+test("the repositories and the models in the fixture are the protocol's", () => {
+  strictly(Schema.Array(RepositoryState), fixture.repositories);
   strictly(ProviderModelsResponse, fixture.catalog);
 });
 
@@ -94,8 +94,8 @@ test("the connections of other apps in the fixture are the protocol's, with ever
   expect(apps.map(({ app }) => app)).toEqual([...McpApps]);
 });
 
-test("the errors of adding a project in the fixture are the protocol's, with each of them", () => {
-  const kinds = [InvalidProjectPath, ProjectNeedsGit, ProjectFolderExists, ProjectSetupFailed];
-  const errors = strictly(Schema.Array(Schema.Union(kinds)), projectErrors);
+test("the errors of adding a repository in the fixture are the protocol's, with each of them", () => {
+  const kinds = [InvalidRepositoryPath, RepositoryNeedsGit, RepositoryFolderExists, RepositorySetupFailed];
+  const errors = strictly(Schema.Array(Schema.Union(kinds)), repositoryErrors);
   expect(new Set(errors.map(({ _tag }) => _tag)).size).toBe(kinds.length);
 });

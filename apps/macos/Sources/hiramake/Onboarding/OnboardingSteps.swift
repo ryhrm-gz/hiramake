@@ -13,7 +13,7 @@ struct OnboardingSteps: View {
         switch onboarding.step {
         case .appearance: AppearanceStep().transition(.step(after: 0))
         case .agents: AgentsStep(askForNotifications: actions.askForNotifications).transition(.step(after: 0.32))
-        case .project: ProjectStep(actions: actions).transition(.step(after: 0.32))
+        case .repository: RepositoryStep(actions: actions).transition(.step(after: 0.32))
         case .done: EmptyView()
         }
       }
@@ -141,28 +141,28 @@ private struct AgentStatus: View {
   }
 }
 
-private struct ProjectStep: View {
+private struct RepositoryStep: View {
   let actions: OnboardingActions
   @Environment(Onboarding.self) private var onboarding
   @Environment(Preferences.self) private var preferences
 
   var body: some View {
     let s = preferences.language.strings
-    StepPage(title: s.onboarding.projectTitle, description: s.onboarding.projectDescription) {
+    StepPage(title: s.onboarding.repositoryTitle, description: s.onboarding.repositoryDescription) {
       VStack(spacing: 8) {
-        ProjectCard(
-          s.project.create, s.onboarding.createProjectDescription, icon: .folderPlus, action: actions.createProject)
-        ProjectCard(
-          s.project.addExisting, s.onboarding.addProjectDescription, icon: .folder, action: actions.addProject)
+        RepositoryCard(
+          s.repository.create, s.onboarding.createRepositoryDescription, icon: .folderPlus, action: actions.createRepository)
+        RepositoryCard(
+          s.repository.addExisting, s.onboarding.addRepositoryDescription, icon: .folder, action: actions.addRepository)
       }
-      .disabled(!onboarding.canAddProject)
+      .disabled(!onboarding.canAddRepository)
     } footer: {
-      Button(s.onboarding.later) { onboarding.leave(.project) }.buttonStyle(TextButtonStyle(tone: .quiet))
+      Button(s.onboarding.later) { onboarding.leave(.repository) }.buttonStyle(TextButtonStyle(tone: .quiet))
     }
   }
 }
 
-private struct ProjectCard: View {
+private struct RepositoryCard: View {
   let title: String
   let description: String
   let icon: PageIcon
@@ -186,11 +186,11 @@ private struct ProjectCard: View {
         Spacer(minLength: 0)
       }
     }
-    .buttonStyle(ProjectCardStyle())
+    .buttonStyle(RepositoryCardStyle())
   }
 }
 
-private struct ProjectCardStyle: ButtonStyle {
+private struct RepositoryCardStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View { Card(configuration: configuration) }
 
   private struct Card: View {

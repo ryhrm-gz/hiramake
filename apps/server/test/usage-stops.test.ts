@@ -34,7 +34,7 @@ const running = (threadId: string, delegatedBy?: string): ReadonlyArray<AppEvent
   {
     _tag: "ThreadStarted",
     threadId,
-    projectId: "p",
+    repositoryId: "p",
     provider: "claude",
     cwd: "/code",
     ...(delegatedBy === undefined ? {} : { delegatedBy }),
@@ -92,7 +92,7 @@ const run = (
     const store = yield* EventStore;
     const stops = yield* UsageStops;
     const append = (...events: ReadonlyArray<AppEvent>) => Effect.forEach(events, (event) => store.append(event), { discard: true });
-    yield* append({ _tag: "ProjectAdded", projectId: "p", cwd: "/code" }, ...running("t"));
+    yield* append({ _tag: "RepositoryAdded", repositoryId: "p", cwd: "/code" }, ...running("t"));
     const thread = Effect.map(store.workspace, ({ threads }) => threads.get("t")!);
     yield* body({ told, interrupted, plan, stops, append, thread });
   }).pipe(

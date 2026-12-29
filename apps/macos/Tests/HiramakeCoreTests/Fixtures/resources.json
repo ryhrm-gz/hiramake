@@ -4,17 +4,17 @@
       {
         "path": "/code/app",
         "label": "main",
-        "project": "app"
+        "repository": "app"
       },
       {
         "path": "/wt/search",
         "label": "検索を追加",
-        "project": "app"
+        "repository": "app"
       },
       {
         "path": "/wt/quiet",
         "label": "quiet",
-        "project": "app"
+        "repository": "app"
       }
     ],
     "threads": [

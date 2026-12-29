@@ -11,23 +11,23 @@ const OUTPUT_GRACE = "1 second";
 /** How long a command that is stopped may take to end before it is killed. */
 const FORCE_KILL_AFTER_MS = 3_000;
 
-/** Shell argv prefix (e.g. `["/bin/sh", "-c"]`) that a project's commands run with; defaults to the user's login shell. */
+/** Shell argv prefix (e.g. `["/bin/sh", "-c"]`) that a repository's commands run with; defaults to the user's login shell. */
 export const WorktreeShell = Context.Reference<ReadonlyArray<string> | undefined>("hiramake/server/WorktreeShell", {
   defaultValue: () => undefined,
 });
 
-/** Where a project's command runs. */
+/** Where a repository's command runs. */
 interface CommandPlace {
-  readonly projectCwd: string;
-  /** The worktree's folder, or the project's own. */
+  readonly repositoryCwd: string;
+  /** The worktree's folder, or the repository's own. */
   readonly path: string;
-  /** Null while the project's folder has none checked out. */
+  /** Null while the repository's folder has none checked out. */
   readonly branch: string | null;
 }
 
-/** What each of a project's commands finds in its environment. */
-export const placeVariables = ({ projectCwd, path, branch }: CommandPlace) => ({
-  HIRAMAKE_PROJECT_DIR: projectCwd,
+/** What each of a repository's commands finds in its environment. */
+export const placeVariables = ({ repositoryCwd, path, branch }: CommandPlace) => ({
+  HIRAMAKE_REPO_DIR: repositoryCwd,
   HIRAMAKE_WORKTREE_DIR: path,
   HIRAMAKE_WORKTREE_BRANCH: branch ?? "",
 });
@@ -48,7 +48,7 @@ export interface CommandOutcome {
   readonly error: string | null;
 }
 
-/** Makes what runs a command of a project to its end. With all it has started, it is stopped after `limit`, or when interrupted. */
+/** Makes what runs a command of a repository to its end. With all it has started, it is stopped after `limit`, or when interrupted. */
 export const makeCommandRunner = Effect.gen(function* () {
   const shellConfig = yield* WorktreeShell;
 

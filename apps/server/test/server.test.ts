@@ -15,14 +15,14 @@ import {
   type EffortLevel,
   MAX_ATTACHMENT_BYTES,
   type PermissionMode,
-  projectName,
+  repositoryName,
 } from "@hiramake/protocol";
 import { AttachmentStore } from "../src/store/AttachmentStore";
 import * as Database from "../src/store/Database";
 import { EventStore } from "../src/store/EventStore";
 import { ProviderService, ThreadIdleTimeout } from "../src/providers/ProviderService";
 import { makeClaudeCli } from "../src/providers/ClaudeCli";
-import { projectMarkerFile, WorktreeNameGenerator } from "../src/projects/WorktreeService";
+import { repositoryMarkerFile, WorktreeNameGenerator } from "../src/repositories/WorktreeService";
 import { openEvents } from "./events";
 import { commit, commitFile, git, initRepo } from "./repo";
 import { testServer } from "./server";
@@ -245,7 +245,7 @@ test("thread round trip over HTTP and SSE", async () => {
     expect(yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStarted"))).toEqual({
       _tag: "ThreadStarted",
       threadId,
-      projectId: expect.any(String),
+      repositoryId: expect.any(String),
       provider: "claude",
       cwd: "/tmp",
       permissionMode: "bypassPermissions",
@@ -283,7 +283,7 @@ test("thread round trip over HTTP and SSE", async () => {
       "ToolCompleted",
       "TurnCompleted",
     ]);
-    // 1 is the folder added as a project
+    // 1 is the repository that was added
     expect(feed.events.map((s) => s.seq)).toEqual(tags.map((_, i) => i + 2));
 
     // a client that connects again asks for what comes after the last it got
@@ -818,11 +818,11 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
     // Phase 1: write an incomplete mid-turn log directly to SQLite (simulating SIGKILL)
     await Effect.gen(function* () {
       const store = yield* EventStore;
-      yield* store.append({ _tag: "ProjectAdded", projectId: "p1", cwd: "/tmp/recover" });
+      yield* store.append({ _tag: "RepositoryAdded", repositoryId: "p1", cwd: "/tmp/recover" });
       yield* store.append({
         _tag: "ThreadStarted",
         threadId: crashedThreadId,
-        projectId: "p1",
+        repositoryId: "p1",
         provider: "claude",
         cwd: "/tmp/recover",
         model: "claude-opus-4-5",
@@ -1167,21 +1167,21 @@ const makeRepo = (path: string) => {
   return path;
 };
 
-test("a folder whose name ends in a space or a backslash can be a project", async () => {
+test("a folder whose name ends in a space or a backslash can be a repository", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-names-test-"));
   try {
     const cwds = ["repo ", "repo\\"].map((name) => makeRepo(join(dir, name)));
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
-      for (const cwd of cwds) expect((yield* client.addProject({ payload: { cwd } })).cwd).toBe(cwd);
+      for (const cwd of cwds) expect((yield* client.addRepository({ payload: { cwd } })).cwd).toBe(cwd);
     }).pipe(Effect.scoped, Effect.provide(testServer({ query: fakeQuery })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("projects endpoints manage normalized folders, the events of them, none for a thread, and SQLite persistence", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "hiramake-project-test-"));
+test("repositories endpoints manage normalized folders, the events of them, none for a thread, and SQLite persistence", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-repository-test-"));
   const dbPath = join(dir, "state.sqlite");
   const projA = makeRepo(join(dir, "proj-a"));
   const projB = join(dir, "proj-b");
@@ -1194,72 +1194,79 @@ test("projects endpoints manage normalized folders, the events of them, none for
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
       const globalFeed = yield* openEvents(`${base}/events`);
 
-      const invalidAdd = yield* Effect.flip(client.addProject({ payload: { cwd: "   " } }));
-      expect(invalidAdd._tag).toBe("InvalidProjectPath");
+      const invalidAdd = yield* Effect.flip(client.addRepository({ payload: { cwd: "   " } }));
+      expect(invalidAdd._tag).toBe("InvalidRepositoryPath");
 
-      const missing = yield* Effect.flip(client.addProject({ payload: { cwd: join(dir, "missing"), initGit: true } }));
-      expect(missing._tag).toBe("InvalidProjectPath");
+      const missing = yield* Effect.flip(
+        client.addRepository({ payload: { cwd: join(dir, "missing"), initGit: true } }),
+      );
+      expect(missing._tag).toBe("InvalidRepositoryPath");
 
-      const added1 = yield* client.addProject({ payload: { cwd: `${projA}/` } });
+      const added1 = yield* client.addRepository({ payload: { cwd: `${projA}/` } });
       expect(added1).toEqual({ cwd: projA, seq: 1 });
-      const addedEv = yield* Effect.promise(() => globalFeed.waitFor((e) => e._tag === "ProjectAdded"));
+      const addedEv = yield* Effect.promise(() => globalFeed.waitFor((e) => e._tag === "RepositoryAdded"));
       // The checked-out branch travels with the event
-      expect(addedEv).toEqual({ _tag: "ProjectAdded", projectId: expect.any(String), cwd: projA, branch: "main" });
+      expect(addedEv).toEqual({
+        _tag: "RepositoryAdded",
+        repositoryId: expect.any(String),
+        cwd: projA,
+        branch: "main",
+      });
 
       // Idempotent add returns existing seq and does not append a duplicate event
-      const addedDup = yield* client.addProject({ payload: { cwd: projA } });
+      const addedDup = yield* client.addRepository({ payload: { cwd: projA } });
       expect(addedDup).toEqual({ cwd: projA, seq: 1 });
 
       const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: `${projB}/` } });
       const threadFeed = yield* openEvents(`${base}/events?threadId=${threadId}`);
       yield* Effect.promise(() => threadFeed.waitFor((e) => e._tag === "ThreadStarted"));
 
-      const addedC = yield* client.addProject({ payload: { cwd: projC } });
+      const addedC = yield* client.addRepository({ payload: { cwd: projC } });
       expect(addedC.cwd).toBe(projC);
-      yield* Effect.promise(() => globalFeed.waitFor((e) => e._tag === "ProjectAdded" && e.cwd === projC));
+      yield* Effect.promise(() => globalFeed.waitFor((e) => e._tag === "RepositoryAdded" && e.cwd === projC));
 
-      // The folder a thread was started in (proj-b) was added as a project too, and can be removed
-      const isProjB = (e: AppEvent): e is Extract<AppEvent, { _tag: "ProjectAdded" }> =>
-        e._tag === "ProjectAdded" && e.cwd === projB;
-      const { projectId } = yield* Effect.promise(() => globalFeed.waitFor(isProjB));
-      const isRemoved = (e: AppEvent) => e._tag === "ProjectRemoved" && e.projectId === projectId;
-      yield* client.removeProject({ query: { cwd: projB } });
+      // The folder a thread was started in (proj-b) was added as a repository too, and can be removed
+      const isProjB = (e: AppEvent): e is Extract<AppEvent, { _tag: "RepositoryAdded" }> =>
+        e._tag === "RepositoryAdded" && e.cwd === projB;
+      const { repositoryId } = yield* Effect.promise(() => globalFeed.waitFor(isProjB));
+      const isRemoved = (e: AppEvent) => e._tag === "RepositoryRemoved" && e.repositoryId === repositoryId;
+      yield* client.removeRepository({ query: { cwd: projB } });
       yield* Effect.promise(() => globalFeed.waitFor(isRemoved));
 
       // Missing / invalid remove errors
-      const missingRemove = yield* Effect.flip(client.removeProject({ query: { cwd: projB } }));
-      expect(missingRemove._tag).toBe("ProjectNotFound");
-      const invalidRemove = yield* Effect.flip(client.removeProject({ query: { cwd: "  " } }));
-      expect(invalidRemove._tag).toBe("InvalidProjectPath");
+      const missingRemove = yield* Effect.flip(client.removeRepository({ query: { cwd: projB } }));
+      expect(missingRemove._tag).toBe("RepositoryNotFound");
+      const invalidRemove = yield* Effect.flip(client.removeRepository({ query: { cwd: "  " } }));
+      expect(invalidRemove._tag).toBe("InvalidRepositoryPath");
 
-      // A thread's events saw only ThreadStarted, never ProjectAdded/ProjectRemoved
+      // A thread's events saw only ThreadStarted, never RepositoryAdded/RepositoryRemoved
       expect(threadFeed.events.map((s) => s.event._tag)).toEqual(["ThreadStarted"]);
-      expect(globalFeed.events.filter((s) => s.event._tag === "ProjectAdded")).toHaveLength(3);
+      expect(globalFeed.events.filter((s) => s.event._tag === "RepositoryAdded")).toHaveLength(3);
 
-      // It is the same project when a thread is started there again
+      // It is the same repository when a thread is started there again
       const since = globalFeed.events.length;
       yield* client.startThread({ payload: { provider: "claude", cwd: projB } });
-      expect(yield* Effect.promise(() => globalFeed.waitFor(isProjB, since))).toMatchObject({ projectId });
+      expect(yield* Effect.promise(() => globalFeed.waitFor(isProjB, since))).toMatchObject({ repositoryId });
       expect(yield* Effect.promise(() => globalFeed.waitFor((e) => e._tag === "ThreadStarted", since))).toMatchObject({
-        projectId,
+        repositoryId,
       });
-      yield* client.removeProject({ query: { cwd: projB } });
+      yield* client.removeRepository({ query: { cwd: projB } });
     }).pipe(Effect.scoped, Effect.provide(testServer({ query: fakeQuery, db: dbPath })), Effect.runPromise);
 
-    // Phase 2: restart against same SQLite file and verify persisted projects
+    // Phase 2: restart against same SQLite file and verify persisted repositories
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
 
       // proj-a survived restart with its original seq=1
-      const persisted = yield* client.addProject({ payload: { cwd: projA } });
+      const persisted = yield* client.addRepository({ payload: { cwd: projA } });
       expect(persisted).toEqual({ cwd: projA, seq: 1 });
 
       // proj-b was removed before restart so removing it again fails with 404
-      const removedBeforeRestart = yield* Effect.flip(client.removeProject({ query: { cwd: projB } }));
-      expect(removedBeforeRestart._tag).toBe("ProjectNotFound");
+      const removedBeforeRestart = yield* Effect.flip(client.removeRepository({ query: { cwd: projB } }));
+      expect(removedBeforeRestart._tag).toBe("RepositoryNotFound");
 
       // proj-c survived restart and can now be removed
-      yield* client.removeProject({ query: { cwd: projC } });
+      yield* client.removeRepository({ query: { cwd: projC } });
     }).pipe(Effect.scoped, Effect.provide(testServer({ query: fakeQuery, db: dbPath })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -1278,19 +1285,19 @@ test("a folder without git becomes a repository only when asked, and keeps its f
 
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
-      const refused = (cwd: string) => Effect.flip(client.addProject({ payload: { cwd } }));
-      expect(yield* refused(plain)).toMatchObject({ _tag: "ProjectNeedsGit", cwd: plain, outerRepository: null });
-      expect(yield* refused(inner)).toMatchObject({ _tag: "ProjectNeedsGit", cwd: inner, outerRepository: outer });
+      const refused = (cwd: string) => Effect.flip(client.addRepository({ payload: { cwd } }));
+      expect(yield* refused(plain)).toMatchObject({ _tag: "RepositoryNeedsGit", cwd: plain, outerRepository: null });
+      expect(yield* refused(inner)).toMatchObject({ _tag: "RepositoryNeedsGit", cwd: inner, outerRepository: outer });
       expect(existsSync(join(plain, ".git"))).toBe(false);
 
-      expect((yield* client.addProject({ payload: { cwd: plain, initGit: true } })).cwd).toBe(plain);
+      expect((yield* client.addRepository({ payload: { cwd: plain, initGit: true } })).cwd).toBe(plain);
       expect(git(plain, "status", "--porcelain")).toBe("?? notes.txt");
       // There is a commit for a worktree to start from.
-      const worktree = yield* client.createWorktree({ payload: { projectCwd: plain } });
+      const worktree = yield* client.createWorktree({ payload: { repositoryCwd: plain } });
       expect(existsSync(worktree.path)).toBe(true);
 
       // A repository stays as it is.
-      yield* client.addProject({ payload: { cwd: outer, initGit: true } });
+      yield* client.addRepository({ payload: { cwd: outer, initGit: true } });
       expect(git(outer, "log", "--format=%s")).toBe("init");
     }).pipe(
       Effect.scoped,
@@ -1302,32 +1309,36 @@ test("a folder without git becomes a repository only when asked, and keeps its f
   }
 });
 
-test("renameProject gives a project another name, which it keeps when it is removed and added again", async () => {
+test("renameRepository gives a repository another name, which it keeps when it is removed and added again", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-rename-test-"));
   try {
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
       const cwd = join(dir, "app");
-      yield* client.createProject({ payload: { cwd } });
+      yield* client.createRepository({ payload: { cwd } });
       const names = client
-        .listProjects()
-        .pipe(Effect.map(({ projects }) => projects.map((project) => [project.name, projectName(project)])));
+        .listRepositories()
+        .pipe(
+          Effect.map(({ repositories }) =>
+            repositories.map((repository) => [repository.name, repositoryName(repository)]),
+          ),
+        );
       expect(yield* names).toEqual([[null, "app"]]);
 
-      yield* client.renameProject({ payload: { cwd, name: "  私の \n アプリ " } });
+      yield* client.renameRepository({ payload: { cwd, name: "  私の \n アプリ " } });
       expect(yield* names).toEqual([["私の アプリ", "私の アプリ"]]);
       expect(existsSync(cwd)).toBe(true);
-      yield* client.removeProject({ query: { cwd } });
-      expect(yield* Effect.flip(client.renameProject({ payload: { cwd, name: "x" } }))).toMatchObject({
-        _tag: "ProjectNotFound",
+      yield* client.removeRepository({ query: { cwd } });
+      expect(yield* Effect.flip(client.renameRepository({ payload: { cwd, name: "x" } }))).toMatchObject({
+        _tag: "RepositoryNotFound",
       });
-      yield* client.addProject({ payload: { cwd } });
+      yield* client.addRepository({ payload: { cwd } });
       expect(yield* names).toEqual([["私の アプリ", "私の アプリ"]]);
 
       // Its folder's name is none of its own, nor is a blank one.
       for (const name of ["app", " "]) {
-        yield* client.renameProject({ payload: { cwd, name: "Other" } });
-        yield* client.renameProject({ payload: { cwd, name } });
+        yield* client.renameRepository({ payload: { cwd, name: "Other" } });
+        yield* client.renameRepository({ payload: { cwd, name } });
         expect(yield* names).toEqual([[null, "app"]]);
       }
     }).pipe(Effect.scoped, Effect.provide(testServer({ query: fakeQuery })), Effect.runPromise);
@@ -1336,39 +1347,39 @@ test("renameProject gives a project another name, which it keeps when it is remo
   }
 });
 
-test("createProject makes a folder with a repository, and touches nothing that is there", async () => {
+test("createRepository makes a folder with a repository, and touches nothing that is there", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-create-test-"));
   try {
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
-      const cwd = join(dir, "新しい project");
-      expect((yield* client.createProject({ payload: { cwd } })).cwd).toBe(cwd);
+      const cwd = join(dir, "新しい repository");
+      expect((yield* client.createRepository({ payload: { cwd } })).cwd).toBe(cwd);
       expect(git(cwd, "log", "--format=%s")).toBe("Initial commit");
-      expect((yield* client.listProjects()).projects.map((project) => project.cwd)).toEqual([cwd]);
+      expect((yield* client.listRepositories()).repositories.map((repository) => repository.cwd)).toEqual([cwd]);
 
-      const again = yield* Effect.flip(client.createProject({ payload: { cwd } }));
-      expect(again).toMatchObject({ _tag: "ProjectFolderExists", cwd });
+      const again = yield* Effect.flip(client.createRepository({ payload: { cwd } }));
+      expect(again).toMatchObject({ _tag: "RepositoryFolderExists", cwd });
       expect(existsSync(join(cwd, ".git"))).toBe(true);
 
-      const nowhere = yield* Effect.flip(client.createProject({ payload: { cwd: join(dir, "missing", "new") } }));
-      expect(nowhere._tag).toBe("ProjectSetupFailed");
-      const blank = yield* Effect.flip(client.createProject({ payload: { cwd: "  " } }));
-      expect(blank._tag).toBe("InvalidProjectPath");
+      const nowhere = yield* Effect.flip(client.createRepository({ payload: { cwd: join(dir, "missing", "new") } }));
+      expect(nowhere._tag).toBe("RepositorySetupFailed");
+      const blank = yield* Effect.flip(client.createRepository({ payload: { cwd: "  " } }));
+      expect(blank._tag).toBe("InvalidRepositoryPath");
     }).pipe(Effect.scoped, Effect.provide(testServer({ query: fakeQuery })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("changeProjectIcon takes a character or a small PNG, which the project keeps when it is added again", async () => {
+test("changeRepositoryIcon takes a character or a small PNG, which the repository keeps when it is added again", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-icon-test-"));
   try {
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
       const cwd = join(dir, "app");
-      yield* client.createProject({ payload: { cwd } });
-      const icon = client.listProjects().pipe(Effect.map(({ projects }) => projects[0]?.icon));
-      const change = (icon: string | null) => client.changeProjectIcon({ payload: { cwd, icon } });
+      yield* client.createRepository({ payload: { cwd } });
+      const icon = client.listRepositories().pipe(Effect.map(({ repositories }) => repositories[0]?.icon));
+      const change = (icon: string | null) => client.changeRepositoryIcon({ payload: { cwd, icon } });
       expect(yield* icon).toBeNull();
 
       const pngUrl = (bytes: ReadonlyArray<number>) =>
@@ -1379,11 +1390,11 @@ test("changeProjectIcon takes a character or a small PNG, which the project keep
       }
       const large = pngUrl(new Array<number>(80_000).fill(0));
       for (const invalid of ["", " ", "🚀🚀", "app", "data:image/png;base64,AAAA", "data:text/html,x", large]) {
-        expect(yield* Effect.flip(change(invalid))).toMatchObject({ _tag: "InvalidProjectIcon" });
+        expect(yield* Effect.flip(change(invalid))).toMatchObject({ _tag: "InvalidRepositoryIcon" });
       }
-      yield* client.removeProject({ query: { cwd } });
-      expect(yield* Effect.flip(change("🚀"))).toMatchObject({ _tag: "ProjectNotFound" });
-      yield* client.addProject({ payload: { cwd } });
+      yield* client.removeRepository({ query: { cwd } });
+      expect(yield* Effect.flip(change("🚀"))).toMatchObject({ _tag: "RepositoryNotFound" });
+      yield* client.addRepository({ payload: { cwd } });
       expect(yield* icon).toBe(pngUrl([1, 2, 3]));
       yield* change(null);
       expect(yield* icon).toBeNull();
@@ -1393,7 +1404,7 @@ test("changeProjectIcon takes a character or a small PNG, which the project keep
   }
 });
 
-test("createWorktree lays out <root>/<project>/<worktree>, separates same-named projects, and follows the worktree root setting", async () => {
+test("createWorktree lays out <root>/<repository>/<worktree>, separates same-named repositories, and follows the worktree root setting", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-worktree-test-"));
   const root = join(dir, "worktrees");
   const repoA = makeRepo(join(dir, "work", "app"));
@@ -1408,26 +1419,26 @@ test("createWorktree lays out <root>/<project>/<worktree>, separates same-named 
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
       const feed = yield* openEvents(`${base}/events`);
 
-      const notAdded = yield* Effect.flip(client.createWorktree({ payload: { projectCwd: repoA } }));
-      expect(notAdded._tag).toBe("ProjectNotFound");
+      const notAdded = yield* Effect.flip(client.createWorktree({ payload: { repositoryCwd: repoA } }));
+      expect(notAdded._tag).toBe("RepositoryNotFound");
 
-      yield* client.addProject({ payload: { cwd: repoA } });
-      yield* client.addProject({ payload: { cwd: repoB } });
+      yield* client.addRepository({ payload: { cwd: repoA } });
+      yield* client.addRepository({ payload: { cwd: repoB } });
 
-      const wt1 = yield* client.createWorktree({ payload: { projectCwd: repoA } });
+      const wt1 = yield* client.createWorktree({ payload: { repositoryCwd: repoA } });
       expect(wt1.branch).toBe("wt-1");
       expect(wt1.path).toBe(join(root, "app", "wt-1"));
       expect(existsSync(join(wt1.path, ".git"))).toBe(true);
       expect(git(wt1.path, "symbolic-ref", "--short", "HEAD")).toBe("wt-1");
-      expect(readFileSync(join(root, "app", projectMarkerFile), "utf8").trim()).toBe(repoA);
+      expect(readFileSync(join(root, "app", repositoryMarkerFile), "utf8").trim()).toBe(repoA);
 
-      // A second project with the same folder name gets its own folder
-      const wt2 = yield* client.createWorktree({ payload: { projectCwd: repoB } });
+      // A second repository with the same folder name gets its own folder
+      const wt2 = yield* client.createWorktree({ payload: { repositoryCwd: repoB } });
       expect(wt2.path).toBe(join(root, "app-2", "wt-2"));
-      expect(readFileSync(join(root, "app-2", projectMarkerFile), "utf8").trim()).toBe(repoB);
+      expect(readFileSync(join(root, "app-2", repositoryMarkerFile), "utf8").trim()).toBe(repoB);
 
-      // The first project keeps using its folder
-      const wt3 = yield* client.createWorktree({ payload: { projectCwd: repoA } });
+      // The first repository keeps using its folder
+      const wt3 = yield* client.createWorktree({ payload: { repositoryCwd: repoA } });
       expect(wt3.path).toBe(join(root, "app", "wt-3"));
 
       const created = yield* Effect.promise(() =>
@@ -1436,15 +1447,15 @@ test("createWorktree lays out <root>/<project>/<worktree>, separates same-named 
       expect(created).toEqual({
         _tag: "WorktreeCreated",
         worktreeId: expect.any(String),
-        projectId: expect.any(String),
+        repositoryId: expect.any(String),
         path: wt3.path,
         branch: "wt-3",
       });
 
-      // A thread in a worktree belongs to the worktree's project, not to a project of its own
+      // A thread in a worktree belongs to the worktree's repository, not to a repository of its own
       yield* client.startThread({ payload: { provider: "claude", cwd: wt1.path } });
-      const notProject = yield* Effect.flip(client.removeProject({ query: { cwd: wt1.path } }));
-      expect(notProject._tag).toBe("ProjectNotFound");
+      const notRepository = yield* Effect.flip(client.removeRepository({ query: { cwd: wt1.path } }));
+      expect(notRepository._tag).toBe("RepositoryNotFound");
 
       // Settings: relative paths are rejected, `~` expands, a new root takes effect for the next worktree
       const invalid = yield* Effect.flip(client.updateSettings({ payload: { worktreeRoot: "relative/dir" } }));
@@ -1460,12 +1471,12 @@ test("createWorktree lays out <root>/<project>/<worktree>, separates same-named 
       });
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SettingsUpdated" && e.worktreeRoot === otherRoot));
 
-      const wt4 = yield* client.createWorktree({ payload: { projectCwd: repoA } });
+      const wt4 = yield* client.createWorktree({ payload: { repositoryCwd: repoA } });
       expect(wt4).toMatchObject({ branch: "wt-4", path: join(otherRoot, "app", "wt-4") });
 
       expect(yield* client.getSettings()).toEqual({ settings: updated.settings });
-      const { projects } = yield* client.listProjects();
-      expect(projects.map(({ cwd }) => cwd)).toEqual([repoA, repoB]);
+      const { repositories } = yield* client.listRepositories();
+      expect(repositories.map(({ cwd }) => cwd)).toEqual([repoA, repoB]);
 
       // An empty value goes back to the default root
       const reset = yield* client.updateSettings({ payload: { worktreeRoot: "  " } });
@@ -1496,19 +1507,19 @@ test("removeWorktree deletes its threads and branch when the settings are on, ke
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
       const feed = yield* openEvents(`${base}/events`);
 
-      yield* client.addProject({ payload: { cwd: repo } });
-      const wtA = yield* client.createWorktree({ payload: { projectCwd: repo } });
-      const wtB = yield* client.createWorktree({ payload: { projectCwd: repo } });
-      const wtC = yield* client.createWorktree({ payload: { projectCwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
+      const wtA = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
+      const wtB = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
+      const wtC = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
 
       yield* client.updateSettings({ payload: { deleteThreadsWithWorktree: true } });
 
-      // A running session in wt-a, uncommitted work in it, and a thread in the project folder
+      // A running session in wt-a, uncommitted work in it, and a thread in the repository folder
       const { threadId: threadA } = yield* client.startThread({ payload: { provider: "claude", cwd: wtA.path } });
       const { threadId: threadRoot } = yield* client.startThread({ payload: { provider: "claude", cwd: repo } });
       writeFileSync(join(wtA.path, "dirty.txt"), "uncommitted");
 
-      // The project folder itself is not a removable worktree
+      // The repository folder itself is not a removable worktree
       const rootRemove = yield* Effect.flip(client.removeWorktree({ query: { path: repo } }));
       expect(rootRemove._tag).toBe("WorktreeNotFound");
 
@@ -1552,7 +1563,7 @@ test("removeWorktree deletes its threads and branch when the settings are on, ke
       expect(archived._tag).toBe("ThreadArchived");
 
       // A folder deleted outside the app is still removed cleanly. Its branch, now checked out
-      // in the project folder, can't be deleted: that is reported, and the worktree is gone anyway.
+      // in the repository folder, can't be deleted: that is reported, and the worktree is gone anyway.
       yield* client.updateSettings({ payload: { deleteBranchWithWorktree: true } });
       rmSync(wtC.path, { recursive: true, force: true });
       git(repo, "worktree", "prune");
@@ -1853,8 +1864,8 @@ test("setModel and setEffort update an active thread, are refused in a running t
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
       expect(calls[1]).toMatchObject({ model: "haiku", effort: "max" });
 
-      yield* client.addProject({ payload: { cwd: repo } });
-      const wt = yield* client.createWorktree({ payload: { projectCwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
+      const wt = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
       const { threadId: wtThread } = yield* client.startThread({ payload: { provider: "claude", cwd: wt.path } });
       yield* client.removeWorktree({ query: { path: wt.path } });
       for (const change of setBoth(wtThread, "sonnet", "low")) {
@@ -2014,7 +2025,7 @@ test("listProviderSkills offers the Claude skills a message can start with, read
     commands: {
       supported: ["clear", "review", "deploy"],
       skills: [
-        { name: "deploy", description: "Ship it (project)" },
+        { name: "deploy", description: "Ship it (repository)" },
         { name: "deploy", description: "Ship it (user)" },
         { name: "agent-only", description: "Not for people" },
         { name: "review", description: "Review the diff", builtin: true },
@@ -2029,7 +2040,7 @@ test("listProviderSkills offers the Claude skills a message can start with, read
       query: { cwd: "/tmp/repo" },
     });
     expect(skills).toEqual([
-      { name: "deploy", description: "Ship it (project)", builtin: false },
+      { name: "deploy", description: "Ship it (repository)", builtin: false },
       { name: "review", description: "Review the diff", builtin: true },
     ]);
     expect(calls).toEqual(["/tmp/repo"]);
@@ -2109,8 +2120,8 @@ test("files sent with a message reach Claude, show in the log, and go away with 
       expect(missing.status).toBe(404);
     }
 
-    yield* client.addProject({ payload: { cwd: repo } });
-    const { path: cwd } = yield* client.createWorktree({ payload: { projectCwd: repo } });
+    yield* client.addRepository({ payload: { cwd: repo } });
+    const { path: cwd } = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
     const { threadId } = yield* client.startThread({
       payload: { provider: "claude", cwd, initialMessage: { text: "look", attachmentIds: [image.id, page.id] } },
     });
@@ -2192,7 +2203,7 @@ test("a message needs text or files, and a missing file stops it before its thre
     });
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnStarted" && e.threadId === threadId));
     expect(feed.events.map(({ event }) => event).slice(0, 2)).toMatchObject([
-      { _tag: "ProjectAdded", cwd: "/tmp" },
+      { _tag: "RepositoryAdded", cwd: "/tmp" },
       { _tag: "ThreadStarted", threadId },
     ]);
   }).pipe(Effect.scoped, Effect.provide(testServer({ query: fakeQuery })), Effect.runPromise);
@@ -2212,8 +2223,14 @@ test("files uploaded a day ago for a message that was never sent are removed", a
       yield* sql`UPDATE attachments SET uploaded_at = '2026-01-01T00:00:00.000Z' WHERE ${sql.in("id", [sent, abandoned])}`;
 
       const events = yield* EventStore;
-      yield* events.append({ _tag: "ProjectAdded", projectId: "p1", cwd: "/tmp" });
-      yield* events.append({ _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp" });
+      yield* events.append({ _tag: "RepositoryAdded", repositoryId: "p1", cwd: "/tmp" });
+      yield* events.append({
+        _tag: "ThreadStarted",
+        threadId: "t1",
+        repositoryId: "p1",
+        provider: "claude",
+        cwd: "/tmp",
+      });
       const attachments = [{ id: sent, name: "sent", mimeType: "", size: 1 }];
       yield* events.append({ _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "", attachments });
       expect(yield* store.ofThread("t1")).toEqual([sent]);

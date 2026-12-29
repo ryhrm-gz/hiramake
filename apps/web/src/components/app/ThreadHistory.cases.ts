@@ -1,11 +1,11 @@
 import { DateTime } from "effect";
 import { Case } from "effect/ui/testing";
-import { makeProject, makeThread, makeWorkspace } from "../../fixtures/workspace";
-import { worktreesForProject } from "../../state/WorkspaceState";
+import { makeRepository, makeThread, makeWorkspace } from "../../fixtures/workspace";
+import { worktreesForRepository } from "../../state/WorkspaceState";
 import { buildThreadHistoryProps, ThreadHistory } from "./ThreadHistory";
 
 const cwd = "/Users/me/hiramake";
-const project = makeProject(cwd);
+const repository = makeRepository(cwd);
 
 /** Counted from now, as the history goes by the real clock. */
 const hoursAgo = (hours: number): string => DateTime.formatIso(DateTime.subtract(DateTime.nowUnsafe(), { hours }));
@@ -23,14 +23,14 @@ const threads = [
   makeThread({ title: "通知の音を選べるようにして", lastActiveAt: hoursAgo(24 * 16) }),
   makeThread({ title: "アイコンを描き直して", provider: "antigravity", lastActiveAt: hoursAgo(24 * 50) }),
   makeThread({ title: "最初の画面を作って", lastActiveAt: hoursAgo(24 * 400) }),
-].map((thread, i) => ({ ...thread, threadId: `t${i}`, projectId: cwd, cwd }));
+].map((thread, i) => ({ ...thread, threadId: `t${i}`, repositoryId: cwd, cwd }));
 
 const props = (shown: ReadonlyArray<(typeof threads)[number]>) => {
   const workspace = makeWorkspace({
-    projects: new Map([[cwd, project]]),
+    repositories: new Map([[cwd, repository]]),
     threads: new Map(shown.map((thread) => [thread.threadId, thread])),
   });
-  return buildThreadHistoryProps(workspace, worktreesForProject(workspace, project)[0]!, {
+  return buildThreadHistoryProps(workspace, worktreesForRepository(workspace, repository)[0]!, {
     shownThreadId: "t2",
     canDelete: true,
     watchedThreads: [],

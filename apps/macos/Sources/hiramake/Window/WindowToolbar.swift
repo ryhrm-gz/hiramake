@@ -2,7 +2,7 @@ import AppKit
 import HiramakeCore
 import SwiftUI
 
-/// The window's toolbar: the sidebar's button above the sidebar, the tabs, and at the end the button for the project's
+/// The window's toolbar: the sidebar's button above the sidebar, the tabs, and at the end the button for the repository's
 /// run commands.
 @MainActor
 final class WindowToolbar: NSObject, NSToolbarDelegate {

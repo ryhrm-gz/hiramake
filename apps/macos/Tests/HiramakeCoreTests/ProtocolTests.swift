@@ -18,7 +18,7 @@ private struct Fixture: Decodable {
   let providers: [ProviderKind: Provider]
   let prompts: [Prompt: PromptLayout]
   let catalog: Catalog
-  let projects: [Project]
+  let repositories: [Repository]
   let before: ServerSettings
   let after: ServerSettings
 
@@ -95,17 +95,17 @@ private let changes: [SettingsChange] = [
   }
 }
 
-@Test func projectsAndModelsAreRead() throws {
+@Test func repositoriesAndModelsAreRead() throws {
   let fixture = try JSONDecoder().decode(Fixture.self, from: Fixture.data)
-  let commands = ProjectCommands(
+  let commands = RepositoryCommands(
     setup: "bun install", runs: [RunCommand(runId: "r1", name: "Dev", command: "bun dev")],
     teardown: "docker compose down")
   #expect(
-    fixture.projects == [
-      Project(projectId: "p1", cwd: "/code/app", commands: commands),
-      Project(projectId: "p2", cwd: "/code/site", givenName: "Website", commands: ProjectCommands()),
+    fixture.repositories == [
+      Repository(repositoryId: "p1", cwd: "/code/app", commands: commands),
+      Repository(repositoryId: "p2", cwd: "/code/site", givenName: "Website", commands: RepositoryCommands()),
     ])
-  #expect(fixture.projects.map(\.name) == ["app", "Website"])
+  #expect(fixture.repositories.map(\.name) == ["app", "Website"])
   let claude = try #require(fixture.catalog.providers.first)
   #expect(
     claude.permissionModes == [

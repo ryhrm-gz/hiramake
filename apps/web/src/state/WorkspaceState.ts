@@ -10,8 +10,8 @@ import {
   isEffortLevel,
   normalizeCwd,
   placeAt,
-  projectName,
-  type ProjectState,
+  repositoryName,
+  type RepositoryState,
   type ProviderCatalogEntry,
   type ProviderKind,
   type ProviderModel,
@@ -22,14 +22,14 @@ import {
 } from "@hiramake/protocol";
 
 /**
- * One row under a project in the sidebar: the project folder itself (`worktreeId` is null)
+ * One row under a repository in the sidebar: the repository folder itself (`worktreeId` is null)
  * or a worktree created for it.
  */
 export interface WorktreeEntry {
-  readonly projectId: string;
+  readonly repositoryId: string;
   readonly worktreeId: string | null;
   readonly path: string;
-  readonly projectCwd: string;
+  readonly repositoryCwd: string;
   readonly branch: string | null;
   /** Only that of a worktree, and null until it has one. */
   readonly title: string | null;
@@ -49,61 +49,64 @@ export const tildePath = (path: string, homeDir: string | null): string => {
 export const orderedThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
   Array.from(workspace.threads.values()).sort((a, b) => b.createdSeq - a.createdSeq);
 
-const rootEntry = ({ projectId, cwd, branch }: ProjectState): WorktreeEntry => ({
-  projectId,
+const rootEntry = ({ repositoryId, cwd, branch }: RepositoryState): WorktreeEntry => ({
+  repositoryId,
   worktreeId: null,
   path: cwd,
-  projectCwd: cwd,
+  repositoryCwd: cwd,
   branch,
   title: null,
   setup: null,
 });
 
 const worktreeEntry = (
-  project: ProjectState,
+  repository: RepositoryState,
   { worktreeId, path, branch, title, setup }: WorktreeState,
 ): WorktreeEntry => ({
-  projectId: project.projectId,
+  repositoryId: repository.repositoryId,
   worktreeId,
   path,
-  projectCwd: project.cwd,
+  repositoryCwd: repository.cwd,
   branch,
   title,
   setup,
 });
 
-/** The project folder first, then its worktrees that still exist, newest first. */
-export const worktreesForProject = (workspace: WorkspaceState, project: ProjectState): ReadonlyArray<WorktreeEntry> => {
+/** The repository folder first, then its worktrees that still exist, newest first. */
+export const worktreesForRepository = (
+  workspace: WorkspaceState,
+  repository: RepositoryState,
+): ReadonlyArray<WorktreeEntry> => {
   const created = Array.from(workspace.worktrees.values())
-    .filter((wt) => wt.projectId === project.projectId && !wt.removed)
+    .filter((wt) => wt.repositoryId === repository.repositoryId && !wt.removed)
     .sort((a, b) => b.createdSeq - a.createdSeq)
-    .map((wt) => worktreeEntry(project, wt));
-  return [rootEntry(project), ...created];
+    .map((wt) => worktreeEntry(repository, wt));
+  return [rootEntry(repository), ...created];
 };
 
-/** The entry at `path`, if it is a project folder or a worktree of a project that is still added. */
+/** The entry at `path`, if it is a repository folder or a worktree of a repository that is still added. */
 export const findWorktree = (workspace: WorkspaceState, path: string): WorktreeEntry | undefined => {
   const place = placeAt(workspace, path);
   if (place === undefined) return undefined;
-  return place.worktree === null ? rootEntry(place.project) : worktreeEntry(place.project, place.worktree);
+  return place.worktree === null ? rootEntry(place.repository) : worktreeEntry(place.repository, place.worktree);
 };
 
-/** The folder of the project that a folder of the app is or was in. */
-export const projectCwdOf = (workspace: WorkspaceState, path: string): string | null => {
+/** The folder of the repository that a folder of the app is or was in. */
+export const repositoryCwdOf = (workspace: WorkspaceState, path: string): string | null => {
   const key = normalizeCwd(path);
   const worktree = Array.from(workspace.worktrees.values()).findLast((wt) => wt.path === key);
-  const project =
+  const repository =
     worktree === undefined
-      ? Array.from(workspace.projects.values()).find(({ cwd }) => cwd === key)
-      : workspace.projects.get(worktree.projectId);
-  return project?.cwd ?? null;
+      ? Array.from(workspace.repositories.values()).find(({ cwd }) => cwd === key)
+      : workspace.repositories.get(worktree.repositoryId);
+  return repository?.cwd ?? null;
 };
 
 /** Whether a worktree has no title yet, and its branch still the name it was created with. */
 export const isUnnamedWorktree = ({ path, branch, title, worktreeId }: WorktreeEntry): boolean =>
   worktreeId !== null && title === null && branch !== null && hasInitialBranch({ path, branch });
 
-/** The worktree's title, or its branch for one without, such as the project folder. */
+/** The worktree's title, or its branch for one without, such as the repository folder. */
 export const worktreeLabel = (entry: WorktreeEntry, language: Language = currentLanguage()): string =>
   isUnnamedWorktree(entry) ? t(language)("common.newWorktree") : (entry.title ?? entry.branch ?? basenameOf(entry.path));
 
@@ -111,7 +114,7 @@ export const worktreeLabel = (entry: WorktreeEntry, language: Language = current
 export const isThreadBeingNamed = ({ naming }: WorkspaceState, { threadId }: ThreadState): boolean =>
   naming.threadIds.includes(threadId);
 
-/** Whether a model is making a name for the branch of a worktree; null is the project's own folder. */
+/** Whether a model is making a name for the branch of a worktree; null is the repository's own folder. */
 export const isBranchBeingNamed = ({ naming }: WorkspaceState, worktreeId: string | null): boolean =>
   worktreeId !== null && naming.worktreeIds.includes(worktreeId);
 
@@ -122,8 +125,8 @@ export const isWorktreeBeingNamed = (workspace: WorkspaceState, entry: WorktreeE
   (isBranchBeingNamed(workspace, entry.worktreeId) ||
     threadsForWorktree(workspace, entry).some((thread) => isThreadBeingNamed(workspace, thread)));
 
-const isIn = (thread: ThreadState, { projectId, worktreeId }: WorktreeEntry): boolean =>
-  thread.projectId === projectId && thread.worktreeId === worktreeId;
+const isIn = (thread: ThreadState, { repositoryId, worktreeId }: WorktreeEntry): boolean =>
+  thread.repositoryId === repositoryId && thread.worktreeId === worktreeId;
 
 export const threadsForWorktree = (workspace: WorkspaceState, entry: WorktreeEntry): ReadonlyArray<ThreadState> =>
   orderedThreads(workspace).filter((thread) => isIn(thread, entry));
@@ -139,21 +142,21 @@ export const isAtWork = ({ status, delegates }: ThreadState): boolean => status 
 
 /** How many approvals the thread shows, with those that its delegates wait for. */
 export const pendingApprovalCount = (workspace: WorkspaceState, thread: ThreadState): number =>
-  projectPendingApprovalCount([thread, ...delegatesOf(workspace, thread)]);
+  repositoryPendingApprovalCount([thread, ...delegatesOf(workspace, thread)]);
 
-/** The entry a thread runs in, unless its project or worktree was removed. */
+/** The entry a thread runs in, unless its repository or worktree was removed. */
 export const worktreeOf = (workspace: WorkspaceState, thread: ThreadState): WorktreeEntry | undefined => {
-  const project = workspace.projects.get(thread.projectId);
-  if (project === undefined || project.removed) return undefined;
-  if (thread.worktreeId === null) return rootEntry(project);
+  const repository = workspace.repositories.get(thread.repositoryId);
+  if (repository === undefined || repository.removed) return undefined;
+  if (thread.worktreeId === null) return rootEntry(repository);
   const worktree = workspace.worktrees.get(thread.worktreeId);
-  return worktree === undefined || worktree.removed ? undefined : worktreeEntry(project, worktree);
+  return worktree === undefined || worktree.removed ? undefined : worktreeEntry(repository, worktree);
 };
 
-/** The removed worktree a thread was kept from, if its project is still added. */
+/** The removed worktree a thread was kept from, if its repository is still added. */
 export const archivedWorktreeOf = (workspace: WorkspaceState, thread: ThreadState): WorktreeState | undefined => {
   const worktree = thread.worktreeId === null ? undefined : workspace.worktrees.get(thread.worktreeId);
-  return worktree?.removed === true && workspace.projects.get(worktree.projectId)?.removed === false
+  return worktree?.removed === true && workspace.repositories.get(worktree.repositoryId)?.removed === false
     ? worktree
     : undefined;
 };
@@ -162,15 +165,15 @@ export const isThreadArchived = (workspace: WorkspaceState, thread: ThreadState)
   archivedWorktreeOf(workspace, thread) !== undefined;
 
 export const isThreadVisible = (workspace: WorkspaceState, thread: ThreadState): boolean =>
-  workspace.projects.get(thread.projectId)?.removed === false;
+  workspace.repositories.get(thread.repositoryId)?.removed === false;
 
 /** Those at work first, then the one that last was. */
 const byActivity = (a: ThreadState, b: ThreadState): number =>
   Number(isAtWork(b)) - Number(isAtWork(a)) || b.lastActiveAt.localeCompare(a.lastActiveAt);
 
 /**
- * The threads a worktree's history lists, by when they were last at work: its own, and for the project folder
- * also those kept from the project's removed worktrees. A delegate is only in the thread it works for.
+ * The threads a worktree's history lists, by when they were last at work: its own, and for the repository folder
+ * also those kept from the repository's removed worktrees. A delegate is only in the thread it works for.
  */
 export const historyForWorktree = (workspace: WorkspaceState, entry: WorktreeEntry): ReadonlyArray<ThreadState> =>
   orderedThreads(workspace)
@@ -178,13 +181,16 @@ export const historyForWorktree = (workspace: WorkspaceState, entry: WorktreeEnt
       (thread) =>
         thread.delegatedBy === null &&
         (isIn(thread, entry) ||
-          (entry.worktreeId === null && archivedWorktreeOf(workspace, thread)?.projectId === entry.projectId)),
+          (entry.worktreeId === null && archivedWorktreeOf(workspace, thread)?.repositoryId === entry.repositoryId)),
     )
     .sort(byActivity);
 
-/** Threads in the project folder and in every worktree of the project that still exists. */
-export const threadsForProject = (workspace: WorkspaceState, { projectId }: ProjectState): ReadonlyArray<ThreadState> =>
-  orderedThreads(workspace).filter((thread) => worktreeOf(workspace, thread)?.projectId === projectId);
+/** Threads in the repository folder and in every worktree of the repository that still exists. */
+export const threadsForRepository = (
+  workspace: WorkspaceState,
+  { repositoryId }: RepositoryState,
+): ReadonlyArray<ThreadState> =>
+  orderedThreads(workspace).filter((thread) => worktreeOf(workspace, thread)?.repositoryId === repositoryId);
 
 export const orderedVisibleThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
   orderedThreads(workspace).filter((thread) => isThreadVisible(workspace, thread));
@@ -199,16 +205,16 @@ export const runningGitAction = (workspace: WorkspaceState, path: string): GitAc
 export const threadTitle = (thread: ThreadState, language: Language = currentLanguage()): string =>
   thread.title ?? t(language)("common.newThread");
 
-export const projectDisambiguator = (
-  project: ProjectState,
-  allProjects: ReadonlyArray<ProjectState>,
+export const repositoryDisambiguator = (
+  repository: RepositoryState,
+  allRepositories: ReadonlyArray<RepositoryState>,
 ): string | null => {
-  const name = projectName(project);
-  const hasDuplicate = allProjects.some((other) => other.cwd !== project.cwd && projectName(other) === name);
-  return hasDuplicate ? project.cwd : null;
+  const name = repositoryName(repository);
+  const hasDuplicate = allRepositories.some((other) => other.cwd !== repository.cwd && repositoryName(other) === name);
+  return hasDuplicate ? repository.cwd : null;
 };
 
-export const projectPendingApprovalCount = (threads: ReadonlyArray<ThreadState>): number =>
+export const repositoryPendingApprovalCount = (threads: ReadonlyArray<ThreadState>): number =>
   threads.reduce((total, thread) => total + thread.pendingApprovals.length, 0);
 
 /** How many of the threads have ended a turn that the user has not seen. `watched` is the one before them now. */

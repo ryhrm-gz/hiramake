@@ -18,7 +18,7 @@ import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import { makePane, makePanes, newThreadTab, threadTab } from "../../src/fixtures/panes";
 import {
-  makeProject,
+  makeRepository,
   makeThread,
   makeWorkspace,
   makeWorktree,
@@ -33,7 +33,7 @@ import { noOpenTabs, type OpenTabs } from "../../src/state/OpenTabs";
 import { emptyDraft } from "../../src/components/thread/lib/composerDraft";
 import { act, typed } from "../composer";
 import { withSaved } from "../globals";
-import { unusedGitLayers, unusedProjectLayers, unusedTerminalLayers } from "./lib/layers";
+import { unusedGitLayers, unusedRepositoryLayers, unusedTerminalLayers } from "./lib/layers";
 import { childProps, paneKey, paneState, pickTool, shownPaneIds, tabKeys, worktreeChildren } from "./lib/scene";
 
 /** What is saved of one pane with `tabs`. */
@@ -55,7 +55,7 @@ test("App deletes a thread from the history once confirmed, closing its tab firs
   const other = makeThread({ threadId: "t-other", cwd, createdSeq: 2, title: "Other task" });
   const workspace = makeWorkspace({
     lastSeq: 3,
-    projects: new Map([[cwd, makeProject(cwd)]]),
+    repositories: new Map([[cwd, makeRepository(cwd)]]),
     threads: new Map([
       [running.threadId, running],
       [other.threadId, other],
@@ -104,7 +104,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
   const rootThread = makeThread({ threadId: "t-root", cwd: "/Users/me/hiramake", createdSeq: 3, title: "Root work" });
   const old = makeThread({
     threadId: "t-old",
-    projectId: "/Users/me/hiramake",
+    repositoryId: "/Users/me/hiramake",
     worktreeId: "/Users/me/wt/feat",
     cwd: "/Users/me/wt/feat",
     createdSeq: 4,
@@ -112,7 +112,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
   });
   const recent = makeThread({
     threadId: "t-recent",
-    projectId: "/Users/me/hiramake",
+    repositoryId: "/Users/me/hiramake",
     worktreeId: "/Users/me/wt/feat",
     cwd: "/Users/me/wt/feat",
     createdSeq: 5,
@@ -121,7 +121,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
   });
   const workspace = makeWorkspace({
     lastSeq: 5,
-    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    repositories: new Map([["/Users/me/hiramake", makeRepository("/Users/me/hiramake")]]),
     worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login")]]),
     threads: new Map([
       [rootThread.threadId, rootThread],
@@ -252,7 +252,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
 test("App opens the threads to see in a worktree that has no tabs yet, as when an agent started them", () => {
   const cwd = "/Users/me/hiramake";
   const inFeat = (threadId: string, more: Partial<Parameters<typeof makeThread>[0]>) =>
-    makeThread({ threadId, projectId: cwd, worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat", ...more });
+    makeThread({ threadId, repositoryId: cwd, worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat", ...more });
   const threads = [
     makeThread({ threadId: "t-main", cwd, createdSeq: 1 }),
     inFeat("t-seen", { createdSeq: 2 }),
@@ -261,7 +261,7 @@ test("App opens the threads to see in a worktree that has no tabs yet, as when a
   ];
   const workspace = makeWorkspace({
     lastSeq: 4,
-    projects: new Map([[cwd, makeProject(cwd)]]),
+    repositories: new Map([[cwd, makeRepository(cwd)]]),
     worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", cwd, "feat")]]),
     threads: new Map(threads.map((thread) => [thread.threadId, thread])),
   });
@@ -297,7 +297,7 @@ test("App opens the tabs that were open when it last ran, in their order, and sa
   );
   const workspace = makeWorkspace({
     lastSeq: 3,
-    projects: new Map([[path, makeProject(path)]]),
+    repositories: new Map([[path, makeRepository(path)]]),
     threads: new Map(threads.map((thread) => [thread.threadId, thread])),
   });
   const [t1, t2, composer] = [threadTab("t1"), threadTab("t2"), newThreadTab("new-3")];
@@ -330,8 +330,8 @@ test("App closes the kept tabs of threads that are gone, but not of one that is 
   const gone = "/Users/me/again";
   const workspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([path, gone].map((cwd) => [cwd, makeProject(cwd)])),
-    threads: new Map([["t1", makeThread({ threadId: "t1", projectId: path, cwd: path, title: "t1" })]]),
+    repositories: new Map([path, gone].map((cwd) => [cwd, makeRepository(cwd)])),
+    threads: new Map([["t1", makeThread({ threadId: "t1", repositoryId: path, cwd: path, title: "t1" })]]),
   });
 
   Effect.gen(function* () {
@@ -351,7 +351,7 @@ test("App closes the kept tabs of threads that are gone, but not of one that is 
     expect(s.pending[0]?.command.args).toEqual({ openTabs: saved(path, makePane("pane-0", [threadTab("t1")])) });
     s.resolve(SaveOpenTabs, Component.noop);
 
-    // The project that was added again opens to a composer.
+    // The repository that was added again opens to a composer.
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: gone }));
     expect(paneState(s, gone)).toMatchObject({ tabs: [{ title: "New Thread" }] });
 
@@ -369,7 +369,7 @@ test("App replaces the shown thread with a composer in its tab's place, and keep
   );
   const workspace = makeWorkspace({
     lastSeq: 3,
-    projects: new Map([[path, makeProject(path)]]),
+    repositories: new Map([[path, makeRepository(path)]]),
     threads: new Map(threads.map((thread) => [thread.threadId, thread])),
   });
 
@@ -398,10 +398,10 @@ test("loadOpenTabs starts without tabs when none are saved or they don't parse",
   expect(withSaved(JSON.stringify({ panes: [] }), loadOpenTabs)).toEqual(noOpenTabs);
 });
 
-test("App lists threads kept from deleted worktrees in the project folder's history, read-only", () => {
+test("App lists threads kept from deleted worktrees in the repository folder's history, read-only", () => {
   const kept = makeThread({
     threadId: "t-kept",
-    projectId: "/Users/me/hiramake",
+    repositoryId: "/Users/me/hiramake",
     worktreeId: "/Users/me/wt/old",
     cwd: "/Users/me/wt/old",
     createdSeq: 3,
@@ -409,7 +409,7 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
   });
   const workspace = makeWorkspace({
     lastSeq: 4,
-    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    repositories: new Map([["/Users/me/hiramake", makeRepository("/Users/me/hiramake")]]),
     worktrees: new Map([
       ["/Users/me/wt/old", { ...makeWorktree("/Users/me/wt/old", "/Users/me/hiramake", "old"), removed: true }],
     ]),
@@ -422,7 +422,7 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
     s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
       activePath: "/Users/me/hiramake",
-      projects: [{ worktrees: [{ path: "/Users/me/hiramake", label: "main" }] }],
+      repositories: [{ worktrees: [{ path: "/Users/me/hiramake", label: "main" }] }],
     });
     s.childEmit(PaneViewNoDeps, paneKey(root), pickTool("history")).resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, ThreadHistory).items).toMatchObject([
@@ -466,9 +466,9 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
 test("App keeps each worktree's tabs and drafts across worktree switches via bound children", async () => {
   const fakeWorkspace = makeWorkspace({
     lastSeq: 5,
-    projects: new Map([
-      ["/tmp/repo-one", makeProject("/tmp/repo-one", { addedSeq: 1 })],
-      ["/tmp/repo-two", makeProject("/tmp/repo-two", { addedSeq: 2, branch: "trunk" })],
+    repositories: new Map([
+      ["/tmp/repo-one", makeRepository("/tmp/repo-one", { addedSeq: 1 })],
+      ["/tmp/repo-two", makeRepository("/tmp/repo-two", { addedSeq: 2, branch: "trunk" })],
     ]),
     worktrees: new Map([
       [
@@ -481,7 +481,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         "t1",
         makeThread({
           threadId: "t1",
-          projectId: "/tmp/repo-one",
+          repositoryId: "/tmp/repo-one",
           worktreeId: "/tmp/wt/repo-one/feat",
           cwd: "/tmp/wt/repo-one/feat",
           createdSeq: 4,
@@ -500,7 +500,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.never),
-        unusedProjectLayers,
+        unusedRepositoryLayers,
         unusedGitLayers,
         Layer.succeed(ShownWorktree, shownWorktree),
         unusedTerminalLayers,

@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { Effect, Fiber, Layer, Stream } from "effect";
 import { HttpApiClient } from "effect/http-api";
-import { Api, defaultProjectCommands, worktreeAt, type WorktreeSetupState } from "@hiramake/protocol";
-import { WorktreeShell } from "../src/projects/worktreeCommand";
-import { WorktreeTeardownLimit } from "../src/projects/WorktreeService";
+import { Api, defaultRepositoryCommands, worktreeAt, type WorktreeSetupState } from "@hiramake/protocol";
+import { WorktreeShell } from "../src/repositories/worktreeCommand";
+import { WorktreeTeardownLimit } from "../src/repositories/WorktreeService";
 import { EventStore } from "../src/store/EventStore";
 import { git, initRepo } from "./repo";
 import { testServer } from "./server";
@@ -46,7 +46,7 @@ const waitForSetup = Effect.fnUntraced(function* (worktreeId: string, until: (se
 
 const isOver = (setup: WorktreeSetupState) => setup.status !== "running";
 
-test("updateProjectCommands takes a blank command as none, and persists across project re-add and restart", async () => {
+test("updateRepositoryCommands takes a blank command as none, and persists across repository re-add and restart", async () => {
   const dbPath = join(dir, "persist.sqlite");
   const worktreeRoot = join(dir, "wt-persist");
   const repo = makeRepo();
@@ -58,36 +58,39 @@ test("updateProjectCommands takes a blank command as none, and persists across p
 
   await Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
-    yield* client.addProject({ payload: { cwd: repo } });
+    yield* client.addRepository({ payload: { cwd: repo } });
 
-    const blank = yield* client.updateProjectCommands({
+    const blank = yield* client.updateRepositoryCommands({
       payload: {
         cwd: repo,
         commands: { setup: " \n ", runs: [{ runId: "dev", name: "Dev", command: "\t" }], teardown: "" },
       },
     });
     // The run command is still there, to be typed in
-    expect(blank.commands).toEqual({ ...defaultProjectCommands, runs: [{ runId: "dev", name: "Dev", command: "" }] });
+    expect(blank.commands).toEqual({
+      ...defaultRepositoryCommands,
+      runs: [{ runId: "dev", name: "Dev", command: "" }],
+    });
 
-    expect(yield* client.updateProjectCommands({ payload: { cwd: repo, commands } })).toEqual({ commands });
+    expect(yield* client.updateRepositoryCommands({ payload: { cwd: repo, commands } })).toEqual({ commands });
 
-    // Remove and re-add the project: its commands are preserved
-    yield* client.removeProject({ query: { cwd: repo } });
-    yield* client.addProject({ payload: { cwd: repo } });
+    // Remove and re-add the repository: its commands are preserved
+    yield* client.removeRepository({ query: { cwd: repo } });
+    yield* client.addRepository({ payload: { cwd: repo } });
     const store = yield* EventStore;
-    const project = [...(yield* store.workspace).projects.values()].find((p) => p.cwd === repo)!;
-    expect(project.commands).toEqual(commands);
+    const repository = [...(yield* store.workspace).repositories.values()].find((p) => p.cwd === repo)!;
+    expect(repository.commands).toEqual(commands);
   }).pipe(Effect.scoped, Effect.provide(makeLive(dbPath, worktreeRoot)), Effect.runPromise);
 
   // Reopen the database: the commands are still there
   await Effect.gen(function* () {
     const store = yield* EventStore;
-    const project = [...(yield* store.workspace).projects.values()].find((p) => p.cwd === repo)!;
-    expect(project.commands).toEqual(commands);
+    const repository = [...(yield* store.workspace).repositories.values()].find((p) => p.cwd === repo)!;
+    expect(repository.commands).toEqual(commands);
   }).pipe(Effect.scoped, Effect.provide(makeLive(dbPath, worktreeRoot)), Effect.runPromise);
 });
 
-test("createWorktree automatically runs the setup command in the worktree, with env vars to copy files from the project", async () => {
+test("createWorktree automatically runs the setup command in the worktree, with env vars to copy files from the repository", async () => {
   const worktreeRoot = join(dir, "wt-auto");
   const repo = makeRepo();
   writeFileSync(join(repo, ".env.local"), "API_KEY=secret\n");
@@ -95,22 +98,22 @@ test("createWorktree automatically runs the setup command in the worktree, with 
   await Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
     const store = yield* EventStore;
-    yield* client.addProject({ payload: { cwd: repo } });
-    yield* client.updateProjectCommands({
+    yield* client.addRepository({ payload: { cwd: repo } });
+    yield* client.updateRepositoryCommands({
       payload: {
         cwd: repo,
         commands: {
-          ...defaultProjectCommands,
+          ...defaultRepositoryCommands,
           setup: [
-            'cp "$HIRAMAKE_PROJECT_DIR/.env.local" .',
-            'printf "%s|%s|%s" "$HIRAMAKE_PROJECT_DIR" "$HIRAMAKE_WORKTREE_DIR" "$HIRAMAKE_WORKTREE_BRANCH" > setup-ran.txt',
+            'cp "$HIRAMAKE_REPO_DIR/.env.local" .',
+            'printf "%s|%s|%s" "$HIRAMAKE_REPO_DIR" "$HIRAMAKE_WORKTREE_DIR" "$HIRAMAKE_WORKTREE_BRANCH" > setup-ran.txt',
             "echo setup-done",
           ].join("\n"),
         },
       },
     });
 
-    const created = yield* client.createWorktree({ payload: { projectCwd: repo } });
+    const created = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
     const wt = worktreeAt(yield* store.workspace, created.path)!;
     const setup = yield* waitForSetup(wt.worktreeId, isOver);
 
@@ -130,16 +133,16 @@ test("setup records command failure, and can be rerun manually", async () => {
   await Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
     const store = yield* EventStore;
-    yield* client.addProject({ payload: { cwd: repo } });
+    yield* client.addRepository({ payload: { cwd: repo } });
 
     // A failing command records exit code and stderr, then succeeds on manual rerun after fixing setup
-    yield* client.updateProjectCommands({
+    yield* client.updateRepositoryCommands({
       payload: {
         cwd: repo,
-        commands: { ...defaultProjectCommands, setup: "echo boom >&2; exit 2" },
+        commands: { ...defaultRepositoryCommands, setup: "echo boom >&2; exit 2" },
       },
     });
-    const created = yield* client.createWorktree({ payload: { projectCwd: repo } });
+    const created = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
     const wt = worktreeAt(yield* store.workspace, created.path)!;
     const failedCmd = yield* waitForSetup(wt.worktreeId, isOver);
     expect(failedCmd.status).toBe("failed");
@@ -147,7 +150,9 @@ test("setup records command failure, and can be rerun manually", async () => {
     expect(failedCmd.output).toContain("boom");
 
     const setup = "echo fixed > setup-ran.txt && echo ok";
-    yield* client.updateProjectCommands({ payload: { cwd: repo, commands: { ...defaultProjectCommands, setup } } });
+    yield* client.updateRepositoryCommands({
+      payload: { cwd: repo, commands: { ...defaultRepositoryCommands, setup } },
+    });
     yield* client.runWorktreeSetup({ payload: { path: created.path } });
     // Until the rerun is over, and not the run that failed
     const fixed = yield* waitForSetup(wt.worktreeId, (state) => isOver(state) && state.command === setup);
@@ -166,8 +171,8 @@ test("server restart marks stale running setup as failed", async () => {
   await Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
     const store = yield* EventStore;
-    yield* client.addProject({ payload: { cwd: repo } });
-    const { path } = yield* client.createWorktree({ payload: { projectCwd: repo } });
+    yield* client.addRepository({ payload: { cwd: repo } });
+    const { path } = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
     const { worktreeId } = worktreeAt(yield* store.workspace, path)!;
     yield* store.append({ _tag: "WorktreeSetupStarted", worktreeId, command: "bun install" });
     expect((yield* store.workspace).worktrees.get(worktreeId)!.setup?.status).toBe("running");
@@ -182,13 +187,13 @@ test("server restart marks stale running setup as failed", async () => {
   }).pipe(Effect.scoped, Effect.provide(makeLive(dbPath, worktreeRoot)), Effect.runPromise);
 });
 
-/** A project whose worktrees are set up with `setup`, and a new one of them, whose setup has started. */
+/** A repository whose worktrees are set up with `setup`, and a new one of them, whose setup has started. */
 const startSetup = Effect.fnUntraced(function* (setup: string) {
   const repo = makeRepo();
   const client = yield* HttpApiClient.make(Api);
-  yield* client.addProject({ payload: { cwd: repo } });
-  yield* client.updateProjectCommands({ payload: { cwd: repo, commands: { ...defaultProjectCommands, setup } } });
-  const { path } = yield* client.createWorktree({ payload: { projectCwd: repo } });
+  yield* client.addRepository({ payload: { cwd: repo } });
+  yield* client.updateRepositoryCommands({ payload: { cwd: repo, commands: { ...defaultRepositoryCommands, setup } } });
+  const { path } = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
   const { worktreeId } = worktreeAt(yield* (yield* EventStore).workspace, path)!;
   return { client, repo, path, worktreeId };
 });
@@ -241,15 +246,15 @@ test("a setup is over when its command ends, whatever goes on in the background"
   }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", join(dir, "wt-background"))), Effect.runPromise);
 }, 15_000);
 
-/** A project with this teardown command, and a worktree of it. */
+/** A repository with this teardown command, and a worktree of it. */
 const withTeardown = Effect.fnUntraced(function* (teardown: string) {
   const repo = makeRepo();
   const client = yield* HttpApiClient.make(Api);
-  yield* client.addProject({ payload: { cwd: repo } });
-  yield* client.updateProjectCommands({
-    payload: { cwd: repo, commands: { ...defaultProjectCommands, teardown } },
+  yield* client.addRepository({ payload: { cwd: repo } });
+  yield* client.updateRepositoryCommands({
+    payload: { cwd: repo, commands: { ...defaultRepositoryCommands, teardown } },
   });
-  const { path, branch } = yield* client.createWorktree({ payload: { projectCwd: repo } });
+  const { path, branch } = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
   return { client, repo, path, branch };
 });
 
@@ -257,21 +262,21 @@ test("the teardown runs in the worktree before it is removed or discarded", asyn
   const log = join(dir, "teardown.txt");
   await Effect.gen(function* () {
     const { client, repo, path, branch } = yield* withTeardown(
-      `printf "%s|%s|%s\\n" "$HIRAMAKE_PROJECT_DIR" "$(basename "$(pwd)")" "$HIRAMAKE_WORKTREE_BRANCH" >> "${log}"; echo left > left.txt`,
+      `printf "%s|%s|%s\\n" "$HIRAMAKE_REPO_DIR" "$(basename "$(pwd)")" "$HIRAMAKE_WORKTREE_BRANCH" >> "${log}"; echo left > left.txt`,
     );
     yield* client.removeWorktree({ query: { path } });
     expect(existsSync(path)).toBe(false);
     expect(readFileSync(log, "utf8")).toBe(`${repo}|${basename(path)}|${branch}\n`);
 
     // What it leaves in the folder is not taken for the user's
-    const other = yield* client.createWorktree({ payload: { projectCwd: repo } });
+    const other = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
     yield* client.discardWorktree({ payload: { path: other.path } });
     expect(existsSync(other.path)).toBe(false);
     expect(readFileSync(log, "utf8")).toContain(basename(other.path));
 
     // It does not run for a worktree that is in use, nor for one whose folder is gone
     const before = readFileSync(log, "utf8");
-    const used = yield* client.createWorktree({ payload: { projectCwd: repo } });
+    const used = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
     writeFileSync(join(used.path, "work.txt"), "mine\n");
     expect((yield* Effect.flip(client.discardWorktree({ payload: { path: used.path } })))._tag).toBe("WorktreeInUse");
     rmSync(used.path, { recursive: true });
@@ -333,7 +338,7 @@ test("a removal goes on without the one who asked for it, holds up nothing else,
       _tag: "WorktreeRemovalFailed",
       message: "Removal is already in progress",
     });
-    yield* client.createWorktree({ payload: { projectCwd: repo } }).pipe(Effect.timeout("5 seconds"));
+    yield* client.createWorktree({ payload: { repositoryCwd: repo } }).pipe(Effect.timeout("5 seconds"));
     yield* Fiber.interrupt(asking);
     expect(existsSync(path)).toBe(true);
     writeFileSync(go, "");

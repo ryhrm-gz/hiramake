@@ -5,12 +5,12 @@
  */
 import {
   defaultSettings,
-  defaultProjectCommands,
+  defaultRepositoryCommands,
   type Delegate,
   emptyWorkspace,
   type FoundThread,
   type PendingApproval,
-  type ProjectState,
+  type RepositoryState,
   type ProviderCatalogEntry,
   type ThreadState,
   type UsageNote,
@@ -46,12 +46,12 @@ let nextId = 0;
 const id = (prefix: string): string => `${prefix}-${++nextId}`;
 
 /** Its id is its folder. */
-export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): ProjectState => ({
-  projectId: cwd,
+export const makeRepository = (cwd: string, overrides: Partial<RepositoryState> = {}): RepositoryState => ({
+  repositoryId: cwd,
   cwd,
   name: null,
   branch: "main",
-  commands: defaultProjectCommands,
+  commands: defaultRepositoryCommands,
   icon: null,
   addedSeq: 1,
   removed: false,
@@ -61,12 +61,12 @@ export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}):
 /** Its id is its folder. */
 export const makeWorktree = (
   path: string,
-  projectId: string,
+  repositoryId: string,
   branch: string,
   overrides: Partial<WorktreeState> = {},
 ): WorktreeState => ({
   worktreeId: path,
-  projectId,
+  repositoryId,
   path,
   branch,
   title: null,
@@ -154,7 +154,7 @@ export const forwardTargets: ReadonlyArray<FoundThread> = [
     threadId: "t-feat",
     title: "サイドバーの長いブランチ名を省略表示にして",
     provider: "claude",
-    project: "hiramake",
+    repository: "hiramake",
     branch: "feat/sidebar-ellipsis",
     running: true,
     lastReply: { text: "`ThreadFooter` を確認しています。", at: at(2990) },
@@ -163,7 +163,7 @@ export const forwardTargets: ReadonlyArray<FoundThread> = [
     threadId: "t-fix",
     title: "WebGL のコンテキストが失われたときのちらつきを直して",
     provider: "antigravity",
-    project: "hiramake",
+    repository: "hiramake",
     branch: "fix/terminal-resize-flicker-after-webgl-context-loss",
     running: false,
     lastReply: { text: "コンテキストを作り直すようにしました。", at: at(2280) },
@@ -172,17 +172,17 @@ export const forwardTargets: ReadonlyArray<FoundThread> = [
     threadId: "t-long",
     title: "README を整理して",
     provider: "claude",
-    project: "an-unusually-long-repository-name-that-overflows-the-sidebar",
+    repository: "an-unusually-long-repository-name-that-overflows-the-sidebar",
     branch: null,
     running: false,
     lastReply: { text: "整理しました。", at: "2026-12-11T09:00:00.000Z" },
   },
 ];
 
-/** In a project folder, unless `worktreeId` says otherwise. */
+/** In a repository folder, unless `worktreeId` says otherwise. */
 export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   threadId: "t1",
-  projectId: overrides.cwd ?? FIXTURE_CWD,
+  repositoryId: overrides.cwd ?? FIXTURE_CWD,
   worktreeId: null,
   title: null,
   provider: "claude",
@@ -344,13 +344,13 @@ export const approval = (
 
 // --- Ready-made conversations ---------------------------------------------
 
-const TYPICAL_REQUEST = "サイドバーのプロジェクト名が長いと折り返してしまうので、省略表示にしてください。";
+const TYPICAL_REQUEST = "サイドバーのリポジトリ名が長いと折り返してしまうので、省略表示にしてください。";
 
 /** One finished turn that reads, edits and tests: the common shape of a thread. */
 export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
   userMessage(TYPICAL_REQUEST),
   thinking(
-    "The sidebar project label probably lacks `overflow: hidden` and `text-overflow: ellipsis`. Let me look at App.ts first.",
+    "The sidebar repository label probably lacks `overflow: hidden` and `text-overflow: ellipsis`. Let me look at App.ts first.",
   ),
   toolCall(
     "Read",
@@ -361,19 +361,19 @@ export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
   ),
   toolCall(
     "Grep",
-    { pattern: "projectLabel", path: `${FIXTURE_CWD}/apps/desktop/src` },
+    { pattern: "repositoryLabel", path: `${FIXTURE_CWD}/apps/desktop/src` },
     {
       output:
-        "apps/desktop/src/renderer/App.ts:212:  projectLabel: {\napps/desktop/src/renderer/App.ts:1180:      .attrs(stylex.attrs(styles.projectLabel))",
+        "apps/desktop/src/renderer/App.ts:212:  repositoryLabel: {\napps/desktop/src/renderer/App.ts:1180:      .attrs(stylex.attrs(styles.repositoryLabel))",
     },
   ),
   toolCall(
     "Edit",
     {
       file_path: `${FIXTURE_CWD}/apps/desktop/src/renderer/App.ts`,
-      old_string: "  projectLabel: {\n    fontWeight: 600,\n  },",
+      old_string: "  repositoryLabel: {\n    fontWeight: 600,\n  },",
       new_string:
-        '  projectLabel: {\n    fontWeight: 600,\n    overflow: "hidden",\n    textOverflow: "ellipsis",\n    whiteSpace: "nowrap",\n  },',
+        '  repositoryLabel: {\n    fontWeight: 600,\n    overflow: "hidden",\n    textOverflow: "ellipsis",\n    whiteSpace: "nowrap",\n  },',
     },
     { output: "The file has been updated." },
   ),
@@ -385,7 +385,7 @@ export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
     },
   ),
   assistantMessage(
-    "`projectLabel` に省略表示のスタイルを追加しました。\n\n- `overflow: hidden`\n- `text-overflow: ellipsis`\n- `white-space: nowrap`\n\nテストはすべて通っています。",
+    "`repositoryLabel` に省略表示のスタイルを追加しました。\n\n- `overflow: hidden`\n- `text-overflow: ellipsis`\n- `white-space: nowrap`\n\nテストはすべて通っています。",
   ),
   turnSummary(),
 ];
@@ -496,18 +496,18 @@ export const FEAT_WORKTREE = `${WORKTREE_ROOT}/hiramake/k3j9x2`;
 export const FIX_WORKTREE = `${WORKTREE_ROOT}/hiramake/p7m2q8`;
 /** Not in `sampleWorkspace`: a worktree whose branch still has its folder's name. */
 export const NEW_WORKTREE = `${WORKTREE_ROOT}/hiramake/brave-otter-x3k9q2`;
-export const LONG_PROJECT = "/Users/me/src/an-unusually-long-repository-name-that-overflows-the-sidebar";
+export const LONG_REPOSITORY = "/Users/me/src/an-unusually-long-repository-name-that-overflows-the-sidebar";
 
 /**
- * Two projects: `hiramake` with two worktrees (one running thread that waits on an
- * approval, one idle with a failed turn), and a project with a long name.
+ * Two repositories: `hiramake` with two worktrees (one running thread that waits on an
+ * approval, one idle with a failed turn), and a repository with a long name.
  */
 export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState =>
   makeWorkspace({
     lastSeq: 40,
-    projects: new Map([
-      [FIXTURE_CWD, makeProject(FIXTURE_CWD, { addedSeq: 1 })],
-      [LONG_PROJECT, makeProject(LONG_PROJECT, { addedSeq: 2, branch: "develop" })],
+    repositories: new Map([
+      [FIXTURE_CWD, makeRepository(FIXTURE_CWD, { addedSeq: 1 })],
+      [LONG_REPOSITORY, makeRepository(LONG_REPOSITORY, { addedSeq: 2, branch: "develop" })],
     ]),
     worktrees: new Map([
       [FEAT_WORKTREE, makeWorktree(FEAT_WORKTREE, FIXTURE_CWD, "feat/sidebar-ellipsis", { createdSeq: 3 })],
@@ -524,7 +524,7 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
         "t-feat",
         makeThread({
           threadId: "t-feat",
-          projectId: FIXTURE_CWD,
+          repositoryId: FIXTURE_CWD,
           worktreeId: FEAT_WORKTREE,
           cwd: FEAT_WORKTREE,
           createdSeq: 6,
@@ -538,7 +538,7 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
         "t-fix",
         makeThread({
           threadId: "t-fix",
-          projectId: FIXTURE_CWD,
+          repositoryId: FIXTURE_CWD,
           worktreeId: FIX_WORKTREE,
           cwd: FIX_WORKTREE,
           createdSeq: 7,
@@ -553,7 +553,7 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
         "t-long",
         makeThread({
           threadId: "t-long",
-          cwd: LONG_PROJECT,
+          cwd: LONG_REPOSITORY,
           createdSeq: 8,
           title: "README を整理して",
         }),

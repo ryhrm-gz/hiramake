@@ -9,11 +9,11 @@ import {
   ThreadHistoryEvents,
   ThreadHistoryMessage,
 } from "../../src/components/app/ThreadHistory";
-import { worktreesForProject } from "../../src/state/WorkspaceState";
+import { worktreesForRepository } from "../../src/state/WorkspaceState";
 import { dayGroupLabel } from "../../src/components/app/lib/dayGroups";
 import { NameText } from "../../src/components/kit/NameText";
 import { agoLabel } from "../../src/components/kit/lib/agoLabel";
-import { at, makeProject, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
+import { at, makeRepository, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
 import { childProps } from "./lib/scene";
 
 test("ThreadHistory lists the worktree's threads, marks the one shown, and reports the one clicked", () => {
@@ -27,7 +27,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
   });
   const kept = makeThread({
     threadId: "t-kept",
-    projectId: "/Users/me/hiramake",
+    repositoryId: "/Users/me/hiramake",
     worktreeId: "/Users/me/wt/old",
     cwd: "/Users/me/wt/old",
     createdSeq: 3,
@@ -35,7 +35,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
     unread: true,
   });
   const workspace = makeWorkspace({
-    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    repositories: new Map([["/Users/me/hiramake", makeRepository("/Users/me/hiramake")]]),
     worktrees: new Map([
       ["/Users/me/wt/old", { ...makeWorktree("/Users/me/wt/old", "/Users/me/hiramake", "old"), removed: true }],
     ]),
@@ -45,7 +45,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
     ]),
     naming: { threadIds: ["t-recent"], worktreeIds: [] },
   });
-  const entry = worktreesForProject(workspace, makeProject("/Users/me/hiramake"))[0]!;
+  const entry = worktreesForRepository(workspace, makeRepository("/Users/me/hiramake"))[0]!;
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(
       ThreadHistory,
@@ -110,9 +110,12 @@ test("ThreadHistory groups the threads by day, those at work today, and goes on 
   Effect.gen(function* () {
     const cwd = "/Users/me/hiramake";
     const thread = (threadId: string, lastActiveAt: string, overrides = {}) =>
-      [threadId, makeThread({ threadId, title: threadId, projectId: cwd, cwd, lastActiveAt, ...overrides })] as const;
+      [
+        threadId,
+        makeThread({ threadId, title: threadId, repositoryId: cwd, cwd, lastActiveAt, ...overrides }),
+      ] as const;
     const workspace = makeWorkspace({
-      projects: new Map([[cwd, makeProject(cwd)]]),
+      repositories: new Map([[cwd, makeRepository(cwd)]]),
       threads: new Map([
         // Started last, but not at work for the longest.
         thread("old", "2026-11-02T09:00:00.000Z", { createdSeq: 9 }),
@@ -121,7 +124,7 @@ test("ThreadHistory groups the threads by day, those at work today, and goes on 
         thread("running", "2026-12-25T09:00:00.000Z", { status: "running" }),
       ]),
     });
-    const entry = worktreesForProject(workspace, makeProject(cwd))[0]!;
+    const entry = worktreesForRepository(workspace, makeRepository(cwd))[0]!;
     yield* TestClock.setTime(Date.parse(NOW));
     const p = yield* HtmlPlay.make(
       ThreadHistory,

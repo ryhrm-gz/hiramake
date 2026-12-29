@@ -21,7 +21,7 @@ test("a worktree can be removed once its merged pull request has all there is in
   expect(standingOf(status(), merged)).toBe("removable");
   expect(standingOf(changed, merged)).toBeNull();
   expect(standingOf(status({ headOid: "def" }), merged)).toBeNull();
-  // The project's own folder.
+  // The repository's own folder.
   expect(standingOf(status(), { ...merged, ofWorktree: false })).toBeNull();
 });
 

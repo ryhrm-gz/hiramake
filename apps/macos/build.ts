@@ -40,7 +40,7 @@ await Promise.all([
   compileIcons("AppIcon", join(contents, "Resources")),
   cp(built, join(contents, "MacOS/hiramake")),
   cp(join(here, "../web/dist/app"), join(contents, "Resources/web"), { recursive: true }),
-  // It runs in the user's projects, so without what Bun would read there: an `.env`, and scripts that a `bunfig.toml`
+  // It runs in the user's repositories, so without what Bun would read there: an `.env`, and scripts that a `bunfig.toml`
   // has it load first.
   Bun.write(
     hrmk,

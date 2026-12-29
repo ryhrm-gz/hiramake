@@ -18,7 +18,7 @@ struct ToolbarView: View {
       let spans = spans(inBarOf: bar.size.width)
       ZStack(alignment: .leading) {
         if spans.isEmpty {
-          // Without a project there are no tabs. The window can be dragged by their place, which the toolbar's view
+          // Without a repository there are no tabs. The window can be dragged by their place, which the toolbar's view
           // keeps from the system.
           Color.clear.contentShape(.rect).gesture(WindowDragGesture())
         }

@@ -13,10 +13,15 @@ import { makePane, makePanes, threadTab } from "../../src/fixtures/panes";
 import { noOpenTabs } from "../../src/state/OpenTabs";
 import { paneState } from "./lib/scene";
 
-/** The app with the thread of the project's folder on screen, and one of its delegates there too. */
+/** The app with the thread of the repository's folder on screen, and one of its delegates there too. */
 const makeScene = Effect.fnUntraced(function* () {
   const workspace = sampleWorkspace();
-  const delegate = makeThread({ threadId: "d1", delegatedBy: "t-feat", projectId: FIXTURE_CWD, worktreeId: FEAT_WORKTREE });
+  const delegate = makeThread({
+    threadId: "d1",
+    delegatedBy: "t-feat",
+    repositoryId: FIXTURE_CWD,
+    worktreeId: FEAT_WORKTREE,
+  });
   const s = yield* HtmlScene.make(AppNoDeps, {
     openTabs: { ...noOpenTabs, panes: { [FIXTURE_CWD]: makePanes(makePane("pane-0", [threadTab("t-main")])) } },
   });

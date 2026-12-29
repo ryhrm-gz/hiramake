@@ -21,18 +21,18 @@ const heard = (...events: ReadonlyArray<AppEvent>): ReadonlyArray<NotificationMe
   return rest;
 };
 
-const project: AppEvent = { _tag: "ProjectAdded", projectId: "p", cwd: "/code/app", branch: "main" };
+const repository: AppEvent = { _tag: "RepositoryAdded", repositoryId: "p", cwd: "/code/app", branch: "main" };
 const worktree: AppEvent = {
   _tag: "WorktreeCreated",
   worktreeId: "w",
-  projectId: "p",
+  repositoryId: "p",
   path: "/wt/app/calm-fox",
   branch: "calm-fox",
 };
 const started = (threadId: string, worktreeId?: string): AppEvent => ({
   _tag: "ThreadStarted",
   threadId,
-  projectId: "p",
+  repositoryId: "p",
   provider: "claude",
   cwd: "/code/app",
   ...(worktreeId !== undefined ? { worktreeId } : {}),
@@ -59,7 +59,7 @@ const asks = (toolName: string, input: unknown, reason?: string) => ({
   input,
   reason,
 });
-const inProject = { threadId: "t", title: "Fix it", place: "app · main" };
+const inRepository = { threadId: "t", title: "Fix it", place: "app · main" };
 
 test("a thread waits from its first request until none is left", () => {
   const bash = asks("Bash", { command: "ls" });
@@ -70,21 +70,21 @@ test("a thread waits from its first request until none is left", () => {
     requestId,
     decision: "allow",
   });
-  expect(heard(project, started("t"), prompt, bash, edit, allowed(bash), allowed(edit))).toEqual([
-    { _tag: "WaitingThreads", threads: [inProject] },
-    { _tag: "ThreadNotice", ...inProject, kind: "approval", text: "Bash: ls" },
-    { _tag: "ThreadNotice", ...inProject, kind: "approval", text: "Edit: /a.ts" },
+  expect(heard(repository, started("t"), prompt, bash, edit, allowed(bash), allowed(edit))).toEqual([
+    { _tag: "WaitingThreads", threads: [inRepository] },
+    { _tag: "ThreadNotice", ...inRepository, kind: "approval", text: "Bash: ls" },
+    { _tag: "ThreadNotice", ...inRepository, kind: "approval", text: "Edit: /a.ts" },
     { _tag: "WaitingThreads", threads: [] },
   ]);
-  // Nor does it once its turn is over or its project is gone.
-  const last = (event: AppEvent) => heard(project, started("t"), prompt, bash, event).at(-1);
+  // Nor does it once its turn is over or its repository is gone.
+  const last = (event: AppEvent) => heard(repository, started("t"), prompt, bash, event).at(-1);
   expect(last({ _tag: "ThreadStopped", threadId: "t" })).toEqual({ _tag: "WaitingThreads", threads: [] });
-  expect(last({ _tag: "ProjectRemoved", projectId: "p" })).toEqual({ _tag: "WaitingThreads", threads: [] });
+  expect(last({ _tag: "RepositoryRemoved", repositoryId: "p" })).toEqual({ _tag: "WaitingThreads", threads: [] });
 });
 
 test("a request says what it is for", () => {
   const text = (event: AppEvent) => {
-    const notice = heard(project, started("t"), prompt, event).at(-1);
+    const notice = heard(repository, started("t"), prompt, event).at(-1);
     return notice?._tag === "ThreadNotice" ? [notice.kind, notice.text] : null;
   };
   const question = { question: "Which one?", options: ["a", "b"] };
@@ -97,10 +97,10 @@ test("a request says what it is for", () => {
 });
 
 test("the end of a turn comes with the agent's last words, unless the user ended it", () => {
-  const notices = (...events: ReadonlyArray<AppEvent>) => heard(project, started("t"), prompt, ...events);
+  const notices = (...events: ReadonlyArray<AppEvent>) => heard(repository, started("t"), prompt, ...events);
   expect(
     notices(says("Looking"), says("## Done\n\n**All** of `it`\nworks."), says("sub", "tool"), ends("completed")),
-  ).toEqual([{ _tag: "ThreadNotice", ...inProject, kind: "completed", text: "Done All of it works." }]);
+  ).toEqual([{ _tag: "ThreadNotice", ...inRepository, kind: "completed", text: "Done All of it works." }]);
   expect(notices(ends("error", "offline"))).toMatchObject([{ kind: "failed", text: "offline" }]);
   expect(notices(ends("interrupted"))).toEqual([]);
   // Those of an earlier turn are not this one's.
@@ -116,21 +116,21 @@ test("a thread that stopped before the plan was used up says so, also if its tur
   };
   const told: AppEvent = { _tag: "TurnSteered", ...turn, text: "", usage: { _tag: "Reached", ...reached } };
   for (const status of ["completed", "interrupted"] as const) {
-    expect(heard(project, started("t"), prompt, stop, told, says("Half done"), ends(status))).toEqual([
-      { _tag: "ThreadNotice", ...inProject, kind: "completed", text: "Paused at 20% left on weekly limit" },
+    expect(heard(repository, started("t"), prompt, stop, told, says("Half done"), ends(status))).toEqual([
+      { _tag: "ThreadNotice", ...inRepository, kind: "completed", text: "Paused at 20% left on weekly limit" },
     ]);
   }
 });
 
 test("a long text is cut without half a character at its end", () => {
-  const [notice] = heard(project, started("t"), prompt, says(`a${"😀".repeat(300)}`), ends("completed"));
+  const [notice] = heard(repository, started("t"), prompt, says(`a${"😀".repeat(300)}`), ends("completed"));
   const text = notice?._tag === "ThreadNotice" ? notice.text : "";
   expect(text.length).toBe(300);
   expect(text.isWellFormed()).toBe(true);
 });
 
 test("a thread is named with its branch, also once that has a name of its own", () => {
-  const messages = heard(project, worktree, started("t", "w"), prompt, asks("Bash", { command: "ls" }), {
+  const messages = heard(repository, worktree, started("t", "w"), prompt, asks("Bash", { command: "ls" }), {
     _tag: "WorktreeBranchRenamed",
     worktreeId: "w",
     branch: "fix-it",
@@ -142,7 +142,7 @@ test("a thread is named with its branch, also once that has a name of its own", 
 test("a delegate is heard of in its thread, which has news only once nothing is under way for it", () => {
   const delegate = { threadId: "d", title: "Check", provider: "claude" as const, model: "opus" };
   const of = (event: AppEvent) => ({ ...event, threadId: "d" }) as AppEvent;
-  const begun = [project, started("t"), prompt, { ...started("d"), delegatedBy: "t" } as AppEvent];
+  const begun = [repository, started("t"), prompt, { ...started("d"), delegatedBy: "t" } as AppEvent];
   const handsOver: AppEvent = { _tag: "DelegateStarted", threadId: "t", delegate };
   const over: AppEvent = { _tag: "DelegateEnded", threadId: "t", delegateId: "d", status: "completed" };
   expect(heard(...begun, handsOver, of(prompt), ends("completed"), of(ends("completed")), of(ends("error", "x")))).toEqual(
@@ -152,8 +152,8 @@ test("a delegate is heard of in its thread, which has news only once nothing is 
 
   const bash = asks("Bash", { command: "ls" });
   expect(heard(...begun, handsOver, bash, of(bash))).toEqual([
-    { _tag: "WaitingThreads", threads: [inProject] },
-    { _tag: "ThreadNotice", ...inProject, kind: "approval", text: "Bash: ls" },
-    { _tag: "ThreadNotice", ...inProject, kind: "approval", text: "Bash: ls" },
+    { _tag: "WaitingThreads", threads: [inRepository] },
+    { _tag: "ThreadNotice", ...inRepository, kind: "approval", text: "Bash: ls" },
+    { _tag: "ThreadNotice", ...inRepository, kind: "approval", text: "Bash: ls" },
   ]);
 });

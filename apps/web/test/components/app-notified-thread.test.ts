@@ -6,7 +6,7 @@ import { AppNoDeps } from "../../src/components/app/App";
 import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import {
-  makeProject,
+  makeRepository,
   makeThread,
   makeWorkspace,
   makeWorktree,
@@ -20,8 +20,8 @@ test("App opens the thread picked in a notification, in whatever worktree it is"
   const feature = "/wt/feature";
   const removed = "/wt/removed";
   const gone = "/code/gone";
-  const thread = (threadId: string, projectId: string, worktreeId: string | null, createdSeq: number) =>
-    makeThread({ threadId, projectId, worktreeId, cwd: worktreeId ?? projectId, createdSeq });
+  const thread = (threadId: string, repositoryId: string, worktreeId: string | null, createdSeq: number) =>
+    makeThread({ threadId, repositoryId, worktreeId, cwd: worktreeId ?? repositoryId, createdSeq });
   const threads = [
     thread("t-feature", app, feature, 1),
     thread("t-kept", app, removed, 2),
@@ -30,9 +30,9 @@ test("App opens the thread picked in a notification, in whatever worktree it is"
   ];
   const workspace = makeWorkspace({
     lastSeq: 4,
-    projects: new Map([
-      [app, makeProject(app)],
-      [gone, { ...makeProject(gone), removed: true }],
+    repositories: new Map([
+      [app, makeRepository(app)],
+      [gone, { ...makeRepository(gone), removed: true }],
     ]),
     worktrees: new Map([
       [feature, makeWorktree(feature, app, "feature")],
@@ -54,7 +54,7 @@ test("App opens the thread picked in a notification, in whatever worktree it is"
       tabs: [{ key: "t-feature" }],
     });
 
-    // The worktree is no longer there, so the thread is with the project's own. What was being written there stays.
+    // The worktree is no longer there, so the thread is with the repository's own. What was being written there stays.
     pick("t-kept").resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, SidebarNoDeps).activePath).toBe(app);
     expect(paneState(s, app)).toMatchObject({

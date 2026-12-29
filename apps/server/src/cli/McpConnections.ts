@@ -188,7 +188,7 @@ export class McpConnections extends Context.Service<
 
         const runFor = Effect.fnUntraced(function* (app: McpApp, executable: string, args: ReadonlyArray<string>) {
           const appName = McpAppNames[app];
-          // In no project, whose settings it would take for the ones that are meant.
+          // In no repository, whose settings it would take for the ones that are meant.
           const command = ChildProcess.make(executable, args, {
             cwd: tmpdir(),
             stdin: "ignore",

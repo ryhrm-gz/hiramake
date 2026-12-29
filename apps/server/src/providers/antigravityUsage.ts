@@ -14,7 +14,7 @@ export const usageCommand = (spawner: ChildProcessSpawner.ChildProcessSpawner["S
   collectOutput(
     spawner,
     ChildProcess.make(command, ["usage", "--json"], {
-      // No project, whose settings and MCP servers it would load.
+      // No repository, whose settings and MCP servers it would load.
       cwd: tmpdir(),
       // It is asked every few minutes, and is not to update itself each time.
       env: { AGY_CLI_DISABLE_AUTO_UPDATE: "true" },

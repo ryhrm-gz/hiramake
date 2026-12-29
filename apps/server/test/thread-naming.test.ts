@@ -5,7 +5,7 @@ import type { GitAction } from "@hiramake/protocol";
 import { parseTitle, ThreadNamingLive } from "../src/providers/ThreadNaming";
 import { OngoingNaming } from "../src/providers/OngoingNaming";
 import { ProviderService } from "../src/providers/ProviderService";
-import { WorktreeService } from "../src/projects/WorktreeService";
+import { WorktreeService } from "../src/repositories/WorktreeService";
 import { EventStore } from "../src/store/EventStore";
 import { testServices } from "./server";
 

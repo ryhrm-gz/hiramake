@@ -122,7 +122,7 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
   const repo = join(home, "repo");
   initRepo(repo);
   commit(repo, "one");
-  await post(`${url}/projects`, { cwd: repo }, bearer);
+  await post(`${url}/repositories`, { cwd: repo }, bearer);
   const terminal = "/terminals/terminal-1";
   const opened = await fetch(url + terminal, {
     method: "PUT",
@@ -302,7 +302,7 @@ test("an agent creates a worktree with hrmk, and can't do with its token what th
   );
   const { child, lineWith, url } = startServer(undefined, undefined, { HIRAMAKE_CLAUDE_BIN: claude });
   await lineWith("HIRAMAKE_READY");
-  await post(`${url}/projects`, { cwd: repo }, bearer);
+  await post(`${url}/repositories`, { cwd: repo }, bearer);
   await post(`${url}/threads`, { provider: "claude", cwd: repo }, bearer);
   const output = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
   while (!output().endsWith("done\n")) await Bun.sleep(20);

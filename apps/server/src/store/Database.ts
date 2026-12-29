@@ -9,8 +9,8 @@ import { SqlClient } from "effect/sql";
 const initial = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
-  yield* sql`CREATE TABLE projects (
-    project_id TEXT PRIMARY KEY,
+  yield* sql`CREATE TABLE repositories (
+    repository_id TEXT PRIMARY KEY,
     cwd        TEXT NOT NULL UNIQUE,
     name       TEXT,
     branch     TEXT,
@@ -22,7 +22,7 @@ const initial = Effect.gen(function* () {
 
   yield* sql`CREATE TABLE worktrees (
     worktree_id TEXT PRIMARY KEY,
-    project_id  TEXT NOT NULL REFERENCES projects (project_id),
+    repository_id  TEXT NOT NULL REFERENCES repositories (repository_id),
     path        TEXT NOT NULL,
     branch      TEXT NOT NULL,
     title       TEXT,
@@ -34,7 +34,7 @@ const initial = Effect.gen(function* () {
 
   yield* sql`CREATE TABLE threads (
     thread_id           TEXT PRIMARY KEY,
-    project_id          TEXT NOT NULL REFERENCES projects (project_id),
+    repository_id          TEXT NOT NULL REFERENCES repositories (repository_id),
     worktree_id         TEXT REFERENCES worktrees (worktree_id),
     title               TEXT,
     provider            TEXT NOT NULL,
@@ -88,7 +88,7 @@ const initial = Effect.gen(function* () {
     agent_permission_mode_seq TEXT NOT NULL  -- JSON
   ) STRICT`;
 
-  // thread_id is null for what outlives every thread: projects, worktrees, settings, and that a thread was deleted.
+  // thread_id is null for what outlives every thread: repositories, worktrees, settings, and that a thread was deleted.
   // Deferred, because a thread's row needs the seq of the event that started it.
   yield* sql`CREATE TABLE events (
     seq       INTEGER PRIMARY KEY AUTOINCREMENT,

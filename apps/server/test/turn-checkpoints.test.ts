@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Effect, Schedule } from "effect";
 import { type AppEvent, placeAt } from "@hiramake/protocol";
 import { TurnCheckpoints } from "../src/git/TurnCheckpoints";
-import { ProjectService } from "../src/projects/ProjectService";
+import { RepositoryService } from "../src/repositories/RepositoryService";
 import { EventStore } from "../src/store/EventStore";
 import { commitFile, git, initRepo } from "./repo";
 import { testServices } from "./server";
@@ -24,16 +24,16 @@ const eventually = <A>(found: Effect.Effect<A | undefined>) =>
     Effect.orDie,
   );
 
-/** A project with a thread in its folder, which no agent runs. */
+/** A repository with a thread in its folder, which no agent runs. */
 const startThread = Effect.fnUntraced(function* (name: string) {
   const repo = join(dir, name);
   initRepo(repo);
   commitFile(repo, "a.txt", "one\n");
   const store = yield* EventStore;
-  yield* (yield* ProjectService).addProject(repo);
-  const { projectId } = placeAt(yield* store.workspace, repo)!.project;
+  yield* (yield* RepositoryService).addRepository(repo);
+  const { repositoryId } = placeAt(yield* store.workspace, repo)!.repository;
   const threadId = `thread-${name}`;
-  yield* store.append({ _tag: "ThreadStarted", threadId, projectId, provider: "claude", cwd: repo });
+  yield* store.append({ _tag: "ThreadStarted", threadId, repositoryId, provider: "claude", cwd: repo });
   const said = <E extends AppEvent>(is: (event: AppEvent) => event is E) =>
     eventually(Effect.map(store.threadEvents(threadId, 0), (events) => events.map(({ event }) => event).findLast(is)));
   const started = (turnId: string) =>
@@ -47,7 +47,7 @@ const startThread = Effect.fnUntraced(function* (name: string) {
   return { repo, store, threadId, said, started, completed };
 });
 
-const run = (test: Effect.Effect<void, unknown, EventStore | ProjectService | TurnCheckpoints>) =>
+const run = (test: Effect.Effect<void, unknown, EventStore | RepositoryService | TurnCheckpoints>) =>
   test.pipe(Effect.scoped, Effect.provide(testServices()), Effect.runPromise);
 
 test("a turn's changes are what the folder got between its start and its end, and no more", () =>

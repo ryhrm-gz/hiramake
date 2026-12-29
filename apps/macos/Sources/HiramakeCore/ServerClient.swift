@@ -129,19 +129,19 @@ extension ServerClient: SettingsServer {
     try await send("PUT", "/settings", change, as: SettingsAnswer.self).settings
   }
 
-  public func projects() async throws -> [Project] {
-    struct Answer: Decodable { let projects: [Project] }
-    return try await send("GET", "/projects", as: Answer.self).projects
+  public func repositories() async throws -> [Repository] {
+    struct Answer: Decodable { let repositories: [Repository] }
+    return try await send("GET", "/repositories", as: Answer.self).repositories
   }
 
-  public func update(_ commands: ProjectCommands, ofProjectAt cwd: String) async throws -> ProjectCommands {
+  public func update(_ commands: RepositoryCommands, ofRepositoryAt cwd: String) async throws -> RepositoryCommands {
     struct Body: Encodable {
       let cwd: String
-      let commands: ProjectCommands
+      let commands: RepositoryCommands
     }
-    struct Answer: Decodable { let commands: ProjectCommands }
+    struct Answer: Decodable { let commands: RepositoryCommands }
     let body = Body(cwd: cwd, commands: commands)
-    return try await send("PUT", "/projects/commands", body, as: Answer.self).commands
+    return try await send("PUT", "/repositories/commands", body, as: Answer.self).commands
   }
 
   public func models(refresh: Bool) async throws -> [ProviderCatalog] {
@@ -171,23 +171,23 @@ extension ServerClient: SettingsServer {
   }
 }
 
-extension ServerClient: ProjectServer {
-  public func addProject(at path: String, initGit: Bool) async throws {
+extension ServerClient: RepositoryServer {
+  public func addRepository(at path: String, initGit: Bool) async throws {
     struct Body: Encodable {
       let cwd: String
       let initGit: Bool
     }
-    try await sendProject("/projects", Body(cwd: path, initGit: initGit))
+    try await sendRepository("/repositories", Body(cwd: path, initGit: initGit))
   }
 
-  public func createProject(at path: String) async throws {
-    try await sendProject("/projects/new", ["cwd": path])
+  public func createRepository(at path: String) async throws {
+    try await sendRepository("/repositories/new", ["cwd": path])
   }
 
-  private func sendProject(_ path: String, _ body: any Encodable) async throws {
+  private func sendRepository(_ path: String, _ body: any Encodable) async throws {
     struct Answer: Decodable {}
     // Git may take its time with a large folder.
-    _ = try await send("POST", path, body, timeout: 60, refusal: ProjectError.self, as: Answer.self)
+    _ = try await send("POST", path, body, timeout: 60, refusal: RepositoryError.self, as: Answer.self)
   }
 }
 

@@ -20,7 +20,7 @@ import { MainWorktreeSync } from "../src/git/MainWorktreeSync";
 import { PullRequestService } from "../src/git/PullRequestService";
 import { EventStreams } from "../src/http/EventStreams";
 import { HttpLive } from "../src/http/Http";
-import { ProjectService } from "../src/projects/ProjectService";
+import { RepositoryService } from "../src/repositories/RepositoryService";
 import { AgentCliService } from "../src/providers/AgentCliService";
 import { OngoingNaming } from "../src/providers/OngoingNaming";
 import { ProviderService } from "../src/providers/ProviderService";
@@ -32,8 +32,8 @@ import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
 import type { ClaudeCli } from "../src/providers/ClaudeCli";
 import { ResourceMonitor } from "../src/host/ResourceMonitor";
 import { TerminalService } from "../src/host/TerminalService";
-import { WorktreeService } from "../src/projects/WorktreeService";
-import { WorktreeSetupService } from "../src/projects/WorktreeSetupService";
+import { WorktreeService } from "../src/repositories/WorktreeService";
+import { WorktreeSetupService } from "../src/repositories/WorktreeSetupService";
 import { tempAttachmentsLayer } from "./attachments";
 import { hostLayer } from "./host";
 
@@ -84,7 +84,7 @@ const mcpConnections = (options: Partial<McpConnectionsOptions> = {}) =>
 /** Every service of the server, on an empty database. */
 export const testServices = (options: TestServices = {}) =>
   Layer.mergeAll(
-    ProjectService.layer,
+    RepositoryService.layer,
     WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "hiramake-test-worktrees") }),
     GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
   ).pipe(

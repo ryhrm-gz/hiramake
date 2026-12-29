@@ -89,13 +89,13 @@ test("a prompt comes from the option, a file or stdin, as it was written", async
   const text = 'Fix `login`: $HOME stays\n\n- and "this"\n';
   writeFileSync(join(dir, "task.md"), text);
   await hrmk(["worktree", "create", "--from-file", "task.md", "--provider", "claude", "--effort", "high"]);
-  await hrmk(["worktree", "create", "--prompt", "-", "--project", "../other"], { stdin: text });
-  await hrmk(["worktree", "create", "--prompt", "do it", "--project", "hiramake"]);
+  await hrmk(["worktree", "create", "--prompt", "-", "--repo", "../other"], { stdin: text });
+  await hrmk(["worktree", "create", "--prompt", "do it", "--repo", "hiramake"]);
   expect(asked.map(({ body }) => body)).toEqual([
     { thread: { text, provider: "claude", effort: "high" } },
     // The server does not know where the command ran.
-    { project: join(dir, "../other"), thread: { text } },
-    { project: "hiramake", thread: { text: "do it" } },
+    { repository: join(dir, "../other"), thread: { text } },
+    { repository: "hiramake", thread: { text: "do it" } },
   ]);
 });
 
@@ -146,7 +146,7 @@ test("a thread is read with who said what", async () => {
   const thread = {
     id: "t1",
     title: "Export",
-    project: "app",
+    repository: "app",
     provider: "claude",
     model: null,
     status: "waiting",

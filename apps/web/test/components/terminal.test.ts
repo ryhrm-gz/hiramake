@@ -18,7 +18,13 @@ import { AddPassageComment } from "../../src/services/PassageComments";
 import { SelectionComment, SelectionCommentEvents } from "../../src/components/comment/SelectionComment";
 import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
-import { makeProject, makeThread, makeWorkspace, makeWorktree, sampleProviderCatalog } from "../../src/fixtures/workspace";
+import {
+  makeRepository,
+  makeThread,
+  makeWorkspace,
+  makeWorktree,
+  sampleProviderCatalog,
+} from "../../src/fixtures/workspace";
 import { ProviderModels } from "../../src/services/ProviderQueries";
 import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts";
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
@@ -27,16 +33,16 @@ import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../src/servic
 import { NewThreadPanel } from "../../src/components/thread/NewThreadPanel";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
-import { unusedGitLayers, unusedProjectLayers } from "./lib/layers";
+import { unusedGitLayers, unusedRepositoryLayers } from "./lib/layers";
 import { childProps, hasChild, paneKey, paneState, pickTool, tabKeys } from "./lib/scene";
 
 const repoPath = "/Users/me/hiramake";
 const wtPath = "/Users/me/wt/feat";
 const workspace = makeWorkspace({
   lastSeq: 2,
-  projects: new Map([[repoPath, makeProject(repoPath)]]),
+  repositories: new Map([[repoPath, makeRepository(repoPath)]]),
   worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login")]]),
-  threads: new Map([["t1", makeThread({ projectId: repoPath, worktreeId: wtPath, cwd: wtPath })]]),
+  threads: new Map([["t1", makeThread({ repositoryId: repoPath, worktreeId: wtPath, cwd: wtPath })]]),
 });
 
 /** The App on the worktree, with what the user does in one of its panes. */
@@ -308,7 +314,7 @@ test("App starts a shell for each terminal's tab, keeps it while another tab is 
   const repoPath = "/tmp/term-app";
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
-    projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
+    repositories: new Map([[repoPath, makeRepository(repoPath, { addedSeq: 1 })]]),
   });
 
   let serverTerminals: Array<TerminalInfo> = [];
@@ -323,7 +329,7 @@ test("App starts a shell for each terminal's tab, keeps it while another tab is 
         WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
         OpenTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
         CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
-        unusedProjectLayers,
+        unusedRepositoryLayers,
         unusedGitLayers,
       ),
     ),

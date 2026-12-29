@@ -19,7 +19,7 @@ import {
   FIX_WORKTREE,
   FIXTURE_CWD,
   FIXTURE_HOME,
-  LONG_PROJECT,
+  LONG_REPOSITORY,
   makeWorkspace,
   makeWorktree,
   NEW_WORKTREE,
@@ -49,7 +49,7 @@ const gitByPath = (path: string) => {
         commitsAheadOfBase: 3,
         files: [modifiedFile("apps/desktop/src/renderer/App.ts", 12, 3)],
       });
-    case LONG_PROJECT:
+    case LONG_REPOSITORY:
       return makeGitStatus(path, {
         branch: "develop",
         upstream: "origin/develop",
@@ -74,7 +74,7 @@ const platform = Layer.mergeAll(
   terminalsLayer([makeTerminalInfo("terminal-1"), makeTerminalInfo("terminal-2")]),
   terminalSocketLayer(),
   providerModelsLayer(sampleProviderCatalog),
-  appCommandsLayer({ pickedDirectory: "/Users/me/src/new-project", confirmRemove: true }),
+  appCommandsLayer({ pickedDirectory: "/Users/me/src/new-repository", confirmRemove: true }),
   fakeServerLayer,
 );
 
@@ -86,7 +86,7 @@ const model = (overrides: Partial<AppModel>): AppModel => ({ ...initialModel(), 
 /** A worktree with one pane of threads, the first of which is shown. */
 const onThreads = (...threadIds: ReadonlyArray<string>) => makePanes(makePane("pane-0", threadIds.map(threadTab)));
 
-/** The project's folder, on its main thread. */
+/** The repository's folder, on its main thread. */
 const mainThread: Partial<AppModel> = {
   selectedWorktree: FIXTURE_CWD,
   panes: { [FIXTURE_CWD]: onThreads("t-main") },
@@ -188,7 +188,7 @@ export const AppCases = Case.make(AppNoDeps, {
     }),
     layer: sample,
   },
-  /** A thread kept from a deleted worktree: listed in the project's history, read-only. */
+  /** A thread kept from a deleted worktree: listed in the repository's history, read-only. */
   archivedThread: {
     props,
     model: model({

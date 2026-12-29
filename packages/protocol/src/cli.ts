@@ -60,19 +60,19 @@ export class CallerAuthorization extends HttpApiMiddleware.Service<CallerAuthori
   { security: { bearer: HttpApiSecurity.bearer }, error: CallerUnknown },
 ) {}
 
-export const CliProject = Schema.Struct({
+export const CliRepository = Schema.Struct({
   name: Schema.String,
   path: Schema.String,
-  /** Checked out in the project's own folder, and what a new worktree starts from. */
+  /** Checked out in the repository's own folder, and what a new worktree starts from. */
   branch: Schema.NullOr(Schema.String),
 });
-export type CliProject = typeof CliProject.Type;
+export type CliRepository = typeof CliRepository.Type;
 
 export const CliWorktree = Schema.Struct({
   path: Schema.String,
   branch: Schema.NullOr(Schema.String),
-  project: Schema.String,
-  /** The project's own folder. */
+  repository: Schema.String,
+  /** The repository's own folder. */
   main: Schema.Boolean,
   setup: Schema.NullOr(WorktreeSetupStatus),
   threads: Schema.Int,
@@ -85,8 +85,8 @@ export const CliThreadStatus = Schema.Literals(["idle", "running", "waiting"]);
 export const CliThread = Schema.Struct({
   id: Schema.String,
   title: Schema.NullOr(Schema.String),
-  /** The name of its project. */
-  project: Schema.String,
+  /** The name of its repository. */
+  repository: Schema.String,
   provider: ProviderKind,
   model: Schema.NullOr(Schema.String),
   status: CliThreadStatus,
@@ -98,7 +98,7 @@ export const CliThread = Schema.Struct({
 export type CliThread = typeof CliThread.Type;
 
 export const CliStatus = Schema.Struct({
-  project: Schema.NullOr(CliProject),
+  repository: Schema.NullOr(CliRepository),
   worktree: Schema.NullOr(CliWorktree),
   /** The branch the worktree was created from. */
   baseBranch: Schema.NullOr(Schema.String),
@@ -207,7 +207,7 @@ const Agent = {
 /** A thread to start. What is left out is as for a thread the user starts, but the agent is the caller's own. */
 const NewThread = { text: Text, ...Agent };
 
-/** Who carries out a git action: the agent of a thread, or that of a new one in a project's folder or a worktree. */
+/** Who carries out a git action: the agent of a thread, or that of a new one in a repository's folder or a worktree. */
 export const GitActionTarget = Schema.Union([
   Schema.TaggedStruct("Thread", { threadId: Schema.String }),
   Schema.TaggedStruct("NewThread", { path: Schema.NonEmptyString, ...Agent }),
@@ -220,8 +220,8 @@ export type GitActionTarget = typeof GitActionTarget.Type;
  */
 const StartKey = Schema.optional(Schema.NonEmptyString);
 
-/** A project's folder or name; the caller's own if it is left out. */
-const Project = Schema.optional(Schema.NonEmptyString);
+/** A repository's folder or name; the caller's own if it is left out. */
+const Repository = Schema.optional(Schema.NonEmptyString);
 
 export const CreatedWorktree = Schema.Struct({
   path: Schema.String,
@@ -264,26 +264,26 @@ export type CliTerminal = typeof CliTerminal.Type;
 
 class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
   HttpApiEndpoint.get("status", "/status", { success: CliStatus, error: CommandFailed }),
-  HttpApiEndpoint.get("listProjects", "/projects", {
-    success: Schema.Struct({ projects: Schema.Array(CliProject) }),
+  HttpApiEndpoint.get("listRepositories", "/repositories", {
+    success: Schema.Struct({ repositories: Schema.Array(CliRepository) }),
   }),
-  /** Makes a project of a folder with a repository. Only for other apps. */
-  HttpApiEndpoint.post("addProject", "/projects", {
+  /** Adds a folder with a Git repository. Only for other apps. */
+  HttpApiEndpoint.post("addRepository", "/repositories", {
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
-    success: CliProject,
+    success: CliRepository,
     error: CommandFailed,
   }),
   HttpApiEndpoint.get("listModels", "/models", {
     success: Schema.Struct({ agents: Schema.Array(CliModels) }),
   }),
   HttpApiEndpoint.get("listWorktrees", "/worktrees", {
-    query: { project: Project },
+    query: { repository: Repository },
     success: Schema.Struct({ worktrees: Schema.Array(CliWorktree) }),
     error: CommandFailed,
   }),
   HttpApiEndpoint.post("createWorktree", "/worktrees", {
     payload: Schema.Struct({
-      project: Project,
+      repository: Repository,
       branch: Schema.optional(Schema.NonEmptyString),
       /** What it is for, in a few words. An agent has to give one, unless a thread is started, whose title it gets. */
       title: Schema.optional(Text),
@@ -300,15 +300,15 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
     success: Schema.Struct({ path: Schema.String }),
     error: CommandFailed,
   }),
-  /** For another app, which has no project of its own, those of all projects if it names none. */
+  /** For another app, which has no repository of its own, those of all repositories if it names none. */
   HttpApiEndpoint.get("listThreads", "/threads", {
-    query: { project: Project },
+    query: { repository: Repository },
     success: Schema.Struct({ threads: Schema.Array(CliThread) }),
     error: CommandFailed,
   }),
   HttpApiEndpoint.post("startThread", "/threads", {
     payload: Schema.Struct({
-      /** A project's folder or a worktree; the caller's own if it is left out. */
+      /** A repository's folder or a worktree; the caller's own if it is left out. */
       path: Schema.optional(Schema.NonEmptyString),
       ...NewThread,
       key: StartKey,

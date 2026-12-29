@@ -4,7 +4,7 @@ Read this before you create or remove a worktree.
 
 ## When
 
-Create one only when the user explicitly asks for a new worktree or a new branch ("do this in a new worktree", "fix it on another branch"). A large task, parallel work or a wish to keep changes apart is no such request: work where you are, and suggest a worktree if you think one would help. Don't use `git worktree` in its place: the app would not show it or run the project's setup in it.
+Create one only when the user explicitly asks for a new worktree or a new branch ("do this in a new worktree", "fix it on another branch"). A large task, parallel work or a wish to keep changes apart is no such request: work where you are, and suggest a worktree if you think one would help. Don't use `git worktree` in its place: the app would not show it or run the repository's setup in it.
 
 ## Two ways
 
@@ -23,11 +23,11 @@ Create one only when the user explicitly asks for a new worktree or a new branch
 
 ## What it starts from
 
-The new branch starts from the commit that is checked out in the project's main worktree, which the output names (`base`). It has neither uncommitted changes nor the commits of the branch you are on. If the work needs them, tell the user before you create it, and ask how they want it.
+The new branch starts from the commit that is checked out in the repository's main worktree, which the output names (`base`). It has neither uncommitted changes nor the commits of the branch you are on. If the work needs them, tell the user before you create it, and ask how they want it.
 
 All worktrees of a repository share one `git stash`. In a worktree, set work aside with a commit and not with the stash, and never `git stash pop` or `drop` an entry that is not yours.
 
-For another project, name it: `--project <name or folder>` (`hrmk project list`). The project's setup command, if there is one, runs on its own after the creation; `hrmk worktree list` shows `setup: running` until it is done.
+For another repository, name it: `--repo <name or folder>` (`hrmk repo list`). The repository's setup command, if there is one, runs on its own after the creation; `hrmk worktree list` shows `setup: running` until it is done.
 
 If the creation fails, say so. Don't work in the current folder instead, and don't try other names until one works.
 
@@ -35,4 +35,4 @@ If the creation fails, say so. Don't work in the current folder instead, and don
 
 `hrmk worktree discard <path>` removes a worktree nothing was done in, such as one created by mistake. It refuses one with a thread, uncommitted changes or commits of its own: only the user removes those, in the app.
 
-If the project has a teardown command, it runs in the worktree first, which can take up to five minutes. If it fails, the worktree stays and the output says why. Tell the user then, and don't remove the folder in another way.
+If the repository has a teardown command, it runs in the worktree first, which can take up to five minutes. If it fails, the worktree stays and the output says why. Tell the user then, and don't remove the folder in another way.

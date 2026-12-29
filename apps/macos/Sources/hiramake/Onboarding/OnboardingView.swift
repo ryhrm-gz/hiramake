@@ -4,8 +4,8 @@ import SwiftUI
 /// What the steps leave to the window.
 struct OnboardingActions {
   let askForNotifications: () -> Void
-  let createProject: () -> Void
-  let addProject: () -> Void
+  let createRepository: () -> Void
+  let addRepository: () -> Void
   let open: () -> Void
 }
 

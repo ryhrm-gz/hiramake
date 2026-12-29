@@ -19,7 +19,7 @@ import { findWritable, ProviderService, type SendError } from "../providers/Prov
 const NEEDS_PULL_REQUEST: ReadonlySet<GitAction> = new Set(["createPullRequest", "fixChecks", "addressReview"]);
 
 /**
- * Has an agent commit, open a pull request and the like in a project or worktree. The thread's permission mode applies,
+ * Has an agent commit, open a pull request and the like in a repository or worktree. The thread's permission mode applies,
  * so the agent may ask before it runs git.
  */
 export class GitActionService extends Context.Service<

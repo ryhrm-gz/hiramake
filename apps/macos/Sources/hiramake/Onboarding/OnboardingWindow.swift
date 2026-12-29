@@ -23,8 +23,8 @@ final class OnboardingWindow: NSObject {
     super.init()
     let actions = OnboardingActions(
       askForNotifications: askForNotifications,
-      createProject: { [weak self] in self?.createProject() },
-      addProject: { [weak self] in self?.addProject() },
+      createRepository: { [weak self] in self?.createRepository() },
+      addRepository: { [weak self] in self?.addRepository() },
       open: onOpen)
     let content = NSHostingController(
       rootView: OnboardingView(actions: actions)
@@ -104,8 +104,8 @@ final class OnboardingWindow: NSObject {
 /// The dialogs, with the words of those that the page opens (`HostService.ts` in `apps/server`, `Commands.ts` in
 /// `apps/web`).
 extension OnboardingWindow {
-  private func createProject() {
-    let s = preferences.language.strings.project
+  private func createRepository() {
+    let s = preferences.language.strings.repository
     let panel = NSSavePanel()
     panel.title = s.createDialogTitle
     panel.message = s.createDialogMessage
@@ -114,11 +114,11 @@ extension OnboardingWindow {
     panel.showsTagField = false
     panel.prompt = s.createDialogPrompt
     panel.canCreateDirectories = true
-    add(from: panel) { [onboarding] in try await onboarding.createProject(at: $0.path) }
+    add(from: panel) { [onboarding] in try await onboarding.createRepository(at: $0.path) }
   }
 
-  private func addProject() {
-    let s = preferences.language.strings.project
+  private func addRepository() {
+    let s = preferences.language.strings.repository
     let panel = NSOpenPanel()
     panel.canChooseFiles = false
     panel.canChooseDirectories = true
@@ -126,7 +126,7 @@ extension OnboardingWindow {
     panel.message = s.pickFolderMessage
     panel.prompt = s.pickFolderPrompt
     add(from: panel) { [onboarding, window, preferences] folder in
-      try await onboarding.addProject(at: folder.path) { outerRepository in
+      try await onboarding.addRepository(at: folder.path) { outerRepository in
         await Alerts.confirm(
           Self.gitQuestion(folder: folder, outerRepository: outerRepository, in: preferences.language),
           in: window, language: preferences.language)
@@ -139,7 +139,7 @@ extension OnboardingWindow {
       guard await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return }
       do {
         try await add(url)
-      } catch let error as ProjectError {
+      } catch let error as RepositoryError {
         await Alerts.failed(error.message(in: preferences.language), in: window)
       } catch {
         await Alerts.failed(error.localizedDescription, in: window)
@@ -148,7 +148,7 @@ extension OnboardingWindow {
   }
 
   private static func gitQuestion(folder: URL, outerRepository: String?, in language: AppLanguage) -> String {
-    let s = language.strings.project
+    let s = language.strings.repository
     let outerNote = outerRepository.map { s.confirmInitGitOuterNote(outerRepository: $0) } ?? ""
     return "\(s.confirmInitGitTitle(name: folder.lastPathComponent))\n\n\(s.confirmInitGitDetail(outerNote: outerNote))"
   }

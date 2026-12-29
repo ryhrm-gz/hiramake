@@ -171,7 +171,7 @@ test("the token is in a file for the user only while the server runs, and the la
           request.pipe(HttpClientRequest.bearerToken(app.token), HttpClientRequest.setHeader("hrmk-app", "codex")),
         ),
       });
-      yield* cli.listProjects();
+      yield* cli.listRepositories();
       expect(yield* lastUsed).toEqual(["codex"]);
     }),
   );

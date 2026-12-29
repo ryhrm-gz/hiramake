@@ -7,12 +7,12 @@ import {
   type GitAction,
   type ModelMention,
   normalizeCwd,
-  orderedProjects,
+  orderedRepositories,
   parseTerminalMentions,
   type PendingApproval,
   placeAt,
-  projectName,
-  type ProjectState,
+  repositoryName,
+  type RepositoryState,
   type ProviderKind,
   ProviderKinds,
   type ThreadState,
@@ -27,7 +27,7 @@ import {
   type CliMessage,
   type CliModels,
   type CliProgress,
-  type CliProject,
+  type CliRepository,
   type CliRequest,
   type CliStatus,
   type CliTerminal,
@@ -44,8 +44,8 @@ import { Git } from "../git/Git";
 import { GitActionService } from "../git/GitActionService";
 import { serverMessages } from "../host/ServerLanguage";
 import { TerminalService } from "../host/TerminalService";
-import { ProjectService } from "../projects/ProjectService";
-import { WorktreeService } from "../projects/WorktreeService";
+import { RepositoryService } from "../repositories/RepositoryService";
+import { WorktreeService } from "../repositories/WorktreeService";
 import { findWritable, permissionModeOf, ProviderService, type SendError } from "../providers/ProviderService";
 import { UsageService } from "../providers/UsageService";
 import { leftAt, UsageStops } from "../providers/UsageStops";
@@ -81,16 +81,16 @@ type ServiceError =
   | SendError
   | Effect.Error<ReturnType<GitActionService["Service"]["send"]>>
   | Effect.Error<ReturnType<GitActionService["Service"]["start"]>>
-  | Effect.Error<ReturnType<ProjectService["Service"]["addProject"]>>
+  | Effect.Error<ReturnType<RepositoryService["Service"]["addRepository"]>>
   | Effect.Error<ReturnType<WorktreeService["Service"]["createWorktree"]>>
   | Effect.Error<ReturnType<WorktreeService["Service"]["discardWorktree"]>>;
 
 const reasonOf = (err: ServiceError): string => {
   switch (err._tag) {
-    case "ProjectNotFound":
-    case "InvalidProjectPath":
-      return `Project not found: ${err.cwd}`;
-    case "ProjectNeedsGit":
+    case "RepositoryNotFound":
+    case "InvalidRepositoryPath":
+      return `Repository not found: ${err.cwd}`;
+    case "RepositoryNeedsGit":
       return err.outerRepository === null
         ? `Not a Git repository: ${err.cwd}`
         : `Not the root of a Git repository: ${err.cwd}. The root is ${err.outerRepository}`;
@@ -116,7 +116,7 @@ const reasonOf = (err: ServiceError): string => {
     }
     case "WorktreeTeardownFailed":
       return [
-        `The project's teardown command failed, so the worktree was not removed: ${err.path}`,
+        `The repository's teardown command failed, so the worktree was not removed: ${err.path}`,
         err.message,
         err.output.trim(),
       ]
@@ -125,7 +125,7 @@ const reasonOf = (err: ServiceError): string => {
     case "GitActionUnavailable":
       return `Nothing to do for \`${err.action}\` in ${err.path} as it is now. It needs ${GIT_ACTION_NEEDS[err.action]}. Tell the user`;
     case "GitCommandFailed":
-    case "ProjectSetupFailed":
+    case "RepositorySetupFailed":
     case "WorktreeCreationFailed":
     case "WorktreeRemovalFailed":
       return err.message;
@@ -143,21 +143,21 @@ const pointsAtTerminal = (event: AppEvent, name: string): boolean =>
 const failed = (message: string) => new CommandFailed({ message });
 const explained = Effect.mapError((err: ServiceError) => failed(reasonOf(err)));
 
-const toProject = (project: ProjectState): CliProject => ({
-  name: projectName(project),
-  path: project.cwd,
-  branch: project.branch,
+const toRepository = (repository: RepositoryState): CliRepository => ({
+  name: repositoryName(repository),
+  path: repository.cwd,
+  branch: repository.branch,
 });
 
-const projectNameOf = (workspace: WorkspaceState, { projectId, cwd }: ThreadState): string => {
-  const project = workspace.projects.get(projectId);
-  return project === undefined ? cwd : projectName(project);
+const repositoryNameOf = (workspace: WorkspaceState, { repositoryId, cwd }: ThreadState): string => {
+  const repository = workspace.repositories.get(repositoryId);
+  return repository === undefined ? cwd : repositoryName(repository);
 };
 
 const toThread = (workspace: WorkspaceState, thread: ThreadState): CliThread => ({
   id: thread.threadId,
   title: thread.title,
-  project: projectNameOf(workspace, thread),
+  repository: repositoryNameOf(workspace, thread),
   provider: thread.provider,
   model: thread.model,
   status: thread.pendingApprovals.length > 0 ? "waiting" : thread.status,
@@ -166,15 +166,19 @@ const toThread = (workspace: WorkspaceState, thread: ThreadState): CliThread => 
   lastActiveAt: thread.lastActiveAt,
 });
 
-/** A project's own folder, without a `worktree`, or one of its worktrees. */
-const toWorktree = (workspace: WorkspaceState, project: ProjectState, worktree: WorktreeState | null): CliWorktree => ({
-  path: worktree?.path ?? project.cwd,
-  branch: (worktree ?? project).branch,
-  project: projectName(project),
+/** A repository's own folder, without a `worktree`, or one of its worktrees. */
+const toWorktree = (
+  workspace: WorkspaceState,
+  repository: RepositoryState,
+  worktree: WorktreeState | null,
+): CliWorktree => ({
+  path: worktree?.path ?? repository.cwd,
+  branch: (worktree ?? repository).branch,
+  repository: repositoryName(repository),
   main: worktree === null,
   setup: worktree?.setup?.status ?? null,
   threads: [...workspace.threads.values()].filter(
-    (thread) => thread.projectId === project.projectId && thread.worktreeId === (worktree?.worktreeId ?? null),
+    (thread) => thread.repositoryId === repository.repositoryId && thread.worktreeId === (worktree?.worktreeId ?? null),
   ).length,
 });
 
@@ -256,14 +260,14 @@ export class CliService extends Context.Service<
   CliService,
   {
     status(caller: Caller): Effect.Effect<CliStatus, CommandFailed>;
-    readonly listProjects: Effect.Effect<ReadonlyArray<CliProject>>;
-    addProject(caller: Caller, path: string): Effect.Effect<CliProject, CommandFailed>;
+    readonly listRepositories: Effect.Effect<ReadonlyArray<CliRepository>>;
+    addRepository(caller: Caller, path: string): Effect.Effect<CliRepository, CommandFailed>;
     readonly listModels: Effect.Effect<ReadonlyArray<CliModels>>;
-    listWorktrees(caller: Caller, project?: string): Effect.Effect<ReadonlyArray<CliWorktree>, CommandFailed>;
+    listWorktrees(caller: Caller, repository?: string): Effect.Effect<ReadonlyArray<CliWorktree>, CommandFailed>;
     createWorktree(
       caller: Caller,
       input: {
-        readonly project?: string | undefined;
+        readonly repository?: string | undefined;
         readonly branch?: string | undefined;
         readonly title?: string | undefined;
         readonly thread?: NewThread | undefined;
@@ -271,8 +275,8 @@ export class CliService extends Context.Service<
       },
     ): Effect.Effect<CreatedWorktree, CommandFailed>;
     discardWorktree(caller: Caller, path: string): Effect.Effect<{ path: string }, CommandFailed>;
-    /** The newest first. Another app gets those of all projects if it names none. */
-    listThreads(caller: Caller, project?: string): Effect.Effect<ReadonlyArray<CliThread>, CommandFailed>;
+    /** The newest first. Another app gets those of all repositories if it names none. */
+    listThreads(caller: Caller, repository?: string): Effect.Effect<ReadonlyArray<CliThread>, CommandFailed>;
     startThread(
       caller: Caller,
       input: NewThread & { readonly path?: string | undefined; readonly key?: string | undefined },
@@ -346,7 +350,7 @@ export class CliService extends Context.Service<
       const git = yield* Git;
       const gitActions = yield* GitActionService;
       const providers = yield* ProviderService;
-      const projects = yield* ProjectService;
+      const repositories = yield* RepositoryService;
       const worktrees = yield* WorktreeService;
       const terminals = yield* TerminalService;
       const usageService = yield* UsageService;
@@ -362,7 +366,7 @@ export class CliService extends Context.Service<
           : Effect.succeed(thread);
       };
 
-      /** The project and worktree the caller is in. Nothing if they were removed. */
+      /** The repository and worktree the caller is in. Nothing if they were removed. */
       const placeOf = Effect.fnUntraced(function* (workspace: WorkspaceState, caller: Caller) {
         // It says where with each request.
         if (caller._tag === "App") return undefined;
@@ -370,8 +374,8 @@ export class CliService extends Context.Service<
         return placeAt(workspace, cwd);
       });
 
-      /** The project of that name or folder, or the caller's own. */
-      const findProject = Effect.fnUntraced(function* (
+      /** The repository of that name or folder, or the caller's own. */
+      const findRepository = Effect.fnUntraced(function* (
         workspace: WorkspaceState,
         caller: Caller,
         named: string | undefined,
@@ -379,21 +383,21 @@ export class CliService extends Context.Service<
         if (named === undefined) {
           const place = yield* placeOf(workspace, caller);
           return (
-            place?.project ??
+            place?.repository ??
             (yield* failed(
-              caller._tag === "App"
-                ? "Specify a project"
-                : "Not inside a project directory. Specify --project",
+              caller._tag === "App" ? "Specify a repository" : "Not in a repository's folder. Specify --repo",
             ))
           );
         }
         const at = placeAt(workspace, named);
-        if (at !== undefined) return at.project;
-        const [project, ...others] = orderedProjects(workspace).filter((other) => projectName(other) === named);
-        if (project === undefined) return yield* failed(`Project not found: ${named}`);
-        if (others.length === 0) return project;
-        const paths = [project, ...others].map(({ cwd }) => cwd).join(", ");
-        return yield* failed(`Multiple projects named "${named}". Specify a path: ${paths}`);
+        if (at !== undefined) return at.repository;
+        const [repository, ...others] = orderedRepositories(workspace).filter(
+          (other) => repositoryName(other) === named,
+        );
+        if (repository === undefined) return yield* failed(`Repository not found: ${named}`);
+        if (others.length === 0) return repository;
+        const paths = [repository, ...others].map(({ cwd }) => cwd).join(", ");
+        return yield* failed(`Multiple repositories named "${named}". Specify a path: ${paths}`);
       });
 
       /**
@@ -459,11 +463,11 @@ export class CliService extends Context.Service<
           place?.worktree == null
             ? undefined
             : yield* git
-                .baseBranch(place.project.cwd, place.worktree.branch)
+                .baseBranch(place.repository.cwd, place.worktree.branch)
                 .pipe(Effect.orElseSucceed(() => undefined));
         return {
-          project: place === undefined ? null : toProject(place.project),
-          worktree: place === undefined ? null : toWorktree(workspace, place.project, place.worktree),
+          repository: place === undefined ? null : toRepository(place.repository),
+          worktree: place === undefined ? null : toWorktree(workspace, place.repository, place.worktree),
           baseBranch: base ?? null,
           thread: thread === null ? null : toThread(workspace, thread),
           askedBy: thread === null ? null : yield* askedBy(thread.threadId),
@@ -472,11 +476,11 @@ export class CliService extends Context.Service<
 
       const listWorktrees = Effect.fn("CliService.listWorktrees")(function* (caller: Caller, named?: string) {
         const workspace = yield* store.workspace;
-        const project = yield* findProject(workspace, caller, named);
+        const repository = yield* findRepository(workspace, caller, named);
         const own = [...workspace.worktrees.values()]
-          .filter(({ projectId, removed }) => projectId === project.projectId && !removed)
+          .filter(({ repositoryId, removed }) => repositoryId === repository.repositoryId && !removed)
           .sort((a, b) => a.createdSeq - b.createdSeq);
-        return [null, ...own].map((worktree) => toWorktree(workspace, project, worktree));
+        return [null, ...own].map((worktree) => toWorktree(workspace, repository, worktree));
       });
 
       const start = Effect.fnUntraced(function* (
@@ -506,7 +510,12 @@ export class CliService extends Context.Service<
 
       const newWorktree = Effect.fn("CliService.createWorktree")(function* (
         caller: Caller,
-        { project: named, branch, title, thread }: Omit<Parameters<CliService["Service"]["createWorktree"]>[1], "key">,
+        {
+          repository: named,
+          branch,
+          title,
+          thread,
+        }: Omit<Parameters<CliService["Service"]["createWorktree"]>[1], "key">,
       ) {
         const from = yield* askedByUser(caller);
         // The agent goes on in its own thread, so none in the worktree would give it a title.
@@ -515,11 +524,11 @@ export class CliService extends Context.Service<
             "Say what the worktree is for with --title, in a few words and in the user's language: the app lists it by that",
           );
         }
-        const project = yield* findProject(yield* store.workspace, caller, named);
+        const repository = yield* findRepository(yield* store.workspace, caller, named);
         const created = yield* worktrees
-          .createWorktree(project.cwd, { branch, title: title?.trim() })
+          .createWorktree(repository.cwd, { branch, title: title?.trim() })
           .pipe(explained);
-        const base = yield* git.baseBranch(project.cwd, created.branch).pipe(Effect.orElseSucceed(() => undefined));
+        const base = yield* git.baseBranch(repository.cwd, created.branch).pipe(Effect.orElseSucceed(() => undefined));
         const threadId =
           thread === undefined
             ? null
@@ -543,28 +552,28 @@ export class CliService extends Context.Service<
         const workspace = yield* store.workspace;
         const listed =
           caller._tag === "App" && named === undefined
-            ? orderedProjects(workspace)
-            : [yield* findProject(workspace, caller, named)];
-        const projectIds = new Set(listed.map(({ projectId }) => projectId));
+            ? orderedRepositories(workspace)
+            : [yield* findRepository(workspace, caller, named)];
+        const repositoryIds = new Set(listed.map(({ repositoryId }) => repositoryId));
         return [...workspace.threads.values()]
-          .filter((thread) => projectIds.has(thread.projectId))
+          .filter((thread) => repositoryIds.has(thread.repositoryId))
           .sort((a, b) => b.createdSeq - a.createdSeq)
           .map((thread) => toThread(workspace, thread));
       });
 
-      /** The project's folder or worktree at `path`, or the caller's own. */
+      /** The repository's folder or worktree at `path`, or the caller's own. */
       const findFolder = Effect.fnUntraced(function* (workspace: WorkspaceState, caller: Caller, path?: string) {
         const place =
           path === undefined
             ? yield* placeOf(workspace, caller)
             : (placeAt(workspace, path) ??
-              // It names the project as `listProjects` does.
-              (caller._tag === "App" ? { project: yield* findProject(workspace, caller, path) } : undefined));
+              // It names the repository as `listRepositories` does.
+              (caller._tag === "App" ? { repository: yield* findRepository(workspace, caller, path) } : undefined));
         if (place === undefined) {
-          return yield* failed(`Not a project or worktree directory: ${path ?? "current location"}`);
+          return yield* failed(`Not a repository or worktree directory: ${path ?? "current location"}`);
         }
         const worktree = "worktree" in place ? place.worktree : undefined;
-        return worktree?.path ?? place.project.cwd;
+        return worktree?.path ?? place.repository.cwd;
       });
 
       const newThread = Effect.fn("CliService.startThread")(function* (
@@ -616,8 +625,10 @@ export class CliService extends Context.Service<
       /** A worktree for a delegate of `from`, which starts from what is checked out in the folder of `from`. */
       const ownWorktree = Effect.fnUntraced(function* (from: ThreadState) {
         const place = placeAt(yield* store.workspace, from.cwd);
-        if (place === undefined) return yield* failed("Not inside a project directory: no worktree can be created");
-        const { path, branch } = yield* worktrees.createWorktree(place.project.cwd, { from: from.cwd }).pipe(explained);
+        if (place === undefined) return yield* failed("Not inside a repository directory: no worktree can be created");
+        const { path, branch } = yield* worktrees
+          .createWorktree(place.repository.cwd, { from: from.cwd })
+          .pipe(explained);
         return { path, branch };
       });
 
@@ -812,12 +823,12 @@ export class CliService extends Context.Service<
         return { name, run: run?.name ?? null, status, exitCode, text, hasEarlier };
       });
 
-      const addProject = Effect.fn("CliService.addProject")(function* (caller: Caller, path: string) {
+      const addRepository = Effect.fn("CliService.addRepository")(function* (caller: Caller, path: string) {
         yield* onlyForApps(caller);
         const known = placeAt(yield* store.workspace, path);
-        if (known !== undefined) return toProject(known.project);
-        const { cwd } = yield* projects.addProject(path).pipe(explained);
-        return toProject(yield* findProject(yield* store.workspace, caller, cwd));
+        if (known !== undefined) return toRepository(known.repository);
+        const { cwd } = yield* repositories.addRepository(path).pipe(explained);
+        return toRepository(yield* findRepository(yield* store.workspace, caller, cwd));
       });
 
       const listModels = Effect.gen(function* () {
@@ -939,12 +950,12 @@ export class CliService extends Context.Service<
 
       return CliService.of({
         status,
-        addProject,
+        addRepository,
         listModels,
         waitThread,
         answerQuestion,
         answerApproval,
-        listProjects: Effect.map(store.workspace, (workspace) => orderedProjects(workspace).map(toProject)),
+        listRepositories: Effect.map(store.workspace, (workspace) => orderedRepositories(workspace).map(toRepository)),
         listWorktrees,
         createWorktree,
         discardWorktree,

@@ -2,11 +2,11 @@ import Observation
 
 /// The pages of the settings window.
 public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
-  case general, notifications, shortcuts, agents, prompts, mcp, git, worktree, projects
+  case general, notifications, shortcuts, agents, prompts, mcp, git, worktree, repositories
 
   /// As the sidebar lists them.
   public static let groups: [[SettingsCategory]] = [
-    [.general, .notifications, .shortcuts, .agents, .prompts, .mcp], [.git, .worktree, .projects],
+    [.general, .notifications, .shortcuts, .agents, .prompts, .mcp], [.git, .worktree, .repositories],
   ]
 
   public var id: Self { self }
@@ -22,7 +22,7 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
     case .mcp: s.categoryMcp
     case .git: s.categoryGit
     case .worktree: s.categoryWorktree
-    case .projects: s.categoryProjects
+    case .repositories: s.categoryRepositories
     }
   }
 
@@ -38,7 +38,7 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
     case .mcp: s.searchMcp
     case .git: s.searchGit
     case .worktree: s.searchWorktree
-    case .projects: s.searchProjects
+    case .repositories: s.searchRepositories
     }
   }
 

@@ -8,7 +8,7 @@ import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { PaneViewNoDeps } from "../../src/components/app/PaneView";
 import {
-  makeProject,
+  makeRepository,
   makeThread,
   makeWorkspace,
   makeWorktree,
@@ -23,13 +23,13 @@ import { childProps, paneKey, paneState } from "./lib/scene";
 const app = "/code/app";
 const feature = "/wt/feature";
 
-/** Two threads in the project's folder and one in a worktree, of which those named are unread. */
+/** Two threads in the repository's folder and one in a worktree, of which those named are unread. */
 const workspaceWith = (lastSeq: number, ...unread: ReadonlyArray<string>) => {
   const thread = (threadId: string, worktreeId: string | null) =>
-    makeThread({ threadId, projectId: app, worktreeId, cwd: worktreeId ?? app, unread: unread.includes(threadId) });
+    makeThread({ threadId, repositoryId: app, worktreeId, cwd: worktreeId ?? app, unread: unread.includes(threadId) });
   return makeWorkspace({
     lastSeq,
-    projects: new Map([[app, makeProject(app)]]),
+    repositories: new Map([[app, makeRepository(app)]]),
     worktrees: new Map([[feature, makeWorktree(feature, app, "feature")]]),
     threads: new Map([
       ["t1", thread("t1", null)],
@@ -54,10 +54,10 @@ test("App marks the unread threads, and reads the one shown once the window is i
       providers: sampleProviderCatalog,
     });
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: app }));
-    /** Of the project, and of each of its worktrees. */
+    /** Of the repository, and of each of its worktrees. */
     const counts = () => {
-      const [project] = childProps(s, SidebarNoDeps).projects;
-      return [project!.unreadCount, ...project!.worktrees.map(({ unreadCount }) => unreadCount)];
+      const [repository] = childProps(s, SidebarNoDeps).repositories;
+      return [repository!.unreadCount, ...repository!.worktrees.map(({ unreadCount }) => unreadCount)];
     };
     const marked = () =>
       paneState(s, app)

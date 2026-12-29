@@ -7,7 +7,7 @@ import {
   EventMessage,
   isImageAttachment,
   NotificationMessage,
-  orderedProjects,
+  orderedRepositories,
   TurnNotFound,
   TurnNotRecorded,
 } from "@hiramake/protocol";
@@ -28,7 +28,7 @@ import { LoginCodes } from "./LoginCodes";
 import { McpHttpLive } from "./McpHttp";
 import { MainWorktreeSync } from "../git/MainWorktreeSync";
 import { PullRequestService } from "../git/PullRequestService";
-import { ProjectService } from "../projects/ProjectService";
+import { RepositoryService } from "../repositories/RepositoryService";
 import { AgentCliService } from "../providers/AgentCliService";
 import { notifications } from "../providers/notifications";
 import { OngoingNaming } from "../providers/OngoingNaming";
@@ -37,8 +37,8 @@ import { searchThreads } from "../providers/threadSearch";
 import { UsageService } from "../providers/UsageService";
 import { UsageStops } from "../providers/UsageStops";
 import { TerminalService } from "../host/TerminalService";
-import { WorktreeService } from "../projects/WorktreeService";
-import { WorktreeSetupService } from "../projects/WorktreeSetupService";
+import { WorktreeService } from "../repositories/WorktreeService";
+import { WorktreeSetupService } from "../repositories/WorktreeSetupService";
 
 const LoginHandlers = HttpApiBuilder.group(
   Api,
@@ -134,23 +134,24 @@ const AttachmentsHandlers = HttpApiBuilder.group(
   }),
 );
 
-const ProjectsHandlers = HttpApiBuilder.group(
+const RepositoriesHandlers = HttpApiBuilder.group(
   Api,
-  "projects",
+  "repositories",
   Effect.fn(function* (handlers) {
     const store = yield* EventStore;
-    const projects = yield* ProjectService;
+    const repositories = yield* RepositoryService;
     const worktrees = yield* WorktreeService;
     const setup = yield* WorktreeSetupService;
     return handlers.handleAll({
-      listProjects: () => store.workspace.pipe(Effect.map((workspace) => ({ projects: orderedProjects(workspace) }))),
-      addProject: ({ payload }) => projects.addProject(payload.cwd, { initGit: payload.initGit }),
-      createProject: ({ payload }) => projects.createProject(payload.cwd),
-      removeProject: ({ query }) => projects.removeProject(query.cwd),
-      renameProject: ({ payload }) => projects.renameProject(payload.cwd, payload.name),
-      updateProjectCommands: ({ payload }) => projects.updateCommands(payload.cwd, payload.commands),
-      changeProjectIcon: ({ payload }) => projects.changeIcon(payload.cwd, payload.icon),
-      createWorktree: ({ payload }) => worktrees.createWorktree(payload.projectCwd),
+      listRepositories: () =>
+        store.workspace.pipe(Effect.map((workspace) => ({ repositories: orderedRepositories(workspace) }))),
+      addRepository: ({ payload }) => repositories.addRepository(payload.cwd, { initGit: payload.initGit }),
+      createRepository: ({ payload }) => repositories.createRepository(payload.cwd),
+      removeRepository: ({ query }) => repositories.removeRepository(query.cwd),
+      renameRepository: ({ payload }) => repositories.renameRepository(payload.cwd, payload.name),
+      updateRepositoryCommands: ({ payload }) => repositories.updateCommands(payload.cwd, payload.commands),
+      changeRepositoryIcon: ({ payload }) => repositories.changeIcon(payload.cwd, payload.icon),
+      createWorktree: ({ payload }) => worktrees.createWorktree(payload.repositoryCwd),
       runWorktreeSetup: ({ payload }) => setup.run(payload.path),
       removeWorktree: ({ query }) =>
         worktrees.removeWorktree(query.path, { skipTeardown: query.skipTeardown === "true" }),
@@ -439,7 +440,7 @@ export const HttpLive = Layer.mergeAll(
         HostHandlers,
         ThreadsHandlers,
         AttachmentsHandlers,
-        ProjectsHandlers,
+        RepositoriesHandlers,
         SettingsHandlers,
         McpConnectionsHandlers,
         ProvidersHandlers,

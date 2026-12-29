@@ -60,7 +60,7 @@ extension Resources {
         key: ResourceNode.appKey, kind: .app, label: s.appSelf, detail: s.appSelfDetail, usage: own.usage,
         children: own.nodes(in: language) { _ in false })
     }
-    return worktrees.compactMap { worktree($0.path, $0.label, $0.project) } + [others, app].compactMap(\.self)
+    return worktrees.compactMap { worktree($0.path, $0.label, $0.repository) } + [others, app].compactMap(\.self)
   }
 
   /// The threads, the newest first, then the terminals, then what is no tab's.

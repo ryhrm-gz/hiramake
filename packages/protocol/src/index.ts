@@ -4,7 +4,7 @@
  *   Commands: HTTP (HttpApi, schema-validated, typed client)
  *   Events:   GET /events (Server-Sent Events). The data of each is an EventMessage as JSON
  *
- * `/events` first sends a `Snapshot`, the projects, worktrees, threads and settings as they are, and then every
+ * `/events` first sends a `Snapshot`, the repositories, worktrees, threads and settings as they are, and then every
  * event as it happens, with a `GitRefsUpdated` when the server has pulled a main worktree or fetched a remote, a
  * `PullRequestUpdated` when GitHub tells something new of a worktree's pull request, a `TerminalsUpdated` when a
  * terminal or a run has started or ended, and a `NamingUpdated` with the threads and branches that get a name.
@@ -93,7 +93,7 @@ export type ProviderModelsResponse = typeof ProviderModelsResponse.Type;
 export const ProviderSkill = Schema.Struct({
   name: Schema.String,
   description: Schema.String,
-  /** It comes with the agent, rather than from the user, the project or a plugin. */
+  /** It comes with the agent, rather than from the user, the repository or a plugin. */
   builtin: Schema.Boolean,
 });
 export type ProviderSkill = typeof ProviderSkill.Type;
@@ -486,8 +486,8 @@ export type MessageInput = typeof MessageInput.Type;
 
 export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   threadId: Schema.String,
-  projectId: Schema.String,
-  /** The worktree it runs in; without one it runs in the project's own folder. */
+  repositoryId: Schema.String,
+  /** The worktree it runs in; without one it runs in the repository's own folder. */
   worktreeId: Schema.optional(Schema.String),
   provider: ProviderKind,
   cwd: Schema.String,
@@ -782,7 +782,7 @@ export const ContextCompacted = Schema.TaggedStruct("ContextCompacted", {
 /** The message that has an agent compact the conversation. Each takes it as a command. */
 export const COMPACT_COMMAND = "/compact";
 
-/** One of a project's run commands, which the user starts and stops, as a development server. */
+/** One of a repository's run commands, which the user starts and stops, as a development server. */
 export const RunCommand = Schema.Struct({
   /** Stays the same when the rest is changed. */
   runId: Schema.NonEmptyString,
@@ -802,18 +802,18 @@ export const runNameOf = ({ runId, name, command }: RunCommand): RunName => ({
   name: name.trim() || (command.trim().split("\n")[0] ?? ""),
 });
 
-/** The shell commands of a project, each of which may have many lines. Empty for none. */
-export const ProjectCommands = Schema.Struct({
+/** The shell commands of a repository, each of which may have many lines. Empty for none. */
+export const RepositoryCommands = Schema.Struct({
   /** Run in a worktree right after it is created. */
   setup: Schema.String,
-  /** Each run in a worktree or the project's folder when the user starts it, in the order they are shown. */
+  /** Each run in a worktree or the repository's folder when the user starts it, in the order they are shown. */
   runs: Schema.Array(RunCommand),
   /** Run in a worktree right before it is removed. */
   teardown: Schema.String,
 });
-export type ProjectCommands = typeof ProjectCommands.Type;
+export type RepositoryCommands = typeof RepositoryCommands.Type;
 
-export const defaultProjectCommands: ProjectCommands = { setup: "", runs: [], teardown: "" };
+export const defaultRepositoryCommands: RepositoryCommands = { setup: "", runs: [], teardown: "" };
 
 export const WorktreeSetupStatus = Schema.Literals(["running", "completed", "failed"]);
 
@@ -826,55 +826,55 @@ export const WorktreeSetupState = Schema.Struct({
 });
 export type WorktreeSetupState = typeof WorktreeSetupState.Type;
 
-/** A folder was added as a project. One that was removed before comes back under the id it had, with all it had. */
-export const ProjectAdded = Schema.TaggedStruct("ProjectAdded", {
-  projectId: Schema.String,
+/** A folder was added as a repository. One that was removed before comes back under the id it had, with all it had. */
+export const RepositoryAdded = Schema.TaggedStruct("RepositoryAdded", {
+  repositoryId: Schema.String,
   cwd: Schema.String,
-  /** Branch checked out in the project folder when it was added. */
+  /** Branch checked out in the repository folder when it was added. */
   branch: Schema.optional(Schema.String),
 });
-/** The project is no longer listed, and neither are its worktrees and threads. Nothing of them is deleted. */
-export const ProjectRemoved = Schema.TaggedStruct("ProjectRemoved", {
-  projectId: Schema.String,
+/** The repository is no longer listed, and neither are its worktrees and threads. Nothing of them is deleted. */
+export const RepositoryRemoved = Schema.TaggedStruct("RepositoryRemoved", {
+  repositoryId: Schema.String,
 });
-/** Another branch was checked out in the project's folder; null for a detached HEAD. */
-export const ProjectBranchChanged = Schema.TaggedStruct("ProjectBranchChanged", {
-  projectId: Schema.String,
+/** Another branch was checked out in the repository's folder; null for a detached HEAD. */
+export const RepositoryBranchChanged = Schema.TaggedStruct("RepositoryBranchChanged", {
+  repositoryId: Schema.String,
   branch: Schema.NullOr(Schema.String),
 });
-/** The user gave the project a name, or with null took it back. */
-export const ProjectRenamed = Schema.TaggedStruct("ProjectRenamed", {
-  projectId: Schema.String,
+/** The user gave the repository a name, or with null took it back. */
+export const RepositoryRenamed = Schema.TaggedStruct("RepositoryRenamed", {
+  repositoryId: Schema.String,
   name: Schema.NullOr(Schema.String),
 });
-/** The commands of the project were changed. */
-export const ProjectCommandsUpdated = Schema.TaggedStruct("ProjectCommandsUpdated", {
-  projectId: Schema.String,
-  commands: ProjectCommands,
+/** The commands of the repository were changed. */
+export const RepositoryCommandsUpdated = Schema.TaggedStruct("RepositoryCommandsUpdated", {
+  repositoryId: Schema.String,
+  commands: RepositoryCommands,
 });
 /**
- * What stands for the project in the sidebar: one character, which is mostly an emoji, or a small PNG as a data URL.
- * Null is the folder that a project has by itself.
+ * What stands for the repository in the sidebar: one character, which is mostly an emoji, or a small PNG as a data URL.
+ * Null is the folder that a repository has by itself.
  */
-export const ProjectIcon = Schema.NullOr(Schema.String);
-export type ProjectIcon = typeof ProjectIcon.Type;
+export const RepositoryIcon = Schema.NullOr(Schema.String);
+export type RepositoryIcon = typeof RepositoryIcon.Type;
 
-/** The user picked another icon for the project. */
-export const ProjectIconChanged = Schema.TaggedStruct("ProjectIconChanged", {
-  projectId: Schema.String,
-  icon: ProjectIcon,
+/** The user picked another icon for the repository. */
+export const RepositoryIconChanged = Schema.TaggedStruct("RepositoryIconChanged", {
+  repositoryId: Schema.String,
+  icon: RepositoryIcon,
 });
 
-/** A git worktree created for a project. */
+/** A git worktree created for a repository. */
 export const WorktreeCreated = Schema.TaggedStruct("WorktreeCreated", {
   worktreeId: Schema.String,
-  projectId: Schema.String,
+  repositoryId: Schema.String,
   path: Schema.String,
   branch: Schema.String,
   /** What it is for, if whoever created it said so. */
   title: Schema.optional(Schema.String),
 });
-/** The server began running the project's worktree setup in this worktree. */
+/** The server began running the repository's worktree setup in this worktree. */
 export const WorktreeSetupStarted = Schema.TaggedStruct("WorktreeSetupStarted", {
   worktreeId: Schema.String,
   command: Schema.String,
@@ -976,7 +976,7 @@ export const Settings = Schema.Struct({
   /** Force-deletes the worktree's local branch, unmerged commits included. */
   deleteBranchWithWorktree: Schema.Boolean,
   /**
-   * Fast-forwards the branch checked out in each project's main worktree to the remote's now and then, unless it has
+   * Fast-forwards the branch checked out in each repository's main worktree to the remote's now and then, unless it has
    * changes of its own.
    */
   pullMainWorktree: Schema.Boolean,
@@ -1098,7 +1098,7 @@ export const GitStatus = Schema.Struct({
   upstream: Schema.NullOr(Schema.String),
   ahead: Schema.Int,
   behind: Schema.Int,
-  /** The branch a worktree was created from; null when unknown or gone, and for a project's own folder. */
+  /** The branch a worktree was created from; null when unknown or gone, and for a repository's own folder. */
   baseBranch: Schema.NullOr(Schema.String),
   commitsAheadOfBase: Schema.Int,
   /** Commits the base branch got since the worktree's branch left it, or last took it in. */
@@ -1165,7 +1165,7 @@ export const PullRequest = Schema.Struct({
   headOid: Schema.String,
   /** The commit the worktree was at when this was read. One made since is not in a merged pull request. */
   localOid: Schema.String,
-  /** Whether it is of the worktree's own branch, which goes with the worktree. False for a project's own folder. */
+  /** Whether it is of the worktree's own branch, which goes with the worktree. False for a repository's own folder. */
   ofWorktree: Schema.Boolean,
   additions: Schema.Int,
   deletions: Schema.Int,
@@ -1373,12 +1373,12 @@ export const AppEvent = Schema.Union([
   EffortChanged,
   ContextUpdated,
   ContextCompacted,
-  ProjectAdded,
-  ProjectRemoved,
-  ProjectBranchChanged,
-  ProjectRenamed,
-  ProjectCommandsUpdated,
-  ProjectIconChanged,
+  RepositoryAdded,
+  RepositoryRemoved,
+  RepositoryBranchChanged,
+  RepositoryRenamed,
+  RepositoryCommandsUpdated,
+  RepositoryIconChanged,
   WorktreeCreated,
   WorktreeSetupStarted,
   WorktreeSetupCompleted,
@@ -1417,8 +1417,8 @@ export type ThreadStatus = typeof ThreadStatus.Type;
 
 export const ThreadState = Schema.Struct({
   threadId: Schema.String,
-  projectId: Schema.String,
-  /** The worktree it runs in, which may have been removed since; null for the project's own folder. */
+  repositoryId: Schema.String,
+  /** The worktree it runs in, which may have been removed since; null for the repository's own folder. */
   worktreeId: Schema.NullOr(Schema.String),
   /**
    * What its first message says, or the names of the files sent with it, until it gets one of its own (`ThreadRenamed`);
@@ -1466,37 +1466,37 @@ export const ThreadState = Schema.Struct({
 });
 export type ThreadState = typeof ThreadState.Type;
 
-export const ProjectState = Schema.Struct({
-  projectId: Schema.String,
-  /** Normalized, and no other project's. */
+export const RepositoryState = Schema.Struct({
+  repositoryId: Schema.String,
+  /** Normalized, and no other repository's. */
   cwd: Schema.String,
-  /** The one the user gave it; null while it goes by its folder's (`projectName`). */
+  /** The one the user gave it; null while it goes by its folder's (`repositoryName`). */
   name: Schema.NullOr(Schema.String),
-  /** Branch checked out in the project folder; null for a detached HEAD, and until it is known. */
+  /** Branch checked out in the repository folder; null for a detached HEAD, and until it is known. */
   branch: Schema.NullOr(Schema.String),
-  commands: ProjectCommands,
-  icon: ProjectIcon,
+  commands: RepositoryCommands,
+  icon: RepositoryIcon,
   addedSeq: Schema.Int,
   /** Not listed, but kept for its threads and worktrees, which come back with it. */
   removed: Schema.Boolean,
 });
-export type ProjectState = typeof ProjectState.Type;
+export type RepositoryState = typeof RepositoryState.Type;
 
 const folderName = (cwd: string): string => cwd.split("/").at(-1) || "/";
 
-/** What the project is called wherever it is shown. */
-export const projectName = ({ cwd, name }: Pick<ProjectState, "cwd" | "name">): string => name ?? folderName(cwd);
+/** What the repository is called wherever it is shown. */
+export const repositoryName = ({ cwd, name }: Pick<RepositoryState, "cwd" | "name">): string => name ?? folderName(cwd);
 
-/** The name to keep for the project at `cwd` when the user types `typed`: none for a blank one or its folder's. */
-export const typedProjectName = (cwd: string, typed: string): string | null => {
+/** The name to keep for the repository at `cwd` when the user types `typed`: none for a blank one or its folder's. */
+export const typedRepositoryName = (cwd: string, typed: string): string | null => {
   const name = typed.trim().replace(/\s+/g, " ");
   return name === "" || name === folderName(cwd) ? null : name;
 };
 
-/** A git worktree created for a project. */
+/** A git worktree created for a repository. */
 export const WorktreeState = Schema.Struct({
   worktreeId: Schema.String,
-  projectId: Schema.String,
+  repositoryId: Schema.String,
   /** Normalized. Only one that was removed can share it with another. */
   path: Schema.String,
   branch: Schema.String,
@@ -1520,12 +1520,12 @@ const Naming = { threadIds: Schema.Array(Schema.String), worktreeIds: Schema.Arr
 export const AgentPermissionModeSeq = Schema.Struct({ claude: Schema.Int, antigravity: Schema.Int });
 
 /**
- * The projects, worktrees, threads and settings as they are now. The server keeps it and saves what each event
+ * The repositories, worktrees, threads and settings as they are now. The server keeps it and saves what each event
  * changes, and a client gets it as a `Snapshot`; both bring it up to date with `applyStoredEvent`. Each map is by id.
  */
 export const WorkspaceState = Schema.Struct({
   lastSeq: Schema.Int,
-  projects: Schema.ReadonlyMap(Schema.String, ProjectState),
+  repositories: Schema.ReadonlyMap(Schema.String, RepositoryState),
   worktrees: Schema.ReadonlyMap(Schema.String, WorktreeState),
   threads: Schema.ReadonlyMap(Schema.String, ThreadState),
   settings: Settings,
@@ -1537,7 +1537,7 @@ export type WorkspaceState = typeof WorkspaceState.Type;
 
 export const emptyWorkspace: WorkspaceState = {
   lastSeq: 0,
-  projects: new Map(),
+  repositories: new Map(),
   worktrees: new Map(),
   threads: new Map(),
   settings: defaultSettings,
@@ -1545,10 +1545,10 @@ export const emptyWorkspace: WorkspaceState = {
   naming: { threadIds: [], worktreeIds: [] },
 };
 
-/** The projects that are listed, in the order they were added. */
-export const orderedProjects = (workspace: WorkspaceState): ReadonlyArray<ProjectState> =>
-  Array.from(workspace.projects.values())
-    .filter((project) => !project.removed)
+/** The repositories that are listed, in the order they were added. */
+export const orderedRepositories = (workspace: WorkspaceState): ReadonlyArray<RepositoryState> =>
+  Array.from(workspace.repositories.values())
+    .filter((repository) => !repository.removed)
     .sort((a, b) => a.addedSeq - b.addedSeq);
 
 /** The worktree whose folder is at `path`. */
@@ -1557,18 +1557,18 @@ export const worktreeAt = (workspace: WorkspaceState, path: string): WorktreeSta
   return [...workspace.worktrees.values()].find((worktree) => !worktree.removed && worktree.path === key);
 };
 
-/** The project whose own folder `path` is, or which has a worktree there (`worktree`); only of those listed. */
+/** The repository whose own folder `path` is, or which has a worktree there (`worktree`); only of those listed. */
 export const placeAt = (
   workspace: WorkspaceState,
   path: string,
-): { readonly project: ProjectState; readonly worktree: WorktreeState | null } | undefined => {
+): { readonly repository: RepositoryState; readonly worktree: WorktreeState | null } | undefined => {
   const key = normalizeCwd(path);
-  const listed = [...workspace.projects.values()].filter((project) => !project.removed);
-  const own = listed.find((project) => project.cwd === key);
-  if (own !== undefined) return { project: own, worktree: null };
+  const listed = [...workspace.repositories.values()].filter((repository) => !repository.removed);
+  const own = listed.find((repository) => repository.cwd === key);
+  if (own !== undefined) return { repository: own, worktree: null };
   const worktree = worktreeAt(workspace, path);
-  const project = listed.find(({ projectId }) => projectId === worktree?.projectId);
-  return worktree !== undefined && project !== undefined ? { project, worktree } : undefined;
+  const repository = listed.find(({ repositoryId }) => repositoryId === worktree?.repositoryId);
+  return worktree !== undefined && repository !== undefined ? { repository, worktree } : undefined;
 };
 
 /** Enough to fill a tab or a row of the history: a first message can be a whole pasted file. */
@@ -1781,58 +1781,58 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   if (stored.seq <= state.lastSeq) return state;
 
   const { event, seq, at } = stored;
-  if (event._tag === "ProjectAdded") {
-    const { projectId, cwd, branch = null } = event;
-    const previous = state.projects.get(projectId);
+  if (event._tag === "RepositoryAdded") {
+    const { repositoryId, cwd, branch = null } = event;
+    const previous = state.repositories.get(repositoryId);
     if (previous?.removed === false) {
       return { ...state, lastSeq: seq };
     }
-    const projects = new Map(state.projects);
+    const repositories = new Map(state.repositories);
     // Listed in the order they were added, one that comes back included.
-    projects.delete(projectId);
-    projects.set(projectId, {
-      projectId,
+    repositories.delete(repositoryId);
+    repositories.set(repositoryId, {
+      repositoryId,
       cwd,
       name: previous?.name ?? null,
       branch,
-      commands: previous?.commands ?? defaultProjectCommands,
+      commands: previous?.commands ?? defaultRepositoryCommands,
       icon: previous?.icon ?? null,
       addedSeq: seq,
       removed: false,
     });
-    return { ...state, lastSeq: seq, projects };
+    return { ...state, lastSeq: seq, repositories };
   }
 
-  if (event._tag === "ProjectRemoved") {
-    return { ...state, lastSeq: seq, projects: changed(state.projects, event.projectId, { removed: true }) };
+  if (event._tag === "RepositoryRemoved") {
+    return { ...state, lastSeq: seq, repositories: changed(state.repositories, event.repositoryId, { removed: true }) };
   }
 
-  if (event._tag === "ProjectBranchChanged") {
-    const { projectId, branch } = event;
-    return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { branch }) };
+  if (event._tag === "RepositoryBranchChanged") {
+    const { repositoryId, branch } = event;
+    return { ...state, lastSeq: seq, repositories: changed(state.repositories, repositoryId, { branch }) };
   }
 
-  if (event._tag === "ProjectRenamed") {
-    const { projectId, name } = event;
-    return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { name }) };
+  if (event._tag === "RepositoryRenamed") {
+    const { repositoryId, name } = event;
+    return { ...state, lastSeq: seq, repositories: changed(state.repositories, repositoryId, { name }) };
   }
 
-  if (event._tag === "ProjectCommandsUpdated") {
-    const { projectId, commands } = event;
-    return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { commands }) };
+  if (event._tag === "RepositoryCommandsUpdated") {
+    const { repositoryId, commands } = event;
+    return { ...state, lastSeq: seq, repositories: changed(state.repositories, repositoryId, { commands }) };
   }
 
-  if (event._tag === "ProjectIconChanged") {
-    const { projectId, icon } = event;
-    return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { icon }) };
+  if (event._tag === "RepositoryIconChanged") {
+    const { repositoryId, icon } = event;
+    return { ...state, lastSeq: seq, repositories: changed(state.repositories, repositoryId, { icon }) };
   }
 
   if (event._tag === "WorktreeCreated") {
-    const { worktreeId, projectId, path, branch, title = null } = event;
+    const { worktreeId, repositoryId, path, branch, title = null } = event;
     const worktrees = new Map(state.worktrees);
     worktrees.set(worktreeId, {
       worktreeId,
-      projectId,
+      repositoryId,
       path,
       branch,
       title,
@@ -1894,7 +1894,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   if (event._tag === "ThreadStarted") {
     const nextThread: ThreadState = {
       threadId: event.threadId,
-      projectId: event.projectId,
+      repositoryId: event.repositoryId,
       worktreeId: event.worktreeId ?? null,
       title: null,
       provider: event.provider,
@@ -1940,7 +1940,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
 /** The whole workspace as of `lastSeq`, as it goes over the wire. */
 export const Snapshot = Schema.TaggedStruct("Snapshot", {
   lastSeq: Schema.Int,
-  projects: Schema.Array(ProjectState),
+  repositories: Schema.Array(RepositoryState),
   worktrees: Schema.Array(WorktreeState),
   threads: Schema.Array(ThreadState),
   settings: Settings,
@@ -1951,7 +1951,7 @@ export type Snapshot = typeof Snapshot.Type;
 export const toSnapshot = (workspace: WorkspaceState): Snapshot => ({
   _tag: "Snapshot",
   lastSeq: workspace.lastSeq,
-  projects: [...workspace.projects.values()],
+  repositories: [...workspace.repositories.values()],
   worktrees: [...workspace.worktrees.values()],
   threads: [...workspace.threads.values()],
   settings: workspace.settings,
@@ -1960,7 +1960,7 @@ export const toSnapshot = (workspace: WorkspaceState): Snapshot => ({
 
 export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState => ({
   lastSeq: snapshot.lastSeq,
-  projects: new Map(snapshot.projects.map((project) => [project.projectId, project])),
+  repositories: new Map(snapshot.repositories.map((repository) => [repository.repositoryId, repository])),
   worktrees: new Map(snapshot.worktrees.map((worktree) => [worktree.worktreeId, worktree])),
   threads: new Map(snapshot.threads.map((thread) => [thread.threadId, thread])),
   settings: snapshot.settings,
@@ -1969,7 +1969,7 @@ export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState =
 });
 
 /**
- * What git knows of a project's remote, or its main worktree, changed on the server's own: it fetches and pulls the
+ * What git knows of a repository's remote, or its main worktree, changed on the server's own: it fetches and pulls the
  * main worktree now and then. It goes out over `/events` as it happens and is not in the log.
  */
 export const GitRefsUpdated = Schema.TaggedStruct("GitRefsUpdated", {});
@@ -2007,7 +2007,7 @@ export type EventMessage = typeof EventMessage.Type;
 const NamedThread = {
   threadId: Schema.String,
   title: Schema.String,
-  /** The project and the branch it runs in. */
+  /** The repository and the branch it runs in. */
   place: Schema.String,
 };
 
@@ -2033,7 +2033,7 @@ export const PullRequestNotice = Schema.TaggedStruct("PullRequestNotice", {
   /** The worktree's folder. */
   path: Schema.String,
   title: Schema.String,
-  /** The project and the branch. */
+  /** The repository and the branch. */
   place: Schema.String,
   kind: Schema.Literals(["checksPassed", "checksFailed"]),
   text: Schema.String,
@@ -2115,14 +2115,14 @@ export class AttachmentSaveFailed extends Schema.TaggedError<AttachmentSaveFaile
   { httpApiStatus: 500 },
 ) {}
 
-export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
-  "ProjectNotFound",
+export class RepositoryNotFound extends Schema.TaggedError<RepositoryNotFound>()(
+  "RepositoryNotFound",
   { cwd: Schema.String },
   { httpApiStatus: 404 },
 ) {}
 
-export class InvalidProjectPath extends Schema.TaggedError<InvalidProjectPath>()(
-  "InvalidProjectPath",
+export class InvalidRepositoryPath extends Schema.TaggedError<InvalidRepositoryPath>()(
+  "InvalidRepositoryPath",
   { cwd: Schema.String },
   { httpApiStatus: 400 },
 ) {}
@@ -2133,9 +2133,9 @@ export class NotAGitRepository extends Schema.TaggedError<NotAGitRepository>()(
   { httpApiStatus: 422 },
 ) {}
 
-/** The folder has to become a repository before it can be a project, which the user is asked first. */
-export class ProjectNeedsGit extends Schema.TaggedError<ProjectNeedsGit>()(
-  "ProjectNeedsGit",
+/** The folder has no Git repository yet. The user is asked before one is made in it. */
+export class RepositoryNeedsGit extends Schema.TaggedError<RepositoryNeedsGit>()(
+  "RepositoryNeedsGit",
   {
     cwd: Schema.String,
     /** The root of the repository that the folder is somewhere inside of, if it is. */
@@ -2144,30 +2144,30 @@ export class ProjectNeedsGit extends Schema.TaggedError<ProjectNeedsGit>()(
   { httpApiStatus: 422 },
 ) {}
 
-/** There is something already where a new project's folder was to be made. */
-export class ProjectFolderExists extends Schema.TaggedError<ProjectFolderExists>()(
-  "ProjectFolderExists",
+/** There is something already where a new repository's folder was to be made. */
+export class RepositoryFolderExists extends Schema.TaggedError<RepositoryFolderExists>()(
+  "RepositoryFolderExists",
   { cwd: Schema.String },
   { httpApiStatus: 409 },
 ) {}
 
 /** Neither one character nor a small PNG. */
-export class InvalidProjectIcon extends Schema.TaggedError<InvalidProjectIcon>()(
-  "InvalidProjectIcon",
+export class InvalidRepositoryIcon extends Schema.TaggedError<InvalidRepositoryIcon>()(
+  "InvalidRepositoryIcon",
   { message: Schema.String },
   { httpApiStatus: 400 },
 ) {}
 
-/** A project's folder or its repository could not be made. */
-export class ProjectSetupFailed extends Schema.TaggedError<ProjectSetupFailed>()(
-  "ProjectSetupFailed",
+/** The folder, or the Git repository in it, could not be made. */
+export class RepositorySetupFailed extends Schema.TaggedError<RepositorySetupFailed>()(
+  "RepositorySetupFailed",
   { cwd: Schema.String, message: Schema.String },
   { httpApiStatus: 500 },
 ) {}
 
 export class WorktreeCreationFailed extends Schema.TaggedError<WorktreeCreationFailed>()(
   "WorktreeCreationFailed",
-  { projectCwd: Schema.String, message: Schema.String },
+  { repositoryCwd: Schema.String, message: Schema.String },
   { httpApiStatus: 500 },
 ) {}
 
@@ -2183,7 +2183,7 @@ export class WorktreeRemovalFailed extends Schema.TaggedError<WorktreeRemovalFai
   { httpApiStatus: 500 },
 ) {}
 
-/** The project's teardown command did not end well in the worktree, which is therefore still there. */
+/** The repository's teardown command did not end well in the worktree, which is therefore still there. */
 export class WorktreeTeardownFailed extends Schema.TaggedError<WorktreeTeardownFailed>()(
   "WorktreeTeardownFailed",
   { path: Schema.String, message: Schema.String, output: Schema.String },
@@ -2411,7 +2411,7 @@ export type ResourceProcess = typeof ResourceProcess.Type;
 /** The processes, and what those that they work for are called. */
 export const Resources = Schema.Struct({
   /** All that are listed, in the order of the sidebar. */
-  worktrees: Schema.Array(Schema.Struct({ path: Schema.String, label: Schema.String, project: Schema.String })),
+  worktrees: Schema.Array(Schema.Struct({ path: Schema.String, label: Schema.String, repository: Schema.String })),
   /** Those that have processes, the newest first. */
   threads: Schema.Array(
     Schema.Struct({
@@ -2445,9 +2445,9 @@ export const FoundThread = Schema.Struct({
   threadId: Schema.String,
   title: Schema.String,
   provider: ProviderKind,
-  /** The name of its project. */
-  project: Schema.String,
-  /** That of the worktree it runs in, or what is checked out in the project's own folder. */
+  /** The name of its repository. */
+  repository: Schema.String,
+  /** That of the worktree it runs in, or what is checked out in the repository's own folder. */
   branch: Schema.NullOr(Schema.String),
   running: Schema.Boolean,
   /** The last thing its agent said, cut short; null before it has said anything. */
@@ -2463,7 +2463,7 @@ class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
   HttpApiEndpoint.post("startThread", "/threads", {
     payload: Schema.Struct({
       provider: ProviderKind,
-      /** A folder that is neither a project nor a worktree is added as a project. */
+      /** A folder that is neither a repository nor a worktree is added as a repository. */
       cwd: Schema.String.check(Schema.makeFilter((cwd) => normalizeCwd(cwd) !== "" || "Expected a folder")),
       model: Schema.optional(Schema.String),
       effort: Schema.optional(EffortLevel),
@@ -2503,7 +2503,7 @@ class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
     success: HttpApiSchema.NoContent,
   }),
   /**
-   * The threads whose title, project or branch has `query` in it, the one that last got a reply first. A delegate is
+   * The threads whose title, repository or branch has `query` in it, the one that last got a reply first. A delegate is
    * none of them. `except` is the thread that asks, and `writable` leaves out those that take no more messages.
    */
   HttpApiEndpoint.get("searchThreads", "/threads/search", {
@@ -2624,67 +2624,67 @@ export const WorktreeRemoval = Schema.Struct({
 });
 export type WorktreeRemoval = typeof WorktreeRemoval.Type;
 
-class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
+class RepositoriesApi extends HttpApiGroup.make("repositories", { topLevel: true }).add(
   /** Those that are listed, for the app's settings; the UI has them from `/events`. */
-  HttpApiEndpoint.get("listProjects", "/projects", {
-    success: Schema.Struct({ projects: Schema.Array(ProjectState) }),
+  HttpApiEndpoint.get("listRepositories", "/repositories", {
+    success: Schema.Struct({ repositories: Schema.Array(RepositoryState) }),
   }),
-  /** Adds a folder that is there. With `initGit` it is made a repository first if it is none. */
-  HttpApiEndpoint.post("addProject", "/projects", {
+  /** Adds a folder that is there. With `initGit`, a Git repository is made in it first if it has none. */
+  HttpApiEndpoint.post("addRepository", "/repositories", {
     payload: Schema.Struct({ cwd: Schema.NonEmptyString, initGit: Schema.optionalKey(Schema.Boolean) }),
     success: Schema.Struct({ cwd: Schema.String, seq: Schema.Int }),
-    error: [InvalidProjectPath, ProjectNeedsGit, ProjectSetupFailed],
+    error: [InvalidRepositoryPath, RepositoryNeedsGit, RepositorySetupFailed],
   }),
-  /** Makes the folder `cwd`, with a repository in it, and adds it. */
-  HttpApiEndpoint.post("createProject", "/projects/new", {
+  /** Makes the folder `cwd`, with a Git repository in it, and adds it. */
+  HttpApiEndpoint.post("createRepository", "/repositories/new", {
     payload: Schema.Struct({ cwd: Schema.NonEmptyString }),
     success: Schema.Struct({ cwd: Schema.String, seq: Schema.Int }),
-    error: [InvalidProjectPath, ProjectFolderExists, ProjectSetupFailed],
+    error: [InvalidRepositoryPath, RepositoryFolderExists, RepositorySetupFailed],
   }),
-  HttpApiEndpoint.delete("removeProject", "/projects", {
+  HttpApiEndpoint.delete("removeRepository", "/repositories", {
     query: { cwd: Schema.NonEmptyString },
     success: HttpApiSchema.NoContent,
-    error: [ProjectNotFound, InvalidProjectPath],
+    error: [RepositoryNotFound, InvalidRepositoryPath],
   }),
-  /** With a blank name the project goes by its folder's again. The folder itself is left alone. */
-  HttpApiEndpoint.put("renameProject", "/projects/name", {
+  /** With a blank name the repository goes by its folder's again. The folder itself is left alone. */
+  HttpApiEndpoint.put("renameRepository", "/repositories/name", {
     payload: Schema.Struct({ cwd: Schema.NonEmptyString, name: Schema.String }),
     success: HttpApiSchema.NoContent,
-    error: [ProjectNotFound, InvalidProjectPath],
+    error: [RepositoryNotFound, InvalidRepositoryPath],
   }),
-  /** Sets the project's commands. One of only blanks is none. */
-  HttpApiEndpoint.put("updateProjectCommands", "/projects/commands", {
+  /** Sets the repository's commands. One of only blanks is none. */
+  HttpApiEndpoint.put("updateRepositoryCommands", "/repositories/commands", {
     payload: Schema.Struct({
       cwd: Schema.NonEmptyString,
-      commands: ProjectCommands,
+      commands: RepositoryCommands,
     }),
-    success: Schema.Struct({ commands: ProjectCommands }),
-    error: [ProjectNotFound, InvalidProjectPath],
+    success: Schema.Struct({ commands: RepositoryCommands }),
+    error: [RepositoryNotFound, InvalidRepositoryPath],
   }),
-  HttpApiEndpoint.put("changeProjectIcon", "/projects/icon", {
-    payload: Schema.Struct({ cwd: Schema.NonEmptyString, icon: ProjectIcon }),
+  HttpApiEndpoint.put("changeRepositoryIcon", "/repositories/icon", {
+    payload: Schema.Struct({ cwd: Schema.NonEmptyString, icon: RepositoryIcon }),
     success: HttpApiSchema.NoContent,
-    error: [ProjectNotFound, InvalidProjectPath, InvalidProjectIcon],
+    error: [RepositoryNotFound, InvalidRepositoryPath, InvalidRepositoryIcon],
   }),
-  HttpApiEndpoint.post("createWorktree", "/projects/worktrees", {
-    payload: Schema.Struct({ projectCwd: Schema.NonEmptyString }),
+  HttpApiEndpoint.post("createWorktree", "/repositories/worktrees", {
+    payload: Schema.Struct({ repositoryCwd: Schema.NonEmptyString }),
     success: Schema.Struct({ path: Schema.String, branch: Schema.String, seq: Schema.Int }),
-    error: [ProjectNotFound, InvalidProjectPath, NotAGitRepository, WorktreeCreationFailed],
+    error: [RepositoryNotFound, InvalidRepositoryPath, NotAGitRepository, WorktreeCreationFailed],
   }),
-  /** Runs the project's worktree setup again in an existing worktree. */
-  HttpApiEndpoint.post("runWorktreeSetup", "/projects/worktrees/setup", {
+  /** Runs the repository's worktree setup again in an existing worktree. */
+  HttpApiEndpoint.post("runWorktreeSetup", "/repositories/worktrees/setup", {
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: HttpApiSchema.NoContent,
     error: [WorktreeNotFound],
   }),
-  /** Runs the project's teardown command first, unless told not to, and removes nothing if that fails. */
-  HttpApiEndpoint.delete("removeWorktree", "/projects/worktrees", {
+  /** Runs the repository's teardown command first, unless told not to, and removes nothing if that fails. */
+  HttpApiEndpoint.delete("removeWorktree", "/repositories/worktrees", {
     query: { path: Schema.NonEmptyString, skipTeardown: Schema.optional(Schema.Literal("true")) },
     success: WorktreeRemoval,
     error: [WorktreeNotFound, WorktreeTeardownFailed, WorktreeRemovalFailed],
   }),
   /** Removes a worktree nothing was done in, after its teardown, and refuses any other. */
-  HttpApiEndpoint.post("discardWorktree", "/projects/worktrees/discard", {
+  HttpApiEndpoint.post("discardWorktree", "/repositories/worktrees/discard", {
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: WorktreeRemoval,
     error: [WorktreeNotFound, WorktreeInUse, WorktreeTeardownFailed, WorktreeRemovalFailed],
@@ -2755,7 +2755,7 @@ class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: true }).ad
   HttpApiEndpoint.get("listProviderSkills", "/providers/:provider/skills", {
     params: { provider: ProviderKind },
     query: {
-      /** The folder the skills are read for: a project can bring its own. */
+      /** The folder the skills are read for: a repository can bring its own. */
       cwd: Schema.NonEmptyString,
       /** Waits for the list as it is now. Without it, one read before comes at once, however old it is. */
       current: Schema.optional(Schema.Literal("true")),
@@ -2837,7 +2837,7 @@ class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     error: [WorktreeNotFound, NotAGitRepository, NothingToMerge, MergeConflicts, GitCommandFailed],
   }),
   /**
-   * Fetches each project's remote and fast-forwards its main worktree to the remote's, unless that was done a moment
+   * Fetches each repository's remote and fast-forwards its main worktree to the remote's, unless that was done a moment
    * ago, is still being done or the `pullMainWorktree` setting is off. Answers before it is done: what changes is told
    * over `/events` (`GitRefsUpdated`).
    */
@@ -2948,7 +2948,7 @@ class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: true }).ad
     success: TerminalInfo,
     error: [WorktreeNotFound, TerminalCreationFailed],
   }),
-  /** Starts one of the project's run commands in the folder, unless it already runs there. */
+  /** Starts one of the repository's run commands in the folder, unless it already runs there. */
   HttpApiEndpoint.post("startRun", "/terminals/run", {
     payload: Schema.Struct({ cwd: Schema.NonEmptyString, runId: Schema.NonEmptyString }),
     success: TerminalInfo,
@@ -3035,7 +3035,7 @@ export class Api extends HttpApi.make("hiramake").add(
   HostApi,
   ThreadsApi,
   AttachmentsApi,
-  ProjectsApi,
+  RepositoriesApi,
   SettingsApi,
   McpConnectionsApi,
   ProvidersApi,

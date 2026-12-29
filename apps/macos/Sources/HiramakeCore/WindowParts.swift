@@ -4,12 +4,12 @@ import Foundation
 // `WindowFrameTests.swift` check that both sides have the same.
 
 public struct SidebarState: Decodable, Equatable, Sendable {
-  public struct Project: Decodable, Equatable, Identifiable, Sendable {
+  public struct Repository: Decodable, Equatable, Identifiable, Sendable {
     public let cwd: String
     public internal(set) var name: String
     /// Tells it from another of the same name.
     public let disambiguator: String?
-    /// See `ProjectIcon`.
+    /// See `RepositoryIcon`.
     public internal(set) var icon: String?
     public internal(set) var collapsed: Bool
     /// A worktree is being created in it.
@@ -21,10 +21,10 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public internal(set) var worktrees: [Worktree]
 
     /// Not `cwd` alone, which is the path of its first worktree too.
-    public var id: String { "project:\(cwd)" }
+    public var id: String { "repository:\(cwd)" }
   }
 
-  /// The project's folder itself (`isRoot`), which is its main worktree, or another worktree of it.
+  /// The repository's folder itself (`isRoot`), which is its main worktree, or another worktree of it.
   public struct Worktree: Decodable, Equatable, Identifiable, Sendable {
     public enum SetupStatus: String, Decodable, CaseIterable, Sendable { case running, completed, failed }
 
@@ -67,7 +67,7 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     /// Those of the unread whose turn failed.
     public let failedCount: Int
     public let stopped: Stopped?
-    /// Whether the project has a setup to run in it.
+    /// Whether the repository has a setup to run in it.
     public let hasSetup: Bool
     public let setupStatus: SetupStatus?
     public let deleting: Bool
@@ -76,19 +76,19 @@ public struct SidebarState: Decodable, Equatable, Sendable {
   }
 
   public let connected: Bool
-  public internal(set) var projects: [Project]
+  public internal(set) var repositories: [Repository]
   public internal(set) var activePath: String?
   /// Why the last thing asked of the app could not be done, until the user has read it.
   public let error: String?
-  public let addingProject: Bool
-  public let removingProject: Bool
+  public let addingRepository: Bool
+  public let removingRepository: Bool
   public let confirmingRemoval: Bool
 
   /// How wide the user can make the sidebar.
   public static let maxWidth = 320.0
 
-  /// The threads at work, in all the projects.
-  public var runningCount: Int { projects.flatMap(\.worktrees).map(\.runningCount).reduce(0, +) }
+  /// The threads at work, in all the repositories.
+  public var runningCount: Int { repositories.flatMap(\.worktrees).map(\.runningCount).reduce(0, +) }
 }
 
 /// What git says of a worktree in the sidebar.
@@ -141,7 +141,7 @@ public struct WorktreeRunsState: Decodable, Equatable, Sendable {
 /// Something of a worktree that a tab shows, beside its threads.
 public enum ToolTab: RawRepresentable, Decodable, Hashable, Sendable {
   case changes, pullRequest, files, history
-  /// The output of the project's run commands.
+  /// The output of the repository's run commands.
   case run
   /// One terminal, by its number. There can be many.
   case terminal(Int)
@@ -297,7 +297,7 @@ public struct GitButtonState: Decodable, Equatable, Sendable {
 
 /// What the buttons at the toolbar's end show.
 public struct ToolbarButtonsState: Decodable, Equatable, Sendable {
-  /// The project's run commands, and any other that still runs in the worktree.
+  /// The repository's run commands, and any other that still runs in the worktree.
   public let runs: [Run]
 
   public struct Run: Decodable, Equatable, Sendable {
@@ -361,16 +361,16 @@ public struct MenuState: Decodable, Equatable, Sendable {
 /// What the user does with a part, for the page to carry out.
 public enum WindowAction: Equatable, Sendable {
   /// Makes a new folder for it.
-  case createProject
-  case addExistingProject
+  case createRepository
+  case addExistingRepository
   case dismissError
-  case toggleProject(cwd: String, open: Bool)
-  case createWorktree(projectCwd: String)
+  case toggleRepository(cwd: String, open: Bool)
+  case createWorktree(repositoryCwd: String)
   /// A blank name is the folder's.
-  case renameProject(cwd: String, name: String)
-  case removeProject(cwd: String)
+  case renameRepository(cwd: String, name: String)
+  case removeRepository(cwd: String)
   /// Nil is the folder.
-  case pickProjectIcon(cwd: String, icon: String?)
+  case pickRepositoryIcon(cwd: String, icon: String?)
   case selectWorktree(path: String)
   case removeWorktree(path: String)
   case openInEditor(path: String)
@@ -398,7 +398,7 @@ public enum WindowAction: Equatable, Sendable {
   /// Shows the pane the user is in alone, or all of them again.
   /// Shows a terminal, or goes back from it to the thread.
   case toggleTerminal
-  /// Starts one of the project's run commands, or stops it.
+  /// Starts one of the repository's run commands, or stops it.
   case toggleRun(id: String)
 
   /// In the composer of the tab with this id.
@@ -432,15 +432,15 @@ public enum WindowAction: Equatable, Sendable {
       fields.merging(["_tag": tag]) { $1 }
     }
     return switch self {
-    case .createProject: (.sidebar, action("ClickedCreateProject"))
-    case .addExistingProject: (.sidebar, action("ClickedAddExistingProject"))
+    case .createRepository: (.sidebar, action("ClickedCreateRepository"))
+    case .addExistingRepository: (.sidebar, action("ClickedAddExistingRepository"))
     case .dismissError: (.sidebar, action("DismissedError"))
-    case .toggleProject(let cwd, let open): (.sidebar, action("ToggledProject", ["cwd": cwd, "open": open]))
-    case .createWorktree(let cwd): (.sidebar, action("ClickedCreateWorktree", ["projectCwd": cwd]))
-    case .renameProject(let cwd, let name): (.sidebar, action("RenamedProject", ["cwd": cwd, "name": name]))
-    case .removeProject(let cwd): (.sidebar, action("ClickedRemoveProject", ["cwd": cwd]))
-    case .pickProjectIcon(let cwd, let icon):
-      (.sidebar, action("PickedProjectIcon", ["cwd": cwd, "icon": icon ?? NSNull()]))
+    case .toggleRepository(let cwd, let open): (.sidebar, action("ToggledRepository", ["cwd": cwd, "open": open]))
+    case .createWorktree(let cwd): (.sidebar, action("ClickedCreateWorktree", ["repositoryCwd": cwd]))
+    case .renameRepository(let cwd, let name): (.sidebar, action("RenamedRepository", ["cwd": cwd, "name": name]))
+    case .removeRepository(let cwd): (.sidebar, action("ClickedRemoveRepository", ["cwd": cwd]))
+    case .pickRepositoryIcon(let cwd, let icon):
+      (.sidebar, action("PickedRepositoryIcon", ["cwd": cwd, "icon": icon ?? NSNull()]))
     case .selectWorktree(let path): (.sidebar, action("SelectedWorktree", ["path": path]))
     case .removeWorktree(let path): (.sidebar, action("ClickedRemoveWorktree", ["path": path]))
     case .openInEditor(let path): (.sidebar, action("ClickedOpenInEditor", ["path": path]))

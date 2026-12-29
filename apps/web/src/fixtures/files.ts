@@ -72,7 +72,7 @@ const packageJson = `{
 
 const agentsMd = `# Backward compatibility
 
-このプロジェクトはまだ本番運用も公開もしていない。後方互換を考えた実装は不要。
+このリポジトリはまだ本番運用も公開もしていない。後方互換を考えた実装は不要。
 
 - 名前や API を変えるときは、\`古い名前\` を残さず **すべての呼び出し元** を書き換える。
 - ガイドは https://effect.website を見る。

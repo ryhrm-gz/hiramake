@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { GitService } from "../src/git/GitService";
-import { ProjectService } from "../src/projects/ProjectService";
+import { RepositoryService } from "../src/repositories/RepositoryService";
 import { commit, git, initRepo } from "./repo";
 import { testServices } from "./server";
 
@@ -24,7 +24,7 @@ const makeRepo = () => {
 
 const run = <A, E>(path: string, effect: Effect.Effect<A, E, GitService>) =>
   Effect.gen(function* () {
-    yield* (yield* ProjectService).addProject(path);
+    yield* (yield* RepositoryService).addRepository(path);
     return yield* effect;
   }).pipe(Effect.scoped, Effect.provide(testServices()), Effect.runPromise);
 

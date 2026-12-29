@@ -11,10 +11,10 @@ import { APP_HEADER, CLI_ENV, CliApi } from "@hiramake/protocol/cli";
 import { CliAccess } from "../src/cli/CliAccess";
 import { limitMode } from "../src/cli/permissionModes";
 import { TerminalService, TerminalShellConfig } from "../src/host/TerminalService";
-import { ProjectService } from "../src/projects/ProjectService";
+import { RepositoryService } from "../src/repositories/RepositoryService";
 import { type ClaudeCli, makeClaudeCli } from "../src/providers/ClaudeCli";
 import { ProviderService } from "../src/providers/ProviderService";
-import { WorktreeService } from "../src/projects/WorktreeService";
+import { WorktreeService } from "../src/repositories/WorktreeService";
 import { EventStore } from "../src/store/EventStore";
 import { commit, commitFile, git, initRepo } from "./repo";
 import { testServer } from "./server";
@@ -100,7 +100,7 @@ const cliOf = Effect.fnUntraced(function* (caller: Parameters<CliAccess["Service
 
 const setup = Effect.fnUntraced(function* () {
   const repo = makeRepo();
-  yield* (yield* ProjectService).addProject(repo);
+  yield* (yield* RepositoryService).addRepository(repo);
   return repo;
 });
 
@@ -164,7 +164,7 @@ test("an agent gets hrmk with a token of its own, which opens nothing but the en
       expect(systemPrompt).toContain("hrmk instructions worktree");
 
       expect(yield* cli.status()).toMatchObject({
-        project: { name: basename(repo), path: repo, branch: "main" },
+        repository: { name: basename(repo), path: repo, branch: "main" },
         worktree: { path: repo, main: true, threads: 1 },
         baseBranch: null,
         thread: { id: threadId, status: "running" },
@@ -403,7 +403,12 @@ test("the user's threads are found over HTTP, but for the one that asks", () =>
           ({ threads }) => threads,
         );
       expect(yield* search("ログイン")).toMatchObject([
-        { threadId: first, project: basename(repo), branch: "main", lastReply: { text: "Did: ログインを直して quick" } },
+        {
+          threadId: first,
+          repository: basename(repo),
+          branch: "main",
+          lastReply: { text: "Did: ログインを直して quick" },
+        },
       ]);
       expect((yield* search("", second)).map(({ threadId }) => threadId)).toEqual([first]);
     }),
@@ -624,7 +629,7 @@ test("a mode that is not known passes to no other thread but one in the same mod
   expect(limitMode({ provider: "claude", mode: "auto" }, unknown)).toBe("plan");
 });
 
-test("in a terminal a project is found by name or folder, and one of two of the same name only by folder", () =>
+test("in a terminal a repository is found by name or folder, and one of two of the same name only by folder", () =>
   run(() =>
     Effect.gen(function* () {
       const repo = yield* setup();
@@ -632,18 +637,18 @@ test("in a terminal a project is found by name or folder, and one of two of the 
       for (const path of [one, two]) {
         initRepo(path);
         commit(path, "init");
-        yield* (yield* ProjectService).addProject(path);
+        yield* (yield* RepositoryService).addRepository(path);
       }
       const cli = yield* cliOf({ _tag: "Terminal", cwd: repo });
       expect((yield* cli.status()).thread).toBeNull();
-      expect((yield* cli.listProjects()).projects.map(({ path }) => path)).toEqual([repo, one, two]);
-      const worktreesOf = (project: string) => cli.listWorktrees({ query: { project } });
+      expect((yield* cli.listRepositories()).repositories.map(({ path }) => path)).toEqual([repo, one, two]);
+      const worktreesOf = (repository: string) => cli.listWorktrees({ query: { repository } });
       expect((yield* worktreesOf(basename(repo))).worktrees[0]?.path).toBe(repo);
       expect((yield* worktreesOf(two)).worktrees[0]?.path).toBe(two);
       expect((yield* Effect.flip(worktreesOf("twin"))).message).toContain(`${one}, ${two}`);
-      yield* (yield* ProjectService).renameProject(two, "other twin");
+      yield* (yield* RepositoryService).renameRepository(two, "other twin");
       expect((yield* worktreesOf("twin")).worktrees[0]?.path).toBe(one);
-      expect((yield* worktreesOf("other twin")).worktrees[0]).toMatchObject({ path: two, project: "other twin" });
+      expect((yield* worktreesOf("other twin")).worktrees[0]).toMatchObject({ path: two, repository: "other twin" });
       const elsewhere = yield* Effect.flip(cli.startThread({ payload: { path: "/tmp", text: "hi" } }));
       expect(elsewhere.message).toContain("/tmp");
     }),
@@ -713,12 +718,12 @@ const appCliOf = Effect.fnUntraced(function* (app: string) {
 const progressOf = (cli: Effect.Success<ReturnType<typeof appCliOf>>, threadId: string, seconds = 5) =>
   cli.waitThread({ params: { threadId }, query: { seconds } });
 
-test("another app starts threads for the user, by the project's name, in the mode the settings have for them", () =>
+test("another app starts threads for the user, by the repository's name, in the mode the settings have for them", () =>
   run(({ sessions }) =>
     Effect.gen(function* () {
       const repo = yield* setup();
       const cli = yield* appCliOf("codex");
-      const named = (yield* cli.listProjects()).projects[0]!.name;
+      const named = (yield* cli.listRepositories()).repositories[0]!.name;
 
       const { threadId, path } = yield* cli.startThread({ payload: { path: named, text: "review it" } });
       expect(path).toBe(repo);
@@ -739,7 +744,7 @@ test("another app starts threads for the user, by the project's name, in the mod
       yield* (yield* WorktreeService).updateSettings({ mcpPermissionMode: "acceptEdits" });
       // An app that hiramake does not know goes by what it calls itself.
       const other = yield* appCliOf(` 別の\nアプリ${"x".repeat(100)}`);
-      const created = yield* other.createWorktree({ payload: { project: repo, thread: { text: "slow" } } });
+      const created = yield* other.createWorktree({ payload: { repository: repo, thread: { text: "slow" } } });
       expect(sessions[1]!.options).toMatchObject({ permissionMode: "acceptEdits", cwd: created.path });
       const second = yield* other.readThread({ params: { threadId: created.threadId! }, query: { last: 1 } });
       expect(second.messages[0]!.fromApp).toStartWith("別の アプリxxx");
@@ -748,8 +753,8 @@ test("another app starts threads for the user, by the project's name, in the mod
       yield* userThread(repo);
       expect(sessions[2]!.options.permissionMode).toBe("bypassPermissions");
 
-      expect((yield* Effect.flip(cli.startThread({ payload: { text: "where?" } }))).message).toContain("project");
-      expect((yield* Effect.flip(cli.listWorktrees({ query: {} }))).message).toBe("Specify a project");
+      expect((yield* Effect.flip(cli.startThread({ payload: { text: "where?" } }))).message).toContain("repository");
+      expect((yield* Effect.flip(cli.listWorktrees({ query: {} }))).message).toBe("Specify a repository");
       expect((yield* Effect.flip(cli.setUsageStop({ payload: { lines: [{ window: "weekly", remaining: 5 }], resume: false } }))).message).toContain("Only the agent");
     }),
   ));
@@ -792,8 +797,8 @@ test("another app that starts the same thing again with its key gets what it sta
       expect(new Set([started, elsewhere, again].map(({ threadId }) => threadId)).size).toBe(3);
 
       // Also while the first is still under way, after the app gave up on it.
-      const worktree = { project: repo, thread: { text: "slow export" }, key: "k2" };
-      const before = (yield* cli.listWorktrees({ query: { project: repo } })).worktrees.length;
+      const worktree = { repository: repo, thread: { text: "slow export" }, key: "k2" };
+      const before = (yield* cli.listWorktrees({ query: { repository: repo } })).worktrees.length;
       const given = yield* Effect.forkChild(cli.createWorktree({ payload: worktree }));
       yield* until(Effect.map((yield* EventStore).workspace, ({ worktrees }) => worktrees.size > 0));
       yield* Fiber.interrupt(given);
@@ -802,7 +807,7 @@ test("another app that starts the same thing again with its key gets what it sta
         { concurrency: 2 },
       );
       expect(second).toEqual(first);
-      expect((yield* cli.listWorktrees({ query: { project: repo } })).worktrees).toHaveLength(before + 1);
+      expect((yield* cli.listWorktrees({ query: { repository: repo } })).worktrees).toHaveLength(before + 1);
       expect(sessions.filter(({ options }) => options.cwd === first.path)).toHaveLength(1);
 
       // One that failed can be tried again.
@@ -810,7 +815,7 @@ test("another app that starts the same thing again with its key gets what it sta
       yield* Effect.flip(cli.startThread(nowhere));
       initRepo(join(dir, "later"));
       commit(join(dir, "later"), "init");
-      yield* cli.addProject({ payload: { path: join(dir, "later") } });
+      yield* cli.addRepository({ payload: { path: join(dir, "later") } });
       expect((yield* cli.startThread(nowhere)).path).toBe(join(dir, "later"));
     }),
   ));
@@ -823,17 +828,17 @@ test("another app has git actions carried out with the prompt of the user's sett
       const worktrees = yield* WorktreeService;
       const custom = { from: "en", parts: { text: "Commit it my way." } } as const;
       yield* worktrees.updateSettings({ prompts: { commit: { choice: "custom", custom } } });
-      const { name } = (yield* cli.listProjects()).projects[0]!;
-      const inProject = { action: "commit", target: { _tag: "NewThread", path: name }, key: "k1" } as const;
-      const idle = yield* Effect.flip(cli.runGitAction({ payload: inProject }));
+      const { name } = (yield* cli.listRepositories()).repositories[0]!;
+      const inRepository = { action: "commit", target: { _tag: "NewThread", path: name }, key: "k1" } as const;
+      const idle = yield* Effect.flip(cli.runGitAction({ payload: inRepository }));
       expect(idle.message).toContain(`Nothing to do for \`commit\` in ${repo}`);
       expect(sessions).toHaveLength(0);
 
       writeFileSync(join(repo, "a.txt"), "a\n");
-      const started = yield* cli.runGitAction({ payload: inProject });
+      const started = yield* cli.runGitAction({ payload: inRepository });
       expect(started.path).toBe(repo);
       // Called again after no response, it is not done twice.
-      expect(yield* cli.runGitAction({ payload: inProject })).toEqual(started);
+      expect(yield* cli.runGitAction({ payload: inRepository })).toEqual(started);
       expect(sessions).toHaveLength(1);
       expect(sessions[0]!.options.permissionMode).toBe("auto");
       yield* until(Effect.sync(() => sessions[0]!.messages.length === 1));
@@ -858,21 +863,21 @@ test("another app has git actions carried out with the prompt of the user's sett
     }),
   ));
 
-test("another app sees the threads of all projects, and what an agent did in its last turn", () =>
+test("another app sees the threads of all repositories, and what an agent did in its last turn", () =>
   run(({ sessions }) =>
     Effect.gen(function* () {
       const repo = yield* setup();
       const cli = yield* appCliOf("codex");
       const second = makeRepo();
-      yield* cli.addProject({ payload: { path: second } });
+      yield* cli.addRepository({ payload: { path: second } });
       const { threadId } = yield* cli.startThread({ payload: { path: repo, text: "slow" } });
       const { threadId: other } = yield* cli.startThread({ payload: { path: second, text: "slow" } });
       const { threads } = yield* cli.listThreads({ query: {} });
-      expect(threads.map(({ id, project }) => [id, project])).toEqual([
+      expect(threads.map(({ id, repository }) => [id, repository])).toEqual([
         [other, basename(second)],
         [threadId, basename(repo)],
       ]);
-      expect((yield* cli.listThreads({ query: { project: second } })).threads.map(({ id }) => id)).toEqual([other]);
+      expect((yield* cli.listThreads({ query: { repository: second } })).threads.map(({ id }) => id)).toEqual([other]);
 
       const store = yield* EventStore;
       const turnId = (yield* store.workspace).threads.get(threadId)!.activeTurnId!;
@@ -964,7 +969,7 @@ test("another app hears what an agent asks, and answers a question, but approval
         agent.answerApproval({ params: approval, payload: { decision: "allow" } }),
         agent.answerQuestion({ params: approval, payload: { answers: { a: "b" } } }),
         agent.waitThread({ params: { threadId }, query: { seconds: 0 } }),
-        agent.addProject({ payload: { path: repo } }),
+        agent.addRepository({ payload: { path: repo } }),
       ];
       for (const attempt of attempts) {
         const refused = yield* Effect.flip(attempt as Effect.Effect<unknown, { message: string }>);
@@ -1016,17 +1021,19 @@ test("another app can't answer what an MCP server asks, and hears only of one to
     }),
   ));
 
-test("another app adds a project, but only a folder that is a repository", () =>
+test("another app adds a repository, but only a folder that is a repository", () =>
   run(() =>
     Effect.gen(function* () {
       const cli = yield* appCliOf("codex");
       const repo = makeRepo();
-      const added = yield* cli.addProject({ payload: { path: repo } });
+      const added = yield* cli.addRepository({ payload: { path: repo } });
       expect(added).toEqual({ name: basename(repo), path: repo, branch: "main" });
-      expect(yield* cli.addProject({ payload: { path: repo } })).toEqual(added);
+      expect(yield* cli.addRepository({ payload: { path: repo } })).toEqual(added);
       const plain = mkdtempSync(join(dir, "plain-"));
-      expect((yield* Effect.flip(cli.addProject({ payload: { path: plain } }))).message).toContain("Not a Git repository");
-      expect((yield* cli.listProjects()).projects).toHaveLength(1);
+      expect((yield* Effect.flip(cli.addRepository({ payload: { path: plain } }))).message).toContain(
+        "Not a Git repository",
+      );
+      expect((yield* cli.listRepositories()).repositories).toHaveLength(1);
       expect((yield* cli.listModels()).agents.map(({ provider }) => provider)).toEqual(["claude", "antigravity"]);
     }),
   ));

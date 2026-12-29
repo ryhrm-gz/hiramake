@@ -1,13 +1,13 @@
 import HiramakeCore
 import SwiftUI
 
-/// What stands for a project: its character or image, or a folder.
-struct ProjectIconView: View {
+/// What stands for a repository: its character or image, or a folder.
+struct RepositoryIconView: View {
   let icon: String?
 
   var body: some View {
     Group {
-      switch ProjectIcon(icon) {
+      switch RepositoryIcon(icon) {
       case .image(let png):
         if let image = Self.image(png) {
           Image(nsImage: image).resizable().interpolation(.high).clipShape(.rect(cornerRadius: 3))
@@ -33,12 +33,12 @@ struct ProjectIconView: View {
 }
 
 /// Offers emoji, a field for any other, an image, and the folder again.
-struct ProjectIconPicker: View {
+struct RepositoryIconPicker: View {
   @Environment(Preferences.self) private var preferences
 
   enum Pick {
     /// Nil is the folder.
-    case icon(ProjectIcon?)
+    case icon(RepositoryIcon?)
     /// An image that the user has yet to choose.
     case file
   }
@@ -55,7 +55,7 @@ struct ProjectIconPicker: View {
   ]
 
   var body: some View {
-    let s = preferences.language.strings.projectIcon
+    let s = preferences.language.strings.repositoryIcon
     VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
         TextField(s.emoji, text: $typed, prompt: Text(s.emojiPrompt).foregroundStyle(Flexoki.tx3))
@@ -63,7 +63,7 @@ struct ProjectIconPicker: View {
           .textFieldStyle(.plain)
           .fieldBox()
           .focused($isTyping)
-          .onChange(of: typed) { if let icon = ProjectIcon(typed: typed) { onPick(.icon(icon)) } }
+          .onChange(of: typed) { if let icon = RepositoryIcon(typed: typed) { onPick(.icon(icon)) } }
         Button(s.picker) {
           isTyping = true
           NSApp.orderFrontCharacterPalette(nil)
@@ -111,27 +111,27 @@ private struct EmojiButton: View {
   }
 }
 
-extension ProjectIcon {
+extension RepositoryIcon {
   /// Twice what the sidebar shows on a display with the most pixels.
   private static let pixels = 64
 
   /// The image that the user chooses in a dialog, made small. Nil if there is none.
-  @MainActor static func fromFile(in language: AppLanguage) async -> ProjectIcon? {
+  @MainActor static func fromFile(in language: AppLanguage) async -> RepositoryIcon? {
     let s = language.strings
     guard let window = NSApp.mainWindow else { return nil }
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.image]
-    panel.prompt = s.project.pickFolderPrompt
+    panel.prompt = s.repository.pickFolderPrompt
     guard await panel.beginSheetModal(for: window) == .OK, let file = panel.url else { return nil }
     if let icon = NSImage(contentsOf: file).flatMap(small) { return icon }
     // The sheet has to be gone before another comes.
     panel.orderOut(nil)
-    await Alerts.failed(s.projectIcon.loadFailed, in: window)
+    await Alerts.failed(s.repositoryIcon.loadFailed, in: window)
     return nil
   }
 
   /// All of `image`, in the middle of a square.
-  @MainActor private static func small(_ image: NSImage) -> ProjectIcon? {
+  @MainActor private static func small(_ image: NSImage) -> RepositoryIcon? {
     let side = CGFloat(pixels)
     let longest = max(image.size.width, image.size.height)
     guard longest > 0,

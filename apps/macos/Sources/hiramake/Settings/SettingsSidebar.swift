@@ -71,7 +71,7 @@ extension SettingsCategory {
     case .mcp: .squareArrowRight
     case .git: .gitBranch
     case .worktree: .stack
-    case .projects: .folder
+    case .repositories: .folder
     }
   }
 
@@ -85,7 +85,7 @@ extension SettingsCategory {
     case .mcp: Flexoki.ma
     case .git: Flexoki.or
     case .worktree: Flexoki.gr
-    case .projects: Flexoki.bl
+    case .repositories: Flexoki.bl
     }
   }
 }

@@ -5,12 +5,12 @@ import { basename, join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { Effect, Fiber, Layer, Schedule, Stream } from "effect";
 import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent, worktreeAt } from "@hiramake/protocol";
-import { BranchNamingLive, firstPrompt, parseBranchName } from "../src/projects/BranchNaming";
+import { BranchNamingLive, firstPrompt, parseBranchName } from "../src/repositories/BranchNaming";
 import { EventStore } from "../src/store/EventStore";
-import { ProjectService } from "../src/projects/ProjectService";
+import { RepositoryService } from "../src/repositories/RepositoryService";
 import { OngoingNaming } from "../src/providers/OngoingNaming";
 import { ProviderService } from "../src/providers/ProviderService";
-import { WorktreeNameGenerator, WorktreeService } from "../src/projects/WorktreeService";
+import { WorktreeNameGenerator, WorktreeService } from "../src/repositories/WorktreeService";
 import { commit, git, initRepo } from "./repo";
 import { testServices } from "./server";
 
@@ -68,7 +68,7 @@ const makeLive = (queryFn: typeof query, names?: ReadonlyArray<string>) => {
 };
 
 const addWorktree = Effect.fnUntraced(function* (repo: string) {
-  yield* (yield* ProjectService).addProject(repo);
+  yield* (yield* RepositoryService).addRepository(repo);
   return yield* (yield* WorktreeService).createWorktree(repo);
 });
 

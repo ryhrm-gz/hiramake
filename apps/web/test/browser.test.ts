@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Effect, Stream } from "effect";
-import { ConfirmRemoveProject, CopyText } from "../src/services/Commands";
+import { ConfirmRemoveRepository, CopyText } from "../src/services/Commands";
 import { PullRequestsToOpen } from "../src/services/PullRequestsToOpen";
 import { ThreadsToOpen } from "../src/services/ThreadsToOpen";
 import { WindowInFront } from "../src/services/WindowInFront";
@@ -15,12 +15,12 @@ test("confirming and copying use the browser's own dialog and clipboard", async 
   });
   setGlobal("navigator", { clipboard: { writeText: async (text: string) => void copied.push(text) } });
 
-  const confirm = ConfirmRemoveProject.make({ name: "hiramake" }).effect.pipe(
-    Effect.provide(ConfirmRemoveProject.layer),
+  const confirm = ConfirmRemoveRepository.make({ name: "hiramake" }).effect.pipe(
+    Effect.provide(ConfirmRemoveRepository.layer),
     Effect.runPromise,
   );
   expect(await confirm).toBe(true);
-  expect(asked).toEqual([expect.stringMatching(/^Remove project "hiramake"\?\n\n/)]);
+  expect(asked).toEqual([expect.stringMatching(/^Remove "hiramake" from the list\?\n\n/)]);
 
   const copy = CopyText.make({ text: "/repo" }).effect.pipe(Effect.provide(CopyText.layer));
   expect(await Effect.runPromise(copy)).toEqual({ text: "/repo" });

@@ -14,8 +14,8 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { parseWorktreeOf } from "../src/git/Git";
 import { GitService } from "../src/git/GitService";
-import { ProjectService } from "../src/projects/ProjectService";
-import { WorktreeService } from "../src/projects/WorktreeService";
+import { RepositoryService } from "../src/repositories/RepositoryService";
+import { WorktreeService } from "../src/repositories/WorktreeService";
 import { commitFile, git, initRepo } from "./repo";
 import { testServices } from "./server";
 
@@ -25,7 +25,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const write = (cwd: string, file: string, text: string) => writeFileSync(join(cwd, file), text);
 
 let repos = 0;
-/** Runs `body` with a project on main and a worktree created from it. */
+/** Runs `body` with a repository on main and a worktree created from it. */
 const withWorktree = <E>(
   body: (input: {
     readonly repo: string;
@@ -39,7 +39,7 @@ const withWorktree = <E>(
     const repo = join(dir, `repo-${++repos}`);
     initRepo(repo);
     commitFile(repo, "a.txt", "one\n");
-    yield* (yield* ProjectService).addProject(repo);
+    yield* (yield* RepositoryService).addRepository(repo);
     const { path, branch } = yield* (yield* WorktreeService).createWorktree(repo);
     const { mergeIntoBase, mergeFromBase } = yield* GitService;
     yield* body({ repo, path, branch, merge: mergeIntoBase(path), takeIn: mergeFromBase(path) });
@@ -197,7 +197,7 @@ test("takes in nothing when the base branch conflicts, or what is uncommitted is
     }),
   ));
 
-test("has nothing to merge for a project's own folder", () =>
+test("has nothing to merge for a repository's own folder", () =>
   withWorktree(
     Effect.fnUntraced(function* ({ repo }) {
       commitFile(repo, "b.txt", "new\n");

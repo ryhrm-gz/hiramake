@@ -5,7 +5,7 @@
       "id": "",
       "state": {
         "connected": true,
-        "projects": [
+        "repositories": [
           {
             "cwd": "/code/app",
             "name": "app",
@@ -96,8 +96,8 @@
         ],
         "activePath": "/code/app",
         "error": "Git リポジトリではありません",
-        "addingProject": false,
-        "removingProject": false,
+        "addingRepository": false,
+        "removingRepository": false,
         "confirmingRemoval": false
       }
     },
@@ -584,7 +584,7 @@
                 "threadId": "t-2",
                 "title": "Fix the login",
                 "provider": "claude",
-                "project": "app",
+                "repository": "app",
                 "branch": "fix/login",
                 "running": true,
                 "lastReply": {
@@ -630,14 +630,14 @@
       "part": "Sidebar",
       "id": "",
       "action": {
-        "_tag": "ClickedCreateProject"
+        "_tag": "ClickedCreateRepository"
       }
     },
     {
       "part": "Sidebar",
       "id": "",
       "action": {
-        "_tag": "ClickedAddExistingProject"
+        "_tag": "ClickedAddExistingRepository"
       }
     },
     {
@@ -651,7 +651,7 @@
       "part": "Sidebar",
       "id": "",
       "action": {
-        "_tag": "ToggledProject",
+        "_tag": "ToggledRepository",
         "cwd": "/code/app",
         "open": false
       }
@@ -661,14 +661,14 @@
       "id": "",
       "action": {
         "_tag": "ClickedCreateWorktree",
-        "projectCwd": "/code/app"
+        "repositoryCwd": "/code/app"
       }
     },
     {
       "part": "Sidebar",
       "id": "",
       "action": {
-        "_tag": "RenamedProject",
+        "_tag": "RenamedRepository",
         "cwd": "/code/app",
         "name": "App"
       }
@@ -677,7 +677,7 @@
       "part": "Sidebar",
       "id": "",
       "action": {
-        "_tag": "ClickedRemoveProject",
+        "_tag": "ClickedRemoveRepository",
         "cwd": "/code/app"
       }
     },
@@ -685,7 +685,7 @@
       "part": "Sidebar",
       "id": "",
       "action": {
-        "_tag": "PickedProjectIcon",
+        "_tag": "PickedRepositoryIcon",
         "cwd": "/code/app",
         "icon": null
       }

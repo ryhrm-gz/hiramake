@@ -11,10 +11,10 @@ import { makeCheck, makePullRequest } from "../../src/fixtures/pullRequest";
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
 import { mountArgs } from "./lib/scene";
 
-test("Sidebar has the app show the projects, and passes on what the user does with them", () => {
+test("Sidebar has the app show the repositories, and passes on what the user does with them", () => {
   const state: SidebarState = {
     connected: true,
-    projects: [
+    repositories: [
       {
         cwd: "/code/app",
         name: "app",
@@ -47,8 +47,8 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
     ],
     activePath: "/code/app",
     error: null,
-    addingProject: false,
-    removingProject: false,
+    addingRepository: false,
+    removingRepository: false,
     confirmingRemoval: false,
   };
   Effect.gen(function* () {

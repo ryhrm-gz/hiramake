@@ -122,7 +122,7 @@ const samplePatch = (file: string): string =>
     "@@ -208,9 +208,12 @@ const styles = stylex.create({",
     "     gap: 8,",
     "   },",
-    "   projectLabel: {",
+    "   repositoryLabel: {",
     "-    fontWeight: 600,",
     "-    color: colors.textPrimary,",
     "+    fontWeight: 600,",
@@ -131,7 +131,7 @@ const samplePatch = (file: string): string =>
     '+    textOverflow: "ellipsis",',
     '+    whiteSpace: "nowrap",',
     "   },",
-    "   projectMeta: {",
+    "   repositoryMeta: {",
     "     fontSize: 12,",
     "",
   ].join("\n");

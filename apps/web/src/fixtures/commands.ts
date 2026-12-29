@@ -5,18 +5,18 @@
 import type { ProviderCatalogEntry } from "@hiramake/protocol";
 import { Effect, Layer, Stream } from "effect";
 import {
-  AddProject,
-  AddProjectResult,
-  ChangeProjectIcon,
+  AddRepository,
+  AddRepositoryResult,
+  ChangeRepositoryIcon,
   CommandError,
   ConfirmDeleteThread,
   ConfirmRewindThread,
   ConfirmInitGit,
-  ConfirmRemoveProject,
+  ConfirmRemoveRepository,
   ConfirmRemoveWorktree,
   ConfirmSkipTeardown,
   CopyText,
-  CreateProject,
+  CreateRepository,
   CreateWorktree,
   DeleteThread,
   DiscardWorktree,
@@ -30,10 +30,10 @@ import {
   OpenInTerminal,
   PickDirectory,
   PickNewFolder,
-  RemoveProject,
+  RemoveRepository,
   RemoveQueuedMessage,
   RemoveWorktree,
-  RenameProject,
+  RenameRepository,
   RespondToApproval,
   RunWorktreeSetup,
   SendFollowUp,
@@ -197,7 +197,7 @@ const removedWorktree = Effect.succeed(WorktreeRemovalResult.Removed({ branchErr
 
 /**
  * The App's own Commands. Picking a folder, or where a new one goes, answers `pickedDirectory`,
- * and the dialogs that remove a project, a worktree or a thread answer `confirmRemove`.
+ * and the dialogs that remove a repository, a worktree or a thread answer `confirmRemove`.
  */
 export const appCommandsLayer = (
   options: {
@@ -208,21 +208,21 @@ export const appCommandsLayer = (
   Layer.mergeAll(
     PickDirectory.toLayer(() => Effect.succeed(options.pickedDirectory ?? null).pipe(Effect.delay("300 millis"))),
     PickNewFolder.toLayer(() => Effect.succeed(options.pickedDirectory ?? null).pipe(Effect.delay("300 millis"))),
-    AddProject.toLayer(({ cwd }) =>
-      Effect.succeed(AddProjectResult.Added({ cwd, seq: 1000 })).pipe(Effect.delay("500 millis")),
+    AddRepository.toLayer(({ cwd }) =>
+      Effect.succeed(AddRepositoryResult.Added({ cwd, seq: 1000 })).pipe(Effect.delay("500 millis")),
     ),
-    CreateProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1000 }).pipe(Effect.delay("500 millis"))),
-    ChangeProjectIcon.toLayer(() => Effect.void),
+    CreateRepository.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1000 }).pipe(Effect.delay("500 millis"))),
+    ChangeRepositoryIcon.toLayer(() => Effect.void),
     ConfirmInitGit.toLayer(() => Effect.succeed(true)),
-    RemoveProject.toLayer(() => Effect.void),
-    RenameProject.toLayer(() => Effect.void),
-    CreateWorktree.toLayer(({ projectCwd }) =>
-      Effect.succeed({ path: `${projectCwd}-wt/new`, branch: "new", seq: 1000 }).pipe(Effect.delay("800 millis")),
+    RemoveRepository.toLayer(() => Effect.void),
+    RenameRepository.toLayer(() => Effect.void),
+    CreateWorktree.toLayer(({ repositoryCwd }) =>
+      Effect.succeed({ path: `${repositoryCwd}-wt/new`, branch: "new", seq: 1000 }).pipe(Effect.delay("800 millis")),
     ),
     RemoveWorktree.toLayer(() => removedWorktree.pipe(Effect.delay("800 millis"))),
     DiscardWorktree.toLayer(() => removedWorktree.pipe(Effect.delay("800 millis"))),
     RunWorktreeSetup.toLayer(() => Effect.void.pipe(Effect.delay("500 millis"))),
-    ConfirmRemoveProject.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
+    ConfirmRemoveRepository.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmRemoveWorktree.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmSkipTeardown.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmDeleteThread.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),

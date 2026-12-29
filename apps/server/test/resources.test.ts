@@ -5,7 +5,7 @@ import { join } from "node:path";
 import {
   Api,
   emptyWorkspace,
-  type ProjectState,
+  type RepositoryState,
   type ResourceOwner,
   type ResourceProcess,
   type ThreadState,
@@ -55,10 +55,10 @@ const callers: Readonly<Record<string, Caller>> = {
 // Only what the search looks at.
 const workspace = {
   ...emptyWorkspace,
-  projects: new Map([["p", { projectId: "p", cwd: "/repo", addedSeq: 1, removed: false } as ProjectState]]),
+  repositories: new Map([["p", { repositoryId: "p", cwd: "/repo", addedSeq: 1, removed: false } as RepositoryState]]),
   worktrees: new Map([
-    ["w", { worktreeId: "w", projectId: "p", path: "/repo/.worktrees/a", removed: false } as WorktreeState],
-    ["old", { worktreeId: "old", projectId: "p", path: "/wt/old", removed: true } as WorktreeState],
+    ["w", { worktreeId: "w", repositoryId: "p", path: "/repo/.worktrees/a", removed: false } as WorktreeState],
+    ["old", { worktreeId: "old", repositoryId: "p", path: "/wt/old", removed: true } as WorktreeState],
   ]),
   threads: new Map([["t1", { threadId: "t1" } as ThreadState]]),
 };
@@ -169,7 +169,7 @@ test("the worktrees go by the names of the sidebar, and only threads with proces
     [
       threadId,
       {
-        ...{ threadId, title: null, provider: "claude", projectId: "p", worktreeId: null },
+        ...{ threadId, title: null, provider: "claude", repositoryId: "p", worktreeId: null },
         ...{ status: "idle", stopped: false, createdSeq },
         ...more,
       } as ThreadState,
@@ -178,15 +178,25 @@ test("the worktrees go by the names of the sidebar, and only threads with proces
     [
       worktreeId,
       {
-        ...{ worktreeId, projectId: "p", path: `/wt/${worktreeId}`, branch: "b", title: null },
+        ...{ worktreeId, repositoryId: "p", path: `/wt/${worktreeId}`, branch: "b", title: null },
         ...{ removed: false, createdSeq },
         ...more,
       } as WorktreeState,
     ] as const;
   const named = {
     ...emptyWorkspace,
-    projects: new Map([
-      ["p", { projectId: "p", cwd: "/code/app", name: null, branch: null, addedSeq: 1, removed: false } as ProjectState],
+    repositories: new Map([
+      [
+        "p",
+        {
+          repositoryId: "p",
+          cwd: "/code/app",
+          name: null,
+          branch: null,
+          addedSeq: 1,
+          removed: false,
+        } as RepositoryState,
+      ],
     ]),
     worktrees: new Map([
       worktree("new", 2, { branch: "new" }),
@@ -202,9 +212,9 @@ test("the worktrees go by the names of the sidebar, and only threads with proces
   const processOf = (threadId: string) => ({ owner: { _tag: "Thread", threadId } }) as ResourceProcess;
   expect(resourceNames(named, [processOf("t1"), processOf("t2"), processOf("t1")])).toEqual({
     worktrees: [
-      { path: "/code/app", label: "app", project: "app" },
-      { path: "/wt/titled", label: "検索を直す", project: "app" },
-      { path: "/wt/new", label: "New Worktree", project: "app" },
+      { path: "/code/app", label: "app", repository: "app" },
+      { path: "/wt/titled", label: "検索を直す", repository: "app" },
+      { path: "/wt/new", label: "New Worktree", repository: "app" },
     ],
     threads: [
       { threadId: "t2", title: "New Thread", provider: "claude", path: null, status: "stopped" },
@@ -261,7 +271,7 @@ test("the server tells what a terminal and what an agent left behind use, and en
   try {
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
-      yield* client.addProject({ payload: { cwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
       yield* client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: repo } });
       /** The process started with `args`, once it is as expected. */
       const processWith = (args: string, expected: (process: ResourceProcess) => boolean) =>

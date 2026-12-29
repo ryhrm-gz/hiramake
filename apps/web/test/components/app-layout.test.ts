@@ -9,7 +9,7 @@ import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { CommandError, CopyText, OpenInEditor, OpenInTerminal, ShowToast } from "../../src/services/Commands";
 import { newThreadTab, threadBesideTools } from "../../src/fixtures/panes";
 import {
-  makeProject,
+  makeRepository,
   makeThread,
   makeWorkspace,
   makeWorktree,
@@ -27,18 +27,18 @@ import { withSaved } from "../globals";
 import { childProps, hasChild, paneState, tabKeys, worktreeChildren } from "./lib/scene";
 
 test("loadLayout starts with the default layout when none is saved or it doesn't parse", () => {
-  const layout: Layout = { collapsedProjects: ["/repo"] };
+  const layout: Layout = { collapsedRepositories: ["/repo"] };
   expect(withSaved(JSON.stringify(layout), loadLayout)).toEqual(layout);
   expect(withSaved(null, loadLayout)).toEqual(defaultLayout);
   expect(withSaved("{", loadLayout)).toEqual(defaultLayout);
-  expect(withSaved(JSON.stringify({ collapsedProjects: true }), loadLayout)).toEqual(defaultLayout);
+  expect(withSaved(JSON.stringify({ collapsedRepositories: true }), loadLayout)).toEqual(defaultLayout);
 });
 
 test("App starts in the saved layout, with the saved tabs in their panes", () => {
   const path = "/Users/me/hiramake";
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {
-      layout: { collapsedProjects: [path] },
+      layout: { collapsedRepositories: [path] },
       openTabs: {
         ...noOpenTabs,
         panes: { [path]: threadBesideTools([newThreadTab("new-1")], ["changes", "terminal-1"]) },
@@ -49,11 +49,11 @@ test("App starts in the saved layout, with the saved tabs in their panes", () =>
     });
     s.loaded(
       "workspace",
-      makeWorkspace({ lastSeq: 1, projects: new Map([[path, makeProject(path, { addedSeq: 1 })]]) }),
+      makeWorkspace({ lastSeq: 1, repositories: new Map([[path, makeRepository(path, { addedSeq: 1 })]]) }),
     )
       .loaded("providerModels", { providers: sampleProviderCatalog })
       .loaded("terminals", []);
-    expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(true);
+    expect(childProps(s, SidebarNoDeps).repositories[0]?.collapsed).toBe(true);
     expect(tabKeys(s, path)).toEqual(["new-1"]);
     expect(paneState(s, path, "pane-1")).toMatchObject({
       activeKey: "changes",
@@ -65,8 +65,8 @@ test("App starts in the saved layout, with the saved tabs in their panes", () =>
     // A terminal's shell starts only once its tab is shown
     expect(hasChild(s, TerminalPanelNoDeps)).toBe(false);
 
-    // A project that is folded or unfolded is kept
-    s.childEmit(SidebarNoDeps, SidebarAction.ToggledProject({ cwd: path, open: true })).expectExact(SaveLayout);
+    // A repository that is folded or unfolded is kept
+    s.childEmit(SidebarNoDeps, SidebarAction.ToggledRepository({ cwd: path, open: true })).expectExact(SaveLayout);
     expect(s.pending[0]?.command.args).toEqual({ layout: defaultLayout });
     s.resolve(SaveLayout, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -77,14 +77,14 @@ test("App triggers external editor, terminal, and copy path actions, and reads a
   const wtPath = "/Users/me/wt/feat";
   const workspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
+    repositories: new Map([[repoPath, makeRepository(repoPath, { addedSeq: 1 })]]),
     worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login")]]),
     threads: new Map([
       [
         "t1",
         makeThread({
           threadId: "t1",
-          projectId: repoPath,
+          repositoryId: repoPath,
           worktreeId: wtPath,
           cwd: wtPath,
           createdSeq: 2,

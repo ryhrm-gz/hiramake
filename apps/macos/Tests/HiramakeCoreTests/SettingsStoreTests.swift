@@ -12,7 +12,7 @@ private actor FakeServer: SettingsServer {
   var stored = ServerSettings()
   var changes: [SettingsChange] = []
   var refreshes = 0
-  var commands: [ProjectCommands] = []
+  var commands: [RepositoryCommands] = []
   var refusesCommands = false
   var refusesPrompts = false
   private var duringRead: (@Sendable () async -> Void)?
@@ -50,15 +50,15 @@ private actor FakeServer: SettingsServer {
     return stored
   }
 
-  func projects() async -> [Project] {
-    await answer([Project(projectId: "p1", cwd: "/code/app", commands: commands.last ?? ProjectCommands())])
+  func repositories() async -> [Repository] {
+    await answer([Repository(repositoryId: "p1", cwd: "/code/app", commands: commands.last ?? RepositoryCommands())])
   }
 
-  func update(_ typed: ProjectCommands, ofProjectAt cwd: String) throws -> ProjectCommands {
+  func update(_ typed: RepositoryCommands, ofRepositoryAt cwd: String) throws -> RepositoryCommands {
     if refusesCommands { throw Refused() }
     func orNone(_ command: String) -> String { command.allSatisfy(\.isWhitespace) ? "" : command }
     commands.append(
-      ProjectCommands(setup: orNone(typed.setup), runs: typed.runs, teardown: orNone(typed.teardown)))
+      RepositoryCommands(setup: orNone(typed.setup), runs: typed.runs, teardown: orNone(typed.teardown)))
     return commands.last!
   }
 
@@ -137,15 +137,15 @@ struct SettingsStoreTests {
 
   @Test func whatIsSavedWhileTheSettingsAreReadStays() async throws {
     await connect()
-    let project = try #require(store.projects.first)
+    let repository = try #require(store.repositories.first)
     await server.duringNextRead { [store] in
       await store.save(.pullMainWorktree(false))?.value
-      await store.editCommands(of: project) { $0.setup = "make" }
+      await store.editCommands(of: repository) { $0.setup = "make" }
       await store.saveCommands()
     }
     await store.reload()
     #expect(store.settings?.pullMainWorktree == false)
-    #expect(store.projects.first?.commands.setup == "make")
+    #expect(store.repositories.first?.commands.setup == "make")
   }
 
   @Test func anotherAppIsConnectedAndDisconnected() async {
@@ -184,48 +184,48 @@ struct SettingsStoreTests {
 
   @Test func commandsAreSavedOnceTheyAreTyped() async throws {
     await connect()
-    let project = try #require(store.projects.first)
-    store.editCommands(of: project) { $0.setup = "mak" }
-    store.editCommands(of: project) { $0.setup = "make" }
+    let repository = try #require(store.repositories.first)
+    store.editCommands(of: repository) { $0.setup = "mak" }
+    store.editCommands(of: repository) { $0.setup = "make" }
     let run = RunCommand(runId: "r1", name: "App", command: "make run")
-    store.editCommands(of: project) { $0.runs.append(run) }
-    #expect(store.commands(of: project) == ProjectCommands(setup: "make", runs: [run]))
+    store.editCommands(of: repository) { $0.runs.append(run) }
+    #expect(store.commands(of: repository) == RepositoryCommands(setup: "make", runs: [run]))
     #expect(await server.commands == [])
     // As when the field loses the focus because its window closes.
     async let first: Void = store.saveCommands()
     async let second: Void = store.saveCommands()
     _ = await (first, second)
-    #expect(await server.commands == [ProjectCommands(setup: "make", runs: [run])])
-    #expect(store.projects.first?.commands == ProjectCommands(setup: "make", runs: [run]))
+    #expect(await server.commands == [RepositoryCommands(setup: "make", runs: [run])])
+    #expect(store.repositories.first?.commands == RepositoryCommands(setup: "make", runs: [run]))
     // The others stay as they are.
-    store.editCommands(of: try #require(store.projects.first)) { $0.teardown = "make clean" }
+    store.editCommands(of: try #require(store.repositories.first)) { $0.teardown = "make clean" }
     await store.saveCommands()
-    #expect(await server.commands.last == ProjectCommands(setup: "make", runs: [run], teardown: "make clean"))
+    #expect(await server.commands.last == RepositoryCommands(setup: "make", runs: [run], teardown: "make clean"))
   }
 
   @Test func aCommandIsShownAsTheServerHasIt() async throws {
     await connect()
-    store.editCommands(of: try #require(store.projects.first)) { $0.setup = " " }
+    store.editCommands(of: try #require(store.repositories.first)) { $0.setup = " " }
     await store.saveCommands()
-    #expect(store.commands(of: try #require(store.projects.first)).setup == "")
+    #expect(store.commands(of: try #require(store.repositories.first)).setup == "")
   }
 
   @Test func aCommandThatIsNotSavedStaysAsTyped() async throws {
     await connect()
-    let project = try #require(store.projects.first)
-    store.editCommands(of: project) { $0.setup = "make" }
+    let repository = try #require(store.repositories.first)
+    store.editCommands(of: repository) { $0.setup = "make" }
     await server.refuseCommands(true)
     await store.saveCommands()
     #expect(store.saveError == "refused")
     await store.reload()
-    #expect(store.commands(of: project).setup == "make")
+    #expect(store.commands(of: repository).setup == "make")
     // Nor is it lost while no server runs.
     store.connect(to: nil)
     await store.saveCommands()
     await server.refuseCommands(false)
     store.connect(to: server)
     await store.saveCommands()
-    #expect(await server.commands == [ProjectCommands(setup: "make")])
+    #expect(await server.commands == [RepositoryCommands(setup: "make")])
   }
 
   @Test func aPromptIsSavedOnceItIsTyped() async {

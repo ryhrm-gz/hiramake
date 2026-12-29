@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { defaultProjectCommands } from "@hiramake/protocol";
+import { defaultRepositoryCommands } from "@hiramake/protocol";
 import { PaneAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
 import { PaneViewNoDeps } from "../../src/components/app/PaneView";
@@ -14,7 +14,7 @@ import { SelectMenu, SelectMenuEvents } from "../../src/components/kit/SelectMen
 import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts";
 import { RunPanelEvents, RunPanelNoDeps } from "../../src/components/terminal/RunPanel";
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
-import { makeProject, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { makeRepository, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { CommandError } from "../../src/services/Commands";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { StartRun, StopRun } from "../../src/services/TerminalQueries";
@@ -107,8 +107,8 @@ test("App shows the run's tab when it starts, beside what the user is in, and le
     { runId: "tests", name: "", command: "bun test\n" },
     { runId: "empty", name: "Not typed yet", command: "" },
   ];
-  const commands = { ...defaultProjectCommands, runs };
-  const workspace = makeWorkspace({ projects: new Map([[path, makeProject(path, { commands })]]) });
+  const commands = { ...defaultRepositoryCommands, runs };
+  const workspace = makeWorkspace({ repositories: new Map([[path, makeRepository(path, { commands })]]) });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)

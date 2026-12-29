@@ -9,7 +9,7 @@ const PULL_INTERVAL = "5 minutes";
 const MIN_PULL_GAP_MILLIS = 30_000;
 
 /**
- * Keeps the branch that is checked out in each project's main worktree, the project's own folder, up to date with the
+ * Keeps the branch that is checked out in each repository's main worktree, the repository's own folder, up to date with the
  * remote's, while the `pullMainWorktree` setting is on: fetches the remote, and fast-forwards the branch when only the
  * remote's has moved on. A branch with commits of its own, or a folder with uncommitted changes, is left as it is.
  */
@@ -17,7 +17,7 @@ export class MainWorktreeSync extends Context.Service<
   MainWorktreeSync,
   {
     /**
-     * Pulls the main worktree of every listed project, once a pull that is still running is over, unless the setting
+     * Pulls the main worktree of every listed repository, once a pull that is still running is over, unless the setting
      * is off or a pull began less than 30 seconds ago.
      */
     readonly pull: Effect.Effect<void>;
@@ -48,8 +48,8 @@ export class MainWorktreeSync extends Context.Service<
         (err: { readonly message: string }) =>
           Effect.as(Effect.logWarning(`Main worktree ${cwd} not pulled: ${err.message}`), fallback);
 
-      /** Whether what git knows of the project's remote, or its main worktree, changed. */
-      const pullProject = Effect.fnUntraced(function* (cwd: string) {
+      /** Whether what git knows of the repository's remote, or its main worktree, changed. */
+      const pullRepository = Effect.fnUntraced(function* (cwd: string) {
         if (!(yield* git.isRepository(cwd))) return false;
         const source = yield* git.pullSource(cwd).pipe(Effect.catch(warn(cwd, undefined)));
         if (source === undefined) return false;
@@ -65,8 +65,10 @@ export class MainWorktreeSync extends Context.Service<
         const now = yield* Clock.currentTimeMillis;
         if (!anew && lastPullAt !== undefined && now - lastPullAt < MIN_PULL_GAP_MILLIS) return;
         lastPullAt = now;
-        const projects = [...workspace.projects.values()].filter((project) => !project.removed);
-        const changed = yield* Effect.forEach(projects, (project) => pullProject(project.cwd), { concurrency: 4 });
+        const repositories = [...workspace.repositories.values()].filter((repository) => !repository.removed);
+        const changed = yield* Effect.forEach(repositories, (repository) => pullRepository(repository.cwd), {
+          concurrency: 4,
+        });
         if (changed.includes(true)) yield* PubSub.publish(pubsub, GitRefsUpdated.make({}));
       });
 

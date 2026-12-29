@@ -4,16 +4,16 @@ import Testing
 @testable import HiramakeCore
 
 /// Has a folder that is no repository, `/plain`, and one that is there already, `/taken`.
-private actor FakeServer: ProjectServer {
+private actor FakeServer: RepositoryServer {
   var added: [String] = []
 
-  func addProject(at path: String, initGit: Bool) throws {
-    if path == "/plain" && !initGit { throw ProjectError.needsGit(path, outerRepository: "/") }
+  func addRepository(at path: String, initGit: Bool) throws {
+    if path == "/plain" && !initGit { throw RepositoryError.needsGit(path, outerRepository: "/") }
     added.append(path)
   }
 
-  func createProject(at path: String) throws {
-    if path == "/taken" { throw ProjectError.folderExists(path) }
+  func createRepository(at path: String) throws {
+    if path == "/taken" { throw RepositoryError.folderExists(path) }
     added.append(path)
   }
 }
@@ -23,7 +23,7 @@ struct OnboardingTests {
   private let server = FakeServer()
   private let onboarding = Onboarding()
 
-  private func goToProject() {
+  private func goToRepository() {
     onboarding.connect(to: server)
     onboarding.leave(.appearance)
     onboarding.leave(.agents)
@@ -35,50 +35,50 @@ struct OnboardingTests {
     #expect(onboarding.step == .agents)
   }
 
-  @Test func aProjectNeedsTheServer() async throws {
-    #expect(!onboarding.canAddProject)
-    try await onboarding.createProject(at: "/new")
+  @Test func aRepositoryNeedsTheServer() async throws {
+    #expect(!onboarding.canAddRepository)
+    try await onboarding.createRepository(at: "/new")
     #expect(onboarding.step == .appearance)
     onboarding.connect(to: server)
-    #expect(onboarding.canAddProject)
+    #expect(onboarding.canAddRepository)
   }
 
-  @Test func aProjectIsTheLastStep() async throws {
-    goToProject()
-    try await onboarding.createProject(at: "/new")
+  @Test func aRepositoryIsTheLastStep() async throws {
+    goToRepository()
+    try await onboarding.createRepository(at: "/new")
     #expect(onboarding.step == .done)
     #expect(await server.added == ["/new"])
   }
 
-  @Test func theProjectCanWait() async {
-    goToProject()
-    onboarding.leave(.project)
+  @Test func theRepositoryCanWait() async {
+    goToRepository()
+    onboarding.leave(.repository)
     #expect(onboarding.step == .done)
     #expect(await server.added.isEmpty)
   }
 
   @Test func afterARefusalTheUserCanTryAgain() async throws {
-    goToProject()
-    await #expect(throws: ProjectError.folderExists("/taken")) { try await onboarding.createProject(at: "/taken") }
-    #expect(onboarding.step == .project)
-    #expect(onboarding.canAddProject)
+    goToRepository()
+    await #expect(throws: RepositoryError.folderExists("/taken")) { try await onboarding.createRepository(at: "/taken") }
+    #expect(onboarding.step == .repository)
+    #expect(onboarding.canAddRepository)
   }
 
   @Test func aFolderBecomesARepositoryOnlyWithConsent() async throws {
-    goToProject()
-    try await onboarding.addProject(at: "/plain") { outer in
+    goToRepository()
+    try await onboarding.addRepository(at: "/plain") { outer in
       #expect(outer == "/")
       return false
     }
-    #expect(onboarding.step == .project)
+    #expect(onboarding.step == .repository)
     #expect(await server.added.isEmpty)
-    try await onboarding.addProject(at: "/plain") { _ in true }
+    try await onboarding.addRepository(at: "/plain") { _ in true }
     #expect(onboarding.step == .done)
     #expect(await server.added == ["/plain"])
   }
 
   @Test func theErrorsOfTheServerAreRead() throws {
-    let errors = try JSONDecoder().decode([ProjectError].self, from: fixtureData("projectErrors"))
+    let errors = try JSONDecoder().decode([RepositoryError].self, from: fixtureData("repositoryErrors"))
     #expect(
       errors == [
         .invalidPath("/code/app"), .needsGit("/code/app", outerRepository: nil),

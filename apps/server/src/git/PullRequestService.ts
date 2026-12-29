@@ -6,7 +6,7 @@ import {
   GitHubFailed,
   type MergeMethod,
   placeAt,
-  projectName,
+  repositoryName,
   type PullRequest,
   PullRequestNotFound,
   PullRequestNotice,
@@ -36,7 +36,7 @@ interface Target {
 type ActionError = WorktreeNotFound | PullRequestNotFound | GitHubFailed;
 
 /**
- * The pull request of each worktree's branch, and of the one checked out in a project's own folder. GitHub is
+ * The pull request of each worktree's branch, and of the one checked out in a repository's own folder. GitHub is
  * asked again and again (`watch`), for all worktrees at once, and the less often the longer nothing has changed
  * (`pullRequestPace`). What the user looks at is read again if it is old. `gh event` could tell of changes, but takes a
  * process for each pull request, and leaves out single checks.
@@ -90,8 +90,8 @@ export class PullRequestService extends Context.Service<
       const locate = Effect.fnUntraced(function* (rawPath: string) {
         const place = placeAt(yield* store.workspace, rawPath);
         if (place === undefined) return yield* new WorktreeNotFound({ path: rawPath });
-        const { project, worktree } = place;
-        return { project, worktree, path: worktree?.path ?? project.cwd };
+        const { repository, worktree } = place;
+        return { repository, worktree, path: worktree?.path ?? repository.cwd };
       });
       type Place = Effect.Success<ReturnType<typeof locate>>;
 
@@ -108,7 +108,7 @@ export class PullRequestService extends Context.Service<
 
       /** What there is now. Without an answer from GitHub, that is still what it said last of the same branch. */
       const look = Effect.fnUntraced(function* (
-        { project, worktree, path }: Place,
+        { repository, worktree, path }: Place,
         before: PullRequest | null,
         background: boolean,
       ): Effect.fn.Return<WorktreePullRequest> {
@@ -117,7 +117,7 @@ export class PullRequestService extends Context.Service<
         const last = before?.branch === branch ? before : null;
         return yield* Effect.gen(function* () {
           const [{ head, commits }, listed] = yield* Effect.all(
-            [commitsOf(path, branch), github.pullRequests({ cwd: project.cwd, branch, background })],
+            [commitsOf(path, branch), github.pullRequests({ cwd: repository.cwd, branch, background })],
             { concurrency: "unbounded" },
           );
           const found = listed.filter((pullRequest) =>
@@ -178,7 +178,7 @@ export class PullRequestService extends Context.Service<
             PullRequestNotice.make({
               path,
               title: `#${after.number} ${after.title}`,
-              place: `${projectName(place.project)} · ${after.branch}`,
+              place: `${repositoryName(place.repository)} · ${after.branch}`,
               kind: outcome.kind,
               text: noticeText(after),
             }),
@@ -285,12 +285,12 @@ export class PullRequestService extends Context.Service<
       );
 
       const refreshDue = Effect.gen(function* () {
-        const { projects, worktrees } = yield* store.workspace;
+        const { repositories, worktrees } = yield* store.workspace;
         const now = yield* Clock.currentTimeMillis;
         const paths = [
-          ...[...projects.values()].filter(({ removed }) => !removed).map(({ cwd }) => cwd),
+          ...[...repositories.values()].filter(({ removed }) => !removed).map(({ cwd }) => cwd),
           ...[...worktrees.values()]
-            .filter(({ removed, projectId }) => !removed && projects.get(projectId)?.removed === false)
+            .filter(({ removed, repositoryId }) => !removed && repositories.get(repositoryId)?.removed === false)
             .map(({ path }) => path),
         ];
         yield* Effect.forEach(
@@ -328,12 +328,12 @@ export class PullRequestService extends Context.Service<
       yield* store.live.pipe(
         Stream.runForEach(
           Effect.fnUntraced(function* ({ event }) {
-            const { projects, worktrees, threads } = yield* store.workspace;
+            const { repositories, worktrees, threads } = yield* store.workspace;
             const path =
               event._tag === "TurnCompleted"
                 ? threads.get(event.threadId)?.cwd
-                : event._tag === "ProjectBranchChanged"
-                  ? projects.get(event.projectId)?.cwd
+                : event._tag === "RepositoryBranchChanged"
+                  ? repositories.get(event.repositoryId)?.cwd
                   : event._tag === "WorktreeBranchRenamed"
                     ? worktrees.get(event.worktreeId)?.path
                     : undefined;

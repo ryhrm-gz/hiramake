@@ -1,0 +1,7 @@
+[
+  { "_tag": "InvalidRepositoryPath", "cwd": "/code/app" },
+  { "_tag": "RepositoryNeedsGit", "cwd": "/code/app", "outerRepository": null },
+  { "_tag": "RepositoryNeedsGit", "cwd": "/code/app", "outerRepository": "/code" },
+  { "_tag": "RepositoryFolderExists", "cwd": "/code/app" },
+  { "_tag": "RepositorySetupFailed", "cwd": "/code/app", "message": "no space left" }
+]

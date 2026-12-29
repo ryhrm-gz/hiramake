@@ -17,7 +17,7 @@ import { HttpApiClient } from "effect/http-api";
 import { Api } from "@hiramake/protocol";
 import { decodeTruncated, Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status } from "../src/git/Git";
 import { MAX_FILE_BYTES, MAX_IMAGE_BYTES } from "../src/git/GitService";
-import { WorktreeNameGenerator } from "../src/projects/WorktreeService";
+import { WorktreeNameGenerator } from "../src/repositories/WorktreeService";
 import { git as runGit, initRepo, setUser } from "./repo";
 import { testServer } from "./server";
 
@@ -152,7 +152,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
       const notFound = yield* Effect.flip(client.getGitStatus({ query: { path: repo } }));
       expect(notFound._tag).toBe("WorktreeNotFound");
 
-      yield* client.addProject({ payload: { cwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
 
       const clean = yield* client.getGitStatus({ query: { path: repo } });
       expect(clean).toEqual({
@@ -173,8 +173,8 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
       });
 
       // Create worktree and advance it by 2 commits vs main
-      const wt = yield* client.createWorktree({ payload: { projectCwd: repo } });
-      const wtRemoved = yield* client.createWorktree({ payload: { projectCwd: repo } });
+      const wt = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
+      const wtRemoved = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
       yield* client.removeWorktree({ query: { path: wtRemoved.path } });
 
       const removedStatus = yield* Effect.flip(client.getGitStatus({ query: { path: wtRemoved.path } }));
@@ -330,7 +330,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
       );
       expect(escapedSymlink._tag).toBe("InvalidGitFilePath");
 
-      // Upstream ahead/behind on project root: push one commit from another clone, commit locally
+      // Upstream ahead/behind on repository root: push one commit from another clone, commit locally
       const peerClone = join(dir, "peer");
       runGit(dir, "clone", "-q", remoteDir, peerClone);
       setUser(peerClone);
@@ -374,12 +374,12 @@ test("a worktree remembers its base branch, and /git/branch compares it with whe
   try {
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
-      yield* client.addProject({ payload: { cwd: repo } });
-      const { path, branch } = yield* client.createWorktree({ payload: { projectCwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
+      const { path, branch } = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
       const query = { path };
       expect(runGit(repo, "config", "--get", `branch.${branch}.hiramake-base`)).toBe("develop");
 
-      // Neither what the project has checked out, nor commits made there since, changes the comparison.
+      // Neither what the repository has checked out, nor commits made there since, changes the comparison.
       writeFileSync(join(repo, "only-on-develop.txt"), "x\n");
       runGit(repo, "add", ".");
       runGit(repo, "commit", "-q", "-m", "develop moves on");
@@ -443,9 +443,9 @@ test("a worktree remembers its base branch, and /git/branch compares it with whe
       expect((yield* client.getGitStatus({ query })).baseBranch).toBeNull();
       expect((yield* Effect.flip(client.getGitBranchChanges({ query })))._tag).toBe("GitCommandFailed");
 
-      // Neither a project's own folder nor a worktree made from a detached HEAD has a base branch.
+      // Neither a repository's own folder nor a worktree made from a detached HEAD has a base branch.
       runGit(repo, "switch", "-q", "--detach");
-      const detached = yield* client.createWorktree({ payload: { projectCwd: repo } });
+      const detached = yield* client.createWorktree({ payload: { repositoryCwd: repo } });
       for (const cwd of [repo, detached.path]) {
         expect((yield* client.getGitStatus({ query: { path: cwd } })).baseBranch).toBeNull();
         expect((yield* Effect.flip(client.getGitBranchChanges({ query: { path: cwd } })))._tag).toBe(
@@ -499,7 +499,7 @@ test("GET /git/files finds tracked and untracked files and their folders, withou
       const notFound = yield* Effect.flip(search(""));
       expect(notFound._tag).toBe("WorktreeNotFound");
 
-      yield* client.addProject({ payload: { cwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
       expect(yield* search("")).toEqual([
         "directory src",
         "file .gitignore",
@@ -532,7 +532,7 @@ test("the env files that git ignores are listed and found, but not those in igno
   try {
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
-      yield* client.addProject({ payload: { cwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
 
       const { files } = yield* client.listFiles({ query: { path: repo } });
       expect([...files].sort()).toEqual(
@@ -570,7 +570,7 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
       expect((yield* Effect.flip(client.listFiles({ query: { path: repo } })))._tag).toBe("WorktreeNotFound");
       expect((yield* Effect.flip(read("tracked.txt")))._tag).toBe("WorktreeNotFound");
 
-      yield* client.addProject({ payload: { cwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
       const { files } = yield* client.listFiles({ query: { path: repo } });
       expect([...files].sort()).toEqual([
         ".gitignore",
@@ -628,7 +628,7 @@ test("POST /git/pull-main-worktrees answers before the remote does", async () =>
   try {
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
-      yield* client.addProject({ payload: { cwd: repo } });
+      yield* client.addRepository({ payload: { cwd: repo } });
       // More than the connections a page has.
       for (let i = 0; i < 10; i++) yield* client.pullMainWorktrees();
     }).pipe(Effect.scoped, Effect.provide(testServer({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);

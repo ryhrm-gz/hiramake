@@ -325,6 +325,6 @@ public struct FileEntry: Decodable, Hashable, Sendable {
 public struct ProviderSkill: Decodable, Hashable, Sendable {
   public let name: String
   public let description: String
-  /// It comes with the agent, rather than from the user, the project or a plugin.
+  /// It comes with the agent, rather than from the user, the repository or a plugin.
   public let builtin: Bool
 }

@@ -7,7 +7,7 @@ import {
   ElicitationContent,
   GitAction,
   MessageInput,
-  ProjectIcon,
+  RepositoryIcon,
   ProviderKind,
   type WorktreeRemoval,
   type WorktreeTeardownFailed,
@@ -51,18 +51,18 @@ export const formatApiError = (err: ApiError, language: Language = currentLangua
       return tr("apiError.attachmentNotFound");
     case "ToolOutputNotFound":
       return tr("apiError.toolOutputNotFound");
-    case "ProjectNotFound":
-      return tr("apiError.projectNotFound", { cwd: err.cwd });
-    case "InvalidProjectPath":
-      return tr("project.errorInvalidPath", { cwd: err.cwd });
+    case "RepositoryNotFound":
+      return tr("apiError.repositoryNotFound", { cwd: err.cwd });
+    case "InvalidRepositoryPath":
+      return tr("repository.errorInvalidPath", { cwd: err.cwd });
     case "NotAGitRepository":
       return tr("apiError.notAGitRepository", { cwd: err.cwd });
-    case "ProjectNeedsGit":
-      return tr("project.errorNeedsGit", { cwd: err.cwd });
-    case "ProjectFolderExists":
-      return tr("project.errorFolderExists", { cwd: err.cwd });
-    case "ProjectSetupFailed":
-      return tr("project.errorSetupFailed", { message: err.message });
+    case "RepositoryNeedsGit":
+      return tr("repository.errorNeedsGit", { cwd: err.cwd });
+    case "RepositoryFolderExists":
+      return tr("repository.errorFolderExists", { cwd: err.cwd });
+    case "RepositorySetupFailed":
+      return tr("repository.errorSetupFailed", { message: err.message });
     case "WorktreeCreationFailed":
       return tr("apiError.worktreeCreationFailed", { message: err.message });
     case "WorktreeNotFound":
@@ -141,29 +141,29 @@ export class PickNewFolder extends Command.Service<PickNewFolder>()("hiramake/we
   );
 }
 
-export const AddProjectResult = UiSchema.TaggedEnum({
+export const AddRepositoryResult = UiSchema.TaggedEnum({
   Added: { cwd: Schema.String, seq: Schema.Int },
   /** `outerRepository` is the root of the repository the folder is somewhere inside of, if it is. */
   NeedsGit: { cwd: Schema.String, outerRepository: Schema.NullOr(Schema.String) },
 });
 
 /** Adds a folder that is there. One without a repository gets it with `initGit`, and is otherwise not added. */
-export class AddProject extends Command.Service<AddProject>()("hiramake/web/AddProject", {
+export class AddRepository extends Command.Service<AddRepository>()("hiramake/web/AddRepository", {
   args: {
     cwd: Schema.String,
     initGit: Schema.Boolean,
   },
-  success: AddProjectResult,
+  success: AddRepositoryResult,
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
       return ({ cwd, initGit }) =>
-        client.addProject({ payload: { cwd, initGit } }).pipe(
-          Effect.map((added) => AddProjectResult.Added(added)),
-          Effect.catchTag("ProjectNeedsGit", ({ cwd, outerRepository }) =>
-            Effect.succeed(AddProjectResult.NeedsGit({ cwd, outerRepository })),
+        client.addRepository({ payload: { cwd, initGit } }).pipe(
+          Effect.map((added) => AddRepositoryResult.Added(added)),
+          Effect.catchTag("RepositoryNeedsGit", ({ cwd, outerRepository }) =>
+            Effect.succeed(AddRepositoryResult.NeedsGit({ cwd, outerRepository })),
           ),
           orCommandError,
         );
@@ -172,7 +172,7 @@ export class AddProject extends Command.Service<AddProject>()("hiramake/web/AddP
 }
 
 /** Makes the folder with a repository in it, and adds it. */
-export class CreateProject extends Command.Service<CreateProject>()("hiramake/web/CreateProject", {
+export class CreateRepository extends Command.Service<CreateRepository>()("hiramake/web/CreateRepository", {
   args: {
     cwd: Schema.String,
   },
@@ -182,7 +182,7 @@ export class CreateProject extends Command.Service<CreateProject>()("hiramake/we
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ cwd }) => client.createProject({ payload: { cwd } }).pipe(orCommandError);
+      return ({ cwd }) => client.createRepository({ payload: { cwd } }).pipe(orCommandError);
     }),
   );
 }
@@ -215,38 +215,40 @@ export class ConfirmInitGit extends Command.Service<ConfirmInitGit>()("hiramake/
       const dialog = yield* ConfirmDialog;
       return ({ name, outerRepository }) => {
         const tr = t();
-        const outerNote =
-          outerRepository === null ? "" : tr("project.confirmInitGitOuterNote", { outerRepository });
+        const outerNote = outerRepository === null ? "" : tr("repository.confirmInitGitOuterNote", { outerRepository });
         return dialog.ask({
-          message: tr("project.confirmInitGitTitle", { name }),
-          detail: tr("project.confirmInitGitDetail", { outerNote }),
+          message: tr("repository.confirmInitGitTitle", { name }),
+          detail: tr("repository.confirmInitGitDetail", { outerNote }),
         });
       };
     }),
   );
 }
 
-export class ConfirmRemoveProject extends Command.Service<ConfirmRemoveProject>()("hiramake/web/ConfirmRemoveProject", {
-  args: {
-    name: Schema.String,
+export class ConfirmRemoveRepository extends Command.Service<ConfirmRemoveRepository>()(
+  "hiramake/web/ConfirmRemoveRepository",
+  {
+    args: {
+      name: Schema.String,
+    },
+    success: Schema.Boolean,
   },
-  success: Schema.Boolean,
-}) {
+) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const dialog = yield* ConfirmDialog;
       return ({ name }) => {
         const tr = t();
         return dialog.ask({
-          message: tr("confirm.removeProjectTitle", { name }),
-          detail: tr("confirm.removeProjectDetail"),
+          message: tr("confirm.removeRepositoryTitle", { name }),
+          detail: tr("confirm.removeRepositoryDetail"),
         });
       };
     }),
   );
 }
 
-export class RemoveProject extends Command.Service<RemoveProject>()("hiramake/web/RemoveProject", {
+export class RemoveRepository extends Command.Service<RemoveRepository>()("hiramake/web/RemoveRepository", {
   args: {
     cwd: Schema.String,
   },
@@ -255,12 +257,12 @@ export class RemoveProject extends Command.Service<RemoveProject>()("hiramake/we
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ cwd }) => client.removeProject({ query: { cwd } }).pipe(orCommandError);
+      return ({ cwd }) => client.removeRepository({ query: { cwd } }).pipe(orCommandError);
     }),
   );
 }
 
-export class RenameProject extends Command.Service<RenameProject>()("hiramake/web/RenameProject", {
+export class RenameRepository extends Command.Service<RenameRepository>()("hiramake/web/RenameRepository", {
   args: {
     cwd: Schema.String,
     name: Schema.String,
@@ -271,7 +273,7 @@ export class RenameProject extends Command.Service<RenameProject>()("hiramake/we
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return (payload) => client.renameProject({ payload }).pipe(orCommandError);
+      return (payload) => client.renameRepository({ payload }).pipe(orCommandError);
     }),
   );
 }
@@ -291,10 +293,10 @@ export class RunWorktreeSetup extends Command.Service<RunWorktreeSetup>()("hiram
   );
 }
 
-export class ChangeProjectIcon extends Command.Service<ChangeProjectIcon>()("hiramake/web/ChangeProjectIcon", {
+export class ChangeRepositoryIcon extends Command.Service<ChangeRepositoryIcon>()("hiramake/web/ChangeRepositoryIcon", {
   args: {
     cwd: Schema.String,
-    icon: ProjectIcon,
+    icon: RepositoryIcon,
   },
   mode: "concurrent",
   error: CommandError,
@@ -302,14 +304,14 @@ export class ChangeProjectIcon extends Command.Service<ChangeProjectIcon>()("hir
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return (payload) => client.changeProjectIcon({ payload }).pipe(orCommandError);
+      return (payload) => client.changeRepositoryIcon({ payload }).pipe(orCommandError);
     }),
   );
 }
 
 export class CreateWorktree extends Command.Service<CreateWorktree>()("hiramake/web/CreateWorktree", {
   args: {
-    projectCwd: Schema.String,
+    repositoryCwd: Schema.String,
   },
   mode: "concurrent",
   success: Schema.Struct({ path: Schema.String, branch: Schema.String, seq: Schema.Int }),
@@ -318,7 +320,7 @@ export class CreateWorktree extends Command.Service<CreateWorktree>()("hiramake/
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ projectCwd }) => client.createWorktree({ payload: { projectCwd } }).pipe(orCommandError);
+      return ({ repositoryCwd }) => client.createWorktree({ payload: { repositoryCwd } }).pipe(orCommandError);
     }),
   );
 }

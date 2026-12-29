@@ -9,7 +9,7 @@
   "externalApp.unknownCode": "不明",
   "externalApp.pathMustBeAbsolute": "パスは絶対パスで指定してください: {targetPath}",
   "externalApp.pathMissing": "パスが存在しません: {targetPath}",
-  "project.invalidIcon": "アイコンには 1 文字か小さな PNG 画像を指定してください",
+  "repository.invalidIcon": "アイコンには 1 文字か小さな PNG 画像を指定してください",
   "settings.unsupportedEffort": "推論レベル「{effort}」は {provider} ではサポートされていません",
   "settings.invalidWorktreeRoot": "絶対パスか ~/ で始まるパスを入力してください。",
   "settings.invalidBranchPrefix": "「{branchPrefix}」はブランチ名のプレフィックスとして使用できません。空白や ~ ^ : ? * [ \\ などの文字は含められません。",

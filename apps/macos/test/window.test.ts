@@ -44,8 +44,10 @@ test("the fixture has every choice of the protocol", () => {
   expect(tools).toEqual([...ToolTab.members[0].literals, ...terminals, ...files]);
   expect(terminals).toHaveLength(2);
   expect(pane.tabs.flatMap(({ file }) => (file === null ? [] : [file]))).toEqual([...FileKind.literals]);
-  const sidebar = fixture.parts[0]!.state as { projects: Array<{ worktrees: Array<{ setupStatus: string | null }> }> };
-  const statuses = sidebar.projects.flatMap(({ worktrees }) => worktrees.map(({ setupStatus }) => setupStatus));
+  const sidebar = fixture.parts[0]!.state as {
+    repositories: Array<{ worktrees: Array<{ setupStatus: string | null }> }>;
+  };
+  const statuses = sidebar.repositories.flatMap(({ worktrees }) => worktrees.map(({ setupStatus }) => setupStatus));
   expect(statuses.filter((status) => status !== null)).toEqual([...WorktreeSetupStatus.literals]);
 });
 

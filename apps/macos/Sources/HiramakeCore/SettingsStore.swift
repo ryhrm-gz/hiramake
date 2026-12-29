@@ -5,9 +5,9 @@ import Observation
 public protocol SettingsServer: Sendable {
   func settings() async throws -> ServerSettings
   func update(_ change: SettingsChange) async throws -> ServerSettings
-  func projects() async throws -> [Project]
+  func repositories() async throws -> [Repository]
   /// Answers with the commands as the server has them, where a blank one is none.
-  func update(_ commands: ProjectCommands, ofProjectAt cwd: String) async throws -> ProjectCommands
+  func update(_ commands: RepositoryCommands, ofRepositoryAt cwd: String) async throws -> RepositoryCommands
   /// `refresh` has the server ask the agents anew.
   func models(refresh: Bool) async throws -> [ProviderCatalog]
   func agentClis() async throws -> [AgentCli]
@@ -19,13 +19,13 @@ public protocol SettingsServer: Sendable {
 }
 
 /// The server's settings for the settings window. Nothing else changes them, so they are read when the window comes to
-/// the front, for the projects, which the UI adds and removes.
+/// the front, for the repositories, which the UI adds and removes.
 @MainActor
 @Observable
 public final class SettingsStore {
   /// Nil until the server has told them. A change is in here at once, and taken back if the server refuses it.
   public private(set) var settings: ServerSettings?
-  public private(set) var projects: [Project] = []
+  public private(set) var repositories: [Repository] = []
   public private(set) var catalogs: [ProviderKind: ProviderCatalog] = [:]
   public private(set) var isLoadingModels = false
   public private(set) var modelsError: String?
@@ -47,11 +47,11 @@ public final class SettingsStore {
   /// As the server has them.
   @ObservationIgnored private var saved: ServerSettings?
   @ObservationIgnored private var unsavedChanges = 0
-  /// How often the server has answered to a change, of the settings or of a project's commands.
+  /// How often the server has answered to a change, of the settings or of a repository's commands.
   @ObservationIgnored private var answeredChanges = 0
   @ObservationIgnored private var lastSave: Task<Void, any Error>?
-  /// The commands of each project in which something has been typed and not saved yet.
-  private var typedCommands: [Project.ID: ProjectCommands] = [:]
+  /// The commands of each repository in which something has been typed and not saved yet.
+  private var typedCommands: [Repository.ID: RepositoryCommands] = [:]
   @ObservationIgnored private var lastCommandsSave: Task<Void, Never>?
   /// The prompts that have been changed and not saved yet.
   private var typedPrompts: [Prompt: PromptSetting] = [:]
@@ -67,7 +67,7 @@ public final class SettingsStore {
   }
 
   public func reload() async {
-    // The projects would come without what is on its way.
+    // The repositories would come without what is on its way.
     await lastCommandsSave?.value
     guard let server else { return }
     if catalogs.isEmpty { Task { await loadModels(refresh: false) } }
@@ -77,12 +77,12 @@ public final class SettingsStore {
     Task { await loadMcpConnections() }
     do {
       let answered = answeredChanges
-      async let readProjects = server.projects()
+      async let readRepositories = server.repositories()
       let settings = try await server.settings()
-      let projects = try await readProjects
+      let repositories = try await readRepositories
       // They may have been read before what has been saved in the meantime.
       if answeredChanges != answered { return await reload() }
-      self.projects = projects
+      self.repositories = repositories
       loadError = nil
       // The answer to a change on its way will be newer.
       guard unsavedChanges == 0 else { return }
@@ -223,18 +223,18 @@ extension SettingsStore {
   }
 }
 
-/// The projects' commands. One that is half typed must not run in a worktree, so it is saved only once the user turns to
+/// The repositories' commands. One that is half typed must not run in a worktree, so it is saved only once the user turns to
 /// something else.
 extension SettingsStore {
-  public func commands(of project: Project) -> ProjectCommands {
-    typedCommands[project.id] ?? project.commands
+  public func commands(of repository: Repository) -> RepositoryCommands {
+    typedCommands[repository.id] ?? repository.commands
   }
 
   /// As the user types, until `saveCommands`.
-  public func editCommands(of project: Project, _ edit: (inout ProjectCommands) -> Void) {
-    var commands = commands(of: project)
+  public func editCommands(of repository: Repository, _ edit: (inout RepositoryCommands) -> Void) {
+    var commands = commands(of: repository)
     edit(&commands)
-    typedCommands[project.id] = commands
+    typedCommands[repository.id] = commands
   }
 
   /// Saves what has been typed in. What cannot be saved stays as it was typed, for the next time.
@@ -248,13 +248,13 @@ extension SettingsStore {
     await save.value
   }
 
-  private func save(_ commands: ProjectCommands, of id: Project.ID) async {
+  private func save(_ commands: RepositoryCommands, of id: Repository.ID) async {
     guard let server else { return }
-    if let project = projects.first(where: { $0.id == id }), project.commands != commands {
+    if let repository = repositories.first(where: { $0.id == id }), repository.commands != commands {
       do {
-        let saved = try await server.update(commands, ofProjectAt: project.cwd)
+        let saved = try await server.update(commands, ofRepositoryAt: repository.cwd)
         answeredChanges += 1
-        if let index = projects.firstIndex(where: { $0.id == id }) { projects[index].commands = saved }
+        if let index = repositories.firstIndex(where: { $0.id == id }) { repositories[index].commands = saved }
       } catch {
         saveError = error.localizedDescription
         return

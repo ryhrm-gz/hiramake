@@ -58,9 +58,9 @@
       }
     ]
   },
-  "projects": [
+  "repositories": [
     {
-      "projectId": "p1",
+      "repositoryId": "p1",
       "cwd": "/code/app",
       "name": null,
       "branch": "main",
@@ -70,7 +70,7 @@
       "removed": false
     },
     {
-      "projectId": "p2",
+      "repositoryId": "p2",
       "cwd": "/code/site",
       "name": "Website",
       "branch": null,

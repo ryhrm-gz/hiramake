@@ -124,7 +124,7 @@ private let models = [
 
 private func thread(_ id: String, _ title: String, running: Bool = false, at: String? = nil) -> FoundThread {
   FoundThread(
-    threadId: id, title: title, provider: .claude, project: "app", branch: "main", running: running,
+    threadId: id, title: title, provider: .claude, repository: "app", branch: "main", running: running,
     lastReply: at.map { FoundThread.Reply(text: "Done", at: $0) })
 }
 

@@ -36,7 +36,7 @@ import { Git, type WorkingTreeSnapshot } from "../git/Git";
 import { TurnCheckpoints } from "../git/TurnCheckpoints";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
-import { projectAdded } from "../projects/ProjectService";
+import { repositoryAdded } from "../repositories/RepositoryService";
 import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
 import type { DelegateOutcome, ProviderAdapter, TextGenerationFailed, TurnInput } from "./ProviderAdapter";
@@ -128,13 +128,14 @@ export const permissionModeOf = (workspace: WorkspaceState, thread: ThreadState)
 const placeForThread = (workspace: WorkspaceState, cwd: string) => {
   const place = placeAt(workspace, cwd);
   if (place !== undefined) {
-    return { added: [], projectId: place.project.projectId, worktreeId: place.worktree?.worktreeId ?? null };
+    return { added: [], repositoryId: place.repository.repositoryId, worktreeId: place.worktree?.worktreeId ?? null };
   }
-  // Removed, or of a project that was.
+  // Removed, or of a repository that was.
   const worktree = [...workspace.worktrees.values()].filter(({ path }) => path === cwd).at(-1);
-  if (worktree !== undefined) return { added: [], projectId: worktree.projectId, worktreeId: worktree.worktreeId };
-  const added = projectAdded(workspace, cwd);
-  return { added: [added], projectId: added.projectId, worktreeId: null };
+  if (worktree !== undefined)
+    return { added: [], repositoryId: worktree.repositoryId, worktreeId: worktree.worktreeId };
+  const added = repositoryAdded(workspace, cwd);
+  return { added: [added], repositoryId: added.repositoryId, worktreeId: null };
 };
 
 /** What starts a delegate: the title it was given, and the word of it in the thread it works for. */
@@ -371,14 +372,14 @@ export class ProviderService extends Context.Service<
         const threadId = crypto.randomUUID();
         threads.set(threadId, adapter);
         yield* store.appendFrom((workspace) => {
-          const { added, projectId, worktreeId } = placeForThread(workspace, cwd);
+          const { added, repositoryId, worktreeId } = placeForThread(workspace, cwd);
           const { delegation } = input;
           return [
             ...added,
             {
               _tag: "ThreadStarted",
               threadId,
-              projectId,
+              repositoryId,
               ...(worktreeId !== null ? { worktreeId } : {}),
               provider: input.provider,
               cwd,

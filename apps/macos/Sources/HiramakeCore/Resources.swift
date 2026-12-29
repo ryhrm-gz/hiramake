@@ -72,7 +72,7 @@ public struct Resources: Decodable, Equatable, Sendable {
   public struct Worktree: Decodable, Equatable, Sendable {
     let path: String
     let label: String
-    let project: String
+    let repository: String
   }
 
   public struct Thread: Decodable, Equatable, Sendable {

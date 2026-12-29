@@ -39,7 +39,7 @@ export const RunPanelEvents = UiSchema.TaggedEnum({
 });
 
 /**
- * What one of the project's run commands prints in a worktree. They start and stop with the button in the toolbar, and
+ * What one of the repository's run commands prints in a worktree. They start and stop with the button in the toolbar, and
  * go on when this tab is closed. A command that has ended keeps its output until it is started again.
  *
  * ```
@@ -56,7 +56,7 @@ export const RunPanelNoDeps = Html.component({
     /** The folder of the worktree. */
     path: Schema.String,
     connected: Schema.Boolean,
-    /** The project's run commands. */
+    /** The repository's run commands. */
     commands: Schema.Array(RunName),
     /** The one picked or started last. Without it, the first that runs is shown, or else the first. */
     picked: Schema.NullOr(Schema.String),

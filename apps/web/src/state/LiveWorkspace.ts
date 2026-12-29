@@ -67,9 +67,9 @@ export const gitChangeOf = (
       const thread = workspace.threads.get(event.threadId);
       return thread === undefined ? null : { path: thread.cwd };
     }
-    case "ProjectBranchChanged": {
-      const project = workspace.projects.get(event.projectId);
-      return project === undefined ? null : { path: project.cwd };
+    case "RepositoryBranchChanged": {
+      const repository = workspace.repositories.get(event.repositoryId);
+      return repository === undefined ? null : { path: repository.cwd };
     }
     case "WorktreeBranchRenamed":
     case "WorktreeSetupCompleted": {
@@ -111,7 +111,7 @@ const isWorkspaceItem = (item: EventsItem): item is EventStreamItem | NamingUpda
   item._tag === "Snapshot" || item._tag === "Event" || item._tag === "NamingUpdated";
 
 /**
- * The projects, worktrees, threads and settings, live over the server's `/events`. What was said and done in a
+ * The repositories, worktrees, threads and settings, live over the server's `/events`. What was said and done in a
  * thread is in `LiveThread`, which gets the same events from here through `EventFeed`.
  */
 export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("hiramake/web/LiveWorkspace", {

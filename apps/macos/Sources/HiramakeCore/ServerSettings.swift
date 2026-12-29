@@ -94,8 +94,8 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   }
 }
 
-/// The shell commands of a project. An empty one is none.
-public struct ProjectCommands: Codable, Equatable, Sendable {
+/// The shell commands of a repository. An empty one is none.
+public struct RepositoryCommands: Codable, Equatable, Sendable {
   /// Run in a worktree right after it is created.
   public var setup = ""
   /// Each run in a worktree when the user starts it.
@@ -104,7 +104,7 @@ public struct ProjectCommands: Codable, Equatable, Sendable {
   public var teardown = ""
 }
 
-/// One of a project's run commands.
+/// One of a repository's run commands.
 public struct RunCommand: Codable, Equatable, Identifiable, Sendable {
   /// Stays the same when the rest is changed.
   public let runId: String
@@ -124,19 +124,19 @@ public struct RunCommand: Codable, Equatable, Identifiable, Sendable {
   }
 }
 
-public struct Project: Decodable, Equatable, Identifiable, Sendable {
-  public let projectId: String
+public struct Repository: Decodable, Equatable, Identifiable, Sendable {
+  public let repositoryId: String
   public let cwd: String
   /// The one the user gave it; nil while it goes by its folder's.
   var givenName: String?
-  public var commands: ProjectCommands
+  public var commands: RepositoryCommands
 
   private enum CodingKeys: String, CodingKey {
-    case projectId, cwd, commands
+    case repositoryId, cwd, commands
     case givenName = "name"
   }
 
-  public var id: String { projectId }
+  public var id: String { repositoryId }
   public var name: String { givenName ?? URL(filePath: cwd).lastPathComponent }
 }
 

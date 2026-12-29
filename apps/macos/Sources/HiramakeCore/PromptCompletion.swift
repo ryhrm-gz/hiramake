@@ -3,7 +3,7 @@ import Observation
 
 /// Where the files, threads and skills to pick from come from.
 public protocol PromptSource: Sendable {
-  /// Those with `query` in their title, project or branch, the one that last got a reply first, but not that with the id
+  /// Those with `query` in their title, repository or branch, the one that last got a reply first, but not that with the id
   /// `own`.
   func threads(matching query: String, except own: String) async throws -> [FoundThread]
   func files(in cwd: String, matching query: String) async throws -> [FileEntry]
@@ -23,8 +23,8 @@ public struct FoundThread: Decodable, Hashable, Sendable {
   public let threadId: String
   public let title: String
   public let provider: ProviderKind
-  /// The name of its project's folder.
-  public let project: String
+  /// The name of its repository's folder.
+  public let repository: String
   public let branch: String?
   public let running: Bool
   /// Nil before its agent has said anything.
@@ -33,7 +33,7 @@ public struct FoundThread: Decodable, Hashable, Sendable {
   public var name: ThreadName { ThreadName(threadId: threadId, title: title, provider: provider) }
 
   /// Where it runs.
-  public var place: String { [project, branch].compactMap(\.self).joined(separator: " · ") }
+  public var place: String { [repository, branch].compactMap(\.self).joined(separator: " · ") }
 
   /// Whether it is at work, or how long before `now` it last was.
   public func activity(at now: Date, in language: AppLanguage = .fallback) -> String? {

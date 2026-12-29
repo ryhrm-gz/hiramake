@@ -81,7 +81,7 @@ test("the git button removes a worktree once a merged pull request has all of it
   expect(reads({ ...squashed, files }, merged)).toEqual(reads({ ...squashed, files }));
   expect(reads({ ...squashed, headOid: "def" }, merged)).toEqual(reads(squashed));
   expect(reads(squashed)).not.toContain(removal);
-  // The project's own folder does not go.
+  // The repository's own folder does not go.
   const ofFolder = { pullRequest: makePullRequest({ state: "merged", ofWorktree: false }) };
   expect(reads(squashed, ofFolder)).toEqual(reads(squashed));
 });

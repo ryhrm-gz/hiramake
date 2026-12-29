@@ -8,9 +8,19 @@
  */
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Attachment, ContextUsage, FoundThread, ProjectIcon, ProviderKind, RunName, TerminalStatus, UsageLine, WorktreeSetupStatus } from "./index";
+import {
+  Attachment,
+  ContextUsage,
+  FoundThread,
+  RepositoryIcon,
+  ProviderKind,
+  RunName,
+  TerminalStatus,
+  UsageLine,
+  WorktreeSetupStatus,
+} from "./index";
 
-/** The project's folder itself (`isRoot`), which is its main worktree, or another worktree of it. */
+/** The repository's folder itself (`isRoot`), which is its main worktree, or another worktree of it. */
 const SidebarWorktreeItem = Schema.Struct({
   path: Schema.String,
   label: Schema.String,
@@ -33,18 +43,18 @@ const SidebarWorktreeItem = Schema.Struct({
       resumesAt: Schema.NullOr(Schema.String),
     }),
   ),
-  /** Whether the project has a setup to run in it. */
+  /** Whether the repository has a setup to run in it. */
   hasSetup: Schema.Boolean,
   setupStatus: Schema.NullOr(WorktreeSetupStatus),
   deleting: Schema.Boolean,
 });
 
-export const SidebarProjectItem = Schema.Struct({
+export const SidebarRepositoryItem = Schema.Struct({
   cwd: Schema.String,
   name: Schema.String,
   /** Tells it from another of the same name. */
   disambiguator: Schema.NullOr(Schema.String),
-  icon: ProjectIcon,
+  icon: RepositoryIcon,
   collapsed: Schema.Boolean,
   creating: Schema.Boolean,
   runningCount: Schema.Int,
@@ -53,31 +63,31 @@ export const SidebarProjectItem = Schema.Struct({
   failedCount: Schema.Int,
   worktrees: Schema.Array(SidebarWorktreeItem),
 });
-export type SidebarProjectItem = typeof SidebarProjectItem.Type;
+export type SidebarRepositoryItem = typeof SidebarRepositoryItem.Type;
 
 export const SidebarState = Schema.Struct({
   connected: Schema.Boolean,
-  projects: Schema.Array(SidebarProjectItem),
+  repositories: Schema.Array(SidebarRepositoryItem),
   activePath: Schema.NullOr(Schema.String),
   /** Why the last thing asked of the app could not be done, until the user has read it. */
   error: Schema.NullOr(Schema.String),
-  addingProject: Schema.Boolean,
-  removingProject: Schema.Boolean,
+  addingRepository: Schema.Boolean,
+  removingRepository: Schema.Boolean,
   confirmingRemoval: Schema.Boolean,
 });
 export type SidebarState = typeof SidebarState.Type;
 
 export const SidebarAction = UiSchema.TaggedEnum({
   /** Makes a new folder for it. */
-  ClickedCreateProject: {},
-  ClickedAddExistingProject: {},
+  ClickedCreateRepository: {},
+  ClickedAddExistingRepository: {},
   DismissedError: {},
-  ToggledProject: { cwd: Schema.String, open: Schema.Boolean },
-  ClickedCreateWorktree: { projectCwd: Schema.String },
+  ToggledRepository: { cwd: Schema.String, open: Schema.Boolean },
+  ClickedCreateWorktree: { repositoryCwd: Schema.String },
   /** A blank name is the folder's. */
-  RenamedProject: { cwd: Schema.String, name: Schema.String },
-  ClickedRemoveProject: { cwd: Schema.String },
-  PickedProjectIcon: { cwd: Schema.String, icon: ProjectIcon },
+  RenamedRepository: { cwd: Schema.String, name: Schema.String },
+  ClickedRemoveRepository: { cwd: Schema.String },
+  PickedRepositoryIcon: { cwd: Schema.String, icon: RepositoryIcon },
   SelectedWorktree: { path: Schema.String },
   ClickedRemoveWorktree: { path: Schema.String },
   ClickedOpenInEditor: { path: Schema.String },
@@ -128,7 +138,7 @@ export type FileTab = typeof FileTab.Type;
 
 /**
  * What a tab shows of a worktree, where it is not a thread: its changes, pull request, files, past threads, the output
- * of the project's run commands (`run`), a terminal, or one of its files. It is also the tab's key.
+ * of the repository's run commands (`run`), a terminal, or one of its files. It is also the tab's key.
  */
 export const ToolTab = Schema.Union([
   Schema.Literals(["changes", "pullRequest", "files", "history", "run"]),
@@ -226,7 +236,7 @@ export type GitButtonAction = typeof GitButtonAction.Type;
 
 /** The buttons at the end of the toolbar. */
 export const ToolbarButtonsState = Schema.Struct({
-  /** The project's run commands, and any other that still runs in the worktree. */
+  /** The repository's run commands, and any other that still runs in the worktree. */
   runs: Schema.Array(Schema.Struct({ ...RunName.fields, running: Schema.Boolean })),
 });
 export type ToolbarButtonsState = typeof ToolbarButtonsState.Type;
