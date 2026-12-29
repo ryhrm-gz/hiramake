@@ -37,7 +37,7 @@
     "other": "{count} days ago"
   },
   "project.create": "Create Project…",
-  "project.addExisting": "Select Existing Folder…",
+  "project.addExisting": "Add Existing Folder…",
   "project.createDialogTitle": "Create Project",
   "project.createDialogMessage": "Choose a name and location for the project",
   "project.createDialogNameLabel": "Project Name:",
@@ -46,7 +46,7 @@
   "project.pickFolderPrompt": "Choose",
   "project.errorInvalidPath": "Invalid project folder ({cwd})",
   "project.errorNeedsGit": "Not a Git repository ({cwd})",
-  "project.errorFolderExists": "A folder or file with this name already exists. Choose another name or use \"Select Existing Folder\" ({cwd})",
+  "project.errorFolderExists": "A folder or file with this name already exists. Choose another name or use \"Add Existing Folder\" ({cwd})",
   "project.errorSetupFailed": "Could not add project: {message}",
   "project.confirmInitGitTitle": "Initialize \"{name}\" as a Git repository?",
   "project.confirmInitGitDetail": "A Git repository is required to add a project. One empty commit will be created; existing files in the folder will remain untouched and uncommitted.{outerNote}",

@@ -34,7 +34,7 @@
     "other": "{count} 日前"
   },
   "project.create": "プロジェクトを作成…",
-  "project.addExisting": "既存のフォルダを選択…",
+  "project.addExisting": "既存のフォルダを追加…",
   "project.createDialogTitle": "プロジェクトを作成",
   "project.createDialogMessage": "プロジェクトの名前と作成場所を指定してください",
   "project.createDialogNameLabel": "プロジェクト名:",
@@ -43,9 +43,9 @@
   "project.pickFolderPrompt": "選択",
   "project.errorInvalidPath": "無効なプロジェクトフォルダです ({cwd})",
   "project.errorNeedsGit": "Git リポジトリではありません ({cwd})",
-  "project.errorFolderExists": "同じ名前のフォルダかファイルがすでにあります。別の名前にするか、「既存のフォルダを選択」から追加してください ({cwd})",
+  "project.errorFolderExists": "同じ名前のフォルダまたはファイルがすでに存在します。別の名前を指定するか、「既存のフォルダを追加」から追加してください ({cwd})",
   "project.errorSetupFailed": "プロジェクトを追加できませんでした: {message}",
-  "project.confirmInitGitTitle": "フォルダ「{name}」を Git リポジトリにしますか？",
+  "project.confirmInitGitTitle": "「{name}」を Git リポジトリとして初期化しますか？",
   "project.confirmInitGitDetail": "プロジェクトとして追加するには Git リポジトリが必要です。空のコミットを 1 つ作成しますが、フォルダ内のファイルは変更されず、未コミットのまま残ります。{outerNote}",
   "project.confirmInitGitOuterNote": "\nこのフォルダは別の Git リポジトリ（{outerRepository}）の中にあります。このまま進めると、その中に独立したリポジトリが作成されます。"
 }

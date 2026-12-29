@@ -91,7 +91,7 @@ public struct Strings: Sendable {
     public var unchanged: String {
       switch _language {
       case .en: "Version did not change."
-      case .ja: "バージョンは変わりませんでした。"
+      case .ja: "バージョンに変更はありませんでした。"
       }
     }
 
@@ -408,8 +408,8 @@ public struct Strings: Sendable {
 
     public var delegateHint: String {
       switch _language {
-      case .en: "Hands off part of the work to this model. Once done, the main agent receives the result and continues."
-      case .ja: "依頼した部分の作業をこのモデルにまかせます。終わると、元のエージェントが結果を受け取って続けます。"
+      case .en: "Delegates part of the task to this model. Once finished, the main agent receives the result and continues."
+      case .ja: "作業の一部をこのモデルに委任します。完了すると、メインエージェントが結果を受け取って作業を続けます。"
       }
     }
 
@@ -465,7 +465,7 @@ public struct Strings: Sendable {
     public var inputLabel: String {
       switch _language {
       case .en: "Message input"
-      case .ja: "メッセージの入力欄"
+      case .ja: "メッセージ入力欄"
       }
     }
 
@@ -541,8 +541,8 @@ public struct Strings: Sendable {
 
     public var pasteFailed: String {
       switch _language {
-      case .en: "Could not receive files"
-      case .ja: "ファイルを受け取れませんでした"
+      case .en: "Could not attach files"
+      case .ja: "ファイルを添付できませんでした"
       }
     }
 
@@ -570,14 +570,14 @@ public struct Strings: Sendable {
     public var remove: String {
       switch _language {
       case .en: "Remove"
-      case .ja: "外す"
+      case .ja: "削除"
       }
     }
 
     public func removeAttachment(name: String) -> String {
       switch _language {
       case .en: "Remove \(name)"
-      case .ja: "\(name) を外す"
+      case .ja: "\(name) を削除"
       }
     }
 
@@ -603,7 +603,7 @@ public struct Strings: Sendable {
     public func autoCompactOff(amount: String) -> String {
       switch _language {
       case .en: "\(amount) (auto-compact off)"
-      case .ja: "\(amount)（自動圧縮はオフ）"
+      case .ja: "\(amount)（自動圧縮オフ）"
       }
     }
 
@@ -652,14 +652,14 @@ public struct Strings: Sendable {
     public var partSystem: String {
       switch _language {
       case .en: "System & tool definitions"
-      case .ja: "システムとツールの定義"
+      case .ja: "システムとツール定義"
       }
     }
 
     public var partTools: String {
       switch _language {
       case .en: "Tool results"
-      case .ja: "ツールの結果"
+      case .ja: "ツール実行結果"
       }
     }
 
@@ -685,21 +685,21 @@ public struct Strings: Sendable {
     public var actions: String {
       switch _language {
       case .en: "Git actions"
-      case .ja: "Git の操作"
+      case .ja: "Git 操作"
       }
     }
 
     public var chooseAction: String {
       switch _language {
       case .en: "Choose Git action"
-      case .ja: "Git の操作を選ぶ"
+      case .ja: "Git 操作を選択"
       }
     }
 
     public var systemPrompt: String {
       switch _language {
       case .en: "System Prompt"
-      case .ja: "システム指示"
+      case .ja: "システムプロンプト"
       }
     }
   }
@@ -766,8 +766,8 @@ public struct Strings: Sendable {
 
     public var onboarding: String {
       switch _language {
-      case .en: "Welcome Setup…"
-      case .ja: "はじめの設定…"
+      case .en: "Initial Setup…"
+      case .ja: "初期設定…"
       }
     }
 
@@ -849,7 +849,7 @@ public struct Strings: Sendable {
     public var defaultModel: String {
       switch _language {
       case .en: "Default Model"
-      case .ja: "デフォルトのモデル"
+      case .ja: "デフォルトモデル"
       }
     }
 
@@ -978,14 +978,14 @@ public struct Strings: Sendable {
     public var addProjectDescription: String {
       switch _language {
       case .en: "Add an existing local repository."
-      case .ja: "手元のリポジトリを追加します。"
+      case .ja: "既存のローカルリポジトリを追加します。"
       }
     }
 
     public var agentAvailable: String {
       switch _language {
       case .en: "Available"
-      case .ja: "使えます"
+      case .ja: "利用可能"
       }
     }
 
@@ -1006,14 +1006,14 @@ public struct Strings: Sendable {
     public var agentUnavailable: String {
       switch _language {
       case .en: "Unavailable"
-      case .ja: "使えません"
+      case .ja: "利用不可"
       }
     }
 
     public var agentsDescription: String {
       switch _language {
       case .en: "Uses the agents installed on this Mac."
-      case .ja: "この Mac に入っているものを使います。"
+      case .ja: "この Mac にインストールされているエージェントを使用します。"
       }
     }
 
@@ -1048,7 +1048,7 @@ public struct Strings: Sendable {
     public var later: String {
       switch _language {
       case .en: "Later"
-      case .ja: "あとで"
+      case .ja: "後で"
       }
     }
 
@@ -1062,14 +1062,14 @@ public struct Strings: Sendable {
     public var notify: String {
       switch _language {
       case .en: "Notifications"
-      case .ja: "通知する"
+      case .ja: "通知"
       }
     }
 
     public var notifyDescription: String {
       switch _language {
       case .en: "Notify when waiting for approval or when a response finishes."
-      case .ja: "承認待ちや応答の完了を知らせます。"
+      case .ja: "承認待ちや応答完了時に通知します。"
       }
     }
 
@@ -1083,7 +1083,7 @@ public struct Strings: Sendable {
     public var projectDescription: String {
       switch _language {
       case .en: "You can add more anytime later."
-      case .ja: "あとから、いくつでも追加できます。"
+      case .ja: "後からいつでも追加できます。"
       }
     }
 
@@ -1096,8 +1096,8 @@ public struct Strings: Sendable {
 
     public var readyDescription: String {
       switch _language {
-      case .en: "Even if you close the window, hiramake stays in the menu bar."
-      case .ja: "ウィンドウを閉じても、hiramake はメニューバーにいます。"
+      case .en: "hiramake stays in the menu bar even after you close the window."
+      case .ja: "ウィンドウを閉じても、hiramake はメニューバーに常駐します。"
       }
     }
 
@@ -1158,28 +1158,28 @@ public struct Strings: Sendable {
     public var followUpSteer: String {
       switch _language {
       case .en: "Steer"
-      case .ja: "追加指示"
+      case .ja: "割り込み送信"
       }
     }
 
     public var followUpSteerAction: String {
       switch _language {
-      case .en: "send as a steer"
-      case .ja: "追加指示として送る"
+      case .en: "steer the current response"
+      case .ja: "割り込み送信する"
       }
     }
 
     public var followUpSteerEffect: String {
       switch _language {
-      case .en: "sends as a steer"
-      case .ja: "追加指示として送ります"
+      case .en: "steers the current response"
+      case .ja: "応答に割り込んで送信します"
       }
     }
 
     public var followUpSteerTitle: String {
       switch _language {
       case .en: "steer"
-      case .ja: "追加指示として送信"
+      case .ja: "割り込み送信"
       }
     }
 
@@ -1232,8 +1232,8 @@ public struct Strings: Sendable {
 
     public var addExisting: String {
       switch _language {
-      case .en: "Select Existing Folder…"
-      case .ja: "既存のフォルダを選択…"
+      case .en: "Add Existing Folder…"
+      case .ja: "既存のフォルダを追加…"
       }
     }
 
@@ -1254,7 +1254,7 @@ public struct Strings: Sendable {
     public func confirmInitGitTitle(name: String) -> String {
       switch _language {
       case .en: "Initialize \"\(name)\" as a Git repository?"
-      case .ja: "フォルダ「\(name)」を Git リポジトリにしますか？"
+      case .ja: "「\(name)」を Git リポジトリとして初期化しますか？"
       }
     }
 
@@ -1295,8 +1295,8 @@ public struct Strings: Sendable {
 
     public func errorFolderExists(cwd: String) -> String {
       switch _language {
-      case .en: "A folder or file with this name already exists. Choose another name or use \"Select Existing Folder\" (\(cwd))"
-      case .ja: "同じ名前のフォルダかファイルがすでにあります。別の名前にするか、「既存のフォルダを選択」から追加してください (\(cwd))"
+      case .en: "A folder or file with this name already exists. Choose another name or use \"Add Existing Folder\" (\(cwd))"
+      case .ja: "同じ名前のフォルダまたはファイルがすでに存在します。別の名前を指定するか、「既存のフォルダを追加」から追加してください (\(cwd))"
       }
     }
 
@@ -1371,7 +1371,7 @@ public struct Strings: Sendable {
     public var picker: String {
       switch _language {
       case .en: "Browse…"
-      case .ja: "一覧…"
+      case .ja: "選択…"
       }
     }
 
@@ -1385,7 +1385,7 @@ public struct Strings: Sendable {
     public var reset: String {
       switch _language {
       case .en: "Reset to Folder"
-      case .ja: "フォルダに戻す"
+      case .ja: "フォルダアイコンに戻す"
       }
     }
   }
@@ -1410,8 +1410,8 @@ public struct Strings: Sendable {
 
     public var agentStopped: String {
       switch _language {
-      case .en: "Remaining processes"
-      case .ja: "残ったプロセス"
+      case .en: "Background processes"
+      case .ja: "残存プロセス"
       }
     }
 
@@ -1425,7 +1425,7 @@ public struct Strings: Sendable {
     public var appSelfDetail: String {
       switch _language {
       case .en: "App, server, and web rendering"
-      case .ja: "アプリ、サーバー、画面の描画"
+      case .ja: "アプリ、サーバー、Web レンダリング"
       }
     }
 
@@ -1495,7 +1495,7 @@ public struct Strings: Sendable {
     public var confirmStopTerminalBody: String {
       switch _language {
       case .en: "Commands running inside will also terminate."
-      case .ja: "中で動いているコマンドも終了します。"
+      case .ja: "実行中のコマンドも終了します。"
       }
     }
 
@@ -1509,7 +1509,7 @@ public struct Strings: Sendable {
     public var confirmTerminateBody: String {
       switch _language {
       case .en: "Child processes will also terminate. Unsaved work may be lost."
-      case .ja: "起動したプロセスも一緒に終了します。保存していない内容は失われることがあります。"
+      case .ja: "子プロセスも終了します。保存されていない作業内容は失われる可能性があります。"
       }
     }
 
@@ -1523,14 +1523,14 @@ public struct Strings: Sendable {
     public func cores(cores: String) -> String {
       switch _language {
       case .en: "\(cores) cores"
-      case .ja: "コア \(cores) 個分"
+      case .ja: "\(cores) コア分"
       }
     }
 
     public var cpuHelp: String {
       switch _language {
       case .en: "100% equals one full CPU core"
-      case .ja: "コア 1 つを使い切ると 100% です"
+      case .ja: "100% = CPU 1 コア分"
       }
     }
 
@@ -1600,7 +1600,7 @@ public struct Strings: Sendable {
     public var now: String {
       switch _language {
       case .en: "Now"
-      case .ja: "今"
+      case .ja: "現在"
       }
     }
 
@@ -1635,14 +1635,14 @@ public struct Strings: Sendable {
     public func sortHelp(tip: String) -> String {
       switch _language {
       case .en: "\(tip). Click to sort descending"
-      case .ja: "\(tip)。クリックで多い順に並べます"
+      case .ja: "\(tip)。クリックして降順で並べ替え"
       }
     }
 
     public func sortLabel(metric: String) -> String {
       switch _language {
       case .en: "Sort by \(metric) descending"
-      case .ja: "\(metric)の多い順に並べる"
+      case .ja: "\(metric)の降順で並べ替え"
       }
     }
 
@@ -1750,7 +1750,7 @@ public struct Strings: Sendable {
     public var agentsDefaultModel: String {
       switch _language {
       case .en: "Default Model"
-      case .ja: "デフォルトのモデル"
+      case .ja: "デフォルトモデル"
       }
     }
 
@@ -1771,21 +1771,21 @@ public struct Strings: Sendable {
     public var agentsModelsListDescription: String {
       switch _language {
       case .en: "Reload available models and permission modes from each agent."
-      case .ja: "各エージェントで使えるモデルと権限モードを読み込み直します。"
+      case .ja: "各エージェントで利用可能なモデルと権限モードを再読み込みします。"
       }
     }
 
     public var agentsNamingModel: String {
       switch _language {
       case .en: "Naming Model"
-      case .ja: "命名モデル"
+      case .ja: "自動命名モデル"
       }
     }
 
     public var agentsNamingModelDescription: String {
       switch _language {
       case .en: "Automatically names thread titles and worktree branches from your first prompt. Titles appear in tabs and history, and the first title in a worktree also appears in the sidebar."
-      case .ja: "最初に送ったプロンプトから、スレッドのタイトルと Worktree のブランチ名を自動で付けます。タイトルはタブと履歴に、Worktree で最初に付いたものはサイドバーにも表示します。"
+      case .ja: "最初のプロンプトからスレッドのタイトルと Worktree のブランチ名を自動生成します。タイトルはタブと履歴に表示され、Worktree で最初に生成されたタイトルはサイドバーにも表示されます。"
       }
     }
 
@@ -1799,7 +1799,7 @@ public struct Strings: Sendable {
     public var agentsNoneSelectedDescription: String {
       switch _language {
       case .en: "None selected; the agent's default will be used."
-      case .ja: "選択されていないため、エージェントのデフォルトが使われます。"
+      case .ja: "未選択のため、エージェントのデフォルトが使用されます。"
       }
     }
 
@@ -1813,7 +1813,7 @@ public struct Strings: Sendable {
     public func agentsProviderDefaultModel(provider: String) -> String {
       switch _language {
       case .en: "\(provider) Default Model"
-      case .ja: "\(provider) のデフォルトのモデル"
+      case .ja: "\(provider) のデフォルトモデル"
       }
     }
 
@@ -2037,7 +2037,7 @@ public struct Strings: Sendable {
     public var gitBranchPrefixDescription: String {
       switch _language {
       case .en: "Prepended to auto-generated branch names. For example, \"hiramake\" produces hiramake/feat/export-csv."
-      case .ja: "自動で付けるブランチ名の先頭に入れます。「hiramake」なら hiramake/feat/export-csv のようになります。"
+      case .ja: "自動生成されるブランチ名の先頭に付与します。たとえば「hiramake」を指定すると hiramake/feat/export-csv になります。"
       }
     }
 
@@ -2058,14 +2058,14 @@ public struct Strings: Sendable {
     public var gitCoAuthor: String {
       switch _language {
       case .en: "Include hiramake as Co-Author"
-      case .ja: "hiramake を Co-Author に入れる"
+      case .ja: "Co-Author に hiramake を含める"
       }
     }
 
     public var gitCoAuthorDescription: String {
       switch _language {
       case .en: "Adds a hiramake Co-Authored-By line to agent commits. When off, the agent's own name is omitted too. Applies to new threads."
-      case .ja: "エージェントが作るコミットのメッセージに、hiramake の Co-Authored-By の行を付けます。オフのときは、エージェント自身の名前も入れません。変更は新しいスレッドから反映されます。"
+      case .ja: "エージェントのコミットメッセージに hiramake の Co-Authored-By 行を追加します。オフの場合、エージェント自身の名前も記載されません。新しいスレッドから適用されます。"
       }
     }
 
@@ -2086,14 +2086,14 @@ public struct Strings: Sendable {
     public var gitPullMainWorktree: String {
       switch _language {
       case .en: "Auto-pull remote changes"
-      case .ja: "リモートの変更を自動で取り込む"
+      case .ja: "リモートの変更を自動プル"
       }
     }
 
     public var gitPullMainWorktreeDescription: String {
       switch _language {
       case .en: "Fast-forwards the branch checked out in each project's main worktree on launch, every 5 minutes, and when returning to the window. Skipped if there are local commits or uncommitted changes."
-      case .ja: "起動時や 5 分ごと、ウィンドウに戻ったときに、各プロジェクトのメイン Worktree（追加したフォルダ自体）で開いているブランチを、リモートに合わせて fast-forward で更新します。ローカルのみのコミットや未コミットの変更がある場合は取り込みません。"
+      case .ja: "起動時、5 分ごと、およびウィンドウ復帰時に、各プロジェクトのメイン Worktree でチェックアウト中のブランチをリモートに合わせて fast-forward で更新します。ローカルコミットや未コミットの変更がある場合はスキップされます。"
       }
     }
 
@@ -2113,8 +2113,8 @@ public struct Strings: Sendable {
 
     public var notificationsBackgroundHint: String {
       switch _language {
-      case .en: "Only delivered while you are not looking at the hiramake window."
-      case .ja: "hiramake のウィンドウを見ていないときだけ届きます。"
+      case .en: "Only delivered when the hiramake window is not focused."
+      case .ja: "hiramake のウィンドウが非アクティブな場合のみ通知されます。"
       }
     }
 
@@ -2275,21 +2275,21 @@ public struct Strings: Sendable {
     public var searchAgents: [String] {
       switch _language {
       case .en: ["Claude", "Antigravity", "Permission Mode", "Default Model", "Effort", "Model", "Naming Model", "Name", "Tab Name", "Worktree Name", "Thread", "Title", "Branch Name", "CLI", "Version", "Update"]
-      case .ja: ["Claude", "Antigravity", "権限モード", "デフォルトのモデル", "推論レベル", "Effort", "モデル", "命名モデル", "名前", "タブ名", "Worktree 名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新"]
+      case .ja: ["Claude", "Antigravity", "権限モード", "デフォルトモデル", "推論レベル", "Effort", "モデル", "自動命名モデル", "命名モデル", "名前", "タブ名", "Worktree 名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新"]
       }
     }
 
     public var searchGeneral: [String] {
       switch _language {
       case .en: ["Appearance", "Theme", "Light", "Dark", "System", "Language", "English", "Japanese", "Usage Display", "Used", "Remaining", "Behavior", "Send Key", "Enter", "New Line", "Follow-up", "Steer", "Queue", "Tab"]
-      case .ja: ["外観", "テーマ", "ライト", "ダーク", "システム", "言語", "英語", "日本語", "Language", "使用量の表示", "使用済み", "残り", "動作", "送信キー", "Enter", "改行", "応答中", "追加指示", "キュー", "Tab"]
+      case .ja: ["外観", "テーマ", "ライト", "ダーク", "システム", "言語", "英語", "日本語", "Language", "使用量の表示", "使用済み", "残り", "動作", "送信キー", "Enter", "改行", "応答中", "割り込み送信", "割り込み", "ステア", "追加指示", "キュー", "Tab"]
       }
     }
 
     public var searchGit: [String] {
       switch _language {
       case .en: ["Commit", "Co-Author", "Co-Authored-By", "Branch Name", "Prefix", "Main Worktree", "Worktree", "Remote", "Pull"]
-      case .ja: ["コミット", "Co-Author", "Co-Authored-By", "共同作成者", "ブランチ名", "プレフィックス", "prefix", "メイン Worktree", "ワークツリー", "リモート", "取り込む"]
+      case .ja: ["コミット", "Co-Author", "Co-Authored-By", "共同作成者", "ブランチ名", "プレフィックス", "prefix", "メイン Worktree", "ワークツリー", "リモート", "プル", "pull", "取り込む"]
       }
     }
 
@@ -2380,14 +2380,14 @@ public struct Strings: Sendable {
     public var shortcutsHint: String {
       switch _language {
       case .en: "Click a shortcut, then press a new key combination. Press Delete to remove, or Esc to cancel."
-      case .ja: "ショートカットをクリックしてから、新しいキーを押します。Delete で削除、Esc でキャンセルできます。"
+      case .ja: "ショートカットをクリックし、新しいキーの組み合わせを押してください。Delete で削除、Esc でキャンセルできます。"
       }
     }
 
     public var shortcutsNeedModifier: String {
       switch _language {
       case .en: "Combine with ⌘ or ⌃."
-      case .ja: "⌘ か ⌃ と組み合わせてください。"
+      case .ja: "⌘ または ⌃ と組み合わせてください。"
       }
     }
 
@@ -2588,21 +2588,21 @@ public struct Strings: Sendable {
     public var toggleRun: String {
       switch _language {
       case .en: "Start / Stop Run Command"
-      case .ja: "実行コマンドを開始／停止する"
+      case .ja: "実行コマンドを開始／停止"
       }
     }
 
     public var toggleSidebar: String {
       switch _language {
       case .en: "Toggle Sidebar"
-      case .ja: "サイドバーを開く／閉じる"
+      case .ja: "サイドバーを表示／非表示"
       }
     }
 
     public var toggleTerminal: String {
       switch _language {
       case .en: "Toggle Terminal"
-      case .ja: "ターミナルを開く／閉じる"
+      case .ja: "ターミナルを表示／非表示"
       }
     }
   }
@@ -2653,7 +2653,7 @@ public struct Strings: Sendable {
     public var collapsed: String {
       switch _language {
       case .en: "Collapsed"
-      case .ja: "閉じています"
+      case .ja: "折りたたまれています"
       }
     }
 
@@ -2702,15 +2702,15 @@ public struct Strings: Sendable {
 
     public var empty: String {
       switch _language {
-      case .en: "No projects yet. Create one below or select an existing folder."
-      case .ja: "プロジェクトがまだありません。下のボタンから作成するか、既存のフォルダを選択してください。"
+      case .en: "No projects yet. Create one below or add an existing folder."
+      case .ja: "プロジェクトがまだありません。下のボタンから新規作成するか、既存のフォルダを追加してください。"
       }
     }
 
     public var expanded: String {
       switch _language {
       case .en: "Expanded"
-      case .ja: "開いています"
+      case .ja: "展開されています"
       }
     }
 
@@ -2901,7 +2901,7 @@ public struct Strings: Sendable {
     public var hint: String {
       switch _language {
       case .en: "You can reopen the window from here anytime"
-      case .ja: "ウィンドウを閉じても、ここから開けます"
+      case .ja: "ウィンドウを閉じても、ここからいつでも開けます"
       }
     }
 
@@ -2991,7 +2991,7 @@ public struct Strings: Sendable {
     public var replaceThreadTip: String {
       switch _language {
       case .en: "Close this thread and start a new one"
-      case .ja: "このスレッドを閉じて、新しいスレッドを始める"
+      case .ja: "このスレッドを閉じて新しいスレッドを開始"
       }
     }
   }

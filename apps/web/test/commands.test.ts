@@ -343,7 +343,7 @@ test("formatApiError explains the server's errors", () => {
   expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }))).toContain("conflicts with main");
   expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }))).toContain("Base branch for this worktree was not found");
   expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }), "ja")).toContain("main と競合するため");
-  expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }), "ja")).toContain("分岐元ブランチが見つかりません");
+  expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }), "ja")).toContain("ベースブランチが見つかりません");
 });
 
 test("failureMessage shows a CommandError's message, and a defect as it is", () => {

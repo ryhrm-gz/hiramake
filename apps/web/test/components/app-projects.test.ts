@@ -34,7 +34,7 @@ import { defaultLayout } from "../../src/state/Layout";
 import { childProps, paneState, worktreeChildren } from "./lib/scene";
 
 const createButton = HtmlLocator.role("button", { name: "Create Project…" });
-const addExistingButton = HtmlLocator.role("button", { name: "Select Existing Folder…" });
+const addExistingButton = HtmlLocator.role("button", { name: "Add Existing Folder…" });
 
 /** The App without a project, and with a server. */
 const emptyApp = Effect.gen(function* () {

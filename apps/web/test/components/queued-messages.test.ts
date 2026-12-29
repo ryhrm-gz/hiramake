@@ -19,7 +19,7 @@ test("a queued message can be sent now or taken out, one change at a time", () =
     const s = yield* HtmlScene.make(QueuedMessagesNoDeps, props);
     s.expect(HtmlLocator.role("list", { name: "Queue" })).toHaveText(/Then the README/);
 
-    s.click(button("Send now as steer")).emitted(QueuedMessagesEvents.ClearedError());
+    s.click(button("Steer now")).emitted(QueuedMessagesEvents.ClearedError());
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", messageId: "q1" });
     s.expect(button("Remove from queue")).toBeDisabled();
     s.fail(SendQueuedMessage, new CommandError({ message: "gone" })).emitted(

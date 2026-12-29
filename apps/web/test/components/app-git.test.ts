@@ -175,7 +175,7 @@ test("App pushes and merges without an agent, one git operation at a time, and t
     s.resolve(MergeFromBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast);
     expect(s.pending[0]?.command.args).toEqual({
       id: `merged-from-base:${cwd}`,
-      title: "Pulled main",
+      title: "Updated from main",
       description: "feat",
     });
     s.resolve(ShowToast, Component.noop);

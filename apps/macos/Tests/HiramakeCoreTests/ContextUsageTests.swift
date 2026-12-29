@@ -24,7 +24,7 @@ private func context(_ percent: Int, autoCompact: Bool? = true) -> ContextUsage 
   #expect(context(62, autoCompact: false).limitText(in: .en) == "62k / 100k (auto-compact off)")
   #expect(context(62, autoCompact: nil).limitText(in: .en) == "62k / 100k tokens")
   #expect(context(62).limitText(in: .ja) == "62k / 100k で自動圧縮")
-  #expect(context(62, autoCompact: false).limitText(in: .ja) == "62k / 100k（自動圧縮はオフ）")
+  #expect(context(62, autoCompact: false).limitText(in: .ja) == "62k / 100k（自動圧縮オフ）")
   #expect(context(62, autoCompact: nil).limitText(in: .ja) == "62k / 100k トークン")
 }
 

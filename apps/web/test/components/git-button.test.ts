@@ -53,12 +53,12 @@ test("the git button pushes, merges and takes in the base branch once there is n
   expect(reads({ ...ahead, commitsBehindBase: 1, ...push(2) })).toEqual([
     "Push ↑2",
     "Create PR",
-    "Pull main ↓1",
+    "Update from main ↓1",
     "Merge into main 2 commits",
     "Resolve Conflicts",
   ]);
   expect(reads({ ...ahead, ...push(0) })).toEqual(["Merge into main 2 commits", "Create PR", "Resolve Conflicts"]);
-  expect(reads({ baseBranch: "main", commitsBehindBase: 3 })).toEqual(["Pull main ↓3"]);
+  expect(reads({ baseBranch: "main", commitsBehindBase: 3 })).toEqual(["Update from main ↓3"]);
 });
 
 test("the git button has conflicts resolved before anything else", () => {
@@ -75,7 +75,7 @@ test("the git button removes a worktree once a merged pull request has all of it
   const merged = { pullRequest: makePullRequest({ state: "merged" }) };
   const removal = "Delete PR #12 merged";
   expect(reads(squashed, merged)).toEqual([removal]);
-  expect(reads({ ...squashed, commitsBehindBase: 1 }, merged)).toEqual([removal, "Pull main ↓1"]);
+  expect(reads({ ...squashed, commitsBehindBase: 1 }, merged)).toEqual([removal, "Update from main ↓1"]);
 
   // What was done since would be lost.
   expect(reads({ ...squashed, files }, merged)).toEqual(reads({ ...squashed, files }));
@@ -109,7 +109,7 @@ test("the git button has the open pull request merged once nothing is in its way
   expect(first({ isDraft: true, mergeState: "blocked" })).toBe("PR #12 Draft");
   expect(first({ autoMerge: true, mergeState: "blocked" })).toBe("PR #12 Auto-merge");
   expect(first({ mergeState: "conflicts" })).toBe("Resolve Conflicts");
-  expect(first({ mergeState: "behind" }, { ...pushed, commitsBehindBase: 1 })).toBe("Pull main ↓1");
+  expect(first({ mergeState: "behind" }, { ...pushed, commitsBehindBase: 1 })).toBe("Update from main ↓1");
   expect(first({ mergeState: "behind" })).toBe("PR #12");
 });
 

@@ -81,7 +81,7 @@ Left of the model in the composer is a ring with how much of the agent's context
 
 # Onboarding
 
-On the first launch `OnboardingWindow` (`Sources/hiramake/Onboarding`) has the user set the theme, the notifications and a first project. Each step that is done folds a strip of paper once, and after the third it is the "h" of the app's icon. It is shown until `Preferences.hasOnboarded`, which closing it sets too, and again with 「はじめの設定…」 in the app's menu.
+On the first launch `OnboardingWindow` (`Sources/hiramake/Onboarding`) has the user set the theme, the notifications and a first project. Each step that is done folds a strip of paper once, and after the third it is the "h" of the app's icon. It is shown until `Preferences.hasOnboarded`, which closing it sets too, and again with 「初期設定…」 in the app's menu.
 
 - It is native, so it is there while the server and the page still start. `AppDelegate` loads the page behind it (`MainWindow.load`) and shows the main window only at its end. Whatever would open the main window brings the onboarding to the front until then.
 - `Onboarding` (`HiramakeCore`) has the step and adds the project. All else is a setting with a value, so any step can be passed over. Whether an agent can be used comes from `SettingsStore.catalogs`, asked for as soon as the server runs, and again when the user comes back to the window.

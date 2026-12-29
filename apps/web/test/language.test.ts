@@ -199,7 +199,7 @@ describe("AppLocale live switching", () => {
       root.changed();
       yield* play.expect(HtmlLocator.role("heading", { name: "hiramake に接続していません" })).toExist();
       yield* play
-        .expect(Locator.text("メニューバーの hiramake から「hiramake を開く」を選んでください。"))
+        .expect(Locator.text("メニューバーの hiramake アイコンから「hiramake を開く」を選択してください。"))
         .toExist();
 
       setDocumentLanguage("en");

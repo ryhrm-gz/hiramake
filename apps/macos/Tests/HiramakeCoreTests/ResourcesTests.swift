@@ -93,7 +93,7 @@ extension Resources {
         "  文字をそろえる | Idle",
         "  Dev",
         "Other Worktrees",
-        "  残したサーバー | Remaining processes",
+        "  残したサーバー | Background processes",
         "hiramake | App, server, and web rendering",
       ])
     store.sort(by: .memory)

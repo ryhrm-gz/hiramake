@@ -18,7 +18,7 @@ const explain = (cli: ReturnType<typeof makeClaudeCli>) => Effect.runPromise(cli
 
 test("a failure names an older Claude Code as a likely reason, and nothing else", async () => {
   expect(await explain(fakeClaude("old", "echo '2.0.9 (Claude Code)'"))).toStartWith(
-    "it failed\nClaude Code 2.0.9 may be too old",
+    "it failed\nClaude Code 2.0.9 may be outdated",
   );
   expect(await explain(fakeClaude("same", `echo '${SDK_CLAUDE_CODE_VERSION} (Claude Code)'`))).toBe("it failed");
   expect(await explain(fakeClaude("newer", "echo '2.10.0 (Claude Code)'"))).toBe("it failed");
