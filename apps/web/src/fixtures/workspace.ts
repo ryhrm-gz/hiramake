@@ -37,10 +37,8 @@ export const FIXTURE_HOME = "/Users/me";
 export const FIXTURE_CWD = `${FIXTURE_HOME}/src/hiramake`;
 
 /** A fixed clock: `at(3)` is three seconds past the fixture epoch. */
-export const at = (seconds: number): string => {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `2026-12-13T10:${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}.000Z`;
-};
+export const at = (seconds: number): string =>
+  new Date(Date.UTC(2026, 11, 13, 10) + seconds * 1000).toISOString();
 
 let nextId = 0;
 const id = (prefix: string): string => `${prefix}-${++nextId}`;
@@ -207,6 +205,7 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   delegates: [],
   context: null,
   usageStop: null,
+  project: null,
   ...overrides,
 });
 

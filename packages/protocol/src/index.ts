@@ -4,8 +4,8 @@
  *   Commands: HTTP (HttpApi, schema-validated, typed client)
  *   Events:   GET /events (Server-Sent Events). The data of each is an EventMessage as JSON
  *
- * `/events` first sends a `Snapshot`, the repositories, worktrees, threads and settings as they are, and then every
- * event as it happens, with a `GitRefsUpdated` when the server has pulled a main worktree or fetched a remote, a
+ * `/events` first sends a `Snapshot`, the repositories, worktrees, projects, threads and settings as they are, and then
+ * every event as it happens, with a `GitRefsUpdated` when the server has pulled a main worktree or fetched a remote, a
  * `PullRequestUpdated` when GitHub tells something new of a worktree's pull request, a `TerminalsUpdated` when a
  * terminal or a run has started or ended, and a `NamingUpdated` with the threads and branches that get a name.
  * What was said and done in one thread is at `GET /threads/:threadId/events`.
@@ -18,10 +18,31 @@ import { Schema, Struct } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 import { commonT, DEFAULT_LANGUAGE, type Language as I18nLanguage, LanguageCodes } from "@hiramake/i18n";
 
+import {
+  EffortLevel,
+  EffortLevels,
+  GitAction,
+  ModelChoice,
+  ProviderKind,
+  ProviderKinds,
+  UsageLine,
+  UsageWindowKind,
+} from "./basics";
 import { Elicitation, ElicitationContent } from "./elicitation";
+import {
+  applyMessageToProject,
+  applyProjectEvent,
+  ProjectEvents,
+  ProjectMessage,
+  ProjectPatch,
+  ProjectRole,
+  ProjectState,
+} from "./projects";
 import { applyPromptSettingsUpdate, defaultPromptSettings, PromptSettings, PromptSettingsPatch } from "./prompts";
 
+export * from "./basics";
 export * from "./elicitation";
+export * from "./projects";
 export * from "./prompts";
 export * from "./signedPath";
 
@@ -29,15 +50,6 @@ export * from "./signedPath";
 
 export const Language = Schema.Literals(LanguageCodes);
 export type Language = I18nLanguage;
-
-export const ProviderKinds = ["claude", "antigravity"] as const;
-export const ProviderKind = Schema.Literals(ProviderKinds);
-export type ProviderKind = typeof ProviderKind.Type;
-
-export const EffortLevels = ["low", "medium", "high", "xhigh", "max"] as const;
-export const EffortLevel = Schema.Literals(EffortLevels);
-export type EffortLevel = typeof EffortLevel.Type;
-export const isEffortLevel = Schema.is(EffortLevel);
 
 /** The level itself if the model has it, else the nearest below it, else the model's lowest; null if it has none. */
 export const clampEffort = (effort: EffortLevel, supported: ReadonlyArray<EffortLevel>): EffortLevel | null =>
@@ -98,10 +110,6 @@ export const ProviderSkill = Schema.Struct({
 });
 export type ProviderSkill = typeof ProviderSkill.Type;
 
-export const UsageWindowKinds = ["fiveHour", "weekly"] as const;
-export const UsageWindowKind = Schema.Literals(UsageWindowKinds);
-export type UsageWindowKind = typeof UsageWindowKind.Type;
-
 /** How much is used of what the user's plan with an agent allows in a span of time. */
 export const UsageWindow = Schema.Struct({
   kind: UsageWindowKind,
@@ -142,15 +150,6 @@ export const ProviderUsage = Schema.Struct({
   error: Schema.NullOr(Schema.String),
 });
 export type ProviderUsage = typeof ProviderUsage.Type;
-
-/** The point at which a thread is to stop: once only `remaining` percent of what the window allows are left. */
-export const UsageLine = Schema.Struct({
-  window: UsageWindowKind,
-  remaining: Schema.Int.check(
-    Schema.makeFilter((percent) => (percent >= 1 && percent <= 99) || "Expected a percentage from 1 to 99"),
-  ),
-});
-export type UsageLine = typeof UsageLine.Type;
 
 /** That the user wants a thread to stop before their plan is used up, and how far that is. */
 export const UsageStop = Schema.Struct({
@@ -223,22 +222,6 @@ export const ApprovalOption = Schema.Struct({
   description: Schema.optional(Schema.String),
 });
 export type ApprovalOption = typeof ApprovalOption.Type;
-
-/**
- * What the app has an agent do with git in a worktree: each is a message in one of its threads, a prompt the server has.
- * A push and a merge take no judgement, so the server runs git for them itself (`pushBranch`,
- * `mergeFromBase`, `mergeIntoBase`).
- */
-export const GitActions = [
-  "commit",
-  "commitAndPush",
-  "createPullRequest",
-  "resolveConflicts",
-  "fixChecks",
-  "addressReview",
-] as const;
-export const GitAction = Schema.Literals(GitActions);
-export type GitAction = typeof GitAction.Type;
 
 /** The path without a slash at its end, or "" for a blank one. A folder's name can end in a space or a backslash. */
 export const normalizeCwd = (cwd: string): string => {
@@ -484,9 +467,19 @@ export type MessageInput = typeof MessageInput.Type;
 
 // Normalized events (provider-independent)
 
+/** What a thread is to the project it works for. */
+export const ThreadProject = Schema.Struct({
+  projectId: Schema.String,
+  role: ProjectRole,
+  /** The version of the project's goal, instructions and repositories that the agent was told last (`briefVersion`). */
+  brief: Schema.Int,
+});
+export type ThreadProject = typeof ThreadProject.Type;
+
 export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   threadId: Schema.String,
-  repositoryId: Schema.String,
+  /** Null for the lead of a project, which runs in the project's folder. */
+  repositoryId: Schema.NullOr(Schema.String),
   /** The worktree it runs in; without one it runs in the repository's own folder. */
   worktreeId: Schema.optional(Schema.String),
   provider: ProviderKind,
@@ -496,6 +489,8 @@ export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   permissionMode: Schema.optional(PermissionMode),
   /** The thread whose agent handed a part of its work to this one. */
   delegatedBy: Schema.optional(Schema.String),
+  /** The project it is started for, with the version of what its agent is told of that at the start. */
+  project: Schema.optional(ThreadProject),
 });
 export const SessionReady = Schema.TaggedStruct("SessionReady", {
   threadId: Schema.String,
@@ -552,6 +547,10 @@ export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   report: Schema.optional(DelegateReport),
   /** There is no text: the server tells the agent this. */
   usage: Schema.optional(UsageNote),
+  /** The server writes this to an agent of a project. */
+  project: Schema.optional(ProjectMessage),
+  /** The agent was also told what changed in its project's goal, instructions or repositories, up to this version. */
+  brief: Schema.optional(Schema.Int),
 });
 /** The user sent a message while the turn ran, and the agent takes it in as it goes on. */
 export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
@@ -564,6 +563,8 @@ export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
   fromApp: Schema.optional(FromApp),
   report: Schema.optional(DelegateReport),
   usage: Schema.optional(UsageNote),
+  project: Schema.optional(ProjectMessage),
+  brief: Schema.optional(Schema.Int),
 });
 
 /** The thread is to stop at other lines than before, or at none, or is to go on by itself or not. */
@@ -937,17 +938,6 @@ const AgentsSettingsPatch = Schema.Struct({
   claude: Schema.optional(AgentSettingsPatch),
   antigravity: Schema.optional(AgentSettingsPatch),
 });
-
-/**
- * The model that does a job the app has for one, such as naming a branch. `model` and `effort` are null for the
- * provider's defaults, as for a new thread.
- */
-export const ModelChoice = Schema.Struct({
-  provider: ProviderKind,
-  model: Schema.NullOr(Schema.String),
-  effort: Schema.NullOr(EffortLevel),
-});
-export type ModelChoice = typeof ModelChoice.Type;
 
 /** How much a thread that another app starts may do without asking. Each agent has a mode for it. */
 export const McpPermissionMode = Schema.Literals(["auto", "acceptEdits", "bypassPermissions"]);
@@ -1384,6 +1374,7 @@ export const AppEvent = Schema.Union([
   WorktreeSetupCompleted,
   WorktreeBranchRenamed,
   WorktreeRemoved,
+  ...ProjectEvents,
   ThreadDeleted,
   SettingsUpdated,
 ]);
@@ -1417,7 +1408,8 @@ export type ThreadStatus = typeof ThreadStatus.Type;
 
 export const ThreadState = Schema.Struct({
   threadId: Schema.String,
-  repositoryId: Schema.String,
+  /** Null for the lead of a project, which runs in the project's folder. */
+  repositoryId: Schema.NullOr(Schema.String),
   /** The worktree it runs in, which may have been removed since; null for the repository's own folder. */
   worktreeId: Schema.NullOr(Schema.String),
   /**
@@ -1463,6 +1455,8 @@ export const ThreadState = Schema.Struct({
   context: Schema.NullOr(ContextUsage),
   /** Null unless the user wants it to stop before their plan is used up. */
   usageStop: Schema.NullOr(UsageStop),
+  /** The project it works for; null for one of the user's own. */
+  project: Schema.NullOr(ThreadProject),
 });
 export type ThreadState = typeof ThreadState.Type;
 
@@ -1520,13 +1514,14 @@ const Naming = { threadIds: Schema.Array(Schema.String), worktreeIds: Schema.Arr
 export const AgentPermissionModeSeq = Schema.Struct({ claude: Schema.Int, antigravity: Schema.Int });
 
 /**
- * The repositories, worktrees, threads and settings as they are now. The server keeps it and saves what each event
+ * The repositories, worktrees, projects, threads and settings as they are now. The server keeps it and saves what each event
  * changes, and a client gets it as a `Snapshot`; both bring it up to date with `applyStoredEvent`. Each map is by id.
  */
 export const WorkspaceState = Schema.Struct({
   lastSeq: Schema.Int,
   repositories: Schema.ReadonlyMap(Schema.String, RepositoryState),
   worktrees: Schema.ReadonlyMap(Schema.String, WorktreeState),
+  projects: Schema.ReadonlyMap(Schema.String, ProjectState),
   threads: Schema.ReadonlyMap(Schema.String, ThreadState),
   settings: Settings,
   agentPermissionModeSeq: AgentPermissionModeSeq,
@@ -1539,6 +1534,7 @@ export const emptyWorkspace: WorkspaceState = {
   lastSeq: 0,
   repositories: new Map(),
   worktrees: new Map(),
+  projects: new Map(),
   threads: new Map(),
   settings: defaultSettings,
   agentPermissionModeSeq: { claude: 0, antigravity: 0 },
@@ -1592,7 +1588,7 @@ const without = (ids: ReadonlyArray<string>, id: string): ReadonlyArray<string> 
 /** The stop of a thread after a message to its agent, which starts a turn or is given to the running one. */
 const usageStopAfter = (
   { usageStop }: ThreadState,
-  { _tag, usage, fromThread, report }: typeof TurnStarted.Type | typeof TurnSteered.Type,
+  { _tag, usage, fromThread, report, project }: typeof TurnStarted.Type | typeof TurnSteered.Type,
   at: string,
 ): UsageStop | null => {
   if (usageStop === null) return null;
@@ -1607,11 +1603,18 @@ const usageStopAfter = (
       return null;
     case undefined: {
       // Whoever writes to a thread that was stopped wants it to go on, but an agent does not decide that.
-      const byUser = _tag === "TurnStarted" && fromThread === undefined && report === undefined;
+      const byUser =
+        _tag === "TurnStarted" && fromThread === undefined && report === undefined && project === undefined;
       return byUser && usageStop.reached !== null ? null : usageStop;
     }
   }
 };
+
+/** The thread's part in its project after a message that may have told its agent what changed there. */
+const briefed = (
+  { project }: ThreadState,
+  { brief }: typeof TurnStarted.Type | typeof TurnSteered.Type,
+): ThreadState["project"] => (project === null || brief === undefined ? project : { ...project, brief });
 
 /** What was said and done in a thread leaves it as it is. */
 const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState => {
@@ -1655,6 +1658,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         failed: false,
         title: thread.title ?? (event.gitAction !== undefined ? promptTitle(event) : messageTitle(event)),
         usageStop: usageStopAfter(thread, event, at),
+        project: briefed(thread, event),
       };
     case "TurnSteered":
       return {
@@ -1662,6 +1666,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         lastActiveAt: at,
         gitAction: event.gitAction ?? thread.gitAction,
         usageStop: usageStopAfter(thread, event, at),
+        project: briefed(thread, event),
       };
     case "UsageStopChanged":
       return { ...thread, usageStop: event.stop };
@@ -1711,9 +1716,10 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         pendingApprovals: [],
         lastActiveAt: at,
         // One that was interrupted is no news to the user, who did it, unless it was to stop at a line of the user's
-        // plan. Nor is what an agent does for another, or that it only waits for one.
+        // plan. Nor is what an agent does for another, or for the lead of a project, or that it only waits for one.
         unread:
           thread.delegatedBy === null &&
+          thread.project?.role !== "member" &&
           (event.status === "error" ||
             thread.usageStop?.reached != null ||
             (event.status === "completed" && thread.delegates.length === 0)),
@@ -1865,6 +1871,16 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     return { ...state, lastSeq: seq, worktrees: changed(state.worktrees, event.worktreeId, change) };
   }
 
+  if ("projectId" in event) {
+    const projects = applyProjectEvent(state.projects, event, seq, at);
+    if (event._tag !== "ProjectDeleted") return { ...state, lastSeq: seq, projects };
+    const threads = new Map(state.threads);
+    for (const thread of state.threads.values()) {
+      if (thread.project?.projectId === event.projectId) threads.set(thread.threadId, { ...thread, project: null });
+    }
+    return { ...state, lastSeq: seq, projects, threads };
+  }
+
   if (event._tag === "ThreadDeleted") {
     if (!state.threads.has(event.threadId)) {
       return { ...state, lastSeq: seq };
@@ -1919,6 +1935,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       delegates: [],
       context: null,
       usageStop: null,
+      project: event.project ?? null,
     };
     const threads = new Map(state.threads);
     threads.set(event.threadId, nextThread);
@@ -1934,7 +1951,11 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   const threads = new Map(state.threads);
   threads.set(event.threadId, nextThread);
   const worktrees = event._tag === "ThreadRenamed" ? titledWorktrees(state, existing, event.title) : state.worktrees;
-  return { ...state, lastSeq: seq, worktrees, threads };
+  const projects =
+    event._tag === "TurnStarted" || event._tag === "TurnSteered"
+      ? applyMessageToProject(state.projects, existing, event)
+      : state.projects;
+  return { ...state, lastSeq: seq, worktrees, projects, threads };
 };
 
 /** The whole workspace as of `lastSeq`, as it goes over the wire. */
@@ -1942,6 +1963,7 @@ export const Snapshot = Schema.TaggedStruct("Snapshot", {
   lastSeq: Schema.Int,
   repositories: Schema.Array(RepositoryState),
   worktrees: Schema.Array(WorktreeState),
+  projects: Schema.Array(ProjectState),
   threads: Schema.Array(ThreadState),
   settings: Settings,
   agentPermissionModeSeq: AgentPermissionModeSeq,
@@ -1953,6 +1975,7 @@ export const toSnapshot = (workspace: WorkspaceState): Snapshot => ({
   lastSeq: workspace.lastSeq,
   repositories: [...workspace.repositories.values()],
   worktrees: [...workspace.worktrees.values()],
+  projects: [...workspace.projects.values()],
   threads: [...workspace.threads.values()],
   settings: workspace.settings,
   agentPermissionModeSeq: workspace.agentPermissionModeSeq,
@@ -1962,6 +1985,7 @@ export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState =
   lastSeq: snapshot.lastSeq,
   repositories: new Map(snapshot.repositories.map((repository) => [repository.repositoryId, repository])),
   worktrees: new Map(snapshot.worktrees.map((worktree) => [worktree.worktreeId, worktree])),
+  projects: new Map(snapshot.projects.map((project) => [project.projectId, project])),
   threads: new Map(snapshot.threads.map((thread) => [thread.threadId, thread])),
   settings: snapshot.settings,
   agentPermissionModeSeq: snapshot.agentPermissionModeSeq,
@@ -2324,6 +2348,32 @@ export class InvalidLoginCode extends Schema.TaggedError<InvalidLoginCode>()(
   "InvalidLoginCode",
   {},
   { httpApiStatus: 403 },
+) {}
+
+export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
+  "ProjectNotFound",
+  { projectId: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+/** It can't be made or changed like this, as a project without a repository; `message` tells the user why. */
+export class InvalidProject extends Schema.TaggedError<InvalidProject>()(
+  "InvalidProject",
+  { message: Schema.String },
+  { httpApiStatus: 400 },
+) {}
+
+export class ProjectMemoNotFound extends Schema.TaggedError<ProjectMemoNotFound>()(
+  "ProjectMemoNotFound",
+  { memoId: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+/** The memo was changed since the version that the edit was made on. */
+export class ProjectMemoChanged extends Schema.TaggedError<ProjectMemoChanged>()(
+  "ProjectMemoChanged",
+  { memoId: Schema.String },
+  { httpApiStatus: 409 },
 ) {}
 
 /** The machine the server runs on could not show or open something; `message` tells the user why. */
@@ -2691,6 +2741,130 @@ class RepositoriesApi extends HttpApiGroup.make("repositories", { topLevel: true
   }),
 ) {}
 
+const ProjectParams = { projectId: Schema.String };
+const ProjectThreadParams = { ...ProjectParams, itemId: Schema.String };
+const MemoParams = { ...ProjectParams, memoId: Schema.String };
+
+/** One of the versions of a memo, by the event that saved it. */
+export const ProjectMemoVersion = Schema.Struct({
+  version: Schema.Int,
+  title: Schema.String,
+  text: Schema.String,
+  at: Schema.String,
+  by: Schema.NullOr(Schema.String),
+});
+export type ProjectMemoVersion = typeof ProjectMemoVersion.Type;
+
+/** What a thread of a project took so far. */
+export const ProjectThreadUsage = Schema.Struct({
+  threadId: Schema.String,
+  turns: Schema.Int,
+  /** How long its agent worked. */
+  durationMs: Schema.Int,
+  /** What it would have cost without a plan; null for an agent that does not say. */
+  costUsd: Schema.NullOr(Schema.Finite),
+});
+export type ProjectThreadUsage = typeof ProjectThreadUsage.Type;
+
+/** What the user does with projects. What comes of it is told over `/events`. */
+class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
+  HttpApiEndpoint.post("createProject", "/projects", {
+    payload: Schema.Struct({
+      name: Schema.String,
+      goal: Schema.String,
+      repositoryIds: Schema.Array(Schema.String),
+      lead: ModelChoice,
+    }),
+    success: Schema.Struct({ projectId: Schema.String, folder: Schema.String, seq: Schema.Int }),
+    error: [InvalidProject, ProviderUnavailable],
+  }),
+  HttpApiEndpoint.put("updateProject", "/projects/:projectId", {
+    params: ProjectParams,
+    payload: ProjectPatch,
+    success: HttpApiSchema.NoContent,
+    error: [ProjectNotFound, InvalidProject],
+  }),
+  /** Deletes the project with its lead and memos. The other threads and their worktrees stay. */
+  HttpApiEndpoint.delete("deleteProject", "/projects/:projectId", {
+    params: ProjectParams,
+    success: HttpApiSchema.NoContent,
+  }),
+  /** Stops all of the project's agents, and nothing starts by itself until it goes on. */
+  HttpApiEndpoint.post("pauseProject", "/projects/:projectId/pause", {
+    params: ProjectParams,
+    success: HttpApiSchema.NoContent,
+    error: ProjectNotFound,
+  }),
+  /** Has the project go on, with all threads that were cut short, also by the end of the app. */
+  HttpApiEndpoint.post("resumeProject", "/projects/:projectId/resume", {
+    params: ProjectParams,
+    success: HttpApiSchema.NoContent,
+    error: ProjectNotFound,
+  }),
+  /** Starts threads that the lead proposed, as soon as there is room for them. */
+  HttpApiEndpoint.post("startProjectThreads", "/projects/:projectId/threads", {
+    params: ProjectParams,
+    payload: Schema.Struct({ itemIds: Schema.Array(Schema.String) }),
+    success: HttpApiSchema.NoContent,
+    error: ProjectNotFound,
+  }),
+  /** Takes a thread that was not started yet off the list. */
+  HttpApiEndpoint.delete("declineProjectThread", "/projects/:projectId/threads/:itemId", {
+    params: ProjectThreadParams,
+    success: HttpApiSchema.NoContent,
+    error: ProjectNotFound,
+  }),
+  /** Whether the user takes the thread's work for done. */
+  HttpApiEndpoint.put("completeProjectThread", "/projects/:projectId/threads/:itemId/completed", {
+    params: ProjectThreadParams,
+    payload: Schema.Struct({ completed: Schema.Boolean }),
+    success: HttpApiSchema.NoContent,
+    error: ProjectNotFound,
+  }),
+  /** Has the lead no longer wait for anything. What it waited for goes on. */
+  HttpApiEndpoint.delete("clearProjectWaits", "/projects/:projectId/waits", {
+    params: ProjectParams,
+    success: HttpApiSchema.NoContent,
+    error: ProjectNotFound,
+  }),
+  /** Adds what the lead suggested to the project's instructions, or declines it. */
+  HttpApiEndpoint.post("settleSuggestion", "/projects/:projectId/suggestions/:suggestionId", {
+    params: { ...ProjectParams, suggestionId: Schema.String },
+    payload: Schema.Struct({ add: Schema.Boolean }),
+    success: HttpApiSchema.NoContent,
+    error: ProjectNotFound,
+  }),
+  /** All the versions of a memo, the newest first. */
+  HttpApiEndpoint.get("getProjectMemo", "/projects/:projectId/memos/:memoId", {
+    params: MemoParams,
+    success: Schema.Struct({ versions: Schema.NonEmptyArray(ProjectMemoVersion) }),
+    error: ProjectMemoNotFound,
+  }),
+  /** Saves a memo of the user's. Without a `memoId` it is a new one. */
+  HttpApiEndpoint.post("saveProjectMemo", "/projects/:projectId/memos", {
+    params: ProjectParams,
+    payload: Schema.Struct({
+      memoId: Schema.optional(Schema.String),
+      title: Schema.String,
+      text: Schema.String,
+      /** The version that was edited. It fails if there is a newer one. */
+      base: Schema.optional(Schema.Int),
+    }),
+    success: Schema.Struct({ memoId: Schema.String }),
+    error: [ProjectNotFound, InvalidProject, ProjectMemoNotFound, ProjectMemoChanged],
+  }),
+  HttpApiEndpoint.delete("deleteProjectMemo", "/projects/:projectId/memos/:memoId", {
+    params: MemoParams,
+    success: HttpApiSchema.NoContent,
+    error: ProjectNotFound,
+  }),
+  HttpApiEndpoint.get("getProjectUsage", "/projects/:projectId/usage", {
+    params: ProjectParams,
+    success: Schema.Struct({ threads: Schema.Array(ProjectThreadUsage) }),
+    error: ProjectNotFound,
+  }),
+) {}
+
 /** What the app's settings window reads and writes (`apps/macos`). The UI gets each change from `/events`. */
 class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true }).add(
   HttpApiEndpoint.get("getSettings", "/settings", {
@@ -3036,6 +3210,7 @@ export class Api extends HttpApi.make("hiramake").add(
   ThreadsApi,
   AttachmentsApi,
   RepositoriesApi,
+  ProjectsApi,
   SettingsApi,
   McpConnectionsApi,
   ProvidersApi,

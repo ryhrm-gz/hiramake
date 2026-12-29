@@ -1,6 +1,7 @@
 import type { UsageStop, UsageWindow, UsageWindowKind } from "@hiramake/protocol";
 import type {
   CliMessage,
+  CliProject,
   CliRepository,
   CliStatus,
   CliTerminal,
@@ -62,9 +63,41 @@ export const showStopped = ({ stopped }: { readonly stopped: boolean }): string 
     ? "stopped\nNo report comes from it. What it did until now is in its folder."
     : "It was not at work, so there was nothing to stop.";
 
-const threadFields = ({ id, title, provider, model, status, path, queuedMessages }: CliThread) => ({
+const projectFields = ({ name, goal, paused, repositories, lead }: CliProject) => ({
+  project: name,
+  goal: goal === "" ? null : goal,
+  status: paused ? "paused" : null,
+  repositories: repositories.join(", "),
+  lead: `thread ${lead}`,
+});
+
+export const showProjects = (projects: ReadonlyArray<CliProject>): string =>
+  list(
+    projects.map((project) => fields({ ...projectFields(project), threads: project.threads.length })),
+    "No projects",
+  );
+
+const projectThreadStatuses: Readonly<Record<CliProject["threads"][number]["status"], string>> = {
+  needsYou: "waits for the user",
+  review: "ready for review",
+  working: "running",
+  waiting: "waits for its turn",
+  proposed: "proposed",
+  completed: "completed",
+};
+
+export const showProject = (project: CliProject): string =>
+  [
+    fields(projectFields(project)),
+    ...project.threads.map(({ id, title, status, repository }) =>
+      fields({ thread: id, title, status: projectThreadStatuses[status], repository }),
+    ),
+  ].join("\n\n");
+
+const threadFields = ({ id, title, project, provider, model, status, path, queuedMessages }: CliThread) => ({
   thread: id,
   title,
+  project,
   status,
   agent: model === null ? provider : `${provider} ${model}`,
   path,

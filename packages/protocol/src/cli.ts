@@ -9,7 +9,7 @@
  */
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
-import { Decision, EffortLevel, GitAction, ModelMention, ProviderKind, ProviderUsage, TerminalStatus, UsageLine, UsageStop, WorktreeSetupStatus } from "./index";
+import { Decision, EffortLevel, GitAction, ModelMention, ProjectThreadStatus, ProviderKind, ProviderUsage, TerminalStatus, UsageLine, UsageStop, WorktreeSetupStatus } from "./index";
 
 /** The variables `hrmk` finds the server with. */
 export const CLI_ENV = { url: "HRMK_URL", token: "HRMK_TOKEN" } as const;
@@ -85,8 +85,10 @@ export const CliThreadStatus = Schema.Literals(["idle", "running", "waiting"]);
 export const CliThread = Schema.Struct({
   id: Schema.String,
   title: Schema.NullOr(Schema.String),
-  /** The name of its repository. */
-  repository: Schema.String,
+  /** The name of its repository; null for the lead of a project. */
+  repository: Schema.NullOr(Schema.String),
+  /** The name of the project it works for. */
+  project: Schema.NullOr(Schema.String),
   provider: ProviderKind,
   model: Schema.NullOr(Schema.String),
   status: CliThreadStatus,
@@ -96,6 +98,27 @@ export const CliThread = Schema.Struct({
   lastActiveAt: Schema.String,
 });
 export type CliThread = typeof CliThread.Type;
+
+export const CliProject = Schema.Struct({
+  name: Schema.String,
+  /** Empty if the user has written none. */
+  goal: Schema.String,
+  paused: Schema.Boolean,
+  repositories: Schema.Array(Schema.String),
+  /** The thread that leads it. */
+  lead: Schema.String,
+  /** Those that the lead wants done, the oldest first, without those that the user declined. */
+  threads: Schema.Array(
+    Schema.Struct({
+      /** Null until it is started. */
+      id: Schema.NullOr(Schema.String),
+      title: Schema.String,
+      status: ProjectThreadStatus,
+      repository: Schema.NullOr(Schema.String),
+    }),
+  ),
+});
+export type CliProject = typeof CliProject.Type;
 
 export const CliStatus = Schema.Struct({
   repository: Schema.NullOr(CliRepository),
@@ -272,6 +295,10 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: CliRepository,
     error: CommandFailed,
+  }),
+  /** Only to look at. A project goes on by its lead, and what is up to the user is done in the app. */
+  HttpApiEndpoint.get("listProjects", "/projects", {
+    success: Schema.Struct({ projects: Schema.Array(CliProject) }),
   }),
   HttpApiEndpoint.get("listModels", "/models", {
     success: Schema.Struct({ agents: Schema.Array(CliModels) }),

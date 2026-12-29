@@ -47,8 +47,8 @@ import {
   type ProviderSkill,
   type UnavailableMcpServer,
 } from "@hiramake/protocol";
-import { MCP_SERVER_NAME, SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
-import { CO_AUTHOR, HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
+import { MCP_SERVER_NAME, ownToolCall } from "@hiramake/protocol/artifact";
+import { CO_AUTHOR, HRMK_INSTRUCTIONS, OWN_TOOLS } from "../cli/agentInstructions";
 import { EventStore } from "../store/EventStore";
 import { type ClaudeCli, makeClaudeCli } from "./ClaudeCli";
 import {
@@ -143,6 +143,9 @@ const isSameContext = Schema.toEquivalence(Schema.NullOr(ContextUsage));
 
 /** How long the MCP servers have to connect before those that did not are left for the next turn to tell of. */
 const MCP_CONNECT_SECONDS = 30;
+
+/** The tools that change files, which an agent that only reads does without. */
+const EDIT_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
 /** What is wrong with it, by which the thread is told only once. The words of an error may differ each time. */
 const mcpProblem = ({ needsSignIn }: UnavailableMcpServer): string => (needsSignIn ? "sign-in" : "failed");
@@ -625,6 +628,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           attachmentsDirectory,
           environment,
           mcp,
+          project,
           onUnexpectedExit,
         }: StartSessionInput) {
           // If that can't be told, resuming it says what is wrong.
@@ -642,7 +646,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             options: {
               pathToClaudeCodeExecutable: executable,
               cwd,
-              additionalDirectories: [attachmentsDirectory],
+              additionalDirectories: [attachmentsDirectory, ...(project?.directories ?? [])],
               // Newer models get no tools to keep a plan with, unless asked for; the page shows what they put in it.
               // The session's state tells when a turn is over, which its result does not with subagents in the background.
               env: {
@@ -653,7 +657,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 ...environment,
               },
               // A plain string would take the place of all that Claude Code tells its agent.
-              systemPrompt: { type: "preset", preset: "claude_code", append: HRMK_INSTRUCTIONS },
+              systemPrompt: {
+                type: "preset",
+                preset: "claude_code",
+                append: [HRMK_INSTRUCTIONS, ...(project === undefined ? [] : [project.instructions])].join("\n\n"),
+              },
               // Claude Code would name Claude by itself.
               settings: { attribution: { commit: coAuthor ? CO_AUTHOR : "" } },
               // Over stdin it would take a newer Claude Code than the user may have.
@@ -663,12 +671,12 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                   type: "http",
                   url: mcp.url,
                   headers: { Authorization: mcp.authorization },
-                  // There is only the one tool, which Claude would seldom look for.
+                  // There are only a few tools, which Claude would seldom look for.
                   alwaysLoad: true,
                 },
               },
-              // It only shows something in the reply, in a frame that reaches nothing.
-              allowedTools: [SHOW_ARTIFACT_CALL],
+              allowedTools: OWN_TOOLS.map(ownToolCall),
+              ...(project?.readOnly === true ? { disallowedTools: EDIT_TOOLS } : {}),
               ...(model ? { model } : {}),
               ...(effort ? { effort } : {}),
               ...(permissionMode ? { permissionMode: toClaudeMode(permissionMode) } : {}),

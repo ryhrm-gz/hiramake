@@ -20,6 +20,7 @@ import {
   parseTerminalPassage,
   parseThreadMentions,
   type PermissionMode,
+  type ProjectMessage,
   type ProviderPermissionMode,
   type ProviderKind,
   type ProviderModel,
@@ -35,6 +36,7 @@ import {
   type UsageWindowKind,
 } from "@hiramake/protocol";
 import type { McpAccess } from "../cli/CliAccess";
+import type { ProjectSession } from "../projects/projectInstructions";
 import type { EventStore } from "../store/EventStore";
 
 export class ProviderModelsFetchError extends Schema.TaggedError<ProviderModelsFetchError>()(
@@ -128,6 +130,14 @@ export interface TurnInput {
   readonly usage?: UsageNote | undefined;
   /** The delegates of the thread that were stopped since its last message, of which its agent has not heard. */
   readonly stopped?: ReadonlyArray<Delegate> | undefined;
+  /** Why the server writes to an agent of a project. */
+  readonly project?: ProjectMessage | undefined;
+  /** What the agent gets in place of `text`, which is what the user sees. */
+  readonly forAgent?: string | undefined;
+  /** What the agent is told of its project with the message. */
+  readonly notes?: ReadonlyArray<string> | undefined;
+  /** The version of the project's brief that is among the `notes`. */
+  readonly brief?: number | undefined;
 }
 
 /** What a delegate did, as the server finds it without the delegate's word for it. */
@@ -143,17 +153,19 @@ export interface DelegateOutcome {
  * comes the word of delegates that will not report.
  */
 export const textForAgent = (input: TurnInput): string => {
-  const { text, fromThread, fromApp, delegated, report, outcome, usage, stopped = [] } = input;
-  if (usage !== undefined) return usageText(usage, stopped);
+  const { text, forAgent, fromThread, fromApp, delegated, report, outcome, usage, stopped = [], notes = [] } = input;
+  if (usage !== undefined) return [usageText(usage, stopped), ...notes].join("\n\n");
   const message =
-    report !== undefined
-      ? reportText(text, report, outcome)
-      : fromThread !== undefined
-        ? textFromAgent(text, fromThread, delegated)
-        : fromApp !== undefined
-          ? `${textWithMentions(text)}\n\n${appNote(fromApp)}`
-          : textWithMentions(text);
-  return stopped.length === 0 ? message : `${message}\n\n${stoppedNote(stopped)}`;
+    forAgent !== undefined
+      ? forAgent
+      : report !== undefined
+        ? reportText(text, report, outcome)
+        : fromThread !== undefined
+          ? textFromAgent(text, fromThread, delegated)
+          : fromApp !== undefined
+            ? `${textWithMentions(text)}\n\n${appNote(fromApp)}`
+            : textWithMentions(text);
+  return [message, ...(stopped.length === 0 ? [] : [stoppedNote(stopped)]), ...notes].join("\n\n");
 };
 
 /**
@@ -359,7 +371,7 @@ export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
   _tag: Tag,
   threadId: string,
   turnId: string,
-  { text, files, gitAction, fromThread, fromApp, report, usage }: TurnInput,
+  { text, files, gitAction, fromThread, fromApp, report, usage, project, brief }: TurnInput,
 ) => ({
   _tag,
   threadId,
@@ -371,6 +383,8 @@ export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
   ...(fromApp !== undefined ? { fromApp } : {}),
   ...(report !== undefined ? { report } : {}),
   ...(usage !== undefined ? { usage } : {}),
+  ...(project !== undefined ? { project } : {}),
+  ...(brief !== undefined ? { brief } : {}),
 });
 
 export interface StartSessionInput {
@@ -391,6 +405,8 @@ export interface StartSessionInput {
   readonly environment: Readonly<Record<string, string>>;
   /** The server's own tools, for this thread. */
   readonly mcp: McpAccess;
+  /** For a thread of a project. */
+  readonly project?: ProjectSession | undefined;
   readonly onUnexpectedExit: () => Effect.Effect<void>;
 }
 

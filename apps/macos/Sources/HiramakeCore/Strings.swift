@@ -276,6 +276,55 @@ public struct Strings: Sendable {
       }
     }
 
+    public var projectCompleted: String {
+      switch _language {
+      case .en: "Done"
+      case .ja: "完了"
+      }
+    }
+
+    public var projectLead: String {
+      switch _language {
+      case .en: "Lead"
+      case .ja: "リード"
+      }
+    }
+
+    public var projectNeedsYou: String {
+      switch _language {
+      case .en: "Needs you"
+      case .ja: "要対応"
+      }
+    }
+
+    public var projectProposed: String {
+      switch _language {
+      case .en: "Proposed"
+      case .ja: "提案中"
+      }
+    }
+
+    public var projectReview: String {
+      switch _language {
+      case .en: "To review"
+      case .ja: "確認待ち"
+      }
+    }
+
+    public var projectWaiting: String {
+      switch _language {
+      case .en: "Queued"
+      case .ja: "開始待ち"
+      }
+    }
+
+    public var projectWorking: String {
+      switch _language {
+      case .en: "Working"
+      case .ja: "作業中"
+      }
+    }
+
     public var refresh: String {
       switch _language {
       case .en: "Refresh"
@@ -343,6 +392,27 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "History"
       case .ja: "履歴"
+      }
+    }
+
+    public var toolProjectMemos: String {
+      switch _language {
+      case .en: "Shared Notes"
+      case .ja: "共有メモ"
+      }
+    }
+
+    public var toolProjectSettings: String {
+      switch _language {
+      case .en: "Settings"
+      case .ja: "設定"
+      }
+    }
+
+    public var toolProjectThreads: String {
+      switch _language {
+      case .en: "Threads"
+      case .ja: "スレッド"
       }
     }
 
@@ -1673,7 +1743,7 @@ public struct Strings: Sendable {
 
     public func confirmInitGitDetail(outerNote: String) -> String {
       switch _language {
-      case .en: "The folder has to be a Git repository to be added. One empty commit will be created; existing files in the folder will remain untouched and uncommitted.\(outerNote)"
+      case .en: "Only Git repositories can be added. Initializing creates one empty commit and leaves existing files untouched and uncommitted.\(outerNote)"
       case .ja: "追加するには Git リポジトリである必要があります。空のコミットを 1 つ作成しますが、フォルダ内のファイルは変更されず、未コミットのまま残ります。\(outerNote)"
       }
     }

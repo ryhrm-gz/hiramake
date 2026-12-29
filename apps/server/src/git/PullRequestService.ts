@@ -6,6 +6,7 @@ import {
   GitHubFailed,
   type MergeMethod,
   placeAt,
+  projectWorktrees,
   repositoryName,
   type PullRequest,
   PullRequestNotFound,
@@ -172,7 +173,10 @@ export class PullRequestService extends Context.Service<
         if (!Equal.equals(previous?.known, known)) {
           yield* PubSub.publish(updated, PullRequestUpdated.make({ path }));
         }
-        if (after !== null && outcome.kind !== null) {
+        const project = projectWorktrees(yield* store.workspace).get(place.worktree?.worktreeId ?? "");
+        // Its thread sees to them by itself. If it can't, the lead of the project tells the user.
+        const isSeenTo = outcome.kind === "checksFailed" && project?.settings.autoFix === true && project.paused === null;
+        if (after !== null && outcome.kind !== null && !isSeenTo) {
           yield* PubSub.publish(
             noticed,
             PullRequestNotice.make({

@@ -8,6 +8,8 @@ import {
   showConversation,
   showCreated,
   showDelegated,
+  showProject,
+  showProjects,
   showRepositories,
   showStatus,
   showStopped,
@@ -125,6 +127,24 @@ const repositoryList = Command.make("list", { json }, ({ json }) =>
     ({ repositories }) => print(repositories, json, showRepositories),
   ),
 ).pipe(Command.withDescription("List repositories"));
+
+const projectList = Command.make("list", { json }, ({ json }) =>
+  Effect.flatMap(
+    ask((server) => server.listProjects()),
+    ({ projects }) => print(projects, json, showProjects),
+  ),
+).pipe(Command.withDescription("List projects"));
+
+const projectShow = Command.make(
+  "show",
+  { name: Argument.String("project").pipe(Argument.withDescription("Project name")), json },
+  Effect.fnUntraced(function* ({ name, json }) {
+    const { projects } = yield* ask((server) => server.listProjects());
+    const project = projects.find((project) => project.name.toLowerCase() === name.trim().toLowerCase());
+    if (project === undefined) return yield* new HrmkError({ message: `Project not found: ${name}` });
+    yield* print(project, json, showProject);
+  }),
+).pipe(Command.withDescription("Show a project and its threads"));
 
 const worktreeList = Command.make("list", { repository, json }, ({ repository, json }) =>
   Effect.flatMap(
@@ -389,13 +409,18 @@ const mcp = Command.make(
 ).pipe(Command.withDescription("Serve hiramake to another app over MCP (stdio)"));
 
 export const hrmk = Command.make("hrmk").pipe(
-  Command.withDescription("Manage hiramake repositories, worktrees, and threads"),
+  Command.withDescription("Manage hiramake repositories, projects, worktrees, and threads"),
   Command.withSubcommands([
     instructions,
     status,
     Command.make("repo").pipe(
       Command.withDescription("Manage repositories"),
       Command.withSubcommands([repositoryList]),
+      Command.provide(Server.layer),
+    ),
+    Command.make("project").pipe(
+      Command.withDescription("Look at projects"),
+      Command.withSubcommands([projectList, projectShow]),
       Command.provide(Server.layer),
     ),
     Command.make("worktree").pipe(

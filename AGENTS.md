@@ -4,6 +4,7 @@
   - `main.ts`（起動と Layer の組み立て）と `ManagedStart.ts`（アプリの子としての起動）だけを直下に置く。
   - `http/`: ルート、トークンの検査、ログイン、UI の配信、エージェントに渡す MCP のツール（`McpHttp.ts`）。`store/`: DB、イベントログ、添付、artifact。
   - `artifacts/`: エージェントが返信の中に見せるページ（artifact）の組み立て、ページで使える自前のグラフ（`chart.js`）、見せる前の試し描き。
+  - `projects/`: プロジェクト（下の「言葉」）。何を自動で進めるかの決まり（`projectRules.ts`）、それを実行する `ProjectRunner`、エージェントに渡す指示と文。ツールは `http/ProjectTools.ts` にある。
   - `repositories/`: リポジトリとワークツリー。`git/`: git の操作。`providers/`: スレッドと各エージェントのアダプター。
   - `host/`: このマシンでの操作（ターミナル、フォルダの選択、外部アプリ）と、プロセスごとの CPU とメモリの計測。
   - `cli/`: `hrmk` からの操作。呼び出し元ごとのトークン（`CliAccess`）、できることと断ること（`CliService`）、エージェントに `hrmk` を知らせる文（`agentInstructions.ts`）、ほかのアプリの MCP の設定への追加（`McpConnections.ts`）。
@@ -14,6 +15,14 @@
 - `packages/i18n`: アプリ全体（macOS・web・server）の文言カタログとコード生成。文言は `locales/<lang>/*.json`、エージェントに送る組み込みのプロンプトは `locales/<lang>/prompts/*.md` に置き、変更・言語追加時は `bun run i18n` で TypeScript カタログと `apps/macos/Sources/HiramakeCore` の `Strings.swift`・`BuiltInPrompts.swift` を再生成する（詳細は `packages/i18n/README.md`）。
 
 `bun run dev` はソースから動かすメニューバーアプリ（`apps/macos/dev.ts`。データとポートは本番のアプリとは別で、UI とサーバーの変更は自動で反映され、Swift の変更だけは起動し直す）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift）。
+
+# 言葉
+
+- **リポジトリ**: 一覧に加えた Git のフォルダ。ワークツリーはどれか1つのリポジトリのもの。
+- **プロジェクト**: 目標に向かう仕事のまとまり。対象のリポジトリ（複数可）、リード、スレッド、共有メモ、指示を持つ。フォルダのことではない。
+- **リード**: プロジェクトでユーザーと話すエージェント。仕事をスレッドに分け、結果を確かめる。コードは書かない。コードでは `lead`、それ以外のスレッドは `member`。
+- **スレッド**: エージェントとの1続きのやりとり。プロジェクトのスレッドは、1つずつ自分のワークツリーで働く。「タスク」という単位は作らない。
+- 承認、マージ、プロジェクトの指示の変更ができるのはユーザーだけ。リードのツールにも、自動で進む部分にも、これをするものを足さない。
 
 # Backward compatibility
 

@@ -1,4 +1,5 @@
 import type { StoredEvent, UsageNote } from "@hiramake/protocol";
+import { projectMessageEntry } from "../projects/projectMessages";
 
 /** About 15,000 tokens or more: plenty to go on with, and no strain on an agent's context. */
 const MAX_HISTORY_CHARS = 60_000;
@@ -18,6 +19,7 @@ const historyEntry = ({ event }: StoredEvent): string | null => {
     case "TurnSteered": {
       if (event.report !== undefined) return `Report on "${event.report.title}": ${event.text}`;
       if (event.usage !== undefined) return usageEntry(event.usage);
+      if (event.project !== undefined) return projectMessageEntry(event.project, event.text);
       const files = (event.attachments ?? []).map(({ name }) => name);
       return [`User: ${event.text}`, ...(files.length > 0 ? [`(attached: ${files.join(", ")})`] : [])].join("\n");
     }

@@ -146,7 +146,7 @@ export const pendingApprovalCount = (workspace: WorkspaceState, thread: ThreadSt
 
 /** The entry a thread runs in, unless its repository or worktree was removed. */
 export const worktreeOf = (workspace: WorkspaceState, thread: ThreadState): WorktreeEntry | undefined => {
-  const repository = workspace.repositories.get(thread.repositoryId);
+  const repository = workspace.repositories.get(thread.repositoryId ?? "");
   if (repository === undefined || repository.removed) return undefined;
   if (thread.worktreeId === null) return rootEntry(repository);
   const worktree = workspace.worktrees.get(thread.worktreeId);
@@ -165,7 +165,7 @@ export const isThreadArchived = (workspace: WorkspaceState, thread: ThreadState)
   archivedWorktreeOf(workspace, thread) !== undefined;
 
 export const isThreadVisible = (workspace: WorkspaceState, thread: ThreadState): boolean =>
-  workspace.repositories.get(thread.repositoryId)?.removed === false;
+  workspace.repositories.get(thread.repositoryId ?? "")?.removed === false;
 
 /** Those at work first, then the one that last was. */
 const byActivity = (a: ThreadState, b: ThreadState): number =>

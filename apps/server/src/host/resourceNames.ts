@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import {
   hasInitialBranch,
   orderedRepositories,
+  projectOf,
   repositoryName,
   type ResourceProcess,
   type Resources,
@@ -36,14 +37,17 @@ export const resourceNames = (
     threads: [...workspace.threads.values()]
       .filter(({ threadId }) => owners.has(threadId))
       .sort((a, b) => b.createdSeq - a.createdSeq)
-      .map(({ threadId, title, provider, repositoryId, worktreeId, status, stopped }) => {
+      .map((thread) => {
+        const { threadId, title, provider, repositoryId, worktreeId, cwd, status, stopped } = thread;
         const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
-        const path = worktreeId === null ? listed.get(repositoryId)?.cwd : worktree?.path;
+        // The lead of a project works in the project's own folder.
+        const isListed = repositoryId === null ? projectOf(workspace, thread) !== undefined : listed.has(repositoryId);
+        const path = repositoryId !== null && worktreeId === null ? listed.get(repositoryId)?.cwd : (worktree?.path ?? cwd);
         return {
           threadId,
           title: (title ?? serverMessages()("common.newThread")).toWellFormed(),
           provider,
-          path: path === undefined || worktree?.removed === true || !listed.has(repositoryId) ? null : path,
+          path: path === undefined || worktree?.removed === true || !isListed ? null : path,
           status: stopped ? "stopped" : status,
         };
       }),

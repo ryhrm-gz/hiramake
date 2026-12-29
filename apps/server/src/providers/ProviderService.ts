@@ -26,6 +26,8 @@ import {
   TurnInProgress,
   TurnNotFound,
   type PermissionMode,
+  type ProjectMessage,
+  projectOf,
   type ProviderKind,
   type UsageNote,
   type WorkspaceState,
@@ -36,10 +38,18 @@ import { Git, type WorkingTreeSnapshot } from "../git/Git";
 import { TurnCheckpoints } from "../git/TurnCheckpoints";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
+import { briefChanged, leadMessage, projectSession } from "../projects/projectInstructions";
+import { patrolNote } from "../projects/projectMessages";
 import { repositoryAdded } from "../repositories/RepositoryService";
 import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
-import type { DelegateOutcome, ProviderAdapter, TextGenerationFailed, TurnInput } from "./ProviderAdapter";
+import type {
+  DelegateOutcome,
+  ProviderAdapter,
+  StartSessionInput,
+  TextGenerationFailed,
+  TurnInput,
+} from "./ProviderAdapter";
 
 /**
  * A message to an agent, with the git action whose prompt it is, if it is one, and the thread or the app whose agent sent
@@ -52,6 +62,9 @@ interface OutgoingMessage extends MessageInput {
   readonly report?: DelegateReport | undefined;
   readonly outcome?: DelegateOutcome | undefined;
   readonly usage?: UsageNote | undefined;
+  /** The server writes this to an agent of a project, which gets `forAgent` in place of the text. */
+  readonly project?: ProjectMessage | undefined;
+  readonly forAgent?: string | undefined;
 }
 
 export type SendError = ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound;
@@ -155,6 +168,8 @@ export class ProviderService extends Context.Service<
   ProviderService,
   {
     startThread(input: {
+      /** For a project's lead, which the project names before it starts. */
+      readonly threadId?: string | undefined;
       readonly provider: ProviderKind;
       readonly cwd: string;
       readonly model?: string | undefined;
@@ -164,8 +179,15 @@ export class ProviderService extends Context.Service<
       readonly permissionModeLimit?: ProviderMode | undefined;
       /** In place of the one that is set for the provider. */
       readonly permissionMode?: PermissionMode | undefined;
-      /** The thread it works for, whose agent gets its report, and what it is to do. */
+      /** Without one it gets a title by what is said in it. */
+      readonly title?: string | undefined;
+      /** The thread it works for, whose agent gets its report. */
       readonly delegation?: { readonly by: string; readonly title: string } | undefined;
+      /** The project it works for, and for a member its entry there. A lead belongs to no repository. */
+      readonly project?:
+        | { readonly projectId: string; readonly role: "lead" }
+        | { readonly projectId: string; readonly role: "member"; readonly itemId: string }
+        | undefined;
     }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>;
     sendTurn(threadId: string, message: OutgoingMessage): Effect.Effect<{ turnId: string }, SendError>;
     /** Gives the running turn a message, or starts one with it if none runs. */
@@ -290,9 +312,9 @@ export class ProviderService extends Context.Service<
 
       yield* attachments.removeAbandoned;
 
-      const openFiles = ({ text, attachmentIds, gitAction, fromThread, fromApp, report, outcome, usage }: OutgoingMessage) =>
+      const openFiles = ({ attachmentIds, ...message }: OutgoingMessage) =>
         Effect.forEach(attachmentIds ?? [], attachments.open).pipe(
-          Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread, fromApp, report, outcome, usage })),
+          Effect.map((files): TurnInput => ({ ...message, files })),
         );
 
       /**
@@ -333,7 +355,25 @@ export class ProviderService extends Context.Service<
           delegated:
             by !== undefined && by.threadId === thread.delegatedBy ? { ownWorktree: by.cwd !== thread.cwd } : undefined,
           stopped: yield* stoppedDelegates(thread),
+          ...(yield* newsOfProject(thread, turn)),
         } satisfies TurnInput;
+      });
+
+      /** What the agent of a project's thread is told with a message: what the user changed, and what was found since. */
+      const newsOfProject = Effect.fnUntraced(function* (thread: ThreadState, { text, forAgent, fromThread }: TurnInput) {
+        const workspace = yield* store.workspace;
+        const project = projectOf(workspace, thread);
+        if (project === undefined || thread.project === null) return {};
+        const isLead = thread.project.role === "lead";
+        const outdated = thread.project.brief !== project.briefVersion;
+        return {
+          forAgent: forAgent ?? (fromThread === project.leadId && !isLead ? leadMessage(text) : undefined),
+          brief: outdated ? project.briefVersion : undefined,
+          notes: [
+            ...(outdated ? [briefChanged(workspace, project)] : []),
+            ...(isLead && project.patrol.report !== null ? [patrolNote(project.patrol.report)] : []),
+          ],
+        } satisfies Partial<TurnInput>;
       });
 
       /** Keeps what the folder of a delegate is now, unless it is at work already, to tell later what it changed. */
@@ -342,6 +382,40 @@ export class ProviderService extends Context.Service<
         // A folder that is no repository, or one without a commit, has nothing to compare with.
         const snapshot = yield* git.snapshot(cwd).pipe(Effect.orElseSucceed(() => undefined));
         if (snapshot !== undefined) handedOver.set(threadId, snapshot);
+      });
+
+      /** The folders each running session of a project's lead was started with. */
+      const givenFolders = new Map<string, string>();
+      /** What the session of a project's thread starts with. */
+      const sessionOfProject = (workspace: WorkspaceState, thread: ThreadState | undefined) => {
+        const project = thread === undefined ? undefined : projectOf(workspace, thread);
+        return project === undefined || thread?.project == null
+          ? undefined
+          : projectSession(workspace, project, thread.project);
+      };
+      const foldersOf = (workspace: WorkspaceState, thread: ThreadState | undefined) =>
+        (sessionOfProject(workspace, thread)?.directories ?? []).join("\n");
+
+      const startSession = Effect.fnUntraced(function* (
+        adapter: ProviderAdapter,
+        input: Omit<
+          StartSessionInput,
+          "attachmentsDirectory" | "environment" | "mcp" | "project" | "onUnexpectedExit"
+        >,
+      ) {
+        const { threadId } = input;
+        const workspace = yield* store.workspace;
+        const thread = workspace.threads.get(threadId);
+        givenFolders.set(threadId, foldersOf(workspace, thread));
+        yield* adapter.startSession({
+          ...input,
+          attachmentsDirectory: attachments.directory,
+          environment: cli.environment({ _tag: "Thread", threadId }),
+          mcp: cli.mcp(threadId),
+          project: sessionOfProject(workspace, thread),
+          onUnexpectedExit: () => handleUnexpectedExit(threadId),
+        });
+        yield* scheduleIdleStop(threadId);
       });
 
       const handleUnexpectedExit = Effect.fn("ProviderService.handleUnexpectedExit")(function* (threadId: string) {
@@ -369,11 +443,14 @@ export class ProviderService extends Context.Service<
         const permissionMode = mode !== "default" || mode !== configuredMode ? mode : undefined;
         const model = input.model ?? (agentSettings.defaultModel || undefined);
         const effort = input.effort ?? agentSettings.defaultEffort ?? undefined;
-        const threadId = crypto.randomUUID();
+        const { threadId = crypto.randomUUID(), delegation, project } = input;
         threads.set(threadId, adapter);
         yield* store.appendFrom((workspace) => {
-          const { added, repositoryId, worktreeId } = placeForThread(workspace, cwd);
-          const { delegation } = input;
+          const { added, repositoryId, worktreeId } =
+            project?.role === "lead"
+              ? { added: [], repositoryId: null, worktreeId: null }
+              : placeForThread(workspace, cwd);
+          const brief = workspace.projects.get(project?.projectId ?? "")?.briefVersion ?? 0;
           return [
             ...added,
             {
@@ -387,7 +464,21 @@ export class ProviderService extends Context.Service<
               ...(effort !== undefined ? { effort } : {}),
               ...(permissionMode !== undefined ? { permissionMode } : {}),
               ...(delegation !== undefined ? { delegatedBy: delegation.by } : {}),
+              ...(project !== undefined ? { project: { projectId: project.projectId, role: project.role, brief } } : {}),
             },
+            ...(project?.role === "member"
+              ? [
+                  {
+                    _tag: "ProjectThreadChanged" as const,
+                    projectId: project.projectId,
+                    itemId: project.itemId,
+                    change: { stage: "started" as const, threadId, report: null },
+                  },
+                ]
+              : []),
+            ...(input.title === undefined
+              ? []
+              : [{ _tag: "ThreadRenamed" as const, threadId, title: input.title }]),
             ...(delegation === undefined
               ? []
               : delegated(delegation.by, {
@@ -398,22 +489,11 @@ export class ProviderService extends Context.Service<
                 })),
           ];
         });
-        yield* adapter.startSession({
-          threadId,
-          cwd,
-          model,
-          effort,
-          permissionMode,
-          attachmentsDirectory: attachments.directory,
-          environment: cli.environment({ _tag: "Thread", threadId }),
-          mcp: cli.mcp(threadId),
-          onUnexpectedExit: () => handleUnexpectedExit(threadId),
-        });
-        yield* scheduleIdleStop(threadId);
+        yield* startSession(adapter, { threadId, cwd, model, effort, permissionMode });
         if (input.delegation !== undefined) yield* rememberFolder(threadId, cwd);
         if (firstTurn !== null) {
           const text = firstTurn.text.trim();
-          if (text !== "" || firstTurn.files.length > 0) {
+          if (text !== "" || firstTurn.files.length > 0 || firstTurn.project !== undefined) {
             yield* adapter.sendTurn(threadId, { ...firstTurn, text }).pipe(Effect.orDie);
           }
         }
@@ -441,7 +521,7 @@ export class ProviderService extends Context.Service<
         if (permissionMode !== null && permissionMode !== thread.permissionMode) {
           yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode });
         }
-        yield* adapter.startSession({
+        yield* startSession(adapter, {
           threadId,
           cwd: thread.cwd,
           model: thread.model ?? undefined,
@@ -449,12 +529,7 @@ export class ProviderService extends Context.Service<
           permissionMode: permissionMode ?? undefined,
           resumeSessionId: thread.providerSessionId ?? undefined,
           rebuild,
-          attachmentsDirectory: attachments.directory,
-          environment: cli.environment({ _tag: "Thread", threadId }),
-          mcp: cli.mcp(threadId),
-          onUnexpectedExit: () => handleUnexpectedExit(threadId),
         });
-        yield* scheduleIdleStop(threadId);
         return adapter;
       });
 
@@ -478,10 +553,15 @@ export class ProviderService extends Context.Service<
         ).pipe(Effect.asVoid);
 
       const startTurn = Effect.fnUntraced(function* (threadId: string, turn: TurnInput) {
+        const before = yield* store.workspace;
+        const thread = before.threads.get(threadId);
+        // An agent can't be given another folder while its session runs, such as the worktree of a new thread.
+        if (threads.has(threadId) && thread?.activeTurnId === null && givenFolders.get(threadId) !== foldersOf(before, thread)) {
+          yield* Effect.ignore(stopSession(threadId));
+        }
         const existing = threads.get(threadId);
         if (existing) {
           const workspace = yield* store.workspace;
-          const thread = workspace.threads.get(threadId);
           const mode = thread === undefined ? null : newerAgentMode(workspace, thread);
           if (mode !== null && mode !== (thread?.permissionMode ?? "default")) {
             yield* existing.setPermissionMode(threadId, mode).pipe(Effect.ignore);

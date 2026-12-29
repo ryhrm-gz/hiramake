@@ -5,6 +5,7 @@ import {
   emptyWorkspace,
   type EventMessage,
   type NotificationMessage,
+  type ProjectThreadChange,
   toSnapshot,
 } from "@hiramake/protocol";
 import { notifications } from "../src/providers/notifications";
@@ -156,4 +157,65 @@ test("a delegate is heard of in its thread, which has news only once nothing is 
     { _tag: "ThreadNotice", ...inRepository, kind: "approval", text: "Bash: ls" },
     { _tag: "ThreadNotice", ...inRepository, kind: "approval", text: "Bash: ls" },
   ]);
+});
+
+test("in a project the lead tells of the threads, but for what only the user can do", () => {
+  const settings = {
+    newThreads: "propose",
+    maxRunning: 3,
+    autoFix: true,
+    patrol: "off",
+    threadModel: { provider: "claude", model: null, effort: null },
+    usageLine: null,
+  } as const;
+  const project = { projectId: "site", name: "Site" };
+  const item = { itemId: "i", repositoryId: "p", title: "Header", text: "Do it", doneWhen: "It works" };
+  const changed = (change: ProjectThreadChange): AppEvent => ({
+    _tag: "ProjectThreadChanged",
+    projectId: "site",
+    itemId: "i",
+    change,
+  });
+  const lead = { threadId: "lead", turnId: "turn" };
+  const setup: ReadonlyArray<AppEvent> = [
+    repository,
+    { _tag: "ProjectCreated", ...project, goal: "", repositoryIds: ["p"], folder: "/site", leadId: "lead", settings },
+    {
+      _tag: "ThreadStarted",
+      threadId: "lead",
+      provider: "claude",
+      repositoryId: null,
+      cwd: "/site",
+      project: { projectId: "site", role: "lead", brief: 1 },
+    },
+    { _tag: "ThreadRenamed", threadId: "lead", title: "Site" },
+    { _tag: "ProjectThreadsProposed", projectId: "site", ...lead, note: "", items: [item] },
+    {
+      _tag: "ThreadStarted",
+      threadId: "t",
+      provider: "claude",
+      repositoryId: "p",
+      cwd: "/code/app",
+      project: { projectId: "site", role: "member", brief: 1 },
+    },
+    { _tag: "ThreadRenamed", threadId: "t", title: "Header" },
+    changed({ stage: "started", threadId: "t", awaitedUntil: "2026-12-24T02:00:00Z" }),
+    prompt,
+  ];
+  const place = { threadId: "t", title: "Header", place: "Site · app" };
+  expect(heard(...setup, says("Done"), ends("completed"))).toEqual([]);
+  expect(heard(...setup, asks("Bash", { command: "ls" }))).toContainEqual({
+    _tag: "ThreadNotice",
+    ...place,
+    kind: "approval",
+    text: "Bash: ls",
+  });
+  // Nobody else tells of it.
+  expect(heard(...setup, changed({ awaitedUntil: null }), says("Done"), ends("completed"))).toEqual([
+    { _tag: "ThreadNotice", ...place, kind: "completed", text: "Done" },
+  ]);
+  const report = "The header can be merged.";
+  expect(
+    heard(...setup, { _tag: "ProjectPatrolled", projectId: "site", threadId: "lead", seen: "x", report }),
+  ).toMatchObject([{ _tag: "ThreadNotice", threadId: "lead", title: "Site", kind: "completed", text: report }]);
 });

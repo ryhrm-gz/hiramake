@@ -6,6 +6,7 @@ import {
   CliMessage,
   CliModels,
   type CliProgress,
+  CliProject,
   CliRepository,
   CliQuestion,
   type CliRequest,
@@ -89,6 +90,18 @@ const AddRepository = annotated(
   }),
   "Add a repository",
   "adds",
+);
+
+const ListProjects = annotated(
+  Tool.make("list_projects", {
+    description:
+      "Lists the projects in hiramake with how their threads stand. A project has a goal, and an agent that leads it: the lead splits the work into threads and has them go on. Read what it told the user last with `read_thread` and the ID in `lead`, and tell it something with `send_message`.",
+    success: Schema.Struct({ projects: Schema.Array(CliProject) }),
+    failure: HrmkError,
+    dependencies: [...dependencies],
+  }),
+  "List projects",
+  "reads",
 );
 
 const ListModels = annotated(
@@ -360,6 +373,7 @@ const DiscardWorktree = annotated(
 const HiramakeTools = Toolkit.make(
   ListRepositories,
   AddRepository,
+  ListProjects,
   ListModels,
   ListWorktrees,
   ListThreads,
@@ -495,6 +509,7 @@ const HiramakeToolsLive = (appId: string | undefined) =>
       return HiramakeTools.of({
         list_repositories: () => ask(({ server }) => server.listRepositories()),
         add_repository: ({ path }) => ask(({ server }) => server.addRepository({ payload: { path } })),
+        list_projects: () => ask(({ server }) => server.listProjects()),
         list_models: () => ask(({ server }) => server.listModels()),
         list_worktrees: ({ repository }) => ask(({ server }) => server.listWorktrees({ query: { repository } })),
         list_threads: ({ repository, last = 20 }) =>

@@ -891,7 +891,7 @@ const showThread = (
   // It may have been deleted since, or its repository removed.
   if (thread === undefined || !isThreadVisible(workspace, thread)) return null;
   // One kept from a removed worktree is in the history of the repository's folder.
-  const path = worktreeOf(workspace, thread)?.path ?? workspace.repositories.get(thread.repositoryId)!.cwd;
+  const path = worktreeOf(workspace, thread)?.path ?? workspace.repositories.get(thread.repositoryId ?? "")!.cwd;
   const current = currentWorktreePath(model, workspaceResult);
   return {
     panes: openThreadIn(current === path ? model.panes : materialize(model.panes, current), path, threadId),

@@ -4,11 +4,13 @@
  */
 import { Schema } from "effect";
 
-/** The server's own MCP server, as it is named to the agents, and its tool. */
+/** The server's own MCP server, as it is named to the agents. */
 export const MCP_SERVER_NAME = "hiramake";
+/** What Claude calls a tool of that server. Its calls are in the log by this name, whichever agent made them. */
+export const ownToolCall = <Tool extends string>(tool: Tool) => `mcp__${MCP_SERVER_NAME}__${tool}` as const;
+
 export const SHOW_ARTIFACT = "show_artifact";
-/** What Claude calls the tool. Its calls are in the log by this name, whichever agent made them. */
-export const SHOW_ARTIFACT_CALL = `mcp__${MCP_SERVER_NAME}__${SHOW_ARTIFACT}`;
+export const SHOW_ARTIFACT_CALL = ownToolCall(SHOW_ARTIFACT);
 
 /** Where the server has the page. It takes a signed URL, as a frame can send no token. */
 export const artifactPath = (id: string): string => `/artifacts/${id}`;

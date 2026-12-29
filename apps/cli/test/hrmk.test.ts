@@ -147,6 +147,7 @@ test("a thread is read with who said what", async () => {
     id: "t1",
     title: "Export",
     repository: "app",
+    project: "Site",
     provider: "claude",
     model: null,
     status: "waiting",
@@ -168,7 +169,7 @@ test("a thread is read with who said what", async () => {
   expect(asked[0]!.what).toBe("GET /cli/threads/t1/messages?last=2");
   expect(out).toBe(
     [
-      "thread: t1\ntitle: Export\nstatus: waiting\nagent: claude\npath: /wt/a\nqueued: 1",
+      "thread: t1\ntitle: Export\nproject: Site\nstatus: waiting\nagent: claude\npath: /wt/a\nqueued: 1",
       `--- agent of thread t0 (${at})\nDo it`,
       `--- agent (${at})\nDone`,
     ].join("\n\n"),
@@ -273,4 +274,35 @@ test("what is left of the plan is shown, and where the thread stops is set for o
     ["PUT /cli/usage/stop", { lines: [five, week], resume: false }],
     ["DELETE /cli/usage/stop", null],
   ]);
+});
+
+test("a project is found by its name, and shown with how its threads stand", async () => {
+  const project = {
+    name: "Site",
+    goal: "Better pages",
+    paused: false,
+    repositories: ["app", "docs"],
+    lead: "t0",
+    threads: [
+      { id: "t1", title: "Header", status: "review", repository: "app" },
+      { id: null, title: "Footer", status: "proposed", repository: "docs" },
+    ],
+  };
+  answer = { body: { projects: [project, { ...project, name: "Old", goal: "", paused: true, threads: [] }] } };
+  const [listed, shown, json, missing] = await Promise.all([
+    hrmk(["project", "list"]),
+    hrmk(["project", "show", "site"]),
+    hrmk(["project", "show", "Site", "--json"]),
+    hrmk(["project", "show", "Other"]),
+  ]);
+  const site = "project: Site\ngoal: Better pages\nrepositories: app, docs\nlead: thread t0";
+  expect(listed.out).toBe(
+    `${site}\nthreads: 2\n\nproject: Old\nstatus: paused\nrepositories: app, docs\nlead: thread t0\nthreads: 0`,
+  );
+  expect(shown.out).toBe(
+    `${site}\n\nthread: t1\ntitle: Header\nstatus: ready for review\nrepository: app\n\ntitle: Footer\nstatus: proposed\nrepository: docs`,
+  );
+  expect(JSON.parse(json.out)).toEqual(project);
+  expect(missing).toMatchObject({ code: 1, out: "" });
+  expect(missing.err).toContain("Project not found: Other");
 });

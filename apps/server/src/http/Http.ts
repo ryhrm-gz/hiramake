@@ -28,6 +28,8 @@ import { LoginCodes } from "./LoginCodes";
 import { McpHttpLive } from "./McpHttp";
 import { MainWorktreeSync } from "../git/MainWorktreeSync";
 import { PullRequestService } from "../git/PullRequestService";
+import { ProjectMemos } from "../projects/ProjectMemos";
+import { ProjectService } from "../projects/ProjectService";
 import { RepositoryService } from "../repositories/RepositoryService";
 import { AgentCliService } from "../providers/AgentCliService";
 import { notifications } from "../providers/notifications";
@@ -156,6 +158,35 @@ const RepositoriesHandlers = HttpApiBuilder.group(
       removeWorktree: ({ query }) =>
         worktrees.removeWorktree(query.path, { skipTeardown: query.skipTeardown === "true" }),
       discardWorktree: ({ payload }) => worktrees.discardWorktree(payload.path),
+    });
+  }),
+);
+
+const ProjectsHandlers = HttpApiBuilder.group(
+  Api,
+  "projects",
+  Effect.fn(function* (handlers) {
+    const projects = yield* ProjectService;
+    const memos = yield* ProjectMemos;
+    return handlers.handleAll({
+      createProject: ({ payload }) => projects.create(payload),
+      updateProject: ({ params, payload }) => projects.update(params.projectId, payload),
+      deleteProject: ({ params }) => projects.delete(params.projectId),
+      pauseProject: ({ params }) => projects.pause(params.projectId),
+      resumeProject: ({ params }) => projects.resume(params.projectId),
+      startProjectThreads: ({ params, payload }) => projects.startThreads(params.projectId, payload.itemIds),
+      declineProjectThread: ({ params }) => projects.declineThread(params.projectId, params.itemId),
+      completeProjectThread: ({ params, payload }) =>
+        projects.completeThread(params.projectId, params.itemId, payload.completed),
+      clearProjectWaits: ({ params }) => projects.clearWaits(params.projectId),
+      settleSuggestion: ({ params, payload }) =>
+        projects.settleSuggestion(params.projectId, params.suggestionId, payload.add),
+      getProjectMemo: ({ params }) =>
+        memos.versions(params.projectId, params.memoId).pipe(Effect.map((versions) => ({ versions }))),
+      saveProjectMemo: ({ params, payload }) => memos.save(params.projectId, { ...payload, by: null }),
+      deleteProjectMemo: ({ params }) => memos.delete(params.projectId, params.memoId),
+      getProjectUsage: ({ params }) =>
+        projects.usage(params.projectId).pipe(Effect.map((threads) => ({ threads }))),
     });
   }),
 );
@@ -441,6 +472,7 @@ export const HttpLive = Layer.mergeAll(
         ThreadsHandlers,
         AttachmentsHandlers,
         RepositoriesHandlers,
+        ProjectsHandlers,
         SettingsHandlers,
         McpConnectionsHandlers,
         ProvidersHandlers,

@@ -1,5 +1,6 @@
 import { Clock, Context, Duration, Effect, Layer, Stream } from "effect";
 import {
+  isAtWork,
   type ThreadState,
   USAGE_STOP_GRACE_MINUTES,
   type UsageLine,
@@ -15,9 +16,6 @@ import { UsageService } from "./UsageService";
 /** How often the threads that are to stop are looked at. `UsageService` decides how often an agent is asked. */
 const LOOK_EVERY = Duration.seconds(20);
 const GRACE = Duration.toMillis(Duration.minutes(USAGE_STOP_GRACE_MINUTES));
-
-/** Its agent works, or one that works for it does. */
-const isAtWork = ({ status, delegates }: ThreadState): boolean => status === "running" || delegates.length > 0;
 
 /** What is left of the window of a line, or undefined while that is not known. */
 export const leftAt = (

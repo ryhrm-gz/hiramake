@@ -20,6 +20,7 @@ Creating, starting and sending need an explicit request of the user's. To look i
 
 - \`hrmk status\`: the repository, worktree, branch and thread you are in
 - \`hrmk repo list\`, \`hrmk worktree list\`, \`hrmk thread list\`
+- \`hrmk project list\`, \`hrmk project show <name>\`: the user's projects, whose lead agents split the work into threads
 - \`hrmk thread read <id>\`: what was said in a thread
 - \`hrmk usage\`: what is left of the user's plan with the agent
 

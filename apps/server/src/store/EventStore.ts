@@ -9,11 +9,15 @@ import {
   type EventMessage,
   fromSnapshot,
   PendingApproval,
+  type ProjectMemoVersion,
+  ProjectState,
+  type ProjectThreadUsage,
   RepositoryCommands,
   RepositoryState,
   QueuedMessage,
   Settings,
   type StoredEvent,
+  ThreadProject,
   ThreadState,
   ToolOutput,
   ToolOutputNotFound,
@@ -29,9 +33,9 @@ import { cutOutput, MAX_KEPT_CHARS, MAX_PREVIEW_CHARS } from "./ToolOutput";
  * The event log and what it adds up to, in SQLite, and a PubSub for live subscribers. Every event reaches clients
  * through here, in seq order.
  *
- * The repositories, worktrees, threads and settings have tables of their own, which are the truth about them: each is
- * saved with the event that changed it, and none is ever worked out from the log again. The log is there for what
- * was said and done in a thread.
+ * The repositories, worktrees, projects, threads and settings have tables of their own, which are the truth about them:
+ * each is saved with the event that changed it, and none is ever worked out from the log again. The log is there for what
+ * was said and done in a thread, and for what the memos of the projects say.
  */
 export class EventStore extends Context.Service<
   EventStore,
@@ -39,15 +43,15 @@ export class EventStore extends Context.Service<
     /**
      * Gives the seq of the event. A completed message or thought also takes the place of the deltas it was streamed
      * in, a ThreadRewound that of its turn's first message and all after it in the thread, and a ThreadDeleted that of
-     * everything in its thread. An event of a thread that is already gone, such as the last words of an agent being
-     * stopped, is left out.
+     * everything in its thread. A ProjectDeleted takes the project's memos along. An event of a thread or project that is
+     * already gone, such as the last words of an agent being stopped, is left out.
      *
      * A long tool output is put aside for `toolOutput`, and only a preview of it goes into the log and to clients.
      */
     append(event: AppEvent): Effect.Effect<number>;
     /** Appends the events that `decide` finds called for in the workspace, which nothing else changes meanwhile. */
     appendFrom(decide: (workspace: WorkspaceState) => ReadonlyArray<AppEvent>): Effect.Effect<void>;
-    /** The repositories, worktrees, threads and settings as they are now. */
+    /** The repositories, worktrees, projects, threads and settings as they are now. */
     readonly workspace: Effect.Effect<WorkspaceState>;
     /** The workspace, then every event from there on, with no gap and no duplicates. */
     readonly stream: Stream.Stream<EventMessage>;
@@ -57,6 +61,10 @@ export class EventStore extends Context.Service<
     lastReply(threadId: string): Effect.Effect<LastReply | undefined>;
     /** `threadEvents`, then the thread's events as they happen, with no gap and no duplicates. */
     threadStream(threadId: string, afterSeq: number): Stream.Stream<StoredEvent>;
+    /** Every version of a project's memo, the newest first. Empty without such a memo. */
+    memoVersions(memoId: string): Effect.Effect<ReadonlyArray<ProjectMemoVersion>>;
+    /** What the turns of each of the threads took. A thread without any is left out. */
+    turnUsage(threadIds: ReadonlyArray<string>): Effect.Effect<ReadonlyArray<ProjectThreadUsage>>;
     /** An output that its ToolCompleted, the event `seq`, has only a preview of. */
     toolOutput(seq: number): Effect.Effect<ToolOutput, ToolOutputNotFound>;
     /** Only events appended after the stream starts; no backlog. */
@@ -95,6 +103,17 @@ const WorktreeRow = Schema.Struct({
   removed: Schema.BooleanFromBit,
 });
 
+const ProjectRow = Schema.Struct({
+  ...ProjectState.fields,
+  repositoryIds: Schema.fromJsonString(ProjectState.fields.repositoryIds),
+  settings: Schema.fromJsonString(ProjectState.fields.settings),
+  threads: Schema.fromJsonString(ProjectState.fields.threads),
+  timers: Schema.fromJsonString(ProjectState.fields.timers),
+  suggestions: Schema.fromJsonString(ProjectState.fields.suggestions),
+  memos: Schema.fromJsonString(ProjectState.fields.memos),
+  patrol: Schema.fromJsonString(ProjectState.fields.patrol),
+});
+
 /** `status` has no column: a thread runs while it has an active turn. */
 const ThreadRow = Schema.Struct({
   ...Struct.omit(ThreadState.fields, ["status"]),
@@ -106,6 +125,7 @@ const ThreadRow = Schema.Struct({
   delegates: Schema.fromJsonString(Schema.Array(Schema.String)),
   context: Schema.NullOr(Schema.fromJsonString(ContextUsage)),
   usageStop: Schema.NullOr(Schema.fromJsonString(UsageStop)),
+  project: Schema.NullOr(Schema.fromJsonString(ThreadProject)),
 });
 
 const SettingsRow = Schema.Struct({
@@ -121,6 +141,7 @@ const encodeEvent = Schema.encodeSync(EventJson);
 const decodeEvent = Schema.decodeUnknownEffect(EventJson);
 const encodeRepository = Schema.encodeSync(RepositoryRow);
 const encodeWorktree = Schema.encodeSync(WorktreeRow);
+const encodeProject = Schema.encodeSync(ProjectRow);
 const encodeThread = Schema.encodeSync(ThreadRow);
 const encodeSettings = Schema.encodeSync(SettingsRow);
 
@@ -144,6 +165,7 @@ const make = Effect.gen(function* () {
   const saveRepository = (repository: RepositoryState) =>
     upsert("repositories", "repositoryId", encodeRepository(repository));
   const saveWorktree = (worktree: WorktreeState) => upsert("worktrees", "worktreeId", encodeWorktree(worktree));
+  const saveProject = (project: ProjectState) => upsert("projects", "projectId", encodeProject(project));
   const saveThread = ({ status: _, ...thread }: ThreadState) => upsert("threads", "threadId", encodeThread(thread));
   const saveSettings = (settings: typeof SettingsRow.Type) =>
     upsert("settings", "id", { id: 1, ...encodeSettings(settings) });
@@ -152,6 +174,13 @@ const make = Effect.gen(function* () {
   const saveChanges = Effect.fnUntraced(function* (next: WorkspaceState) {
     yield* Effect.forEach(changes(workspace.repositories, next.repositories).saved, saveRepository, { discard: true });
     yield* Effect.forEach(changes(workspace.worktrees, next.worktrees).saved, saveWorktree, { discard: true });
+    const projects = changes(workspace.projects, next.projects);
+    yield* Effect.forEach(projects.saved, saveProject, { discard: true });
+    yield* Effect.forEach(
+      projects.deleted,
+      (id) => sql`DELETE FROM projects WHERE project_id = ${id}`,
+      { discard: true },
+    );
     const threads = changes(workspace.threads, next.threads);
     yield* Effect.forEach(threads.saved, saveThread, { discard: true });
     // Its events go with it.
@@ -171,6 +200,10 @@ const make = Effect.gen(function* () {
       return sql`DELETE FROM events WHERE thread_id = ${event.threadId} AND seq >= (
         SELECT seq FROM events WHERE thread_id = ${event.threadId} AND type = 'TurnStarted'
           AND payload ->> '$.turnId' = ${event.turnId})`;
+    }
+    if (event._tag === "ProjectDeleted") {
+      return sql`DELETE FROM events INDEXED BY events_type WHERE type = 'ProjectMemoSaved'
+        AND payload ->> '$.projectId' = ${event.projectId}`;
     }
     if (event._tag !== "MessageCompleted" && event._tag !== "ThinkingCompleted") return Effect.void;
     const deltas = event._tag === "MessageCompleted" ? "MessageDelta" : "ThinkingDelta";
@@ -200,6 +233,9 @@ const make = Effect.gen(function* () {
       const event = withPreview(reported);
       const threadId = "threadId" in event ? event.threadId : null;
       if (threadId !== null && event._tag !== "ThreadStarted" && !workspace.threads.has(threadId)) {
+        return workspace.lastSeq;
+      }
+      if ("projectId" in event && event._tag !== "ProjectCreated" && !workspace.projects.has(event.projectId)) {
         return workspace.lastSeq;
       }
       const at = DateTime.formatIso(yield* DateTime.now);
@@ -271,6 +307,24 @@ const make = Effect.gen(function* () {
     return row;
   }, Effect.orDie);
 
+  const memoVersions = Effect.fn("EventStore.memoVersions")(function* (memoId: string) {
+    return yield* sql<ProjectMemoVersion>`SELECT seq AS version, at, payload ->> '$.title' AS title,
+        payload ->> '$.text' AS text, payload ->> '$.by' AS by
+      FROM events INDEXED BY events_type
+      WHERE type = 'ProjectMemoSaved' AND payload ->> '$.memoId' = ${memoId}
+      ORDER BY seq DESC`;
+  }, Effect.orDie);
+
+  const turnUsage = Effect.fn("EventStore.turnUsage")(function* (threadIds: ReadonlyArray<string>) {
+    if (threadIds.length === 0) return [];
+    return yield* sql<ProjectThreadUsage>`SELECT thread_id, COUNT(*) AS turns,
+        CAST(COALESCE(SUM(payload ->> '$.durationMs'), 0) AS INTEGER) AS duration_ms,
+        SUM(payload ->> '$.costUsd') AS cost_usd
+      FROM events INDEXED BY events_thread
+      WHERE ${sql.in("thread_id", threadIds)} AND type = 'TurnCompleted'
+      GROUP BY thread_id`;
+  }, Effect.orDie);
+
   const toolOutput = Effect.fn("EventStore.toolOutput")(function* (seq: number) {
     const [row] = yield* sql<{ readonly data: Uint8Array<ArrayBuffer> }>`SELECT data FROM tool_outputs
       WHERE seq = ${seq}`.pipe(Effect.orDie);
@@ -336,6 +390,8 @@ const make = Effect.gen(function* () {
     threadEvents,
     lastReply,
     threadStream,
+    memoVersions,
+    turnUsage,
     toolOutput,
     live,
   });
@@ -356,6 +412,7 @@ const loadWorkspace = Effect.gen(function* () {
     lastSeq: last!.seq,
     repositories: yield* all(RepositoryRow, "repositories", "addedSeq"),
     worktrees: yield* all(WorktreeRow, "worktrees", "createdSeq"),
+    projects: yield* all(ProjectRow, "projects", "createdSeq"),
     threads: threads.map((thread): ThreadState => ({
       ...thread,
       status: thread.activeTurnId === null ? "idle" : "running",

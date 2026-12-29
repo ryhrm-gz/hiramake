@@ -10,6 +10,7 @@ const thread = {
   id: "t1",
   title: "Fix it",
   repository: "app",
+  project: null,
   provider: "claude",
   model: null,
   status: "idle",

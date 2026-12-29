@@ -55,6 +55,7 @@ const CliHandlers = HttpApiBuilder.group(
       status: () => CurrentCaller.use(cli.status),
       listRepositories: () => cli.listRepositories.pipe(Effect.map((repositories) => ({ repositories }))),
       addRepository: ({ payload }) => CurrentCaller.use((caller) => cli.addRepository(caller, payload.path)),
+      listProjects: () => cli.listProjects.pipe(Effect.map((projects) => ({ projects }))),
       listModels: () => cli.listModels.pipe(Effect.map((agents) => ({ agents }))),
       listWorktrees: ({ query }) =>
         CurrentCaller.use((caller) => cli.listWorktrees(caller, query.repository)).pipe(

@@ -11,30 +11,49 @@ const initial = Effect.gen(function* () {
 
   yield* sql`CREATE TABLE repositories (
     repository_id TEXT PRIMARY KEY,
-    cwd        TEXT NOT NULL UNIQUE,
-    name       TEXT,
-    branch     TEXT,
-    commands   TEXT NOT NULL, -- JSON
-    icon       TEXT,
-    added_seq  INTEGER NOT NULL,
-    removed    INTEGER NOT NULL
+    cwd           TEXT NOT NULL UNIQUE,
+    name          TEXT,
+    branch        TEXT,
+    commands      TEXT NOT NULL, -- JSON
+    icon          TEXT,
+    added_seq     INTEGER NOT NULL,
+    removed       INTEGER NOT NULL
   ) STRICT`;
 
   yield* sql`CREATE TABLE worktrees (
-    worktree_id TEXT PRIMARY KEY,
-    repository_id  TEXT NOT NULL REFERENCES repositories (repository_id),
-    path        TEXT NOT NULL,
-    branch      TEXT NOT NULL,
-    title       TEXT,
-    setup       TEXT, -- JSON
-    created_seq INTEGER NOT NULL,
-    removed     INTEGER NOT NULL
+    worktree_id   TEXT PRIMARY KEY,
+    repository_id TEXT NOT NULL REFERENCES repositories (repository_id),
+    path          TEXT NOT NULL,
+    branch        TEXT NOT NULL,
+    title         TEXT,
+    setup         TEXT, -- JSON
+    created_seq   INTEGER NOT NULL,
+    removed       INTEGER NOT NULL
   ) STRICT`;
   yield* sql`CREATE UNIQUE INDEX worktrees_path ON worktrees (path) WHERE removed = 0`;
 
+  yield* sql`CREATE TABLE projects (
+    project_id     TEXT PRIMARY KEY,
+    name           TEXT NOT NULL,
+    goal           TEXT NOT NULL,
+    instructions   TEXT NOT NULL,
+    brief_version  INTEGER NOT NULL,
+    repository_ids TEXT NOT NULL, -- JSON
+    folder         TEXT NOT NULL UNIQUE,
+    lead_id        TEXT NOT NULL,
+    settings       TEXT NOT NULL, -- JSON
+    paused         TEXT,
+    threads        TEXT NOT NULL, -- JSON
+    timers         TEXT NOT NULL, -- JSON
+    suggestions    TEXT NOT NULL, -- JSON
+    memos          TEXT NOT NULL, -- JSON, without their texts
+    patrol         TEXT NOT NULL, -- JSON
+    created_seq    INTEGER NOT NULL
+  ) STRICT`;
+
   yield* sql`CREATE TABLE threads (
     thread_id           TEXT PRIMARY KEY,
-    repository_id          TEXT NOT NULL REFERENCES repositories (repository_id),
+    repository_id       TEXT REFERENCES repositories (repository_id), -- null for the lead of a project
     worktree_id         TEXT REFERENCES worktrees (worktree_id),
     title               TEXT,
     provider            TEXT NOT NULL,
@@ -57,7 +76,8 @@ const initial = Effect.gen(function* () {
     delegated_by        TEXT,
     delegates           TEXT NOT NULL, -- JSON
     context             TEXT, -- JSON
-    usage_stop          TEXT -- JSON
+    usage_stop          TEXT, -- JSON
+    project             TEXT -- JSON
   ) STRICT`;
 
   // The files themselves are in AttachmentStore's folder. thread_id is null until a message that names the file is
@@ -88,7 +108,8 @@ const initial = Effect.gen(function* () {
     agent_permission_mode_seq TEXT NOT NULL  -- JSON
   ) STRICT`;
 
-  // thread_id is null for what outlives every thread: repositories, worktrees, settings, and that a thread was deleted.
+  // thread_id is null for what outlives every thread: repositories, worktrees, projects, settings, and that a thread was
+  // deleted.
   // Deferred, because a thread's row needs the seq of the event that started it.
   yield* sql`CREATE TABLE events (
     seq       INTEGER PRIMARY KEY AUTOINCREMENT,

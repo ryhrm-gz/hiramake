@@ -6,6 +6,7 @@ import { CurrentCaller } from "@hiramake/protocol/cli";
 import { ArtifactPreview, type Preview } from "../artifacts/ArtifactPreview";
 import { CliAccess, MCP_PATH } from "../cli/CliAccess";
 import { ArtifactStore } from "../store/ArtifactStore";
+import { ProjectToolsLive } from "./ProjectTools";
 
 /** Far more than a page needs that is written by hand, but too little for one with a library in it. */
 const MAX_HTML_CHARS = 1_000_000;
@@ -47,7 +48,7 @@ const ShowArtifact = Tool.make(SHOW_ARTIFACT, {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, false);
 
-const HiramakeTools = Toolkit.make(ShowArtifact);
+const ArtifactTools = Toolkit.make(ShowArtifact);
 
 /** Why the page can't be shown at all, before it is even drawn. */
 const refusal = (html: string): string | undefined => {
@@ -74,12 +75,12 @@ const answer = (id: string, preview: Exclude<Preview, { readonly _tag: "Stuck" }
     : `The page has problems:\n${preview.problems.map((problem) => `- ${problem}`).join("\n")}\n\n${picture} Correct them and call this again with the whole page. Only if they do no harm, use the line of this version:\n\n${line}`;
 };
 
-const HiramakeToolsLive = HiramakeTools.toLayer(
+const ArtifactToolsLive = ArtifactTools.toLayer(
   Effect.gen(function* () {
     const artifacts = yield* ArtifactStore;
     const previews = yield* ArtifactPreview;
-    return HiramakeTools.of({
-      [SHOW_ARTIFACT]: Effect.fn("HiramakeTools.show_artifact")(function* ({ html }) {
+    return ArtifactTools.of({
+      [SHOW_ARTIFACT]: Effect.fn("ArtifactTools.show_artifact")(function* ({ html }) {
         const caller = yield* CurrentCaller;
         if (caller._tag !== "Thread") {
           return yield* new ShowArtifactFailed({ message: "Only the agent of a thread has a reply to show a page in" });
@@ -118,8 +119,9 @@ const CallerOnly = HttpRouter.middleware<{ provides: CurrentCaller }>()(
 );
 
 /**
- * The tools that the server itself gives to every agent, over MCP. Here is only what `hrmk` can't do as well: a tool can
- * be allowed by its name, where a command in a shell has to be asked for, and its input needs no file.
+ * The tools that the server itself gives to agents, over MCP. Here is only what `hrmk` can't do as well: a tool can be
+ * allowed by its name, where a command in a shell has to be asked for, and its input needs no file. Those of a project
+ * are only there for its agents (`ProjectTools.ts`).
  */
 export const McpHttpLive = McpServer.layerHttp({
   name: MCP_SERVER_NAME,
@@ -128,12 +130,15 @@ export const McpHttpLive = McpServer.layerHttp({
   protocols: [McpProtocol.v2026_07_28, McpProtocol.v2025_11_25, McpProtocol.v2025_06_18, McpProtocol.v2025_03_26],
   allowSessionTermination: true,
   allowSubscriptions: false,
-  registrations: McpServer.toolkit(HiramakeTools, {
-    content: {
-      [SHOW_ARTIFACT]: ({ text, screenshot }) => [
-        ...(screenshot === undefined ? [] : [{ type: "image" as const, data: screenshot, mimeType: "image/jpeg" }]),
-        { type: "text" as const, text },
-      ],
-    },
-  }).pipe(Layer.provide(HiramakeToolsLive)),
+  registrations: Layer.mergeAll(
+    McpServer.toolkit(ArtifactTools, {
+      content: {
+        [SHOW_ARTIFACT]: ({ text, screenshot }) => [
+          ...(screenshot === undefined ? [] : [{ type: "image" as const, data: screenshot, mimeType: "image/jpeg" }]),
+          { type: "text" as const, text },
+        ],
+      },
+    }).pipe(Layer.provide(ArtifactToolsLive)),
+    ProjectToolsLive,
+  ),
 }).pipe(Layer.provide(CallerOnly.layer));

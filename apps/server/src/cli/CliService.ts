@@ -7,10 +7,14 @@ import {
   type GitAction,
   type ModelMention,
   normalizeCwd,
+  orderedProjects,
   orderedRepositories,
   parseTerminalMentions,
   type PendingApproval,
   placeAt,
+  projectOf,
+  type ProjectState,
+  projectThreadStatus,
   repositoryName,
   type RepositoryState,
   type ProviderKind,
@@ -27,6 +31,7 @@ import {
   type CliMessage,
   type CliModels,
   type CliProgress,
+  type CliProject,
   type CliRepository,
   type CliRequest,
   type CliStatus,
@@ -137,7 +142,9 @@ const isMessage = (event: AppEvent) => event._tag === "TurnStarted" || event._ta
 /** Whether the user points at the terminal in a message that they wrote themself, outside of what it quotes. */
 const pointsAtTerminal = (event: AppEvent, name: string): boolean =>
   isMessage(event) &&
-  [event.fromThread, event.fromApp, event.report, event.usage, event.gitAction].every((other) => other === undefined) &&
+  [event.fromThread, event.fromApp, event.report, event.usage, event.gitAction, event.project].every(
+    (other) => other === undefined,
+  ) &&
   parseTerminalMentions(unquotedText(event.text)).includes(name);
 
 const failed = (message: string) => new CommandFailed({ message });
@@ -149,15 +156,35 @@ const toRepository = (repository: RepositoryState): CliRepository => ({
   branch: repository.branch,
 });
 
-const repositoryNameOf = (workspace: WorkspaceState, { repositoryId, cwd }: ThreadState): string => {
-  const repository = workspace.repositories.get(repositoryId);
-  return repository === undefined ? cwd : repositoryName(repository);
+const repositoryNameOf = (workspace: WorkspaceState, { repositoryId }: ThreadState): string | null => {
+  const repository = workspace.repositories.get(repositoryId ?? "");
+  return repository === undefined ? null : repositoryName(repository);
+};
+
+const toProject = (workspace: WorkspaceState, project: ProjectState): CliProject => {
+  const nameOf = (repositoryId: string) => {
+    const repository = workspace.repositories.get(repositoryId);
+    return repository === undefined ? null : repositoryName(repository);
+  };
+  return {
+    name: project.name,
+    goal: project.goal,
+    paused: project.paused !== null,
+    repositories: project.repositoryIds.flatMap((id) => nameOf(id) ?? []),
+    lead: project.leadId,
+    threads: project.threads.flatMap((item) => {
+      const status = projectThreadStatus(workspace, project, item);
+      const { threadId, title, repositoryId } = item;
+      return status === null ? [] : [{ id: threadId, title, status, repository: nameOf(repositoryId) }];
+    }),
+  };
 };
 
 const toThread = (workspace: WorkspaceState, thread: ThreadState): CliThread => ({
   id: thread.threadId,
   title: thread.title,
   repository: repositoryNameOf(workspace, thread),
+  project: projectOf(workspace, thread)?.name ?? null,
   provider: thread.provider,
   model: thread.model,
   status: thread.pendingApprovals.length > 0 ? "waiting" : thread.status,
@@ -262,6 +289,7 @@ export class CliService extends Context.Service<
     status(caller: Caller): Effect.Effect<CliStatus, CommandFailed>;
     readonly listRepositories: Effect.Effect<ReadonlyArray<CliRepository>>;
     addRepository(caller: Caller, path: string): Effect.Effect<CliRepository, CommandFailed>;
+    readonly listProjects: Effect.Effect<ReadonlyArray<CliProject>>;
     readonly listModels: Effect.Effect<ReadonlyArray<CliModels>>;
     listWorktrees(caller: Caller, repository?: string): Effect.Effect<ReadonlyArray<CliWorktree>, CommandFailed>;
     createWorktree(
@@ -402,12 +430,16 @@ export class CliService extends Context.Service<
 
       /**
        * What the thread's agent works on: the last message to it, and what came after that. A delegate's report only has it
-       * go on, and so does what the server says of the user's plan.
+       * go on, and so does what the server says of the user's plan or that a project goes on.
        */
       const sinceMessage = (threadId: string) =>
         Effect.map(store.threadEvents(threadId, 0), (events) => {
           const start = events.findLastIndex(
-            ({ event }) => isMessage(event) && event.report === undefined && event.usage === undefined,
+            ({ event }) =>
+              isMessage(event) &&
+              event.report === undefined &&
+              event.usage === undefined &&
+              event.project?._tag !== "Resumed",
           );
           return events.slice(Math.max(start, 0)).map(({ event }) => event);
         });
@@ -421,6 +453,11 @@ export class CliService extends Context.Service<
       const askedByUser = Effect.fnUntraced(function* (caller: Caller) {
         if (caller._tag !== "Thread") return null;
         const thread = yield* findThread(yield* store.workspace, caller.threadId);
+        if (thread.project?.role === "lead") {
+          return yield* failed(
+            "You lead a project, where this is not done with `hrmk`. Use the tools of the `hiramake` MCP server, such as `propose_threads` and `message_thread`. Where the project stops to save some of the user's plan is in its settings, which only the user changes",
+          );
+        }
         const other = yield* askedBy(caller.threadId);
         if (other === null) return thread;
         return yield* failed(
@@ -556,7 +593,7 @@ export class CliService extends Context.Service<
             : [yield* findRepository(workspace, caller, named)];
         const repositoryIds = new Set(listed.map(({ repositoryId }) => repositoryId));
         return [...workspace.threads.values()]
-          .filter((thread) => repositoryIds.has(thread.repositoryId))
+          .filter(({ repositoryId }) => repositoryId !== null && repositoryIds.has(repositoryId))
           .sort((a, b) => b.createdSeq - a.createdSeq)
           .map((thread) => toThread(workspace, thread));
       });
@@ -778,7 +815,8 @@ export class CliService extends Context.Service<
           switch (event._tag) {
             case "TurnStarted":
             case "TurnSteered":
-              if (event.usage !== undefined) return [];
+              // Of these only the request is in anyone's words.
+              if (event.usage !== undefined || (event.project !== undefined && event.project._tag !== "Request")) return [];
               return [
                 {
                   from: "user",
@@ -956,6 +994,9 @@ export class CliService extends Context.Service<
         answerQuestion,
         answerApproval,
         listRepositories: Effect.map(store.workspace, (workspace) => orderedRepositories(workspace).map(toRepository)),
+        listProjects: Effect.map(store.workspace, (workspace) =>
+          orderedProjects(workspace).map((project) => toProject(workspace, project)),
+        ),
         listWorktrees,
         createWorktree,
         discardWorktree,

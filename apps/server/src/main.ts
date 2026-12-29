@@ -28,6 +28,10 @@ import { MainWorktreeSync } from "./git/MainWorktreeSync";
 import { PullRequestService } from "./git/PullRequestService";
 import { HttpLive } from "./http/Http";
 import { readStart, reportReady } from "./ManagedStart";
+import { ProjectAgents } from "./projects/ProjectAgents";
+import { ProjectMemos } from "./projects/ProjectMemos";
+import { ProjectRunner } from "./projects/ProjectRunner";
+import { ProjectService } from "./projects/ProjectService";
 import { RepositoryService } from "./repositories/RepositoryService";
 import { AgentCliService } from "./providers/AgentCliService";
 import { OngoingNaming } from "./providers/OngoingNaming";
@@ -72,9 +76,15 @@ const isDevelopment = webUrl !== undefined;
 delete process.env.CLAUDE_CODE_ENTRYPOINT;
 mkdirSync(stateDir, { recursive: true });
 
+/** What the agents and the user do with projects, and the server by itself. */
+const ProjectsLive = Layer.mergeAll(
+  ProjectService.layer({ folders: join(stateDir, "projects") }),
+  ProjectAgents.layer,
+).pipe(Layer.provideMerge(ProjectRunner.layer), Layer.provideMerge(ProjectMemos.layer));
+
 const ServicesLive = Layer.mergeAll(
   BranchNamingLive,
-  CliService.layer.pipe(Layer.provideMerge(GitActionService.layer)),
+  Layer.mergeAll(CliService.layer, ProjectsLive).pipe(Layer.provideMerge(GitActionService.layer)),
   McpConnections.layer({
     stateDir,
     isDefaultStateDir: process.env.HIRAMAKE_HOME === undefined,

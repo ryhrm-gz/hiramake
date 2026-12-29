@@ -20,6 +20,10 @@ import { MainWorktreeSync } from "../src/git/MainWorktreeSync";
 import { PullRequestService } from "../src/git/PullRequestService";
 import { EventStreams } from "../src/http/EventStreams";
 import { HttpLive } from "../src/http/Http";
+import { ProjectAgents } from "../src/projects/ProjectAgents";
+import { ProjectMemos } from "../src/projects/ProjectMemos";
+import { ProjectRunner } from "../src/projects/ProjectRunner";
+import { ProjectService } from "../src/projects/ProjectService";
 import { RepositoryService } from "../src/repositories/RepositoryService";
 import { AgentCliService } from "../src/providers/AgentCliService";
 import { OngoingNaming } from "../src/providers/OngoingNaming";
@@ -81,6 +85,16 @@ const mcpConnections = (options: Partial<McpConnectionsOptions> = {}) =>
     }).pipe(Effect.orDie),
   );
 
+const projects = Layer.unwrap(
+  Effect.gen(function* () {
+    const folders = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({ prefix: "hiramake-projects-" });
+    return Layer.mergeAll(ProjectService.layer({ folders }), ProjectAgents.layer).pipe(
+      Layer.provideMerge(ProjectRunner.layer),
+      Layer.provideMerge(ProjectMemos.layer),
+    );
+  }).pipe(Effect.orDie),
+);
+
 /** Every service of the server, on an empty database. */
 export const testServices = (options: TestServices = {}) =>
   Layer.mergeAll(
@@ -91,7 +105,7 @@ export const testServices = (options: TestServices = {}) =>
     Layer.provideMerge(PullRequestService.layer),
     Layer.provideMerge(Layer.mergeAll(MainWorktreeSync.layer, OngoingNaming.layer)),
     Layer.provide(GitHub.layer.pipe(Layer.provide(Layer.succeed(GitHubCommand, options.gh ?? "hiramake-test-no-gh")))),
-    (services) => Layer.provideMerge(CliService.layer, services),
+    (services) => Layer.provideMerge(Layer.mergeAll(CliService.layer, projects), services),
     (services) => Layer.provideMerge(ResourceMonitor.layer({ appPid: process.pid }), services),
     Layer.provideMerge(UsageStops.layer),
     Layer.provideMerge(

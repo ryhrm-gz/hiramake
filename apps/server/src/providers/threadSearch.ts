@@ -12,9 +12,9 @@ export interface ThreadSearch {
   readonly writable?: boolean | undefined;
 }
 
-/** Where the thread runs or ran; undefined once its repository was removed. */
+/** Where the thread runs or ran; undefined once its repository was removed, and for the lead of a project. */
 const placeOf = (workspace: WorkspaceState, { repositoryId, worktreeId }: ThreadState) => {
-  const repository = workspace.repositories.get(repositoryId);
+  const repository = workspace.repositories.get(repositoryId ?? "");
   if (repository === undefined || repository.removed) return undefined;
   const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
   return {

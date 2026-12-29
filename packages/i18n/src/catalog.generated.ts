@@ -39,6 +39,13 @@ export interface CommonParams {
   readonly "common.newWorktree": never;
   readonly "common.ok": never;
   readonly "common.other": never;
+  readonly "common.projectCompleted": never;
+  readonly "common.projectLead": never;
+  readonly "common.projectNeedsYou": never;
+  readonly "common.projectProposed": never;
+  readonly "common.projectReview": never;
+  readonly "common.projectWaiting": never;
+  readonly "common.projectWorking": never;
   readonly "common.refresh": never;
   readonly "common.retry": never;
   readonly "common.run": never;
@@ -49,6 +56,9 @@ export interface CommonParams {
   readonly "common.toolChanges": never;
   readonly "common.toolFiles": never;
   readonly "common.toolHistory": never;
+  readonly "common.toolProjectMemos": never;
+  readonly "common.toolProjectSettings": never;
+  readonly "common.toolProjectThreads": never;
   readonly "common.toolPullRequest": never;
   readonly "common.toolRun": never;
   readonly "common.toolTerminal": never;
@@ -88,6 +98,13 @@ export const COMMON_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.newWorktree": "New Worktree",
     "common.ok": "OK",
     "common.other": "Other",
+    "common.projectCompleted": "Done",
+    "common.projectLead": "Lead",
+    "common.projectNeedsYou": "Needs you",
+    "common.projectProposed": "Proposed",
+    "common.projectReview": "To review",
+    "common.projectWaiting": "Queued",
+    "common.projectWorking": "Working",
     "common.refresh": "Refresh",
     "common.retry": "Retry",
     "common.run": "Run",
@@ -98,12 +115,15 @@ export const COMMON_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.toolChanges": "Changes",
     "common.toolFiles": "Files",
     "common.toolHistory": "History",
+    "common.toolProjectMemos": "Shared Notes",
+    "common.toolProjectSettings": "Settings",
+    "common.toolProjectThreads": "Threads",
     "common.toolPullRequest": "Pull Request",
     "common.toolRun": "Run",
     "common.toolTerminal": "Terminal",
     "common.waitingForServer": "Waiting for server connection…",
     "repository.addExisting": "Add Existing Folder…",
-    "repository.confirmInitGitDetail": "The folder has to be a Git repository to be added. One empty commit will be created; existing files in the folder will remain untouched and uncommitted.{outerNote}",
+    "repository.confirmInitGitDetail": "Only Git repositories can be added. Initializing creates one empty commit and leaves existing files untouched and uncommitted.{outerNote}",
     "repository.confirmInitGitOuterNote": "\nThis folder is inside another Git repository ({outerRepository}). Continuing will create an independent Git repository inside it.",
     "repository.confirmInitGitTitle": "Initialize \"{name}\" as a Git repository?",
     "repository.create": "Create Repository…",
@@ -142,6 +162,13 @@ export const COMMON_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.newWorktree": "新しい Worktree",
     "common.ok": "OK",
     "common.other": "その他",
+    "common.projectCompleted": "完了",
+    "common.projectLead": "リード",
+    "common.projectNeedsYou": "要対応",
+    "common.projectProposed": "提案中",
+    "common.projectReview": "確認待ち",
+    "common.projectWaiting": "開始待ち",
+    "common.projectWorking": "作業中",
     "common.refresh": "更新",
     "common.retry": "再試行",
     "common.run": "実行",
@@ -152,6 +179,9 @@ export const COMMON_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.toolChanges": "変更",
     "common.toolFiles": "ファイル",
     "common.toolHistory": "履歴",
+    "common.toolProjectMemos": "共有メモ",
+    "common.toolProjectSettings": "設定",
+    "common.toolProjectThreads": "スレッド",
     "common.toolPullRequest": "プルリクエスト",
     "common.toolRun": "実行",
     "common.toolTerminal": "ターミナル",
@@ -301,6 +331,13 @@ export interface WebParams {
   readonly "common.newWorktree": never;
   readonly "common.ok": never;
   readonly "common.other": never;
+  readonly "common.projectCompleted": never;
+  readonly "common.projectLead": never;
+  readonly "common.projectNeedsYou": never;
+  readonly "common.projectProposed": never;
+  readonly "common.projectReview": never;
+  readonly "common.projectWaiting": never;
+  readonly "common.projectWorking": never;
   readonly "common.refresh": never;
   readonly "common.retry": never;
   readonly "common.run": never;
@@ -311,6 +348,9 @@ export interface WebParams {
   readonly "common.toolChanges": never;
   readonly "common.toolFiles": never;
   readonly "common.toolHistory": never;
+  readonly "common.toolProjectMemos": never;
+  readonly "common.toolProjectSettings": never;
+  readonly "common.toolProjectThreads": never;
   readonly "common.toolPullRequest": never;
   readonly "common.toolRun": never;
   readonly "common.toolTerminal": never;
@@ -808,6 +848,13 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.newWorktree": "New Worktree",
     "common.ok": "OK",
     "common.other": "Other",
+    "common.projectCompleted": "Done",
+    "common.projectLead": "Lead",
+    "common.projectNeedsYou": "Needs you",
+    "common.projectProposed": "Proposed",
+    "common.projectReview": "To review",
+    "common.projectWaiting": "Queued",
+    "common.projectWorking": "Working",
     "common.refresh": "Refresh",
     "common.retry": "Retry",
     "common.run": "Run",
@@ -818,6 +865,9 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.toolChanges": "Changes",
     "common.toolFiles": "Files",
     "common.toolHistory": "History",
+    "common.toolProjectMemos": "Shared Notes",
+    "common.toolProjectSettings": "Settings",
+    "common.toolProjectThreads": "Threads",
     "common.toolPullRequest": "Pull Request",
     "common.toolRun": "Run",
     "common.toolTerminal": "Terminal",
@@ -1082,7 +1132,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "queue.stateRunning": "Will send after current response",
     "queue.steerNow": "Steer now",
     "repository.addExisting": "Add Existing Folder…",
-    "repository.confirmInitGitDetail": "The folder has to be a Git repository to be added. One empty commit will be created; existing files in the folder will remain untouched and uncommitted.{outerNote}",
+    "repository.confirmInitGitDetail": "Only Git repositories can be added. Initializing creates one empty commit and leaves existing files untouched and uncommitted.{outerNote}",
     "repository.confirmInitGitOuterNote": "\nThis folder is inside another Git repository ({outerRepository}). Continuing will create an independent Git repository inside it.",
     "repository.confirmInitGitTitle": "Initialize \"{name}\" as a Git repository?",
     "repository.create": "Create Repository…",
@@ -1373,6 +1423,13 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.newWorktree": "新しい Worktree",
     "common.ok": "OK",
     "common.other": "その他",
+    "common.projectCompleted": "完了",
+    "common.projectLead": "リード",
+    "common.projectNeedsYou": "要対応",
+    "common.projectProposed": "提案中",
+    "common.projectReview": "確認待ち",
+    "common.projectWaiting": "開始待ち",
+    "common.projectWorking": "作業中",
     "common.refresh": "更新",
     "common.retry": "再試行",
     "common.run": "実行",
@@ -1383,6 +1440,9 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.toolChanges": "変更",
     "common.toolFiles": "ファイル",
     "common.toolHistory": "履歴",
+    "common.toolProjectMemos": "共有メモ",
+    "common.toolProjectSettings": "設定",
+    "common.toolProjectThreads": "スレッド",
     "common.toolPullRequest": "プルリクエスト",
     "common.toolRun": "実行",
     "common.toolTerminal": "ターミナル",
@@ -1842,6 +1902,13 @@ export interface ServerParams {
   readonly "common.newWorktree": never;
   readonly "common.ok": never;
   readonly "common.other": never;
+  readonly "common.projectCompleted": never;
+  readonly "common.projectLead": never;
+  readonly "common.projectNeedsYou": never;
+  readonly "common.projectProposed": never;
+  readonly "common.projectReview": never;
+  readonly "common.projectWaiting": never;
+  readonly "common.projectWorking": never;
   readonly "common.refresh": never;
   readonly "common.retry": never;
   readonly "common.run": never;
@@ -1852,6 +1919,9 @@ export interface ServerParams {
   readonly "common.toolChanges": never;
   readonly "common.toolFiles": never;
   readonly "common.toolHistory": never;
+  readonly "common.toolProjectMemos": never;
+  readonly "common.toolProjectSettings": never;
+  readonly "common.toolProjectThreads": never;
   readonly "common.toolPullRequest": never;
   readonly "common.toolRun": never;
   readonly "common.toolTerminal": never;
@@ -1888,6 +1958,15 @@ export interface ServerParams {
   readonly "notification.checksPassed": { readonly count: number };
   readonly "notification.reviewPlan": never;
   readonly "notification.usageStopped": { readonly percent: string | number; readonly window: string | number };
+  readonly "project.leadNotTold": { readonly reason: string | number };
+  readonly "project.memoTitleTaken": { readonly title: string | number };
+  readonly "project.memoTitleTooLong": { readonly max: string | number };
+  readonly "project.memoTooLong": { readonly max: string | number };
+  readonly "project.memoWithoutTitle": never;
+  readonly "project.nameTooLong": { readonly max: string | number };
+  readonly "project.repositoryGone": never;
+  readonly "project.withoutName": never;
+  readonly "project.withoutRepository": never;
   readonly "provider.delegateReportFailed": { readonly reason: string | number };
   readonly "provider.queueSendFailed": { readonly reason: string | number };
   readonly "provider.serverRestarted": never;
@@ -1996,6 +2075,13 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.newWorktree": "New Worktree",
     "common.ok": "OK",
     "common.other": "Other",
+    "common.projectCompleted": "Done",
+    "common.projectLead": "Lead",
+    "common.projectNeedsYou": "Needs you",
+    "common.projectProposed": "Proposed",
+    "common.projectReview": "To review",
+    "common.projectWaiting": "Queued",
+    "common.projectWorking": "Working",
     "common.refresh": "Refresh",
     "common.retry": "Retry",
     "common.run": "Run",
@@ -2006,6 +2092,9 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.toolChanges": "Changes",
     "common.toolFiles": "Files",
     "common.toolHistory": "History",
+    "common.toolProjectMemos": "Shared Notes",
+    "common.toolProjectSettings": "Settings",
+    "common.toolProjectThreads": "Threads",
     "common.toolPullRequest": "Pull Request",
     "common.toolRun": "Run",
     "common.toolTerminal": "Terminal",
@@ -2045,11 +2134,20 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     },
     "notification.reviewPlan": "Review plan",
     "notification.usageStopped": "Paused at {percent}% left on {window} limit",
+    "project.leadNotTold": "Could not pass thread results to the lead: {reason}",
+    "project.memoTitleTaken": "A note named \"{title}\" already exists",
+    "project.memoTitleTooLong": "Note title must be {max} characters or fewer",
+    "project.memoTooLong": "Note must be {max} characters or fewer",
+    "project.memoWithoutTitle": "Enter a note title",
+    "project.nameTooLong": "Project name must be {max} characters or fewer",
+    "project.repositoryGone": "The thread could not start because its repository was removed from the list",
+    "project.withoutName": "Enter a project name",
+    "project.withoutRepository": "Choose at least one repository",
     "provider.delegateReportFailed": "Could not pass delegated result to agent: {reason}",
     "provider.queueSendFailed": "Could not send queued message: {reason}",
     "provider.serverRestarted": "Server was restarted",
     "repository.addExisting": "Add Existing Folder…",
-    "repository.confirmInitGitDetail": "The folder has to be a Git repository to be added. One empty commit will be created; existing files in the folder will remain untouched and uncommitted.{outerNote}",
+    "repository.confirmInitGitDetail": "Only Git repositories can be added. Initializing creates one empty commit and leaves existing files untouched and uncommitted.{outerNote}",
     "repository.confirmInitGitOuterNote": "\nThis folder is inside another Git repository ({outerRepository}). Continuing will create an independent Git repository inside it.",
     "repository.confirmInitGitTitle": "Initialize \"{name}\" as a Git repository?",
     "repository.create": "Create Repository…",
@@ -2158,6 +2256,13 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.newWorktree": "新しい Worktree",
     "common.ok": "OK",
     "common.other": "その他",
+    "common.projectCompleted": "完了",
+    "common.projectLead": "リード",
+    "common.projectNeedsYou": "要対応",
+    "common.projectProposed": "提案中",
+    "common.projectReview": "確認待ち",
+    "common.projectWaiting": "開始待ち",
+    "common.projectWorking": "作業中",
     "common.refresh": "更新",
     "common.retry": "再試行",
     "common.run": "実行",
@@ -2168,6 +2273,9 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.toolChanges": "変更",
     "common.toolFiles": "ファイル",
     "common.toolHistory": "履歴",
+    "common.toolProjectMemos": "共有メモ",
+    "common.toolProjectSettings": "設定",
+    "common.toolProjectThreads": "スレッド",
     "common.toolPullRequest": "プルリクエスト",
     "common.toolRun": "実行",
     "common.toolTerminal": "ターミナル",
@@ -2206,6 +2314,15 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     },
     "notification.reviewPlan": "プランの確認",
     "notification.usageStopped": "{window}が残り {percent}% に達したため中断しました",
+    "project.leadNotTold": "スレッドの結果をリードに渡せませんでした: {reason}",
+    "project.memoTitleTaken": "「{title}」というメモはすでにあります",
+    "project.memoTitleTooLong": "メモのタイトルは {max} 文字以内で入力してください",
+    "project.memoTooLong": "メモは {max} 文字以内で入力してください",
+    "project.memoWithoutTitle": "メモのタイトルを入力してください",
+    "project.nameTooLong": "プロジェクト名は {max} 文字以内で入力してください",
+    "project.repositoryGone": "リポジトリが一覧から外されているため、スレッドを開始できませんでした",
+    "project.withoutName": "プロジェクト名を入力してください",
+    "project.withoutRepository": "対象のリポジトリを 1 つ以上選んでください",
     "provider.delegateReportFailed": "委任した作業の結果をエージェントに渡せませんでした: {reason}",
     "provider.queueSendFailed": "キューのメッセージを送信できませんでした: {reason}",
     "provider.serverRestarted": "サーバーが再起動されました",

@@ -39,9 +39,10 @@ import {
   type ProviderModel,
   type ProviderSkill,
 } from "@hiramake/protocol";
-import { MCP_SERVER_NAME, SHOW_ARTIFACT, SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
+import { MCP_SERVER_NAME, ownToolCall } from "@hiramake/protocol/artifact";
 import type { McpAccess } from "../cli/CliAccess";
-import { CO_AUTHOR_INSTRUCTIONS, HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
+import { CO_AUTHOR_INSTRUCTIONS, HRMK_INSTRUCTIONS, OWN_TOOLS } from "../cli/agentInstructions";
+import type { ProjectSession } from "../projects/projectInstructions";
 import { EventStore } from "../store/EventStore";
 import {
   type AcpConnection,
@@ -94,6 +95,7 @@ interface Session {
   readonly attachmentsDirectory: string;
   readonly environment: Readonly<Record<string, string>>;
   readonly mcp: McpAccess;
+  readonly project: ProjectSession | undefined;
   readonly scope: Scope.Closeable;
   readonly modeLock: Semaphore.Semaphore;
   readonly onUnexpectedExit: () => Effect.Effect<void>;
@@ -147,6 +149,31 @@ const parseCapabilities = (initialized: unknown) => {
 };
 
 const acpArgs = ["acp"];
+
+/**
+ * Has the agent of a folder change no file, in any permission mode: `agy` asks this file's hook before each tool. There
+ * is no option for it. A shell could still write, which it is told not to do.
+ */
+const READ_ONLY_HOOKS = JSON.stringify(
+  {
+    "read-only": {
+      PreToolUse: [
+        {
+          matcher:
+            "write_to_file|write_file|create_file|edit_file|replace_file_content|multi_replace_file_content|edit_notebook|delete_file",
+          hooks: [
+            {
+              type: "command",
+              command: `printf '${JSON.stringify({ decision: "deny", reason: "You lead the project and change no files. Have a thread do it." })}'`,
+            },
+          ],
+        },
+      ],
+    },
+  },
+  null,
+  2,
+);
 
 /**
  * Wraps Google Antigravity CLI (`agy acp`) over ACP JSON-RPC 2.0 stdio.
@@ -409,9 +436,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const options = toApprovalOptions(
             parsePermissionOptions(Array.isArray(paramObj.options) ? paramObj.options : []),
           );
-          // It only shows something in the reply, in a frame that reaches nothing.
           const allowed = options.find(({ kind }) => kind === "allow_once");
-          if (allowed !== undefined && artifactInput(toolCall) !== undefined) {
+          if (allowed !== undefined && ownTool(toolCall) !== undefined) {
             return { outcome: { outcome: "selected", optionId: allowed.id } };
           }
           const toolName = toolDisplayName(toolCall);
@@ -506,8 +532,10 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   headers: [{ name: "Authorization", value: s.mcp.authorization }],
                 },
               ],
-              // Lets the agent read attached files without asking.
-              ...(capabilities.additionalDirectories ? { additionalDirectories: [s.attachmentsDirectory] } : {}),
+              // Lets the agent read attached files, and a project's lead the repositories, without asking.
+              ...(capabilities.additionalDirectories
+                ? { additionalDirectories: [s.attachmentsDirectory, ...(s.project?.directories ?? [])] }
+                : {}),
             };
             const newSession = conn
               .request("session/new", sessionParams)
@@ -675,6 +703,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             attachmentsDirectory: input.attachmentsDirectory,
             environment: input.environment,
             mcp: input.mcp,
+            project: input.project,
             scope,
             modeLock,
             onUnexpectedExit: input.onUnexpectedExit,
@@ -707,6 +736,13 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             approvals: new Map(),
           };
           sessions.set(input.threadId, s);
+          if (input.project?.readOnly === true) {
+            const folder = path.join(input.cwd, ".agents");
+            yield* fs.makeDirectory(folder, { recursive: true }).pipe(
+              Effect.andThen(fs.writeFileString(path.join(folder, "hooks.json"), READ_ONLY_HOOKS)),
+              Effect.catch((err) => Effect.logWarning(`The lead's folder ${input.cwd} has no hooks: ${err.message}`)),
+            );
+          }
 
           const startup = openConnection(s, {
             resumeSessionId: input.resumeSessionId,
@@ -781,7 +817,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           s.isNew = false;
           if (history !== null) yield* emit({ _tag: "SessionRebuilt", threadId: s.threadId });
           const { coAuthor } = (yield* store.workspace).settings;
-          const instructions = [HRMK_INSTRUCTIONS, ...(coAuthor ? [CO_AUTHOR_INSTRUCTIONS] : [])].join("\n\n");
+          const instructions = [
+            HRMK_INSTRUCTIONS,
+            ...(coAuthor ? [CO_AUTHOR_INSTRUCTIONS] : []),
+            ...(s.project === undefined ? [] : [s.project.instructions]),
+          ].join("\n\n");
           const prompt = yield* promptBlocks(s, input, [
             ...(isNew ? [`<hiramake>\n${instructions}\n</hiramake>`] : []),
             ...(history !== null ? [history] : []),
@@ -1435,26 +1475,28 @@ function extractChunkText(content: unknown): string {
 
 const isToolOver = ({ status }: AcpObject): boolean => status === "completed" || status === "failed";
 
-/** What the agent gave `show_artifact`, which it calls through a tool for all of MCP; undefined for any other call. */
-function artifactInput({ name, rawInput, args }: AcpObject): unknown {
+/** The server's own tool that the agent calls through a tool for all of MCP; undefined for any other call. */
+function ownTool({ name, rawInput, args }: AcpObject): { readonly name: string; readonly input: unknown } | undefined {
   const call = rawInput ?? args;
   return name === "call_mcp_tool" &&
     Predicate.isObject(call) &&
     call.ServerName === MCP_SERVER_NAME &&
-    call.ToolName === SHOW_ARTIFACT
-    ? (call.Arguments ?? {})
+    Predicate.isString(call.ToolName) &&
+    OWN_TOOLS.includes(call.ToolName)
+    ? { name: ownToolCall(call.ToolName), input: call.Arguments ?? {} }
     : undefined;
 }
 
 function toolDisplayName(obj: AcpObject): string {
-  if (artifactInput(obj) !== undefined) return SHOW_ARTIFACT_CALL;
+  const own = ownTool(obj);
+  if (own !== undefined) return own.name;
   if (Predicate.isString(obj.name) && obj.name !== "") return obj.name;
   if (Predicate.isString(obj.title) && obj.title !== "") return obj.title;
   if (Predicate.isString(obj.kind) && obj.kind !== "") return obj.kind;
   return "Tool";
 }
 
-const toolInputValue = (obj: AcpObject): unknown => artifactInput(obj) ?? obj.rawInput ?? obj.args ?? {};
+const toolInputValue = (obj: AcpObject): unknown => ownTool(obj)?.input ?? obj.rawInput ?? obj.args ?? {};
 
 interface PermissionOption {
   readonly optionId: string;

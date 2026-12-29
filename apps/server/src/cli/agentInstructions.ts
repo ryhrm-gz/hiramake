@@ -1,3 +1,4 @@
+import { LEAD_TOOLS, MEMBER_TOOLS, MEMO_TOOLS } from "@hiramake/protocol";
 import { MCP_SERVER_NAME, SHOW_ARTIFACT } from "@hiramake/protocol/artifact";
 
 /**
@@ -12,6 +13,12 @@ export const HRMK_INSTRUCTIONS = `You are running in hiramake, an app that runs 
 - For a new worktree use \`hrmk\`, not \`git worktree\`: the app only shows and sets up those it created.
 - To look is always fine: \`hrmk status\`, \`hrmk repo list\`, \`hrmk worktree list\`, \`hrmk thread list\`, \`hrmk thread read\`, \`hrmk usage\`.
 - When the user is better served by seeing something than by reading about it, such as a chart, a diagram or a mockup, show it in your reply with the \`${SHOW_ARTIFACT}\` tool of the \`${MCP_SERVER_NAME}\` MCP server.`;
+
+/**
+ * The server's own tools, which run without being asked for: a page only shows something in the reply, in a frame that
+ * reaches nothing, and what the tools of a project may do is the server's to decide (`ProjectAgents`).
+ */
+export const OWN_TOOLS: ReadonlyArray<string> = [SHOW_ARTIFACT, ...LEAD_TOOLS, ...MEMBER_TOOLS, ...MEMO_TOOLS];
 
 /** The trailer of the commits an agent makes, in place of one that names the agent. */
 export const CO_AUTHOR = "Co-Authored-By: hiramake <noreply@hiramake.com>";

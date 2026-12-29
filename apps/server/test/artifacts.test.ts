@@ -7,6 +7,7 @@ import { HttpApiClient } from "effect/http-api";
 import { Api } from "@hiramake/protocol";
 import { CLI_ENV } from "@hiramake/protocol/cli";
 import { CliAccess, MCP_PATH } from "../src/cli/CliAccess";
+import { connect } from "./mcp";
 import { testServer } from "./server";
 
 /** A Claude that says nothing, and keeps the options it was started with. */
@@ -20,42 +21,6 @@ const makeClaude = () => {
     return Object.assign(gen, { interrupt: async () => {}, close: () => void gen.return(undefined) });
   }) as unknown as typeof query;
   return { started, queryFn };
-};
-
-/** An MCP client as the agents have one: the answer to `method`, by the older protocol, which has sessions. */
-const connect = async (url: string, authorization: string) => {
-  let id = 0;
-  let session: Record<string, string> = {};
-  const post = async (body: object) => {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        Authorization: authorization,
-        Accept: "application/json, text/event-stream",
-        "Content-Type": "application/json",
-        ...session,
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", ...body }),
-    });
-    const sessionId = response.headers.get("mcp-session-id");
-    if (sessionId !== null) session = { "Mcp-Session-Id": sessionId };
-    const text = await response.text();
-    const json = text.startsWith("{") ? text : (/^data: (\{.*)$/m.exec(text)?.[1] ?? "null");
-    return { status: response.status, body: JSON.parse(json) };
-  };
-  const ask = (method: string, params: object = {}) => post({ id: ++id, method, params });
-  const initialized = await ask("initialize", {
-    protocolVersion: "2025-11-25",
-    capabilities: {},
-    clientInfo: { name: "test", version: "1" },
-  });
-  if (initialized.status === 200) await post({ method: "notifications/initialized" });
-  const show = async (html: string) => {
-    const { result } = (await ask("tools/call", { name: "show_artifact", arguments: { title: "Chart", html } })).body;
-    const contentOf = (type: string) => result.content.find((block: any) => block.type === type);
-    return { text: contentOf("text").text as string, image: contentOf("image"), isError: result.isError === true };
-  };
-  return { status: initialized.status, ask, show };
 };
 
 const idIn = (text: string) => /::artifact\{id="([^"]+)"\}/.exec(text)?.[1];
@@ -193,6 +158,6 @@ test("Claude has the tool from the start, and does not have to ask for it", () =
     const { url, authorization } = access.mcp(threadId);
     expect(client.started[0]).toMatchObject({
       mcpServers: { hiramake: { type: "http", url, headers: { Authorization: authorization }, alwaysLoad: true } },
-      allowedTools: ["mcp__hiramake__show_artifact"],
+      allowedTools: expect.arrayContaining(["mcp__hiramake__show_artifact"]),
     });
   }));

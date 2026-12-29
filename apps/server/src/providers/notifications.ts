@@ -6,6 +6,8 @@ import {
   type EventMessage,
   fromSnapshot,
   hasInitialBranch,
+  projectOf,
+  projectThreadOf,
   repositoryName,
   type ThreadNotice,
   type NotificationMessage,
@@ -24,7 +26,8 @@ interface State {
 
 /**
  * What the user should hear of, out of what `EventStore.stream` gives: the threads that wait for them, at first and
- * whenever these change, and a notice of each request, and of each turn that ends without the user having ended it.
+ * whenever these change, and a notice of each request, and of each turn that ends without the user having ended it. In a
+ * project it is the lead who tells them of the threads.
  */
 export const notifications = <E, R>(events: Stream.Stream<EventMessage, E, R>) =>
   events.pipe(Stream.mapAccum((): State => ({ workspace: emptyWorkspace, waiting: [], lastWords: new Map() }), follow));
@@ -57,26 +60,33 @@ const waitingThreads = (workspace: WorkspaceState): WaitingThreads["threads"] =>
     // More than one can wait in the same thread, with those that work for it.
     .filter(({ threadId }, i, all) => all.findIndex((other) => other.threadId === threadId) === i);
 
-/** Whether the thread's repository is still there for the user to open it in. */
-const isListed = (workspace: WorkspaceState, { repositoryId }: ThreadState): boolean =>
-  workspace.repositories.get(repositoryId)?.removed === false;
+/** Whether the thread's repository or project is still there for the user to open it in. */
+const isListed = (workspace: WorkspaceState, thread: ThreadState): boolean =>
+  projectOf(workspace, thread) !== undefined ||
+  workspace.repositories.get(thread.repositoryId ?? "")?.removed === false;
+
+/** Where the user finds the thread: in its project, or else in its worktree or the repository's own folder. */
+const placeOf = (workspace: WorkspaceState, thread: ThreadState): ReadonlyArray<string | null | undefined> => {
+  const { repositoryId, worktreeId } = thread;
+  const repository = workspace.repositories.get(repositoryId ?? "");
+  const name = repository === undefined ? null : repositoryName(repository);
+  const project = projectOf(workspace, thread);
+  // A lead's title is the project's name.
+  if (project !== undefined) return name === null ? [serverMessages()("common.projectLead")] : [project.name, name];
+  const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
+  if (worktree === undefined) return [name, repository?.branch];
+  return [name, hasInitialBranch(worktree) ? serverMessages()("common.newWorktree") : worktree.branch];
+};
 
 const named = (workspace: WorkspaceState, thread: ThreadState) => {
   // A delegate goes by the thread that it is shown in.
-  const { threadId, title, repositoryId, worktreeId } = workspace.threads.get(thread.delegatedBy ?? "") ?? thread;
-  const repository = workspace.repositories.get(repositoryId);
-  const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
-  const branch =
-    worktree === undefined
-      ? repository?.branch
-      : hasInitialBranch(worktree)
-        ? serverMessages()("common.newWorktree")
-        : worktree.branch;
-  const name = repository === undefined ? null : repositoryName(repository);
+  const shown = workspace.threads.get(thread.delegatedBy ?? "") ?? thread;
   return {
-    threadId,
-    title: (title ?? serverMessages()("common.newThread")).toWellFormed(),
-    place: [name, branch].filter((part) => part != null).join(" · "),
+    threadId: shown.threadId,
+    title: (shown.title ?? serverMessages()("common.newThread")).toWellFormed(),
+    place: placeOf(workspace, shown)
+      .filter((part) => part != null)
+      .join(" · "),
   };
 };
 
@@ -99,7 +109,9 @@ const nextLastWords = (lastWords: State["lastWords"], event: AppEvent): State["l
 };
 
 const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["lastWords"]): ThreadNotice | null => {
-  if (event._tag !== "ApprovalRequested" && event._tag !== "TurnCompleted") return null;
+  if (event._tag !== "ApprovalRequested" && event._tag !== "TurnCompleted" && event._tag !== "ProjectPatrolled") {
+    return null;
+  }
   const thread = workspace.threads.get(event.threadId);
   if (thread === undefined || !isListed(workspace, thread)) return null;
   const notice = (kind: ThreadNotice["kind"], text: string): ThreadNotice => ({
@@ -114,8 +126,9 @@ const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["
     const question = questionOf(event.input);
     return question === null ? notice("approval", requestText(event)) : notice("question", question);
   }
+  if (event._tag === "ProjectPatrolled") return event.report === null ? null : notice("completed", event.report);
   // The agent it works for hears of it, and the user of that one once nothing is under way for it any more.
-  if (thread.delegatedBy !== null) return null;
+  if (thread.delegatedBy !== null || goesToLead(workspace, thread)) return null;
   // Also when the server had to end its turn, which the user did not do.
   const reached = thread.usageStop?.reached;
   if (reached != null) {
@@ -132,6 +145,15 @@ const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["
     case "interrupted":
       return null;
   }
+};
+
+/**
+ * Whether the lead of the thread's project hears of the end of its turn, and tells the user what matters of it. So it is
+ * unless it was the user who wrote to the thread.
+ */
+const goesToLead = (workspace: WorkspaceState, thread: ThreadState): boolean => {
+  const item = projectThreadOf(workspace, thread);
+  return item !== undefined && (item.awaitedUntil !== null || item.fixes.some(({ count }) => count > 0));
 };
 
 const Questions = Schema.Struct({ questions: Schema.NonEmptyArray(Schema.Struct({ question: Schema.String })) });
