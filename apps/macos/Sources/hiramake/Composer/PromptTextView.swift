@@ -515,6 +515,8 @@ extension NSTextView {
 
 extension NSEvent {
   var heldKeys: ModifierFlags { modifierFlags.intersection([.command, .control, .option, .shift]) }
+
+  var isReturn: Bool { specialKey == .carriageReturn || specialKey == .enter }
 }
 
 /// `PromptTextView`, as high as its text until it scrolls.

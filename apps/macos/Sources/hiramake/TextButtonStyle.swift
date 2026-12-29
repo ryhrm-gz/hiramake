@@ -37,3 +37,16 @@ struct TextButtonStyle: ButtonStyle {
     }
   }
 }
+
+/// What such a button does, and the keys that do the same, which are taken where the text is typed.
+struct KeyedLabel: View {
+  let title: String
+  let keys: String
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Text(title)
+      Text(keys).fontWeight(.regular).opacity(0.6).accessibilityHidden(true)
+    }
+  }
+}

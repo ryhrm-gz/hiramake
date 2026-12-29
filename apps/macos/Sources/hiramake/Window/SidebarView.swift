@@ -706,40 +706,8 @@ private struct SidebarIconButton: View {
     Button(action: action) {
       icon.image(size: size).modifier(Pulsing(isOn: isPulsing))
     }
-    .buttonStyle(SidebarIconButtonStyle(isRound: isRound, isOpen: isOpen))
+    .buttonStyle(IconButtonStyle(isRound: isRound, isOpen: isOpen))
     .accessibilityLabel(label)
-  }
-}
-
-/// As `iconButtonClass` in the page.
-private struct SidebarIconButtonStyle: ButtonStyle {
-  let isRound: Bool
-  let isOpen: Bool
-
-  func makeBody(configuration: Configuration) -> some View {
-    Icon(configuration: configuration, isRound: isRound, isOpen: isOpen)
-  }
-
-  private struct Icon: View {
-    let configuration: Configuration
-    let isRound: Bool
-    let isOpen: Bool
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovered = false
-
-    var body: some View {
-      let isLit = (isHovered || isOpen) && isEnabled
-      configuration.label
-        .foregroundStyle(isLit ? Flexoki.tx : Flexoki.tx2)
-        .frame(width: 28, height: 28)
-        .background(isLit ? Flexoki.ui : .clear, in: .rect(cornerRadius: isRound ? 14 : 8))
-        .contentShape(.rect)
-        .opacity(isEnabled ? 1 : 0.45)
-        .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
-        .animation(.easeOut(duration: configuration.isPressed ? 0.08 : 0.15), value: configuration.isPressed)
-        .onHover { isHovered = $0 }
-    }
   }
 }
 

@@ -26,7 +26,7 @@ struct GhostPopupButton<Label: View>: View {
 }
 
 /// Only its label, with a ground while it is lit.
-private struct GhostButtonStyle: ButtonStyle {
+struct GhostButtonStyle: ButtonStyle {
   let isLit: Bool
   @Environment(\.isEnabled) private var isEnabled
 
