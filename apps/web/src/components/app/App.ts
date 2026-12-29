@@ -267,6 +267,10 @@ const AppDef = Html.component({
         },
         onEmit: {
           OpenedThread: ({ threadId }) => AppMessage.OpenedMentionedThread({ threadId }),
+          OpenedFile: ({ reference: { file, lines } }, id) => {
+            const path = worktreeOf(workspace, workspace.threads.get(id)!)?.path;
+            return path === undefined ? undefined : AppMessage.OpenedFile({ path, file, lines });
+          },
           Forwarded: (reply) => AppMessage.ForwardedReply(reply),
         },
       }),

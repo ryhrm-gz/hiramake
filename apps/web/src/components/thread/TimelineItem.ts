@@ -30,6 +30,7 @@ import {
 } from "../../state/Timeline";
 import { providerLabel } from "../../state/WorkspaceState";
 import { COMMENTABLE } from "../comment/lib/commentable";
+import { FileReference } from "../files/lib/fileReferences";
 import { AttachmentView } from "./AttachmentView";
 import { CopyMessageButton } from "./CopyMessageButton";
 import { DelegateLine, DelegateReportLine } from "./DelegateLine";
@@ -106,6 +107,7 @@ const TimelineItemMessage = UiSchema.TaggedEnum({
   ClickedSubagent: { toolUseId: Schema.String },
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
+  ClickedFile: { reference: FileReference },
   Forwarded: ForwardedReply.fields,
   ClickedRewind: {},
 });
@@ -116,6 +118,8 @@ export const TimelineItemEvents = UiSchema.TaggedEnum({
   OpenedDelegate: { threadId: Schema.String },
   /** One that a message names, or has a reply of. */
   OpenedThread: { threadId: Schema.String },
+  /** One that a reply names. */
+  OpenedFile: { reference: FileReference },
   Forwarded: ForwardedReply.fields,
   /** The thread is to go back to before the turn `turnId`, which began with the message `text`. */
   RequestedRewind: { turnId: Schema.String, text: Schema.String },
@@ -142,6 +146,8 @@ export const TimelineItemView = Html.component({
     threads: Schema.optional(Schema.Array(ThreadName)),
     /** The terminals that the item names. */
     terminals: Schema.optional(Schema.Array(TerminalName)),
+    /** The files that the item names. */
+    files: Schema.optional(Schema.Array(FileReference)),
     /** The thread that the item is in. Without one, a reply can't be forwarded. */
     threadId: Schema.optional(Schema.String),
     /** Whether the thread can go back to before the item, which is a message that began a turn. */
@@ -158,6 +164,7 @@ export const TimelineItemView = Html.component({
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineItemEvents.OpenedSubagent({ toolUseId })),
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedThread({ threadId })),
+    ClickedFile: ($, { reference }) => $.emit(TimelineItemEvents.OpenedFile({ reference })),
     Forwarded: ($, reply) => $.emit(TimelineItemEvents.Forwarded(reply)),
     ClickedRewind: ($) => {
       const { item } = $.props;
@@ -180,6 +187,7 @@ const TimelineEntry = (
     mentionable,
     threads = [],
     terminals = [],
+    files = [],
     threadId,
     rewindable,
   }: {
@@ -191,6 +199,7 @@ const TimelineEntry = (
     readonly mentionable: ReadonlyArray<ComposerAgent>;
     readonly threads?: ReadonlyArray<ThreadName> | undefined;
     readonly terminals?: ReadonlyArray<TerminalName> | undefined;
+    readonly files?: ReadonlyArray<FileReference> | undefined;
     readonly threadId?: string | undefined;
     readonly rewindable?: boolean | undefined;
   },
@@ -212,7 +221,7 @@ const TimelineEntry = (
     case "Thinking":
       return Thought(h, item, language);
     case "AssistantMessage":
-      return AssistantMessage(h, item, { provider, summary, threadId, language });
+      return AssistantMessage(h, item, { provider, files, summary, threadId, language });
     case "ToolCall":
       return isSubagentCall(item)
         ? SubagentLine(h, {
@@ -418,11 +427,13 @@ const AssistantMessage = (
   item: AssistantMessageItem,
   {
     provider,
+    files,
     summary,
     threadId,
     language,
   }: {
     readonly provider: ProviderKind;
+    readonly files: ReadonlyArray<FileReference>;
     readonly summary: TurnSummaryItem | undefined;
     readonly threadId: string | undefined;
     readonly language?: Language | undefined;
@@ -434,7 +445,11 @@ const AssistantMessage = (
       .attr("data-testid", "msg-role")
       .class("sr-only")
       .children(item.parentToolUseId !== null ? tr("thread.subagent") : providerLabel(provider)),
-    item.text !== "" && renderReply(h, item.text).attr(COMMENTABLE, ""),
+    item.text !== "" &&
+      renderReply(h, item.text, {
+        files,
+        onOpen: (reference) => TimelineItemMessage.ClickedFile({ reference }),
+      }).attr(COMMENTABLE, ""),
     item.streaming && h.div.class("mt-1.5 flex").children(RunningMark(h, tr("thread.streamingOutput"))),
     !item.streaming &&
       item.text !== "" &&

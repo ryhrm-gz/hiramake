@@ -93,7 +93,9 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
       mentionable: [],
       cwd: "/repo",
       activeTurnId: null,
-      steps: {}, shown: true,
+      steps: {},
+      files: [],
+      shown: true,
     });
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -383,5 +385,32 @@ test("TimelineList lets the thread go back only to a message that began a turn, 
     expect(rewindableOf(s, began.id)).toBe(false);
     s.props({ ...list, items });
     expect(rewindableOf(s, began.id)).toBe(false);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("a reply's files are buttons that open them, once the files of the folder are read", () => {
+  const reply = assistantMessage("`Git.ts:15-18` と `bun test` を見てください。");
+  const props = { threadId: "t1", provider: "claude", cwd: "/repo", activeTurnId: null, subagent: null, mentionable: [], shown: true } as const;
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ThreadTimeline, props);
+    s.loaded("items", [reply]);
+    const listed = () => childProps(s, TimelineList).files;
+    expect(listed()).toEqual([]);
+    s.loaded("files", ["src/git/Git.ts"]);
+    expect(listed()).toEqual(["src/git/Git.ts"]);
+    const reference = { text: "Git.ts:15-18", file: "src/git/Git.ts", lines: { from: 15, to: 18 } };
+    s.childEmit(TimelineList, "own", TimelineEvents.OpenedFile({ reference })).emitted(
+      TimelineEvents.OpenedFile({ reference }),
+    );
+
+    const items = yield* HtmlScene.make(TimelineList, { ...list, items: [reply], files: ["src/git/Git.ts"] });
+    items.expectMount(KeepAtEnd({ returns: 0 }));
+    expect(childProps(items, TimelineItemView, reply.id).files).toEqual([reference]);
+    const item = yield* HtmlScene.make(TimelineItemView, { ...list, item: reply, files: [reference] });
+    item
+      .click(HtmlLocator.role("button", { name: "Git.ts:15-18" }))
+      .emitted(TimelineItemEvents.OpenedFile({ reference }))
+      .expect(HtmlLocator.role("button", { name: "bun test" }))
+      .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });

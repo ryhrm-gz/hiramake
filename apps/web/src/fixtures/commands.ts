@@ -58,6 +58,7 @@ import { AddPassageComment } from "../services/PassageComments";
 import { ForwardTargets } from "../services/ThreadQueries";
 import { artifactsLayer } from "./artifacts";
 import { attachmentsLayer } from "./attachments";
+import { fileQueriesLayer } from "./files";
 import { toolOutputFailingLayer, toolOutputLayer } from "./toolOutputs";
 import { forwardTargets } from "./workspace";
 
@@ -105,6 +106,7 @@ export const threadCommandsLayer = Layer.mergeAll(
   copyLayer,
   forwardTargetsLayer,
   artifactsLayer,
+  fileQueriesLayer(),
   attachmentsLayer,
   toolOutputLayer(),
 );
@@ -127,6 +129,7 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   copyLayer,
   ForwardTargets.toLayer(() => Effect.never),
   artifactsLayer,
+  fileQueriesLayer(),
   attachmentsLayer,
   toolOutputLayer(),
 );
@@ -152,6 +155,7 @@ export const threadCommandsFailingLayer = (message: string) =>
     copyLayer,
     ForwardTargets.toLayer(() => Effect.fail(new CommandError({ message }))),
     artifactsLayer,
+    fileQueriesLayer(),
     attachmentsLayer,
     toolOutputFailingLayer(message),
   );

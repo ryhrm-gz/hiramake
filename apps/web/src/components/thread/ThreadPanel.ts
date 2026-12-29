@@ -37,6 +37,7 @@ import { DelegateWait } from "./DelegateWait";
 import { ErrorAlert } from "./ErrorAlert";
 import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
+import { FileReference } from "../files/lib/fileReferences";
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel";
 import { QueuedMessagesNoDeps } from "./QueuedMessages";
 import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
@@ -56,6 +57,8 @@ const showErrors = {
 export const ThreadPanelEvents = UiSchema.TaggedEnum({
   /** One that a message names, or has a reply of. */
   OpenedThread: { threadId: Schema.String },
+  /** One of the thread's folder that a reply names. */
+  OpenedFile: { reference: FileReference },
   Forwarded: ForwardedReply.fields,
 });
 
@@ -197,6 +200,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
       ),
     StoppedDelegate: ($) => $.model,
     ClickedThread: ($, { threadId }) => $.emit(ThreadPanelEvents.OpenedThread({ threadId })),
+    ClickedFile: ($, { reference }) => $.emit(ThreadPanelEvents.OpenedFile({ reference })),
     Forwarded: ($, reply) => $.emit(ThreadPanelEvents.Forwarded(reply)),
     // The panel runs it, as the message that was pressed is gone before the server has answered.
     ClickedRewind: ($, { turnId, text }) =>
@@ -355,6 +359,7 @@ const timelineEvents = {
   OpenedSubagent: ({ toolUseId }: { readonly toolUseId: string }) => ThreadPanelMessage.OpenedSubagent({ toolUseId }),
   OpenedDelegate: ({ threadId }: { readonly threadId: string }) => ThreadPanelMessage.OpenedDelegate({ threadId }),
   OpenedThread: ({ threadId }: { readonly threadId: string }) => ThreadPanelMessage.ClickedThread({ threadId }),
+  OpenedFile: ({ reference }: { readonly reference: FileReference }) => ThreadPanelMessage.ClickedFile({ reference }),
   Forwarded: (reply: ForwardedReply) => ThreadPanelMessage.Forwarded(reply),
   RequestedRewind: (turn: { readonly turnId: string; readonly text: string }) => ThreadPanelMessage.ClickedRewind(turn),
 };

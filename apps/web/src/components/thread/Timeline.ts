@@ -7,14 +7,17 @@ import { type Language } from "@hiramake/i18n";
 import { ProviderKind } from "@hiramake/protocol";
 import { ComposerAgent, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale, t } from "../../services/AppLanguage";
+import { WorktreeFileList } from "../../services/FileQueries";
 import { LiveThread } from "../../state/LiveThread";
 import { TimelineItem, type UserMessageItem } from "../../state/Timeline";
+import { FileReference } from "../files/lib/fileReferences";
 import { defineIcon } from "../icon/Icon";
 import { CenterState, LoadingState } from "../kit/CenterState";
 import { floatingIconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { ActivityGroup } from "./ActivityGroup";
 import { isActiveEntry, type TimelineEntry, timelineEntries } from "./lib/activity";
+import { anyMayNameFiles, filesNamedInReply } from "./lib/fileNames";
 import { ForwardedReply } from "./lib/forwarding";
 import { KeepAtEnd } from "./lib/KeepAtEnd";
 import { ownItems, subagentItems, subagentSteps } from "./lib/subagents";
@@ -26,6 +29,8 @@ import arrowDownSvg from "../icon/svg/arrow-down.svg" with { type: "text" };
 
 const DownIcon = defineIcon(arrowDownSvg);
 
+const noFiles: ReadonlyArray<string> = [];
+
 const TimelineListMessage = UiSchema.TaggedEnum({
   /** `sent`: with a message of the user's own among what came. */
   AppendedTimeline: { sent: Schema.Boolean },
@@ -35,6 +40,7 @@ const TimelineListMessage = UiSchema.TaggedEnum({
   ClickedSubagent: { toolUseId: Schema.String },
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
+  ClickedFile: { reference: FileReference },
   Forwarded: ForwardedReply.fields,
   ClickedRewind: { turnId: Schema.String, text: Schema.String },
 });
@@ -45,6 +51,8 @@ export const TimelineEvents = UiSchema.TaggedEnum({
   OpenedDelegate: { threadId: Schema.String },
   /** One that a message names, or has a reply of. */
   OpenedThread: { threadId: Schema.String },
+  /** One that a reply names. */
+  OpenedFile: { reference: FileReference },
   Forwarded: ForwardedReply.fields,
   /** The thread is to go back to before the turn `turnId`, which began with the message `text`. */
   RequestedRewind: { turnId: Schema.String, text: Schema.String },
@@ -92,6 +100,8 @@ export const TimelineList = Html.component({
     threads: Schema.optional(Schema.Array(ThreadName)),
     /** The terminals that a message can name. */
     terminals: Schema.optional(Schema.Array(TerminalName)),
+    /** The files in `cwd`, which a reply can name. */
+    files: Schema.optional(Schema.Array(Schema.String)),
     /** Whether it is the one on screen, which alone has `TIMELINE_ID`. */
     shown: Schema.Boolean,
     /** Whether the thread can go back to before one of its messages, while no turn runs. */
@@ -122,6 +132,7 @@ export const TimelineList = Html.component({
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineEvents.OpenedSubagent({ toolUseId })),
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineEvents.OpenedThread({ threadId })),
+    ClickedFile: ($, { reference }) => $.emit(TimelineEvents.OpenedFile({ reference })),
     Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
     ClickedRewind: ($, turn) => $.emit(TimelineEvents.RequestedRewind(turn)),
   },
@@ -155,6 +166,7 @@ export const TimelineList = Html.component({
                         mentionable: h.props.mentionable,
                         threads: h.props.threads ?? [],
                         terminals: h.props.terminals ?? [],
+                        files: h.props.files ?? noFiles,
                         threadId: h.props.threadId,
                         rewindable: h.props.rewindable === true && h.props.activeTurnId === null,
                         active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
@@ -191,6 +203,7 @@ const ThreadTimelineMessage = UiSchema.TaggedEnum({
   ClickedSubagent: { toolUseId: Schema.String },
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
+  ClickedFile: { reference: FileReference },
   Forwarded: ForwardedReply.fields,
   ClickedRewind: { turnId: Schema.String, text: Schema.String },
 });
@@ -200,6 +213,8 @@ const passOn = {
     ThreadTimelineMessage.ClickedSubagent({ toolUseId }),
   OpenedDelegate: ({ threadId }: { readonly threadId: string }) => ThreadTimelineMessage.ClickedDelegate({ threadId }),
   OpenedThread: ({ threadId }: { readonly threadId: string }) => ThreadTimelineMessage.ClickedThread({ threadId }),
+  OpenedFile: ({ reference }: { readonly reference: FileReference }) =>
+    ThreadTimelineMessage.ClickedFile({ reference }),
   Forwarded: (reply: ForwardedReply) => ThreadTimelineMessage.Forwarded(reply),
   RequestedRewind: (turn: { readonly turnId: string; readonly text: string }) =>
     ThreadTimelineMessage.ClickedRewind(turn),
@@ -242,6 +257,13 @@ export const ThreadTimeline = Html.component({
   reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     items: { query: LiveThread, args: ({ props }) => ({ threadId: props.threadId }) },
+    files: {
+      query: WorktreeFileList,
+      args: ({ props, queries }) =>
+        props.shown && AsyncResult.isSuccess(queries.items) && anyMayNameFiles(queries.items.value)
+          ? { path: props.cwd }
+          : undefined,
+    },
   },
 }).make({
   init: () => null,
@@ -249,6 +271,7 @@ export const ThreadTimeline = Html.component({
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineEvents.OpenedSubagent({ toolUseId })),
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineEvents.OpenedThread({ threadId })),
+    ClickedFile: ($, { reference }) => $.emit(TimelineEvents.OpenedFile({ reference })),
     Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
     ClickedRewind: ($, turn) => $.emit(TimelineEvents.RequestedRewind(turn)),
   },
@@ -262,7 +285,8 @@ export const ThreadTimeline = Html.component({
         const { threadId, provider, cwd, activeTurnId, subagent, shown, rewindable } = h.props;
         const { mentionable, threads, terminals } = h.props;
         const steps = subagentSteps(items, cwd, lang);
-        const shared = { threadId, steps, provider, cwd, activeTurnId, mentionable, threads, terminals };
+        const files = AsyncResult.isSuccess(h.queries.files) ? h.queries.files.value : noFiles;
+        const shared = { threadId, steps, provider, cwd, activeTurnId, mentionable, threads, terminals, files };
         const inSubagent = subagent === null ? null : subagentItems(items, subagent, lang);
         return h.div.class("flex-1 min-h-0 flex flex-col").children(
           h.div
@@ -301,6 +325,7 @@ const TimelineEntryView = (
     mentionable,
     threads,
     terminals,
+    files,
     threadId,
     rewindable,
     active,
@@ -311,6 +336,7 @@ const TimelineEntryView = (
     readonly mentionable: ReadonlyArray<ComposerAgent>;
     readonly threads: ReadonlyArray<ThreadName>;
     readonly terminals: ReadonlyArray<TerminalName>;
+    readonly files: ReadonlyArray<string>;
     readonly threadId: string | undefined;
     readonly rewindable: boolean;
     readonly active: boolean;
@@ -329,6 +355,7 @@ const TimelineEntryView = (
           // Only those, or a thread that gets a title would have every item drawn again.
           threads: entry.item._tag === "UserMessage" ? threadsNamedIn(entry.item.text, threads) : undefined,
           terminals: entry.item._tag === "UserMessage" ? terminalsNamedIn(entry.item.text, terminals) : undefined,
+          files: entry.item._tag === "AssistantMessage" ? filesNamedInReply(entry.item, cwd, files) : undefined,
           threadId,
           // Only where it shows, or the end of a turn would have every item drawn again.
           rewindable: entry.item._tag === "UserMessage" && beganTurn(entry.item) ? rewindable : undefined,
@@ -337,6 +364,7 @@ const TimelineEntryView = (
           OpenedSubagent: ({ toolUseId }) => TimelineListMessage.ClickedSubagent({ toolUseId }),
           OpenedDelegate: ({ threadId }) => TimelineListMessage.ClickedDelegate({ threadId }),
           OpenedThread: ({ threadId }) => TimelineListMessage.ClickedThread({ threadId }),
+          OpenedFile: ({ reference }) => TimelineListMessage.ClickedFile({ reference }),
           Forwarded: (reply) => TimelineListMessage.Forwarded(reply),
           RequestedRewind: (turn) => TimelineListMessage.ClickedRewind(turn),
         },

@@ -14,6 +14,7 @@ import { FilePanelEvents } from "../../src/components/files/lib/FilePanelModel";
 import { FilesPanelEvents } from "../../src/components/files/lib/FilesPanelModel";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { GitDiffPanelEvents } from "../../src/components/git/lib/GitDiffPanelModel";
+import { ThreadPanel, ThreadPanelEvents } from "../../src/components/thread/ThreadPanel";
 import { makePane, makePanes, makeSplit, threadBesideTools, threadTab, toolTab } from "../../src/fixtures/panes";
 import { makeProject, makeThread, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { ShowToast } from "../../src/services/Commands";
@@ -227,10 +228,10 @@ test("App shows a file in a tab of its own, at the lines it is opened at", () =>
       target: null,
     });
 
-    // At the lines that it is opened at: again each time it is pressed
-    const reference = { file: "src/a.ts", lines: { from: 3, to: 5 } };
+    // One that a reply names, at its lines: again each time it is pressed
+    const reference = { text: "a.ts:3-5", file: "src/a.ts", lines: { from: 3, to: 5 } };
     for (const count of [1, 2]) {
-      s.childEmit(FilePanelNoDeps, key("src/a.ts"), FilePanelEvents.OpenedFile(reference));
+      s.childEmit(ThreadPanel, "t1", ThreadPanelEvents.OpenedFile({ reference }));
       save();
       expect(childProps(s, FilePanelNoDeps, key("src/a.ts")).target).toEqual({ from: 3, to: 5, count });
     }
