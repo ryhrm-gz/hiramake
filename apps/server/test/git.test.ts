@@ -808,3 +808,46 @@ test("a snapshot tells what was changed since, whatever was uncommitted or untra
       expect((yield* git.snapshot(repo)).commit).toBe(yield* git.head(repo));
     }),
   ));
+
+test("a new worktree starts from the newest main branch, be it here or on the remote, and has none of it as its own", () => {
+  const base = mkdtempSync(join(tmpdir(), "hiramake-git-newest-"));
+  const repo = makeRepo(join(base, "repo"));
+  const commitIn = (cwd: string, file: string) => {
+    writeFileSync(join(cwd, file), `${file}\n`);
+    runGit(cwd, "add", file);
+    runGit(cwd, "commit", "-q", "-m", file);
+    return runGit(cwd, "rev-parse", "HEAD");
+  };
+  return Effect.gen(function* () {
+    const git = yield* Git;
+    expect(yield* git.newestMain(repo)).toBeUndefined();
+    runGit(base, "clone", "-q", "--bare", repo, "origin.git");
+    runGit(repo, "remote", "add", "origin", join(base, "origin.git"));
+    // The user works on another branch here, which is not where new work starts.
+    runGit(repo, "checkout", "-q", "-b", "other");
+    commitIn(repo, "other.txt");
+    const clone = join(base, "clone");
+    runGit(base, "clone", "-q", "origin.git", "clone");
+    setUser(clone);
+    const pushed = commitIn(clone, "pushed.txt");
+    runGit(clone, "push", "-q", "origin", "main");
+    expect(yield* git.newestMain(repo)).toEqual({ branch: "main", commit: pushed });
+
+    const worktree = join(base, "worktree");
+    runGit(repo, "worktree", "add", "-q", "-b", "feat", worktree, pushed);
+    commitIn(worktree, "own.txt");
+    expect(yield* git.mergeBase(worktree, "main")).toBe(pushed);
+    expect((yield* git.status(worktree, { baseBranch: "main" })).commitsAheadOfBase).toBe(1);
+
+    // What was merged here is not on the remote yet.
+    runGit(repo, "checkout", "-q", "main");
+    runGit(repo, "merge", "-q", "--ff-only", "feat");
+    const merged = runGit(repo, "rev-parse", "HEAD");
+    expect(yield* git.newestMain(repo)).toEqual({ branch: "main", commit: merged });
+    expect(yield* git.mergeBase(worktree, "main")).toBe(merged);
+  }).pipe(
+    Effect.ensuring(Effect.sync(() => rmSync(base, { recursive: true, force: true }))),
+    Effect.provide(Git.layer.pipe(Layer.provideMerge(BunServices.layer))),
+    Effect.runPromise,
+  );
+});

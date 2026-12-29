@@ -339,7 +339,12 @@ export class Git extends Context.Service<
     }): Effect.Effect<void, GitError>;
     /** The branch `branch` was created from, if `addWorktree` recorded one. It follows a rename of `branch`. */
     baseBranch(cwd: string, branch: string): Effect.Effect<string | undefined, GitError>;
-    /** The commit where `cwd`'s HEAD left the local branch `baseBranch`. */
+    /**
+     * The repository's main branch, and the newest commit that it has here or, once that is fetched, on the remote.
+     * Undefined without a remote, and where neither can tell which branch it is.
+     */
+    newestMain(cwd: string): Effect.Effect<{ readonly branch: string; readonly commit: string } | undefined, GitError>;
+    /** The commit where `cwd`'s HEAD left the branch `baseBranch`, be it the local one or a newer one of a remote. */
     mergeBase(cwd: string, baseBranch: string): Effect.Effect<string, GitError>;
     /** Removes the worktree's folder, uncommitted changes included. Its branch stays. */
     removeWorktree(input: { readonly repoCwd: string; readonly path: string }): Effect.Effect<void, GitError>;
@@ -551,8 +556,54 @@ export class Git extends Context.Service<
         return result.stdout;
       });
 
-      const mergeBase = (cwd: string, baseBranch: string) =>
-        Effect.map(readChecked(cwd, ["merge-base", `refs/heads/${baseBranch}`, "HEAD"]), (stdout) => stdout.trim());
+      // The local base branch may be behind the remote's, from which the worktree started. Without this, what others did
+      // meanwhile would count as the worktree's own.
+      const mergeBase = Effect.fnUntraced(function* (cwd: string, baseBranch: string) {
+        const local = (yield* readChecked(cwd, ["merge-base", `refs/heads/${baseBranch}`, "HEAD"])).trim();
+        const remotes = yield* remoteRefsOf(cwd, baseBranch);
+        const found = yield* Effect.forEach(remotes, (ref) => run(cwd, ["merge-base", ref, "HEAD"], { readOnly: true }));
+        const commits = found.flatMap(({ exitCode, stdout }) => (exitCode === 0 ? [stdout.trim()] : []));
+        if (commits.every((commit) => commit === local)) return local;
+        const newest = yield* run(cwd, ["merge-base", "--independent", local, ...commits], { readOnly: true });
+        const [first = local, ...others] = newest.stdout.trim().split("\n").filter(Boolean);
+        return others.length === 0 ? first : local;
+      });
+
+      /** The branches of this name that git last saw on the remotes. */
+      const remoteRefsOf = (cwd: string, branch: string) =>
+        Effect.map(readChecked(cwd, ["for-each-ref", "--format=%(refname)", `refs/remotes/*/${branch}`]), (stdout) =>
+          stdout.split("\n").filter(Boolean),
+        );
+
+      /** The branch that a remote's HEAD names, which is the one that clones begin with. */
+      const mainBranchOf = Effect.fnUntraced(function* (cwd: string, remote: string) {
+        const known = yield* run(cwd, ["symbolic-ref", "--quiet", `refs/remotes/${remote}/HEAD`], { readOnly: true });
+        const prefix = `refs/remotes/${remote}/`;
+        if (known.exitCode === 0 && known.stdout.startsWith(prefix)) return known.stdout.trim().slice(prefix.length);
+        // Only a clone writes that down.
+        const asked = yield* run(cwd, ["ls-remote", "--symref", remote, "HEAD"], { prompt: "nobody" });
+        return /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(asked.stdout)?.[1];
+      });
+
+      const newestMain = Effect.fn("Git.newestMain")(function* (cwd: string) {
+        const remote = (yield* pullSource(cwd))?.remote;
+        if (remote === undefined) return undefined;
+        // Offline, what an earlier fetch brought is still there.
+        yield* fetch(cwd, remote).pipe(
+          Effect.catch((err) => Effect.logWarning(`${remote} of ${cwd} not fetched: ${err.message}`)),
+        );
+        const branch = yield* mainBranchOf(cwd, remote);
+        if (branch === undefined) return undefined;
+        const theirs = yield* resolveRef(cwd, `refs/remotes/${remote}/${branch}`);
+        const own = yield* resolveRef(cwd, `refs/heads/${branch}`);
+        if (own === undefined || theirs === undefined) {
+          const commit = own ?? theirs;
+          return commit === undefined ? undefined : { branch, commit };
+        }
+        // What was merged here and not pushed yet must not be missing.
+        const isBehind = (yield* run(cwd, ["merge-base", "--is-ancestor", own, theirs], { readOnly: true })).exitCode === 0;
+        return { branch, commit: isBehind ? theirs : own };
+      });
 
       const removeWorktree = (input: { readonly repoCwd: string; readonly path: string }) =>
         runChecked(input.repoCwd, ["worktree", "remove", "--force", input.path]);
@@ -624,6 +675,12 @@ export class Git extends Context.Service<
         return { remote, ahead: Number(unpublished), behind: 0 } satisfies GitPushTarget;
       });
 
+      /** How many commits `cwd`'s HEAD has that the branch `base` has neither here nor on a remote. */
+      const ownCommits = Effect.fnUntraced(function* (cwd: string, base: string) {
+        const refs = [`refs/heads/${base}`, ...(yield* remoteRefsOf(cwd, base))];
+        return Number(yield* readChecked(cwd, ["rev-list", "--count", "HEAD", "--not", ...refs, "--"]));
+      });
+
       const status = Effect.fn("Git.status")(function* (
         cwd: string,
         options?: { readonly baseBranch?: string | undefined; readonly maxFiles?: number | undefined },
@@ -668,10 +725,14 @@ export class Git extends Context.Service<
               ? run(cwd, ["rev-list", "--left-right", "--count", `refs/heads/${baseCandidate}...HEAD`, "--"], {
                   readOnly: true,
                 }).pipe(
-                  Effect.map((r) => {
-                    if (r.exitCode !== 0) return null;
+                  Effect.flatMap((r) => {
+                    if (r.exitCode !== 0) return Effect.succeed(null);
                     const [behind = 0, ahead = 0] = r.stdout.trim().split("\t").map(Number);
-                    return { branch: baseCandidate, ahead, behind };
+                    return Effect.map(ahead === 0 ? Effect.succeed(0) : ownCommits(cwd, baseCandidate), (own) => ({
+                      branch: baseCandidate,
+                      ahead: own,
+                      behind,
+                    }));
                   }),
                 )
               : Effect.succeed(null),
@@ -1162,6 +1223,7 @@ export class Git extends Context.Service<
         branchNameTaken,
         addWorktree,
         baseBranch,
+        newestMain,
         mergeBase,
         removeWorktree,
         renameBranch,

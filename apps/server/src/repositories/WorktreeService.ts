@@ -73,7 +73,8 @@ export class WorktreeService extends Context.Service<
   {
     /**
      * On a new branch named `branch`, which stays its name, or one that is named after the first prompt. It starts from
-     * what is checked out in the repository's own folder, or in `from`, a folder or worktree of the repository. Without a
+     * what is checked out in the repository's own folder, or in `from`, a folder or worktree of the repository. With
+     * `newest` it starts from the newest state of the repository's main branch, as far as that can be told. Without a
      * `title` it gets that of the first thread in it.
      */
     createWorktree(
@@ -82,6 +83,7 @@ export class WorktreeService extends Context.Service<
         readonly branch?: string | undefined;
         readonly title?: string | undefined;
         readonly from?: string | undefined;
+        readonly newest?: boolean | undefined;
       },
     ): Effect.Effect<
       { path: string; branch: string; seq: number },
@@ -151,21 +153,37 @@ export class WorktreeService extends Context.Service<
           }
         });
 
-        const createWorktree = Effect.fn("WorktreeService.createWorktree")(
+        const createWorktree = Effect.fn("WorktreeService.createWorktree")(function* (
+          rawCwd: string,
+          { newest = false, ...options }: Parameters<WorktreeService["Service"]["createWorktree"]>[1] = {},
+        ) {
+          const { cwd } = yield* listedRepository(yield* store.workspace, rawCwd);
+          if (!(yield* git.isRepository(cwd))) return yield* new NotAGitRepository({ cwd });
+          // Not under the lock: a remote that never answers takes minutes.
+          const main = newest ? yield* git.newestMain(cwd).pipe(Effect.mapError(failed(cwd))) : undefined;
+          return yield* createFrom(cwd, options, main);
+        });
+
+        const createFrom = Effect.fnUntraced(
           function* (
             rawCwd: string,
-            { branch: wanted, title, from }: Parameters<WorktreeService["Service"]["createWorktree"]>[1] = {},
+            {
+              branch: wanted,
+              title,
+              from,
+            }: Omit<NonNullable<Parameters<WorktreeService["Service"]["createWorktree"]>[1]>, "newest">,
+            main: { readonly branch: string; readonly commit: string } | undefined,
           ) {
             const workspace = yield* store.workspace;
             const { repositoryId, cwd: repositoryCwd } = yield* listedRepository(workspace, rawCwd);
-            if (!(yield* git.isRepository(repositoryCwd))) return yield* new NotAGitRepository({ cwd: repositoryCwd });
 
             const root = workspace.settings.worktreeRoot ?? options.defaultRoot;
             const dir = yield* repositoryDir(root, repositoryCwd).pipe(Effect.mapError(failed(repositoryCwd)));
 
-            const baseBranch = yield* git.currentBranch(from ?? repositoryCwd);
+            const baseBranch = main?.branch ?? (yield* git.currentBranch(from ?? repositoryCwd));
             const startPoint =
-              from === undefined ? undefined : yield* git.head(from).pipe(Effect.mapError(failed(repositoryCwd)));
+              main?.commit ??
+              (from === undefined ? undefined : yield* git.head(from).pipe(Effect.mapError(failed(repositoryCwd))));
             for (let attempt = 0; attempt < maxNameAttempts; attempt++) {
               // The folder never has the name that was asked for, as `hasInitialBranch` goes by that.
               const name = yield* names.generate;
