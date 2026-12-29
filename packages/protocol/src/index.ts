@@ -18,6 +18,9 @@ import { Schema, Struct } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 import { commonT, DEFAULT_LANGUAGE, type Language as I18nLanguage, LanguageCodes } from "@hiramake/i18n";
 
+import { applyPromptSettingsUpdate, defaultPromptSettings, PromptSettings, PromptSettingsPatch } from "./prompts";
+
+export * from "./prompts";
 export * from "./signedPath";
 
 // Basics
@@ -799,6 +802,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   coAuthor: Schema.optional(Schema.Boolean),
   branchPrefix: Schema.optional(Schema.String),
   naming: Schema.optional(Schema.NullOr(ModelChoice)),
+  prompts: Schema.optional(PromptSettingsPatch),
   agents: Schema.optional(AgentsSettingsPatch),
 });
 
@@ -812,7 +816,7 @@ export const Settings = Schema.Struct({
    * changes of its own.
    */
   pullMainWorktree: Schema.Boolean,
-  /** Whether the commits an agent makes name hiramake as their co-author. Without it they name none. */
+  /** Whether the commits an agent makes in a new thread name hiramake as their co-author. Without it they name none. */
   coAuthor: Schema.Boolean,
   /** Put before the name that a worktree's branch gets after the first prompt. It ends with a slash, or is empty for none. */
   branchPrefix: Schema.String,
@@ -821,6 +825,8 @@ export const Settings = Schema.Struct({
    * model.
    */
   naming: Schema.NullOr(ModelChoice),
+  /** What agents are asked for the git actions, and for titles and branch names. */
+  prompts: PromptSettings,
   agents: AgentSettingsMap,
 });
 export type Settings = typeof Settings.Type;
@@ -833,6 +839,7 @@ export const defaultSettings: Settings = {
   coAuthor: false,
   branchPrefix: "hiramake/",
   naming: null,
+  prompts: defaultPromptSettings,
   agents: {
     // Each agent goes on without asking.
     claude: { permissionMode: "bypassPermissions", ...defaultAgentSettings },
@@ -863,6 +870,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   coAuthor: update.coAuthor ?? settings.coAuthor,
   branchPrefix: update.branchPrefix ?? settings.branchPrefix,
   naming: update.naming !== undefined ? update.naming : settings.naming,
+  prompts: applyPromptSettingsUpdate(settings.prompts, update.prompts),
   agents: {
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),

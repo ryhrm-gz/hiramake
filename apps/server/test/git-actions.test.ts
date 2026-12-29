@@ -159,15 +159,21 @@ test("sends the prompt in a thread, after the running turn if there is one", asy
   );
 });
 
-test("tells the agent to name no co-author in the commits unless the settings say otherwise", async () => {
+test("sends the prompt as the user has written it, with the variables filled in", async () => {
   await run(
     makeClaude().queryFn,
     Effect.gen(function* () {
-      const { path, startedBy, updateSettings } = yield* openWorktree(makeRepo());
+      const { branch, path, startedBy, updateSettings } = yield* openWorktree(makeRepo());
       writeFileSync(join(path, "b.txt"), "new\n");
-      expect((yield* startedBy("commit")).prompt).toContain("Co-Authored-By");
-      yield* updateSettings({ payload: { coAuthor: true } });
-      expect((yield* startedBy("commit")).prompt).not.toContain("Co-Authored-By");
+      const custom = { from: "en", parts: { text: "Push `{branch}` to {remote}, not @{upstream} or {base_url}." } } as const;
+      yield* updateSettings({ payload: { prompts: { commitAndPush: { choice: "custom", custom } } } });
+      expect((yield* startedBy("commitAndPush")).prompt).toBe(
+        `# Commit and Push\n\nPush \`${branch}\` to origin, not @{upstream} or {base_url}.`,
+      );
+      // The others stay as they are.
+      expect((yield* startedBy("commit")).prompt).toContain("## Goal");
+      yield* updateSettings({ payload: { prompts: { commitAndPush: { choice: "ja", custom } } } });
+      expect((yield* startedBy("commitAndPush")).prompt).toStartWith("# Commit and Push\n\n## 目的\n");
     }),
   );
 });
@@ -277,7 +283,7 @@ test("takes in the base branch to resolve conflicts with it, and pushes only whe
       git(repo, "remote", "remove", "origin");
       const local = (yield* startedBy("resolveConflicts")).prompt;
       expect(local).toContain("git merge --no-edit main");
-      expect(local).toContain("- Do not push.");
+      expect(local).toContain("## Finish\nDo not push.");
       expect(local).not.toContain("origin");
     }),
   );
@@ -297,6 +303,7 @@ test("offers only the resolution while there are conflicts", async () => {
       }
       const { prompt } = yield* startedBy("resolveConflicts");
       expect(prompt).toStartWith("# Resolve Conflicts\n");
+      expect(prompt).toContain("git push --set-upstream origin HEAD");
       // The merge is under way already.
       expect(prompt).not.toContain("git merge");
     }),

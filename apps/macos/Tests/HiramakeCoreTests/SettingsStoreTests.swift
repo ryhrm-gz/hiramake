@@ -14,6 +14,7 @@ private actor FakeServer: SettingsServer {
   var refreshes = 0
   var commands: [ProjectCommands] = []
   var refusesCommands = false
+  var refusesPrompts = false
   private var duringRead: (@Sendable () async -> Void)?
   private let catalogs = [
     ProviderCatalog(
@@ -44,6 +45,7 @@ private actor FakeServer: SettingsServer {
   func update(_ change: SettingsChange) throws -> ServerSettings {
     changes.append(change)
     if case .worktreeRoot(let root?) = change, !root.hasPrefix("/") { throw Refused() }
+    if case .prompt = change, refusesPrompts { throw Refused() }
     change.apply(to: &stored)
     return stored
   }
@@ -59,6 +61,8 @@ private actor FakeServer: SettingsServer {
       ProjectCommands(setup: orNone(typed.setup), runs: typed.runs, teardown: orNone(typed.teardown)))
     return commands.last!
   }
+
+  func refusePrompts(_ refuses: Bool) { refusesPrompts = refuses }
 
   func refuseCommands(_ refuses: Bool) { refusesCommands = refuses }
 
@@ -194,6 +198,34 @@ struct SettingsStoreTests {
     store.connect(to: server)
     await store.saveCommands()
     #expect(await server.commands == [ProjectCommands(setup: "make")])
+  }
+
+  @Test func aPromptIsSavedOnceItIsTyped() async {
+    await connect()
+    store.editPrompt(.commit) { $0.edit("text", of: .commit, to: "Commi", in: .en) }
+    store.editPrompt(.commit) { $0.edit("text", of: .commit, to: "Commit", in: .en) }
+    #expect(store.prompt(.commit).text("text", of: .commit, in: .en) == "Commit")
+    #expect(await server.changes == [])
+    async let first: Void = store.saveTyped()
+    async let second: Void = store.saveTyped()
+    _ = await (first, second)
+    let commit = PromptSetting(choice: .custom, custom: .init(from: .en, parts: ["text": "Commit"]))
+    #expect(await server.changes == [.prompt(.commit, commit)])
+    #expect(store.settings?.prompt(.commit) == commit)
+    #expect(store.settings?.prompt(.branchName).isStandard == true)
+  }
+
+  @Test func aPromptThatIsNotSavedStaysAsTyped() async {
+    await connect()
+    await server.refusePrompts(true)
+    store.editPrompt(.commit) { $0.edit("text", of: .commit, to: "Commit", in: .en) }
+    await store.savePrompts()
+    #expect(store.saveError == "refused")
+    await store.reload()
+    #expect(store.prompt(.commit).used?.parts == ["text": "Commit"])
+    await server.refusePrompts(false)
+    await store.savePrompts()
+    #expect(await server.stored.prompt(.commit).used?.parts == ["text": "Commit"])
   }
 
   @Test func aHiddenModelIsNoLongerTheDefault() async {

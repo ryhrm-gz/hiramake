@@ -1,8 +1,19 @@
 import { afterEach, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { HttpApiClient } from "effect/http-api";
-import { Api, type GitStatus } from "@hiramake/protocol";
+import { builtInPrompt, LanguageCodes } from "@hiramake/i18n";
+import {
+  Api,
+  defaultPromptSettings,
+  type GitAction,
+  type GitStatus,
+  type PromptChoice,
+  PromptIds,
+  PromptLayouts,
+  PromptVariables,
+} from "@hiramake/protocol";
 import { gitActionPrompt } from "../src/git/gitActionPrompts";
+import { promptText } from "../src/providers/promptText";
 import { getServerLanguage, setServerLanguage } from "../src/host/ServerLanguage";
 import { testServer } from "./server";
 
@@ -39,19 +50,41 @@ test("PUT /host/language switches the active server language immediately", async
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer())));
 });
 
-test("gitActionPrompt generates prompts in the active language", () => {
-  setServerLanguage("en");
-  const enCommit = gitActionPrompt("commit", sampleStatus, null, { coAuthor: false });
-  expect(enCommit).toStartWith("# Commit\n\n## Goal\n");
-  expect(enCommit).toContain("Write your reports and questions in English.");
+test("a prompt is in the app's language until the user picks one", () => {
+  const promptOf = (action: GitAction, choice: PromptChoice | null = null) =>
+    gitActionPrompt(action, sampleStatus, null, {
+      prompts: { ...defaultPromptSettings, [action]: { choice, custom: null } },
+    });
+  const commit = promptOf("commit");
+  expect(commit).toStartWith("# Commit\n\n## Goal\n");
+  expect(commit).toContain("Write your reports and questions in English.");
+  expect(promptOf("createPullRequest", "ja")).toContain("プルリクエストの本文は日本語で書く。");
 
   setServerLanguage("ja");
-  const jaCommit = gitActionPrompt("commit", sampleStatus, null, { coAuthor: false });
-  expect(jaCommit).toStartWith("# コミット\n\n## 目的\n");
-  expect(jaCommit).toContain("報告や質問は日本語で書く。");
+  expect(promptOf("commit")).toStartWith("# コミット\n\n## 目的\n");
+  expect(promptOf("commit")).toContain("報告や質問は日本語で書く。");
+  expect(promptOf("createPullRequest", "en")).toContain("Write the pull request body in English.");
+});
 
-  const enPr = gitActionPrompt("createPullRequest", sampleStatus, null, { coAuthor: false }, "en");
-  expect(enPr).toContain("Write the pull request body in English.");
-  const jaPr = gitActionPrompt("createPullRequest", sampleStatus, null, { coAuthor: false }, "ja");
-  expect(jaPr).toContain("プルリクエストの本文は日本語で書く。");
+test("every prompt has a built-in text for each of its parts, with only its own variables", () => {
+  for (const language of LanguageCodes) {
+    for (const id of PromptIds) {
+      const texts = PromptLayouts[id].sections.flat().map((part) => builtInPrompt(language, `${id}.${part}`));
+      expect(texts).not.toContain("");
+      const text = texts.join("\n");
+      const used = PromptVariables.filter((name) => text.includes(`{${name}}`));
+      expect(used.sort()).toEqual([...PromptLayouts[id].variables].sort());
+    }
+  }
+});
+
+test("a prompt leaves out what is empty, and takes nothing in a value for a variable", () => {
+  const custom = { from: "en", parts: { rules: "Rules", prepareMerge: " ", resolve: "{branch} {base} {remote}" } } as const;
+  const prompts = { ...defaultPromptSettings, resolveConflicts: { choice: "custom", custom } } as const;
+  const text = promptText("resolveConflicts", { prompts }, { branch: "{base}", remote: "$&" }, [
+    "rules",
+    "prepareMerge",
+    "resolve",
+  ]);
+  expect(text).toBe("Rules\n\n{base} {base} $&");
 });

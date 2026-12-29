@@ -88,6 +88,7 @@ test("the model chosen in the settings titles the thread, and a failure is tried
     const { updateSettings } = yield* WorktreeService;
     const { settings } = yield* updateSettings({
       naming: { provider: "claude", model: " haiku ", effort: "low" },
+      prompts: { threadTitle: { choice: "custom", custom: { from: "ja", parts: { text: "題名: {request}" } } } },
     });
     expect(settings.naming).toEqual({ provider: "claude", model: "haiku", effort: "low" });
     const unsupported = updateSettings({ naming: { provider: "antigravity", model: null, effort: "max" } });
@@ -104,8 +105,7 @@ test("the model chosen in the settings titles the thread, and a failure is tried
       ["haiku", "low"],
       ["haiku", "low"],
     ]);
-    expect(calls[1]?.prompt).toContain("最初の依頼");
-    expect(calls[1]?.prompt).not.toContain("次の依頼");
+    expect(calls[1]?.prompt).toBe("題名: 最初の依頼");
   }).pipe(Effect.scoped, Effect.provide(live), Effect.runPromise);
 });
 

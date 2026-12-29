@@ -10,6 +10,7 @@ import {
   LanguageCodes,
   type PluralCategory,
   type PluralEntry,
+  PROMPT_CATALOG,
   SERVER_CATALOG,
   type ServerListKey,
   type ServerParams,
@@ -155,3 +156,6 @@ export const serverT = (lang: Language = DEFAULT_LANGUAGE): ServerTranslator => 
   }
   return cached;
 };
+
+/** The text of a part of a built-in prompt, by `<prompt>.<part>`, with its variables as they are written: `{branch}`. */
+export const builtInPrompt = (lang: Language, key: string): string => PROMPT_CATALOG[lang][key] ?? "";

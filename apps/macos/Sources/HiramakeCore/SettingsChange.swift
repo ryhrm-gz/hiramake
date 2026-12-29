@@ -7,6 +7,7 @@ public enum SettingsChange: Equatable, Sendable {
   case coAuthor(Bool)
   case branchPrefix(String)
   case naming(ModelChoice?)
+  case prompt(Prompt, PromptSetting)
   case permissionMode(ProviderKind, String)
   case defaultModel(ProviderKind, String?)
   case defaultEffort(ProviderKind, EffortLevel?)
@@ -22,6 +23,7 @@ public enum SettingsChange: Equatable, Sendable {
     case .coAuthor(let isOn): settings.coAuthor = isOn
     case .branchPrefix(let prefix): settings.branchPrefix = prefix
     case .naming(let choice): settings.naming = choice
+    case .prompt(let prompt, let setting): settings.prompts[prompt] = setting
     case .permissionMode(let provider, let mode):
       settings.agents[provider, default: AgentSettings()].permissionMode = mode
     case .defaultModel(let provider, let model):
@@ -67,6 +69,9 @@ extension SettingsChange: Encodable {
       try patch.encode(prefix, forKey: Key("branchPrefix"))
     case .naming(let choice):
       try patch.encode(choice, forKey: Key("naming"))
+    case .prompt(let prompt, let setting):
+      var prompts = patch.nestedContainer(keyedBy: Key.self, forKey: Key("prompts"))
+      try prompts.encode(setting, forKey: Key(prompt.rawValue))
     case .permissionMode(let provider, let mode):
       var agent = agent(provider)
       try agent.encode(mode, forKey: Key("permissionMode"))

@@ -9,6 +9,7 @@ import {
   ProjectNeedsGit,
   ProjectSetupFailed,
   ProjectState,
+  PromptLayouts,
   ProviderEffortLevels,
   ProviderKinds,
   ProviderModelsResponse,
@@ -53,6 +54,10 @@ test("the fixture has every choice of the protocol", () => {
     { effortLevels: ProviderEffortLevels[provider] },
   ]);
   expect<unknown>(fixture.providers).toEqual(Object.fromEntries(providers));
+});
+
+test("the prompts in the fixture are the protocol's", () => {
+  expect<unknown>(fixture.prompts).toEqual(PromptLayouts);
 });
 
 test("the notifications in the fixture are the protocol's, with one of each kind", () => {

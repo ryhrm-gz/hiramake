@@ -76,6 +76,8 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   public var branchPrefix = "hiramake/"
   /// Names threads, worktrees and their branches. Nil leaves it to the thread's own model.
   public var naming: ModelChoice?
+  /// What agents are asked for the git actions, and for titles and branch names.
+  public var prompts = Dictionary(uniqueKeysWithValues: Prompt.allCases.map { ($0, PromptSetting()) })
   public var agents: [ProviderKind: AgentSettings] = [
     .claude: AgentSettings(permissionMode: "bypassPermissions"),
     .antigravity: AgentSettings(permissionMode: "--dangerously-skip-permissions"),
@@ -83,6 +85,10 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
 
   public func agent(_ provider: ProviderKind) -> AgentSettings {
     agents[provider] ?? AgentSettings()
+  }
+
+  public func prompt(_ prompt: Prompt) -> PromptSetting {
+    prompts[prompt] ?? PromptSetting()
   }
 }
 

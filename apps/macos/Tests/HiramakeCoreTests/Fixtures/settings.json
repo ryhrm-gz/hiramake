@@ -7,6 +7,25 @@
       "effortLevels": ["low", "medium", "high", "xhigh"]
     }
   },
+  "prompts": {
+    "commit": { "sections": [["text"]], "variables": [] },
+    "commitAndPush": { "sections": [["text"]], "variables": ["branch", "remote"] },
+    "createPullRequest": { "sections": [["text"]], "variables": ["branch", "base", "remote"] },
+    "resolveConflicts": {
+      "sections": [
+        ["rules"],
+        ["prepareConflicted", "prepareMerge", "prepareLocalMerge"],
+        ["resolve"],
+        ["finishPush", "finishNoPush"],
+        ["report"]
+      ],
+      "variables": ["branch", "base", "remote"]
+    },
+    "fixChecks": { "sections": [["text"]], "variables": ["pr_url", "branch", "remote"] },
+    "addressReview": { "sections": [["text"]], "variables": ["pr_url", "branch", "remote"] },
+    "threadTitle": { "sections": [["text"]], "variables": ["request"] },
+    "branchName": { "sections": [["text"]], "variables": ["request"] }
+  },
   "catalog": {
     "providers": [
       {
@@ -69,6 +88,16 @@
     "coAuthor": true,
     "branchPrefix": "",
     "naming": { "provider": "claude", "model": null, "effort": null },
+    "prompts": {
+      "commit": { "choice": null, "custom": null },
+      "commitAndPush": { "choice": null, "custom": null },
+      "createPullRequest": { "choice": null, "custom": null },
+      "resolveConflicts": { "choice": null, "custom": null },
+      "fixChecks": { "choice": null, "custom": null },
+      "addressReview": { "choice": null, "custom": null },
+      "threadTitle": { "choice": "en", "custom": null },
+      "branchName": { "choice": null, "custom": null }
+    },
     "agents": {
       "claude": {
         "permissionMode": "default",
@@ -93,6 +122,9 @@
     { "branchPrefix": "me/" },
     { "naming": { "provider": "claude", "model": null, "effort": null } },
     { "naming": null },
+    { "prompts": { "commit": { "choice": "custom", "custom": { "from": "en", "parts": { "text": "Commit it." } } } } },
+    { "prompts": { "commit": { "choice": "ja", "custom": { "from": "en", "parts": { "text": "Commit it." } } } } },
+    { "prompts": { "threadTitle": { "choice": null, "custom": null } } },
     { "agents": { "claude": { "permissionMode": "bypassPermissions" } } },
     { "agents": { "claude": { "defaultEffort": "medium" } } },
     { "agents": { "claude": { "visibleModels": ["haiku"], "defaultModel": null } } },
@@ -108,6 +140,16 @@
     "coAuthor": false,
     "branchPrefix": "me/",
     "naming": null,
+    "prompts": {
+      "commit": { "choice": "ja", "custom": { "from": "en", "parts": { "text": "Commit it." } } },
+      "commitAndPush": { "choice": null, "custom": null },
+      "createPullRequest": { "choice": null, "custom": null },
+      "resolveConflicts": { "choice": null, "custom": null },
+      "fixChecks": { "choice": null, "custom": null },
+      "addressReview": { "choice": null, "custom": null },
+      "threadTitle": { "choice": null, "custom": null },
+      "branchName": { "choice": null, "custom": null }
+    },
     "agents": {
       "claude": {
         "permissionMode": "bypassPermissions",

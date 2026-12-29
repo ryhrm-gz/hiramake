@@ -44,6 +44,9 @@ public final class SettingsStore {
   /// The commands of each project in which something has been typed and not saved yet.
   private var typedCommands: [Project.ID: ProjectCommands] = [:]
   @ObservationIgnored private var lastCommandsSave: Task<Void, Never>?
+  /// The prompts that have been changed and not saved yet.
+  private var typedPrompts: [Prompt: PromptSetting] = [:]
+  @ObservationIgnored private var lastPromptsSave: Task<Void, Never>?
 
   public init() {}
 
@@ -139,6 +142,53 @@ public final class SettingsStore {
     }
     lastSave = sent
     return sent
+  }
+}
+
+extension SettingsStore {
+  /// Saves all that has been typed in.
+  public func saveTyped() async {
+    await saveCommands()
+    await savePrompts()
+  }
+}
+
+/// The prompts, which are saved as the commands are.
+extension SettingsStore {
+  public func prompt(_ prompt: Prompt) -> PromptSetting {
+    typedPrompts[prompt] ?? settings?.prompt(prompt) ?? PromptSetting()
+  }
+
+  /// As the user types, until `savePrompts`.
+  public func editPrompt(_ prompt: Prompt, _ edit: (inout PromptSetting) -> Void) {
+    var setting = self.prompt(prompt)
+    edit(&setting)
+    if setting != self.prompt(prompt) { typedPrompts[prompt] = setting }
+  }
+
+  /// What cannot be saved stays as it was typed, for the next time.
+  public func savePrompts() async {
+    let before = lastPromptsSave
+    let save = Task {
+      await before?.value
+      for (prompt, setting) in typedPrompts { await save(setting, of: prompt) }
+    }
+    lastPromptsSave = save
+    await save.value
+  }
+
+  private func save(_ setting: PromptSetting, of prompt: Prompt) async {
+    guard let server, settings != nil else { return }
+    if settings?.prompt(prompt) != setting {
+      do {
+        try await send(.prompt(prompt, setting), to: server).value
+      } catch {
+        saveError = error.localizedDescription
+        return
+      }
+    }
+    // Unless the user has typed on in the meantime.
+    if typedPrompts[prompt] == setting { typedPrompts[prompt] = nil }
   }
 }
 

@@ -73,6 +73,7 @@ public struct Strings: Sendable {
   public var preferences: Preferences { Preferences(language) }
   public var project: Project { Project(language) }
   public var projectIcon: ProjectIcon { ProjectIcon(language) }
+  public var prompts: Prompts { Prompts(language) }
   public var resources: Resources { Resources(language) }
   public var server: Server { Server(language) }
   public var settings: Settings { Settings(language) }
@@ -1390,6 +1391,414 @@ public struct Strings: Sendable {
     }
   }
 
+  public struct Prompts: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var addedLine: String {
+      switch _language {
+      case .en: "Added"
+      case .ja: "追加"
+      }
+    }
+
+    public var addressReview: String {
+      switch _language {
+      case .en: "Address Review"
+      case .ja: "レビューに対応"
+      }
+    }
+
+    public var alwaysSent: String {
+      switch _language {
+      case .en: "Always sent"
+      case .ja: "共通"
+      }
+    }
+
+    public var appLanguage: String {
+      switch _language {
+      case .en: "App language"
+      case .ja: "アプリの言語"
+      }
+    }
+
+    public var branchName: String {
+      switch _language {
+      case .en: "Branch Name"
+      case .ja: "ブランチ名"
+      }
+    }
+
+    public var branchNameAnswer: String {
+      switch _language {
+      case .en: "The last line of the reply becomes the branch name, unless it is over 60 characters"
+      case .ja: "返答の最後の行がブランチ名になります。60 文字を超えると使われません"
+      }
+    }
+
+    public var branchNameDescription: String {
+      switch _language {
+      case .en: "Used for worktree branches."
+      case .ja: "Worktree のブランチに付けられます。"
+      }
+    }
+
+    public func builtIn(language: String) -> String {
+      switch _language {
+      case .en: "Built-in (\(language))"
+      case .ja: "組み込み（\(language)）"
+      }
+    }
+
+    public var changed: String {
+      switch _language {
+      case .en: "Changed"
+      case .ja: "変更あり"
+      }
+    }
+
+    public var choiceLabel: String {
+      switch _language {
+      case .en: "Prompt language"
+      case .ja: "プロンプトの言語"
+      }
+    }
+
+    public var commit: String {
+      switch _language {
+      case .en: "Commit"
+      case .ja: "コミット"
+      }
+    }
+
+    public var commitAndPush: String {
+      switch _language {
+      case .en: "Commit and Push"
+      case .ja: "コミットしてプッシュ"
+      }
+    }
+
+    public var compare: String {
+      switch _language {
+      case .en: "Compare"
+      case .ja: "比較"
+      }
+    }
+
+    public var compareUnavailable: String {
+      switch _language {
+      case .en: "Edit the prompt to compare it with the built-in one"
+      case .ja: "編集すると、組み込みのプロンプトと比較できます"
+      }
+    }
+
+    public var createPullRequest: String {
+      switch _language {
+      case .en: "Create PR"
+      case .ja: "PR を作成"
+      }
+    }
+
+    public var custom: String {
+      switch _language {
+      case .en: "Custom"
+      case .ja: "カスタム"
+      }
+    }
+
+    public var edit: String {
+      switch _language {
+      case .en: "Edit"
+      case .ja: "編集"
+      }
+    }
+
+    public var finish: String {
+      switch _language {
+      case .en: "Finish"
+      case .ja: "仕上げ"
+      }
+    }
+
+    public var finishNoPush: String {
+      switch _language {
+      case .en: "Don't push"
+      case .ja: "プッシュしない"
+      }
+    }
+
+    public var finishNoPushDescription: String {
+      switch _language {
+      case .en: "When there is no remote or no base branch, such as during a rebase"
+      case .ja: "リモートがないとき、またはリベースの途中などベースブランチがないとき"
+      }
+    }
+
+    public var finishPush: String {
+      switch _language {
+      case .en: "Push"
+      case .ja: "プッシュする"
+      }
+    }
+
+    public var finishPushDescription: String {
+      switch _language {
+      case .en: "When the branch has a push remote"
+      case .ja: "ブランチにプッシュ先があるとき"
+      }
+    }
+
+    public var fixChecks: String {
+      switch _language {
+      case .en: "Fix CI Failures"
+      case .ja: "CI の失敗を修正"
+      }
+    }
+
+    public var followsLanguage: String {
+      switch _language {
+      case .en: "Follows the app language"
+      case .ja: "アプリの言語に合わせています"
+      }
+    }
+
+    public var generatedSection: String {
+      switch _language {
+      case .en: "Auto-Naming"
+      case .ja: "自動生成"
+      }
+    }
+
+    public var gitSection: String {
+      switch _language {
+      case .en: "Git Actions"
+      case .ja: "Git 操作"
+      }
+    }
+
+    public func insertVariable(name: String) -> String {
+      switch _language {
+      case .en: "Insert \(name)"
+      case .ja: "\(name) を挿入"
+      }
+    }
+
+    public var listDescription: String {
+      switch _language {
+      case .en: "Prompts you haven't changed follow the app language."
+      case .ja: "変更していないプロンプトは、アプリの言語に合わせて切り替わります。"
+      }
+    }
+
+    public var mode: String {
+      switch _language {
+      case .en: "View"
+      case .ja: "表示"
+      }
+    }
+
+    public var nothingSent: String {
+      switch _language {
+      case .en: "Nothing is sent"
+      case .ja: "何も送りません"
+      }
+    }
+
+    public var oneIsSent: String {
+      switch _language {
+      case .en: "Only the one that applies is sent"
+      case .ja: "状況に合う 1 つだけを送ります"
+      }
+    }
+
+    public var prepare: String {
+      switch _language {
+      case .en: "Preparation"
+      case .ja: "準備"
+      }
+    }
+
+    public var prepareConflicted: String {
+      switch _language {
+      case .en: "Already conflicted"
+      case .ja: "すでに競合中"
+      }
+    }
+
+    public var prepareConflictedDescription: String {
+      switch _language {
+      case .en: "When there are conflicts already"
+      case .ja: "すでに競合が起きているとき"
+      }
+    }
+
+    public var prepareLocalMerge: String {
+      switch _language {
+      case .en: "Merging the base (no remote)"
+      case .ja: "これから取り込む（リモートなし）"
+      }
+    }
+
+    public var prepareLocalMergeDescription: String {
+      switch _language {
+      case .en: "When there is no remote and only the local base branch is merged in"
+      case .ja: "リモートがなく、ローカルのベースブランチだけを取り込むとき"
+      }
+    }
+
+    public var prepareMerge: String {
+      switch _language {
+      case .en: "Merging the base"
+      case .ja: "これから取り込む"
+      }
+    }
+
+    public var prepareMergeDescription: String {
+      switch _language {
+      case .en: "When there are no conflicts yet and the base branch is merged in first"
+      case .ja: "まだ競合がなく、ベースブランチを取り込むところから始めるとき"
+      }
+    }
+
+    public var removedLine: String {
+      switch _language {
+      case .en: "Removed"
+      case .ja: "削除"
+      }
+    }
+
+    public func requestMissing(name: String) -> String {
+      switch _language {
+      case .en: "Without \(name), the model can't see the request"
+      case .ja: "\(name) がないと、依頼の内容が伝わりません"
+      }
+    }
+
+    public var reset: String {
+      switch _language {
+      case .en: "Reset"
+      case .ja: "リセット"
+      }
+    }
+
+    public var resetConfirm: String {
+      switch _language {
+      case .en: "Reset to default?"
+      case .ja: "デフォルトに戻しますか？"
+      }
+    }
+
+    public var resetConfirmDescription: String {
+      switch _language {
+      case .en: "Your edits will be deleted."
+      case .ja: "編集した内容は削除されます。"
+      }
+    }
+
+    public var resetDescription: String {
+      switch _language {
+      case .en: "Reset to default"
+      case .ja: "デフォルトに戻す"
+      }
+    }
+
+    public var resolveConflicts: String {
+      switch _language {
+      case .en: "Resolve Conflicts"
+      case .ja: "競合を解決"
+      }
+    }
+
+    public var sameAsBuiltIn: String {
+      switch _language {
+      case .en: "Same as the built-in prompt"
+      case .ja: "組み込みのプロンプトと同じです"
+      }
+    }
+
+    public var staysInLanguage: String {
+      switch _language {
+      case .en: "Always in this language"
+      case .ja: "この言語に固定しています"
+      }
+    }
+
+    public var threadTitle: String {
+      switch _language {
+      case .en: "Thread Title"
+      case .ja: "スレッドのタイトル"
+      }
+    }
+
+    public var threadTitleAnswer: String {
+      switch _language {
+      case .en: "The last line of the reply becomes the title, unless it is over 60 characters"
+      case .ja: "返答の最後の行がタイトルになります。60 文字を超えると使われません"
+      }
+    }
+
+    public var threadTitleDescription: String {
+      switch _language {
+      case .en: "Shown in tabs, history, and the sidebar."
+      case .ja: "タブ、履歴、サイドバーに表示されます。"
+      }
+    }
+
+    public func unchangedLines(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) unchanged line"
+        default: "\(count) unchanged lines"
+        }
+      case .ja: "変更のない \(count) 行"
+      }
+    }
+
+    public var variableBase: String {
+      switch _language {
+      case .en: "Base branch"
+      case .ja: "ベースブランチ"
+      }
+    }
+
+    public var variableBranch: String {
+      switch _language {
+      case .en: "Current branch"
+      case .ja: "現在のブランチ"
+      }
+    }
+
+    public var variablePullRequest: String {
+      switch _language {
+      case .en: "PR URL"
+      case .ja: "PR の URL"
+      }
+    }
+
+    public var variableRemote: String {
+      switch _language {
+      case .en: "Push remote"
+      case .ja: "プッシュ先のリモート"
+      }
+    }
+
+    public var variableRequest: String {
+      switch _language {
+      case .en: "First message"
+      case .ja: "最初のメッセージ"
+      }
+    }
+
+    public var variables: String {
+      switch _language {
+      case .en: "Variables"
+      case .ja: "変数"
+      }
+    }
+  }
+
   public struct Resources: Sendable {
     let _language: AppLanguage
     init(_ language: AppLanguage) { self._language = language }
@@ -1922,6 +2331,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public var categoryPrompts: String {
+      switch _language {
+      case .en: "Prompts"
+      case .ja: "プロンプト"
+      }
+    }
+
     public var categoryShortcuts: String {
       switch _language {
       case .en: "Shortcuts"
@@ -1987,8 +2403,8 @@ public struct Strings: Sendable {
 
     public var generalLanguageDescription: String {
       switch _language {
-      case .en: "Display language for menus, settings, UI, and Git action prompts."
-      case .ja: "メニュー、設定、画面表示、および Git 操作のプロンプトに使う言語です。"
+      case .en: "Display language for menus, settings, and UI. Prompts you haven't changed follow it too."
+      case .ja: "メニュー、設定、画面表示に使う言語です。変更していないプロンプトもこの言語になります。"
       }
     }
 
@@ -2311,6 +2727,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Search Settings"
       case .ja: "設定を検索"
+      }
+    }
+
+    public var searchPrompts: [String] {
+      switch _language {
+      case .en: ["Prompt", "Instructions", "English", "Japanese", "Custom", "Tab Name", "Worktree Name", "Pull Request", "Review", "Conflict", "Push"]
+      case .ja: ["プロンプト", "指示", "英語", "日本語", "カスタム", "タブ名", "Worktree 名", "プルリクエスト", "レビュー", "競合", "プッシュ"]
       }
     }
 

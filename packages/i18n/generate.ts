@@ -2,8 +2,9 @@
  * Validates `packages/i18n/locales/` and generates:
  *   1. `packages/i18n/src/catalog.generated.ts` (typed TypeScript catalogs for web, server, protocol)
  *   2. `apps/macos/Sources/HiramakeCore/Strings.swift` (typed Swift `AppLanguage` and `Strings` for macOS)
+ *   3. `apps/macos/Sources/HiramakeCore/BuiltInPrompts.swift` (the built-in prompts, which the settings show)
  */
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 export type PluralCategory = "zero" | "one" | "two" | "few" | "many" | "other";
 export type PluralRule = "one-other" | "other-only" | "one-other-zero" | "slavic";
@@ -20,9 +21,13 @@ export type CatalogEntry = string | PluralEntry | ReadonlyArray<string>;
 export type Namespace = "common" | "macos" | "web" | "server";
 export type LocaleCatalog = Record<Namespace, Record<string, CatalogEntry>>;
 
+/** The text of each part of the built-in prompts, by `<prompt>.<part>`. */
+export type PromptCatalog = Record<string, string>;
+
 export interface LoadedLocales {
   readonly languages: ReadonlyArray<LanguageMeta>;
   readonly catalogs: Record<string, LocaleCatalog>;
+  readonly prompts: Record<string, PromptCatalog>;
 }
 
 const NAMESPACES: ReadonlyArray<Namespace> = ["common", "macos", "web", "server"];
@@ -42,6 +47,7 @@ const SWIFT_KEYWORDS = new Set([
 export const localesDir = join(import.meta.dir, "locales");
 export const tsTarget = join(import.meta.dir, "src/catalog.generated.ts");
 export const swiftTarget = join(import.meta.dir, "../../apps/macos/Sources/HiramakeCore/Strings.swift");
+export const promptsSwiftTarget = join(import.meta.dir, "../../apps/macos/Sources/HiramakeCore/BuiltInPrompts.swift");
 
 export const extractPlaceholders = (text: string): Array<string> => {
   const names = new Set<string>();
@@ -175,6 +181,36 @@ export const validateLocales = (loaded: LoadedLocales): void => {
   }
 };
 
+/** Every language has the same parts, with the same variables in each. */
+export const validatePrompts = ({ languages, prompts }: Pick<LoadedLocales, "languages" | "prompts">): void => {
+  const base = prompts.en!;
+  for (const { code } of languages) {
+    const own = prompts[code] ?? {};
+    const missing = Object.keys(base).filter((key) => !(key in own));
+    const extra = Object.keys(own).filter((key) => !(key in base));
+    if (missing.length > 0) throw new Error(`[i18n] Missing prompts in ${code}/prompts: ${missing.join(", ")}`);
+    if (extra.length > 0) throw new Error(`[i18n] Extra prompts in ${code}/prompts: ${extra.join(", ")}`);
+    for (const [key, text] of Object.entries(own)) {
+      if (!KEY_PATTERN.test(key)) {
+        throw new Error(`[i18n] Invalid prompt file "${code}/prompts/${key}.md" (expected "<prompt>.<part>.md")`);
+      }
+      if (text === "") throw new Error(`[i18n] Empty prompt "${code}/prompts/${key}.md"`);
+      const expected = extractPlaceholders(base[key]!).join(", ");
+      const found = extractPlaceholders(text).join(", ");
+      if (expected !== found) {
+        throw new Error(`[i18n] Placeholder mismatch in ${code}/prompts/${key}.md: expected [${expected}], got [${found}]`);
+      }
+    }
+  }
+};
+
+const loadPrompts = async (dir: string): Promise<PromptCatalog> => {
+  const files = [...new Bun.Glob("*.md").scanSync(dir)].sort();
+  return Object.fromEntries(
+    await Promise.all(files.map(async (file) => [basename(file, ".md"), (await Bun.file(join(dir, file)).text()).trim()])),
+  );
+};
+
 export const loadLocales = async (dir: string = localesDir): Promise<LoadedLocales> => {
   const languages = (await Bun.file(join(dir, "languages.json")).json()) as Array<LanguageMeta>;
   const catalogs: Record<string, LocaleCatalog> = {};
@@ -191,8 +227,12 @@ export const loadLocales = async (dir: string = localesDir): Promise<LoadedLocal
     );
     catalogs[code] = Object.fromEntries(entries) as LocaleCatalog;
   }
-  const loaded: LoadedLocales = { languages, catalogs };
+  const prompts = Object.fromEntries(
+    await Promise.all(languages.map(async ({ code }) => [code, await loadPrompts(join(dir, code, "prompts"))] as const)),
+  );
+  const loaded: LoadedLocales = { languages, catalogs, prompts };
   validateLocales(loaded);
+  validatePrompts(loaded);
   return loaded;
 };
 
@@ -276,6 +316,9 @@ ${emitMergedCatalog(loaded, ["common"], "CommonParams", "CommonListKey", "COMMON
 ${emitMergedCatalog(loaded, ["common", "web"], "WebParams", "WebListKey", "WEB_CATALOG")}
 
 ${emitMergedCatalog(loaded, ["common", "server"], "ServerParams", "ServerListKey", "SERVER_CATALOG")}
+
+/** The built-in prompts, by \`<prompt>.<part>\`. */
+export const PROMPT_CATALOG: Record<Language, Record<string, string>> = ${JSON.stringify(loaded.prompts, null, 2)};
 `;
 };
 
@@ -514,6 +557,28 @@ ${sectionStructs.join("\n\n")}
 `;
 };
 
+export const generatePromptsSwift = ({ languages, prompts }: LoadedLocales): string => {
+  const cases = languages.map(({ code }) => {
+    const entries = Object.entries(prompts[code]!).map(
+      ([key, text]) => `    ${JSON.stringify(key)}: ${swiftStringLiteral(text, new Set())},`,
+    );
+    return `  private static let ${swiftCaseName(code)}: [String: String] = [\n${entries.join("\n")}\n  ]`;
+  });
+  return `// Written by \`packages/i18n/generate.ts\` from \`packages/i18n/locales/\`. Do not edit by hand.
+
+/// The built-in prompts, by \`<prompt>.<part>\`.
+enum BuiltInPrompts {
+  static func texts(in language: AppLanguage) -> [String: String] {
+    switch language {
+${languages.map(({ code }) => `    case .${swiftCaseName(code)}: ${swiftCaseName(code)}`).join("\n")}
+    }
+  }
+
+${cases.join("\n\n")}
+}
+`;
+};
+
 const writeIfChanged = async (path: string, content: string): Promise<void> => {
   const file = Bun.file(path);
   if (!(await file.exists()) || (await file.text()) !== content) {
@@ -526,6 +591,7 @@ export const writeGenerated = async (): Promise<void> => {
   await Promise.all([
     writeIfChanged(tsTarget, generateCatalogTs(loaded)),
     writeIfChanged(swiftTarget, generateStringsSwift(loaded)),
+    writeIfChanged(promptsSwiftTarget, generatePromptsSwift(loaded)),
   ]);
 };
 

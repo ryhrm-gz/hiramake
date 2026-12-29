@@ -10,7 +10,13 @@ private struct Fixture: Decodable {
   }
   struct Catalog: Decodable { let providers: [ProviderCatalog] }
 
+  struct PromptLayout: Decodable {
+    let sections: [[String]]
+    let variables: [String]
+  }
+
   let providers: [ProviderKind: Provider]
+  let prompts: [Prompt: PromptLayout]
   let catalog: Catalog
   let projects: [Project]
   let before: ServerSettings
@@ -33,6 +39,9 @@ private let changes: [SettingsChange] = [
   .branchPrefix("me/"),
   .naming(ModelChoice(provider: .claude)),
   .naming(nil),
+  .prompt(.commit, PromptSetting(choice: .custom, custom: .init(from: .en, parts: ["text": "Commit it."]))),
+  .prompt(.commit, PromptSetting(choice: .builtIn(.ja), custom: .init(from: .en, parts: ["text": "Commit it."]))),
+  .prompt(.threadTitle, PromptSetting()),
   .permissionMode(.claude, "bypassPermissions"),
   .defaultEffort(.claude, .medium),
   .visibleModels(.claude, ["haiku"], clearsDefaultModel: true),
@@ -69,6 +78,19 @@ private let changes: [SettingsChange] = [
   #expect(Set(fixture.providers.keys) == Set(ProviderKind.allCases))
   for (provider, choices) in fixture.providers {
     #expect(provider.effortLevels == choices.effortLevels)
+  }
+}
+
+@Test func theAppHasEveryPrompt() throws {
+  let fixture = try JSONDecoder().decode(Fixture.self, from: Fixture.data)
+  #expect(Set(fixture.prompts.keys) == Set(Prompt.allCases))
+  #expect(Prompt.gitActions + Prompt.generated == Prompt.allCases)
+  for (prompt, layout) in fixture.prompts {
+    #expect(prompt.sections == layout.sections)
+    #expect(prompt.variables.map(\.rawValue) == layout.variables)
+    for language in AppLanguage.allCases {
+      #expect(prompt.parts.allSatisfy { !prompt.builtIn($0, in: language).isEmpty })
+    }
   }
 }
 

@@ -1,20 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import {
   generateCatalogTs,
+  generatePromptsSwift,
   generateStringsSwift,
   loadLocales,
+  promptsSwiftTarget,
   swiftTarget,
   tsTarget,
   validateLocales,
+  validatePrompts,
   type LoadedLocales,
 } from "../generate";
-import { commonT, DEFAULT_LANGUAGE, isLanguage, LANGUAGES, resolveLanguage, serverT, webT } from "../src/index";
+import { builtInPrompt, commonT, DEFAULT_LANGUAGE, isLanguage, LANGUAGES, resolveLanguage, serverT, webT } from "../src/index";
 
 describe("@hiramake/i18n", () => {
   test("generated TypeScript and Swift catalogs match locales/ (bun run i18n writes them)", async () => {
     const loaded = await loadLocales();
     expect(await Bun.file(tsTarget).text()).toBe(generateCatalogTs(loaded));
     expect(await Bun.file(swiftTarget).text()).toBe(generateStringsSwift(loaded));
+    expect(await Bun.file(promptsSwiftTarget).text()).toBe(generatePromptsSwift(loaded));
   });
 
   test("resolveLanguage matches exact and primary BCP-47 tags and falls back to English", () => {
@@ -44,8 +48,7 @@ describe("@hiramake/i18n", () => {
     expect(jaWeb("pr.changedFiles", { count: 3 })).toBe("3 ファイル");
     expect(commonT("en")("common.newThread")).toBe("New Thread");
     expect(commonT("ja")("common.newThread")).toBe("新しいスレッド");
-    expect(serverT("en").list("gitPrompt.commonRules").length).toBeGreaterThan(0);
-    expect(serverT("ja").list("gitPrompt.commonRules").length).toBeGreaterThan(0);
+    expect(serverT("ja")("gitPrompt.commitTitle")).toBe("コミット");
   });
 
   test("validateLocales rejects missing keys and mismatched placeholders", () => {
@@ -58,6 +61,7 @@ describe("@hiramake/i18n", () => {
         en: { common: { "app.hi": "Hello {name}" }, macos: {}, web: {}, server: {} },
         ja: { common: { "app.hi": "こんにちは {name}" }, macos: {}, web: {}, server: {} },
       },
+      prompts: {},
     };
     expect(() => validateLocales(valid)).not.toThrow();
 
@@ -78,5 +82,20 @@ describe("@hiramake/i18n", () => {
       },
     };
     expect(() => validateLocales(badPlaceholder)).toThrow("Placeholder mismatch");
+  });
+
+  test("the prompts keep their variables, and every language has the same ones", () => {
+    expect(builtInPrompt("en", "createPullRequest.text")).toContain("gh pr create --base {base} ");
+    expect(builtInPrompt("ja", "commitAndPush.text")).toContain("@{upstream}");
+
+    const languages: LoadedLocales["languages"] = [
+      { code: "en", name: "English", locale: "en-US", pluralRule: "one-other" },
+      { code: "ja", name: "日本語", locale: "ja-JP", pluralRule: "other-only" },
+    ];
+    const check = (ja: Record<string, string>) => () =>
+      validatePrompts({ languages, prompts: { en: { "push.text": "Push {branch}" }, ja } });
+    expect(check({ "push.text": "{branch} をプッシュ" })).not.toThrow();
+    expect(check({})).toThrow("Missing prompts");
+    expect(check({ "push.text": "{base} をプッシュ" })).toThrow("Placeholder mismatch");
   });
 });
