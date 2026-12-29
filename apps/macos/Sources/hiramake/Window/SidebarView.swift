@@ -386,7 +386,7 @@ private struct WorktreeMark: View {
     } else if worktree.unreadCount > 0 {
       UnreadDot(count: worktree.unreadCount, language: language)
     } else if worktree.runningCount > 0 || worktree.setupStatus == .running {
-      LoadingIcon().accessibilityLabel(language.strings.common.running)
+      LoadingIcon().accessibilityElement().accessibilityLabel(language.strings.common.running)
     } else if worktree.setupStatus == .failed {
       StatusDot(color: Flexoki.re)
     } else {
