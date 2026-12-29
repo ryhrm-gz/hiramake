@@ -26,6 +26,7 @@ import copySvg from "./svg/copy.svg" with { type: "text" };
 import cubeSvg from "./svg/cube.svg" with { type: "text" };
 import fileSvg from "./svg/file.svg" with { type: "text" };
 import fileDiffSvg from "./svg/file-diff.svg" with { type: "text" };
+import flagSvg from "./svg/flag.svg" with { type: "text" };
 import folderSvg from "./svg/folder.svg" with { type: "text" };
 import folderPlusSvg from "./svg/folder-plus.svg" with { type: "text" };
 import gitBranchSvg from "./svg/git-branch.svg" with { type: "text" };
@@ -42,6 +43,7 @@ import lockSvg from "./svg/lock.svg" with { type: "text" };
 import maximizeSvg from "./svg/maximize.svg" with { type: "text" };
 import messageSvg from "./svg/message.svg" with { type: "text" };
 import minimizeSvg from "./svg/minimize.svg" with { type: "text" };
+import noteSvg from "./svg/note.svg" with { type: "text" };
 import panelLeftSvg from "./svg/panel-left.svg" with { type: "text" };
 import panelRightSvg from "./svg/panel-right.svg" with { type: "text" };
 import panelRightExpandSvg from "./svg/panel-right-expand.svg" with { type: "text" };
@@ -113,6 +115,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "cube", svg: cubeSvg },
   { name: "file", svg: fileSvg },
   { name: "file-diff", svg: fileDiffSvg },
+  { name: "flag", svg: flagSvg },
   { name: "folder", svg: folderSvg },
   { name: "folder-plus", svg: folderPlusSvg },
   { name: "git-branch", svg: gitBranchSvg },
@@ -129,6 +132,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "maximize", svg: maximizeSvg },
   { name: "message", svg: messageSvg },
   { name: "minimize", svg: minimizeSvg },
+  { name: "note", svg: noteSvg },
   { name: "panel-left", svg: panelLeftSvg },
   { name: "panel-right", svg: panelRightSvg },
   { name: "panel-right-expand", svg: panelRightExpandSvg },
