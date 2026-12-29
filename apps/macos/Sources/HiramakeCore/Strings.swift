@@ -980,8 +980,8 @@ public struct Strings: Sendable {
 
     public var provider: String {
       switch _language {
-      case .en: "Agent"
-      case .ja: "エージェント"
+      case .en: "Provider"
+      case .ja: "プロバイダー"
       }
     }
   }
@@ -1123,15 +1123,15 @@ public struct Strings: Sendable {
 
     public var agentsDescription: String {
       switch _language {
-      case .en: "Uses the agents installed on this Mac."
-      case .ja: "この Mac にインストールされているエージェントを使用します。"
+      case .en: "Uses the CLIs installed on this Mac."
+      case .ja: "この Mac にインストールされている CLI を使用します。"
       }
     }
 
     public var agentsTitle: String {
       switch _language {
-      case .en: "Agents"
-      case .ja: "エージェント"
+      case .en: "Providers"
+      case .ja: "プロバイダー"
       }
     }
 
@@ -2382,8 +2382,8 @@ public struct Strings: Sendable {
 
     public var agentsModelsListDescription: String {
       switch _language {
-      case .en: "Reload available models and permission modes from each agent."
-      case .ja: "各エージェントで利用可能なモデルと権限モードを再読み込みします。"
+      case .en: "Reload available models and permission modes from each provider."
+      case .ja: "各プロバイダーで利用可能なモデルと権限モードを再読み込みします。"
       }
     }
 
@@ -2410,8 +2410,8 @@ public struct Strings: Sendable {
 
     public var agentsNoneSelectedDescription: String {
       switch _language {
-      case .en: "None selected; the agent's default will be used."
-      case .ja: "未選択のため、エージェントのデフォルトが使用されます。"
+      case .en: "None selected; the provider's default will be used."
+      case .ja: "未選択のため、プロバイダーのデフォルトが使用されます。"
       }
     }
 
@@ -2501,8 +2501,8 @@ public struct Strings: Sendable {
 
     public var categoryAgents: String {
       switch _language {
-      case .en: "Agents"
-      case .ja: "エージェント"
+      case .en: "Providers"
+      case .ja: "プロバイダー"
       }
     }
 
@@ -3054,8 +3054,8 @@ public struct Strings: Sendable {
 
     public var searchAgents: [String] {
       switch _language {
-      case .en: ["Claude", "Antigravity", "Permission Mode", "Default Model", "Effort", "Model", "Naming Model", "Name", "Tab Name", "Worktree Name", "Thread", "Title", "Branch Name", "CLI", "Version", "Update"]
-      case .ja: ["Claude", "Antigravity", "権限モード", "デフォルトモデル", "推論レベル", "Effort", "モデル", "自動命名モデル", "命名モデル", "名前", "タブ名", "Worktree 名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新"]
+      case .en: ["Agent", "Claude", "Antigravity", "Permission Mode", "Default Model", "Effort", "Model", "Naming Model", "Name", "Tab Name", "Worktree Name", "Thread", "Title", "Branch Name", "CLI", "Version", "Update"]
+      case .ja: ["エージェント", "Claude", "Antigravity", "権限モード", "デフォルトモデル", "推論レベル", "Effort", "モデル", "自動命名モデル", "命名モデル", "名前", "タブ名", "Worktree 名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新"]
       }
     }
 
