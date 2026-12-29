@@ -22,19 +22,20 @@ const GitActionMessageMessage = UiSchema.TaggedEnum({
 });
 
 /**
- * A git action the user sent: only its name, in a card. A press on the button at
+ * A git action the user sent, or had an agent in another app send: only its name, in a card. A press on the button at
  * the card's edge shows the prompt the agent got, and another hides it. The app draws it (`GitPromptPopover.swift`).
  *
  * ```
  * article
  * ├─ button info
  * ├─ span (while open)  ShowGitPrompt
+ * ├─ span who sent it
  * └─ name
  * ```
  */
 export const GitActionMessage = Html.component({
   name: "GitActionMessage",
-  props: Schema.Struct({ action: GitAction, prompt: Schema.String }),
+  props: Schema.Struct({ action: GitAction, prompt: Schema.String, fromApp: Schema.optional(Schema.String) }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: GitActionMessageMessage,
   reads: { lang: { provider: AppLocale, optional: true } },
@@ -47,8 +48,12 @@ export const GitActionMessage = Html.component({
   view: (h, { open }) => {
     const lang = h.reads.lang;
     const tr = t(lang);
+    const { fromApp } = h.props;
     return h.article.class("relative mb-1", userEntryClass, userCardClass).children(
-      h.span.attr("data-testid", "msg-role").class("sr-only").children(tr("thread.you")),
+      h.span
+        .attr("data-testid", "msg-role")
+        .class(fromApp !== undefined ? "block mb-1 text-xs text-tx-2" : "sr-only")
+        .children(fromApp !== undefined ? tr("thread.fromApp", { app: fromApp }) : tr("thread.you")),
       Button(h, { onPress: GitActionMessageMessage.ClickedPrompt() })
         .attrs({
           "aria-label": tr("thread.showSystemPrompt"),

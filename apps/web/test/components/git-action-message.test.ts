@@ -44,6 +44,16 @@ test("a git action's prompt that was closed in the app opens again with one pres
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("a git action says which app it was sent from", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(GitActionMessage, { action: "commit", prompt });
+    s.expect(Locator.testId("msg-role")).toHaveText("You");
+    s.props({ action: "commit", prompt, fromApp: "Codex" })
+      .expect(Locator.testId("msg-role"))
+      .toHaveText(/Codex/);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("TimelineItemView draws a git action's message short, and any other as it was written", () => {
   Effect.gen(function* () {
     const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;

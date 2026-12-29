@@ -188,7 +188,7 @@ const TimelineEntry = (
   switch (item._tag) {
     case "UserMessage":
       return item.gitAction !== undefined
-        ? GitActionMessage(h, { props: { action: item.gitAction, prompt: item.text } })
+        ? GitActionMessage(h, { props: { action: item.gitAction, prompt: item.text, fromApp: item.fromApp } })
         : UserMessage(h, item, provider, {
             mentionable,
             threads,

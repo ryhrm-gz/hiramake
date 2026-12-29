@@ -265,6 +265,8 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     layer: withItems([
       userMessage("ログイン画面のテストを追加してください。", { fromApp: "Codex" }),
       assistantMessage("テストを 3 件追加しました。すべて成功しています。"),
+      userMessage(gitPrompt, { gitAction: "commitAndPush", fromApp: "Codex" }),
+      assistantMessage("1 件のコミットを作成し、`origin/feat` にプッシュしました。"),
     ]),
   },
   /** Threads that messages name, one of them gone, and a reply that was forwarded from one. */
