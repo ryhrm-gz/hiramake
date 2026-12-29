@@ -134,6 +134,21 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("ApprovalCard names the folder a command runs in only if it is not the thread's own", () => {
+  const props = (cwd: string) => ({
+    threadId: "t1",
+    cwd: "/repo",
+    approval: approval("Bash", { command: "ls", cwd }, { requestId: "req-1" }),
+    connected: true,
+  });
+  Effect.gen(function* () {
+    const own = yield* HtmlScene.make(ApprovalCardNoDeps, props("/repo"));
+    own.expect(Locator.text(/^cwd:/)).toBeAbsent();
+    const elsewhere = yield* HtmlScene.make(ApprovalCardNoDeps, props("/tmp"));
+    elsewhere.expect(Locator.text("cwd: /tmp")).toExist();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("ApprovalCard answers once: not while an answer is on its way, nor without a connection", () => {
   const props = {
     threadId: "t1",

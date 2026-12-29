@@ -151,7 +151,9 @@ const BashInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Bash">, cwd: string) => 
       parsed.dangerouslyDisableSandbox && h.span.class(tagClass("danger")).children("no sandbox"),
       parsed.background && h.span.class(tagClass()).children("background"),
       parsed.timeoutMs !== null && h.span.class(tagClass()).children(`timeout ${formatTimeout(parsed.timeoutMs)}`),
+      // The thread's own folder goes without saying.
       parsed.cwd !== null &&
+        formatToolPath(parsed.cwd, cwd) !== "." &&
         h.span
           .attr("title", parsed.cwd)
           .class(tagClass())
