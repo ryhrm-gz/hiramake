@@ -420,6 +420,10 @@
   "thread.you": "You",
   "thread.showSystemPrompt": "Show system prompt",
   "thread.missingThreadTooltip": "This thread no longer exists",
+  "thread.moreLines": {
+    "one": "{count} more line",
+    "other": "{count} more lines"
+  },
   "thread.forwardedFromOther": "Forwarded from another thread",
   "thread.forwardedFromNamed": "Forwarded from \"{title}\"",
   "thread.subagent": "Subagent",

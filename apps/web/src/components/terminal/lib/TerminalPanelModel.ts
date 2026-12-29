@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
+import { PassageComment } from "../../../services/PassageComments";
 import { TerminalMountEvent } from "./TerminalMounts";
 
 export const TerminalPanelModel = Schema.Struct({
@@ -18,8 +19,13 @@ export const TerminalPanelMessage = UiSchema.TaggedEnum({
   FailedOpenTerminal: { message: Schema.String },
   ClickedRetry: {},
   TerminalMounted: { event: TerminalMountEvent },
+  Commented: PassageComment.fields,
 });
 export type TerminalPanelMessage = typeof TerminalPanelMessage.Type;
 
-/** Its shell has ended, as with `exit`. */
-export const TerminalPanelEvents = UiSchema.TaggedEnum({ Exited: {} });
+export const TerminalPanelEvents = UiSchema.TaggedEnum({
+  /** Its shell has ended, as with `exit`. */
+  Exited: {},
+  /** On what is selected in it. */
+  Commented: PassageComment.fields,
+});

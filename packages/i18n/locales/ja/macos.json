@@ -46,6 +46,9 @@
   "composer.menuModels": "モデル",
   "composer.delegateHint": "作業の一部をこのモデルに委任します。完了すると、メインエージェントが結果を受け取って作業を続けます。",
   "composer.terminalHint": "エージェントが、このターミナルの最新の出力を必要なときに読みます。",
+  "composer.terminalLines": {
+    "other": "{title} · {count} 行"
+  },
   "composer.builtin": "組み込み",
   "context.label": "コンテキスト",
   "context.percent": "コンテキスト {percent}%",

@@ -4,9 +4,11 @@ import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
-import { RunName } from "@hiramake/protocol";
+import { RunName, terminalNameOf } from "@hiramake/protocol";
 import { AppLocale, t } from "../../services/AppLanguage";
+import { PassageComment } from "../../services/PassageComments";
 import { WorktreeTerminals } from "../../services/TerminalQueries";
+import { SelectionComment } from "../comment/SelectionComment";
 import { paneErrorClass, paneHeaderClass } from "../files/lib/styles";
 import { CenterState, LoadingState } from "../kit/CenterState";
 import { buttonClass } from "../kit/lib/styles";
@@ -14,6 +16,7 @@ import { selectMenu } from "../kit/SelectMenu";
 import { AttachTerminal, TerminalMountEvent } from "./lib/TerminalMounts";
 import { isRunning, type Run, runsIn } from "./lib/runs";
 import { terminalScrollbarClass } from "./lib/styles";
+import { runTitle } from "./lib/terminalNames";
 
 const RunPanelMessage = UiSchema.TaggedEnum({
   PickedRun: { runId: Schema.String },
@@ -21,6 +24,7 @@ const RunPanelMessage = UiSchema.TaggedEnum({
   ClickedStop: { terminalId: Schema.String },
   ClickedReconnect: {},
   TerminalMounted: { terminalId: Schema.String, event: TerminalMountEvent },
+  Commented: PassageComment.fields,
 });
 type RunPanelMessage = typeof RunPanelMessage.Type;
 
@@ -30,6 +34,8 @@ export const RunPanelEvents = UiSchema.TaggedEnum({
   Picked: { runId: Schema.String },
   ClickedStart: { runId: Schema.String },
   ClickedStop: { terminalId: Schema.String },
+  /** On what is selected in the output. */
+  Commented: PassageComment.fields,
 });
 
 /**
@@ -40,6 +46,7 @@ export const RunPanelEvents = UiSchema.TaggedEnum({
  * section run-panel
  * ├─ RunHeader (with more than one to pick from)
  * ├─ EndedNotice | LostConnection (over the output)
+ * ├─ SelectionComment (over the output, while there is a composer)
  * └─ Output, or LoadingState | CenterState without a run
  * ```
  */
@@ -55,6 +62,8 @@ export const RunPanelNoDeps = Html.component({
     picked: Schema.NullOr(Schema.String),
     /** Those on their way, by their ids. */
     starting: Schema.Array(Schema.String),
+    /** The tab whose composer gets the comments on what is selected; null without one. */
+    composer: Schema.NullOr(Schema.String),
   }),
   model: Schema.Struct({
     /** The run of which the connection was lost. */
@@ -81,11 +90,12 @@ export const RunPanelNoDeps = Html.component({
     ClickedReconnect: ($) => $.evolve({ lost: null, reconnects: (n) => n + 1 }),
     TerminalMounted: ($, { terminalId, event }) =>
       $.evolve({ lost: event._tag === "Disconnected" ? terminalId : null }),
+    Commented: ($, comment) => $.emit(RunPanelEvents.Commented(comment)),
   },
   view: (h, { lost, reconnects }) => {
     const lang = h.reads.lang;
     const tr = t(lang);
-    const { connected, commands, picked, starting } = h.props;
+    const { connected, commands, picked, starting, composer } = h.props;
     const { terminals } = h.queries;
     const runs = runsIn(commands, AsyncResult.isSuccess(terminals) ? terminals.value : []);
     const run = runs.find(({ runId }) => runId === picked) ?? runs.find(isRunning) ?? runs[0];
@@ -100,6 +110,20 @@ export const RunPanelNoDeps = Html.component({
               lost === run.terminal.terminalId
                 ? LostConnection(h, lang)
                 : !isRunning(run) && EndedNotice(h, run, { canStart: run.startable && !isStarting }, lang),
+              composer !== null &&
+                SelectionComment(h, {
+                  key: `comment:${run.terminal.terminalId}`,
+                  props: {
+                    source: {
+                      _tag: "Terminal",
+                      terminalId: run.terminal.terminalId,
+                      name: terminalNameOf({ terminalId: run.terminal.terminalId, run }),
+                      title: runTitle(run, lang),
+                    },
+                    composer,
+                  },
+                  onEmit: { Commented: (comment) => RunPanelMessage.Commented(comment) },
+                }),
               Output(h, run.terminal.terminalId, reconnects),
             ]
           : [

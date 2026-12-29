@@ -14,11 +14,13 @@ public struct PromptMention: Hashable, Sendable {
     case reply(of: ThreadName?)
     /// Nil if it is not known, as once it was closed.
     case terminal(TerminalName?)
+    /// A quote of what was selected in a terminal.
+    case output(of: TerminalName?)
 
     /// It stands by itself, with blank lines around it.
     public var isQuote: Bool {
       switch self {
-      case .quote, .reply: true
+      case .quote, .reply, .output: true
       case .file, .directory, .skill, .model, .thread, .terminal: false
       }
     }
@@ -61,14 +63,18 @@ public struct PromptMention: Hashable, Sendable {
   static let model = "@model:"
   static let thread = "@thread:"
   static let terminal = "@terminal:"
+  /// How much of what was selected in a terminal is shown for its chip.
+  private static let shownLines = 20
 
   /// What a quote is of, without the marks of its lines.
   private var passage: String {
     text.split(separator: "\n").map { $0.dropFirst($0.hasPrefix("> ") ? 2 : 1) }.joined(separator: "\n")
   }
 
-  /// Without the line that says where it is from (`formatForwardedReply` in the protocol).
-  private var reply: String { passage.split(separator: "\n", maxSplits: 1).dropFirst().joined() }
+  /// Without the line that says where it is from (`formatForwardedReply` and `formatTerminalPassage` in the protocol).
+  private var sourced: String { passage.split(separator: "\n", maxSplits: 1).dropFirst().joined() }
+
+  private var outputLines: [Substring] { sourced.split(separator: "\n", omittingEmptySubsequences: false) }
 
   private static func title(of thread: ThreadName?, in language: AppLanguage) -> String {
     thread?.title ?? language.strings.common.thread
@@ -86,8 +92,14 @@ public struct PromptMention: Hashable, Sendable {
     case .thread(let thread): Self.title(of: thread, in: language)
     case .reply(let thread):
       language.strings.composer.forwardedFrom(
-        reply: PromptText.shorten(reply, in: language), title: Self.title(of: thread, in: language))
+        reply: PromptText.shorten(sourced, in: language), title: Self.title(of: thread, in: language))
     case .terminal(let terminal): Self.title(of: terminal, in: language)
+    case .output(let terminal):
+      """
+      \(Self.title(of: terminal, in: language))
+
+      \(outputLines.prefix(Self.shownLines).joined(separator: "\n"))\(outputLines.count > Self.shownLines ? "\n…" : "")
+      """
     case .model(let provider, let name): "\(name) (\(provider.label))"
     case .file, .directory: text.dropFirst().trimmingCharacters(in: ["\""])
     }
@@ -100,6 +112,9 @@ public struct PromptMention: Hashable, Sendable {
     case .quote: return "“\(Self.line(passage))”"
     case .thread(let thread), .reply(let thread): return Self.title(of: thread, in: language)
     case .terminal(let terminal): return Self.title(of: terminal, in: language)
+    case .output(let terminal):
+      return language.strings.composer.terminalLines(
+        count: outputLines.count, title: Self.title(of: terminal, in: language))
     case .model(_, let name): return name
     case .file, .directory:
       let path = title(in: language)
@@ -148,8 +163,9 @@ public enum PromptText {
   private static let threadMention = regex(#"(?<=^|\s)@thread:([A-Za-z0-9_-]*[A-Za-z0-9_])"#)
   // `splitTerminalMentions` in the protocol.
   private static let terminalMention = regex(#"(?<=^|\s)@terminal:([A-Za-z0-9_-]*[A-Za-z0-9_])"#)
-  // The start of a quote that is a forwarded reply (`parseForwardedReply` in the protocol).
-  private static let replySource = regex(#"\A> @thread:([A-Za-z0-9_-]*[A-Za-z0-9_])\n"#)
+  // The start of a quote that is a forwarded reply, or of what was selected in a terminal (`parseForwardedReply` and
+  // `parseTerminalPassage` in the protocol).
+  private static let quoteSource = regex(#"\A> @(thread|terminal):([A-Za-z0-9_-]*[A-Za-z0-9_])\n"#)
   // Agents run a skill only at the start of the message. A second slash makes it a path.
   private static let skillMention = regex(#"^\s*(/[^\s/／]+)(?=\s|\z)"#)
   // A passage with blank lines around it (`formatQuote` in the protocol).
@@ -183,9 +199,11 @@ public enum PromptText {
       guard picked.contains(text) else { continue }
       let isLast = NSMaxRange(match.range) == string.length
       let length = match.range.length + (isLast ? 0 : quoteGap.utf16.count)
-      let source = replySource.firstMatch(in: text, range: NSRange(location: 0, length: match.range.length))
-      let kind = source.map {
-        PromptMention.Kind.reply(of: thread((text as NSString).substring(with: $0.range(at: 1))))
+      let source = quoteSource.firstMatch(in: text, range: NSRange(location: 0, length: match.range.length))
+      let kind = source.map { source -> PromptMention.Kind in
+        let id = (text as NSString).substring(with: source.range(at: 2))
+        let isTerminal = (text as NSString).substring(with: source.range(at: 1)) == "terminal"
+        return isTerminal ? .output(of: terminal(id)) : .reply(of: thread(id))
       }
       let range = NSRange(location: match.range.location, length: length)
       mentions.append((range, PromptMention(kind ?? .quote, text)))

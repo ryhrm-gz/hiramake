@@ -145,6 +145,7 @@ import {
   tabKey,
   type ThreadTab,
   threadTabOf,
+  toolTitle,
   withoutLostThreads,
   worktreeOfTab,
 } from "./lib/panes";
@@ -289,19 +290,16 @@ const AppDef = Html.component({
       }),
       changes: Component.childMany<typeof GitDiffPanelNoDeps, AppMessage>(GitDiffPanelNoDeps, {
         keys: worktreePaths,
-        props: (path) => {
-          const tab = tabToWriteIn($.model, workspace, path);
-          return {
-            path,
-            connected,
-            active: isShown(path, "changes"),
-            composer: tab === null ? null : tabKey(tab),
-            threadId: shownThreadIn($.model, path),
-          };
-        },
+        props: (path) => ({
+          path,
+          connected,
+          active: isShown(path, "changes"),
+          composer: composerIn($.model, workspace, path),
+          threadId: shownThreadIn($.model, path),
+        }),
         onEmit: {
           Commented: ({ passage, comment, send }, path) =>
-            AppMessage.CommentedOnChanges({ path, comment: { passage, comment, send } }),
+            AppMessage.CommentedInTool({ path, comment: { passage, comment, send } }),
         },
       }),
       pullRequests: Component.childMany<typeof PullRequestPanelNoDeps, AppMessage>(PullRequestPanelNoDeps, {
@@ -330,6 +328,12 @@ const tabToWriteIn = (model: AppModel, workspace: WorkspaceState, path: string):
   if (tab === null || tab._tag === "NewThread") return tab;
   const thread = workspace.threads.get(tab.threadId);
   return thread !== undefined && isThreadVisible(workspace, thread) && !isThreadArchived(workspace, thread) ? tab : null;
+};
+
+/** The id of that tab, which its composer has too. */
+const composerIn = (model: AppModel, workspace: WorkspaceState, path: string): string | null => {
+  const tab = tabToWriteIn(model, workspace, path);
+  return tab === null ? null : tabKey(tab);
 };
 
 /** Whether there can be anything in a terminal of the worktree. */
@@ -544,17 +548,23 @@ const paneContent = AppDef.fragment(
 );
 
 /** One of the worktree's terminals. */
-const terminalPanel = AppDef.fragment((h, model: AppModel, path: string, pane: Pane, tab: TerminalTab) =>
+const terminalPanel = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, path: string, pane: Pane, tab: TerminalTab) =>
   TerminalPanelNoDeps(h, {
     key: tab,
     props: {
       terminalId: tab,
       cwd: path,
+      title: toolTitle(panesIn(model, path), tab, h.reads.lang),
+      composer: composerIn(model, workspace, path),
       connected: isConnected(h.queries.workspace),
       takesKeyboard: model.terminalTakesKeyboard,
     },
     // The tab closes when the shell ends.
-    onEmit: { Exited: () => AppMessage.ActedInPane({ pane: pane.id, action: PaneAction.ClosedTab({ key: tab }) }) },
+    onEmit: {
+      Exited: () => AppMessage.ActedInPane({ pane: pane.id, action: PaneAction.ClosedTab({ key: tab }) }),
+      Commented: ({ passage, comment, send }) =>
+        AppMessage.CommentedInTool({ path, comment: { passage, comment, send } }),
+    },
     fallback: () => PanelError(h, t(h.reads.lang)("common.toolTerminal"), h.reads.lang),
   }),
 );
@@ -570,11 +580,14 @@ const runPanel = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState,
       commands,
       picked: model.pickedRuns[path] ?? null,
       starting: commands.flatMap(({ runId }) => (h.isRunning(StartRun, { cwd: path, runId }) ? [runId] : [])),
+      composer: composerIn(model, workspace, path),
     },
     onEmit: {
       Picked: ({ runId }) => AppMessage.PickedRun({ path, runId }),
       ClickedStart: ({ runId }) => AppMessage.ClickedStartRun({ path, runId }),
       ClickedStop: ({ terminalId }) => AppMessage.ClickedStopRun({ path, terminalId }),
+      Commented: ({ passage, comment, send }) =>
+        AppMessage.CommentedInTool({ path, comment: { passage, comment, send } }),
     },
     fallback: () => PanelError(h, t(h.reads.lang)("common.toolRun"), h.reads.lang),
   });
@@ -639,7 +652,7 @@ const toolPanel = AppDef.fragment(
       case "run":
         return runPanel(h, model, workspace, path);
       default:
-        return terminalPanel(h, model, path, pane, tool);
+        return terminalPanel(h, model, workspace, path, pane, tool);
     }
   },
 );
@@ -1531,7 +1544,7 @@ export const AppNoDeps = AppDef.make({
     },
     SucceededDeleteThread: ($) => $.model,
     FailedDeleteThread: ($, { message }) => $.evolve({ error: t()("app.deleteThreadFailed", { message }) }),
-    CommentedOnChanges: ($, { path, comment }) => {
+    CommentedInTool: ($, { path, comment }) => {
       if (!AsyncResult.isSuccess($.queries.workspace)) return $.model;
       const tab = tabToWriteIn($.model, $.queries.workspace.value, path);
       if (tab === null) return $.model;
@@ -1539,7 +1552,7 @@ export const AppNoDeps = AppDef.make({
       const add = AddPassageComment.make({ tabId: key, comment });
       const layout = panesIn($.model, path);
       if (shownTabs(layout).some((shown) => tabKey(shown) === key)) return $.run(add);
-      // The app sends what is in a composer it shows. A comment that is only added leaves the user at the diff.
+      // The app sends what is in a composer it shows. A comment that is only added leaves the user where they are.
       if (!comment.send) return $.run(add, ShowToast.make({ id: "commented", title: t()("app.commentAdded") }));
       const next = $.evolve({ panes: (panes) => setPanes(panes, path, selectTab(layout, key)) });
       return next.run(saveOpenTabs(next.model), add);

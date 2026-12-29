@@ -195,7 +195,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
         h.props.composer !== null &&
           SelectionComment(h, {
             key: "comment",
-            props: { area: CHANGES_ID, composer: h.props.composer },
+            props: { source: { _tag: "Area", id: CHANGES_ID }, composer: h.props.composer },
             onEmit: { Commented: (comment) => GitDiffPanelMessage.Commented(comment) },
           }),
         DiffHeader(h, {

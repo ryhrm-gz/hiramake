@@ -47,6 +47,10 @@
   "composer.menuModels": "Models",
   "composer.delegateHint": "Delegates part of the task to this model. Once finished, the main agent receives the result and continues.",
   "composer.terminalHint": "The agent reads the latest output of this terminal when it needs it.",
+  "composer.terminalLines": {
+    "one": "{title} · {count} line",
+    "other": "{title} · {count} lines"
+  },
   "composer.builtin": "Built-in",
   "context.label": "Context",
   "context.percent": "Context {percent}%",

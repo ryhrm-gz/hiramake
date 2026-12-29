@@ -47,14 +47,14 @@ private final class MentionCell: NSTextAttachmentCell {
     iconSize =
       switch mention.kind {
       case .skill, .model, .thread(.some), .reply(.some): 12
-      case .file, .directory, .quote, .thread(nil), .reply(nil), .terminal: 14
+      case .file, .directory, .quote, .thread(nil), .reply(nil), .terminal, .output: 14
       }
     trailing = mention.kind.isQuote ? 5 : Self.margin
     let sides = Self.margin + 2 * Self.padding + trailing
     let whole = sides + iconSize + Self.gap + name.size().width.rounded(.up)
     width =
       switch mention.kind {
-      case .quote, .reply, .thread, .terminal: min(whole, Self.maxWidth)
+      case .quote, .reply, .thread, .terminal, .output: min(whole, Self.maxWidth)
       case .file, .directory, .skill, .model: whole
       }
     super.init(textCell: "")
@@ -107,7 +107,7 @@ private final class MentionCell: NSTextAttachmentCell {
     case .model(let provider, _): provider.logo
     case .thread(let thread?), .reply(let thread?): thread.provider.logo
     case .thread(nil), .reply(nil): PageIcon.message.nsImage().tinted(NSColor(Flexoki.tx2))
-    case .terminal: PageIcon.terminal.nsImage().tinted(NSColor(Flexoki.tx2))
+    case .terminal, .output: PageIcon.terminal.nsImage().tinted(NSColor(Flexoki.tx2))
     case .directory: PageIcon.folder.nsImage().tinted(NSColor(Flexoki.tx2))
     case .quote: PageIcon.quote.nsImage().tinted(NSColor(Flexoki.tx2))
     case .file: PageIcon.file.nsImage().tinted(NSColor(Flexoki.tx2))

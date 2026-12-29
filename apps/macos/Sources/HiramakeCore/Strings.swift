@@ -596,6 +596,17 @@ public struct Strings: Sendable {
       }
     }
 
+    public func terminalLines(count: Int, title: String) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(title) · \(count) line"
+        default: "\(title) · \(count) lines"
+        }
+      case .ja: "\(title) · \(count) 行"
+      }
+    }
+
     public var uploading: String {
       switch _language {
       case .en: "Uploading"

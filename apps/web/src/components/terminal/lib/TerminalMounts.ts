@@ -3,6 +3,7 @@ import { Context, Effect, Option, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import { TERMINAL_READ_BYTES, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol";
 import { ServerConnection, signedSocketUrl } from "../../../services/ServerConnection";
+import { tellShownTerminal } from "./shownTerminals";
 import { onColorSchemeChange, terminalTheme } from "./terminalTheme";
 import { takeKeyboard } from "../../app/lib/windowParts";
 
@@ -80,6 +81,8 @@ export const AttachTerminal = Mount.makeStream(
           fontSize: 12,
           lineHeight: 1.35,
           scrollback: 5000,
+          // Or nothing could be selected in a program that takes the mouse, such as vim.
+          macOptionClickForcesSelection: true,
           theme: terminalTheme(node),
         });
 
@@ -190,6 +193,7 @@ export const AttachTerminal = Mount.makeStream(
             term.dispose();
           }),
         );
+        yield* tellShownTerminal(args.terminalId, term);
       }),
     ),
 );

@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { OpenTerminal } from "../../services/TerminalQueries";
+import { SelectionComment } from "../comment/SelectionComment";
 import { CenterState, LoadingState } from "../kit/CenterState";
 import { paneErrorClass } from "../files/lib/styles";
 import { buttonClass } from "../kit/lib/styles";
@@ -27,6 +28,7 @@ const openTerminal = (props: { readonly terminalId: string; readonly cwd: string
  *
  * ```
  * section terminal-panel
+ * ├─ SelectionComment (while there is a composer)
  * ├─ TerminalNotice (while it could not be opened, or lost its connection)
  * └─ div body  AttachTerminal, or LoadingState | CenterState until it is opened
  * ```
@@ -36,6 +38,10 @@ export const TerminalPanelNoDeps = Html.component({
   props: Schema.Struct({
     terminalId: Schema.String,
     cwd: Schema.String,
+    /** What its tab is called. */
+    title: Schema.String,
+    /** The tab whose composer gets the comments on what is selected; null without one. */
+    composer: Schema.NullOr(Schema.String),
     connected: Schema.Boolean,
     /** Whether the user can type in it at once. Read when the panel comes into view. */
     takesKeyboard: Schema.Boolean,
@@ -69,15 +75,23 @@ export const TerminalPanelNoDeps = Html.component({
           return $.emit(TerminalPanelEvents.Exited());
       }
     },
+    Commented: ($, comment) => $.emit(TerminalPanelEvents.Commented(comment)),
   },
   view: (h, { opened, takesKeyboard, connection, error }) => {
     const tr = t(h.reads.lang);
-    const { connected, terminalId } = h.props;
+    const { connected, terminalId, title, composer } = h.props;
     const retry = { disabled: !connected || h.isRunning(OpenTerminal) };
     return h.section
       .attr("aria-label", tr("common.toolTerminal"))
       .class("flex-1 min-h-0 flex flex-col bg-bg overflow-hidden")
       .children(
+        composer !== null &&
+          SelectionComment(h, {
+            key: "comment",
+            // A shell goes by the id of its terminal.
+            props: { source: { _tag: "Terminal", terminalId, name: terminalId, title }, composer },
+            onEmit: { Commented: (comment) => TerminalPanelMessage.Commented(comment) },
+          }),
         error !== null
           ? TerminalNotice(h, { ...retry, text: error, action: tr("common.retry") })
           : connection === "disconnected" &&

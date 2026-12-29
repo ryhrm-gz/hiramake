@@ -134,8 +134,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   CompletedConfirmDeleteThread: { threadId: Schema.String, confirmed: Schema.Boolean },
   SucceededDeleteThread: {},
   FailedDeleteThread: { message: Schema.String },
-  /** On a diff of the worktree's changes. */
-  CommentedOnChanges: { path: Schema.String, comment: PassageComment },
+  /** On what one of the worktree's tools shows: a diff, a terminal, or the output of a run command. */
+  CommentedInTool: { path: Schema.String, comment: PassageComment },
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String, draftLeft: Schema.Boolean },
   /** The composer says itself why. */
   FailedStartGitAction: { tabId: Schema.String },

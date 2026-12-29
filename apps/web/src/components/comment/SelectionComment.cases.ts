@@ -10,5 +10,5 @@ const selected = SelectionCommentMessage.SelectedPassage({
  * opens is the app's, so there is none here.
  */
 export const SelectionCommentCases = Case.make(SelectionComment, {
-  selected: { props: { area: "timeline", composer: "t1" }, messages: [selected] },
+  selected: { props: { source: { _tag: "Area", id: "timeline" }, composer: "t1" }, messages: [selected] },
 });

@@ -177,7 +177,7 @@ export const ThreadComposerNoDeps = Html.component({
     const { threadId, cwd, provider, turnStartedAt, context, usageLines, connected, mentionable } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
       SelectionComment(h, {
-        props: { area: TIMELINE_ID, composer: threadId },
+        props: { source: { _tag: "Area", id: TIMELINE_ID }, composer: threadId },
         onEmit: { Commented: (comment) => ThreadComposerMessage.Commented(comment) },
       }),
       ComposerRoom(h, threadId, {

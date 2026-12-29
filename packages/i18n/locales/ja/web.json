@@ -399,6 +399,9 @@
   "thread.you": "あなた",
   "thread.showSystemPrompt": "システムプロンプトを表示",
   "thread.missingThreadTooltip": "このスレッドは存在しません",
+  "thread.moreLines": {
+    "other": "ほか {count} 行"
+  },
   "thread.forwardedFromOther": "別のスレッドから転送",
   "thread.forwardedFromNamed": "「{title}」から転送",
   "thread.subagent": "サブエージェント",

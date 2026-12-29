@@ -9,6 +9,7 @@ import { AppNoDeps } from "../../src/components/app/App";
 import { PaneViewNoDeps } from "../../src/components/app/PaneView";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { ToolbarButtonsEvents, ToolbarButtonsNoDeps } from "../../src/components/app/ToolbarButtons";
+import { autoTabId } from "../../src/components/app/lib/panes";
 import { SelectMenu, SelectMenuEvents } from "../../src/components/kit/SelectMenu";
 import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts";
 import { RunPanelEvents, RunPanelNoDeps } from "../../src/components/terminal/RunPanel";
@@ -22,7 +23,7 @@ import { childProps, paneKey, paneState, shownPaneIds } from "./lib/scene";
 const path = "/Users/me/hiramake";
 const dev = { runId: "dev", name: "Dev" };
 const tests = { runId: "tests", name: "bun test" };
-const props = { path, connected: true, commands: [dev], picked: null, starting: [] };
+const props = { path, connected: true, commands: [dev], picked: null, starting: [], composer: null };
 const button = (name: string) => HtmlLocator.role("button", { name });
 const run = makeTerminalInfo("run-1", { cwd: path, run: dev });
 const output = (terminalId: string) => AttachTerminal({ terminalId, takesKeyboard: false });
@@ -130,6 +131,7 @@ test("App shows the run's tab when it starts, beside what the user is in, and le
       commands: [dev, tests],
       picked: "dev",
       starting: ["dev"],
+      composer: autoTabId(path),
     });
     s.resolve(StartRun, run);
     expect(childProps(s, RunPanelNoDeps).starting).toEqual([]);

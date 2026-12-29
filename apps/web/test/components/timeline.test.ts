@@ -325,6 +325,21 @@ test("a message has a chip for a terminal that it names, by its title while that
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("a message shows what was selected in a terminal, and of a long selection only the start until it is opened", () => {
+  Effect.gen(function* () {
+    const quote = Locator.testId("terminal-quote");
+    const s = yield* HtmlScene.make(TimelineItemView, {
+      ...itemProps,
+      item: userMessage("> @terminal:terminal-1\n> 1 fail\n>   at a.ts\n\nWhy?"),
+      terminals: [{ name: "terminal-1", title: "Terminal", run: null }],
+    });
+    s.expect(quote).toHaveText("Terminal1 fail at a.ts").expect(Locator.tag("details")).toBeAbsent();
+    s.props({ ...itemProps, item: userMessage("> @terminal:terminal-1\n> a\n> b\n> c\n> d\n> e") });
+    s.expect(Locator.tag("summary")).toHaveText(/2 more lines/);
+    expect(s.all(Locator.tag("pre"))).toHaveLength(2);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 const rewind = HtmlLocator.role("button", { name: "Rewind to here" });
 
 test("a message has a button that takes the thread back to before it, where that can be done", () => {

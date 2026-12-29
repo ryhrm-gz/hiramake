@@ -593,6 +593,7 @@ export interface WebParams {
   readonly "thread.mcpFailed": { readonly name: string | number };
   readonly "thread.mcpNeedsSignIn": { readonly names: string | number };
   readonly "thread.missingThreadTooltip": never;
+  readonly "thread.moreLines": { readonly count: number };
   readonly "thread.noOtherThreads": never;
   readonly "thread.otherAgent": never;
   readonly "thread.planLabel": never;
@@ -1140,6 +1141,10 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.mcpFailed": "Could not connect to the MCP server \"{name}\"",
     "thread.mcpNeedsSignIn": "MCP servers that need you to sign in: {names}. Run claude in a terminal and sign in from /mcp to use them from the next thread.",
     "thread.missingThreadTooltip": "This thread no longer exists",
+    "thread.moreLines": {
+      "one": "{count} more line",
+      "other": "{count} more lines"
+    },
     "thread.noOtherThreads": "No other threads.",
     "thread.otherAgent": "Agent from another thread",
     "thread.planLabel": "Plan",
@@ -1682,6 +1687,9 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.mcpFailed": "MCP サーバー「{name}」に接続できませんでした",
     "thread.mcpNeedsSignIn": "サインインが必要なため使えない MCP サーバー: {names}。ターミナルで claude を起動し、/mcp からサインインすると、次のスレッドから使えます。",
     "thread.missingThreadTooltip": "このスレッドは存在しません",
+    "thread.moreLines": {
+      "other": "ほか {count} 行"
+    },
     "thread.noOtherThreads": "ほかのスレッドはありません。",
     "thread.otherAgent": "別のスレッドのエージェント",
     "thread.planLabel": "プラン",

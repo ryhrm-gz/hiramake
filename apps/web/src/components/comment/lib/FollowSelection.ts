@@ -2,12 +2,10 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import { COMMENTABLE, LINE_SIGN } from "./commentable";
 import { passageFrom } from "./passageText";
+import { placeAtLine } from "./placeAtLine";
 
 /** The name of the highlight in `global.css`. */
 const HIGHLIGHT = "commented";
-
-/** The room a button below the selection takes, with the gap to it. */
-const BUTTON_ROOM = 40;
 
 /** A part of what is selected, in the `commentable` it is in. */
 interface Passage {
@@ -21,9 +19,7 @@ interface Passage {
  * a click in the element on, it stays with the passage, which is highlighted in place of the selection until `open` is
  * false again.
  *
- * The element has `data-above` where there is no room below it in the area, and `--room` is how far it is from the
- * area's right edge. While the end of the passage is scrolled out of view, it is hidden and stays at the edge of what is
- * seen.
+ * `placeAtLine` puts the element there. While the end of the passage is scrolled out of view, it is hidden.
  */
 export const FollowSelection = Mount.makeStream(
   "FollowSelection",
@@ -54,18 +50,7 @@ const followSelection = (element: HTMLElement, areaId: string, report: (passage:
     const area = document.getElementById(areaId);
     const end = passages.length === 0 ? undefined : endOf(passages[passages.length - 1]!.range);
     if (area === null || end === undefined) return;
-    const { right, bottom } = area.getBoundingClientRect();
-    const { line } = end;
-    const seen = seenAround(end.text, area);
-    const left = within(line.right, seen.left, seen.right);
-    const top = within(line.top, seen.top, seen.bottom);
-    const { style } = element;
-    style.left = `${left}px`;
-    style.top = `${top}px`;
-    style.height = `${within(line.bottom, seen.top, seen.bottom) - top}px`;
-    style.visibility = line.bottom > seen.top && line.top < seen.bottom ? "" : "hidden";
-    style.setProperty("--room", `${right - left}px`);
-    element.toggleAttribute("data-above", line.bottom + BUTTON_ROOM > bottom);
+    placeAtLine(element, end.line, { seen: seenAround(end.text, area), area: area.getBoundingClientRect() });
   };
   const observer = new ResizeObserver(place);
 
@@ -226,8 +211,6 @@ const endOf = (range: Range): { readonly text: Text; readonly line: DOMRect } | 
   }
   return last;
 };
-
-const within = (value: number, least: number, most: number) => Math.min(Math.max(value, least), most);
 
 /** Where `node` is seen: in `area`, and in all that scrolls by itself between the two. */
 const seenAround = (node: Node, area: Element) => {

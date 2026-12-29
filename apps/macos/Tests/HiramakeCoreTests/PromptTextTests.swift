@@ -75,6 +75,22 @@ private let shell = TerminalName(name: "terminal-1", title: "ターミナル 1",
   #expect(gone.name(in: .en) == "Terminal" && gone.name(in: .ja) == "ターミナル")
 }
 
+@Test func whatWasSelectedInATerminalIsAQuoteThatSaysHowLongItIs() {
+  let quote = "> @terminal:terminal-1\n> 1 fail\n>\n>   at a.ts"
+  let value = "\(quote)\n\nなぜ？"
+  let parts = PromptText.parse(value, picked: [quote], terminals: [shell])
+  let output = PromptMention(.output(of: shell), quote)
+  #expect(parts == [.mention(output), .text("なぜ？")])
+  #expect(PromptText.format(parts) == value)
+  #expect(output.name(in: .ja) == "ターミナル 1 · 3 行" && output.name(in: .en) == "ターミナル 1 · 3 lines")
+  #expect(output.title() == "ターミナル 1\n\n1 fail\n\n  at a.ts")
+
+  let long = "> @terminal:gone\n" + (1...50).map { "> \($0)" }.joined(separator: "\n")
+  let cut = PromptMention(.output(of: nil), long)
+  #expect(PromptText.parse(long, picked: [long]) == [.mention(cut)])
+  #expect(cut.name(in: .en) == "Terminal · 50 lines" && cut.title().hasSuffix("\n19\n20\n…"))
+}
+
 @Test func mentionsAreShortToRead() {
   #expect(PromptText.shorten("`@model:claude/opus` と @thread:t-1 で", in: .en) == "`@opus` と Thread で")
   #expect(PromptText.shorten("`@model:claude/opus` と @thread:t-1 で", in: .ja) == "`@opus` と スレッド で")

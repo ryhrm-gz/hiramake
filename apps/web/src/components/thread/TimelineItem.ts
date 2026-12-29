@@ -3,7 +3,14 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
-import { parseForwardedReply, parseQuotes, parseSkill, ProviderKind, type UsageNote } from "@hiramake/protocol";
+import {
+  parseForwardedReply,
+  parseQuotes,
+  parseSkill,
+  parseTerminalPassage,
+  ProviderKind,
+  type UsageNote,
+} from "@hiramake/protocol";
 import { ComposerAgent, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
 import { AppLocale, t } from "../../services/AppLanguage";
@@ -38,6 +45,7 @@ import { LineStats } from "../git/ChangeMark";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { SubagentLine } from "./SubagentLine";
+import { TerminalQuote } from "./TerminalQuote";
 import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
 import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
@@ -360,12 +368,13 @@ const UserText = <M>(h: Html.H<M>, text: string, provider: ProviderKind, names: 
     : h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(SkillText(h, text, provider, names));
 };
 
-/** A passage that a message quotes, which may be a reply that was forwarded from another thread. */
+/** A passage that a message quotes: a reply forwarded from another thread, what was selected in a terminal, or any other. */
 const Quote = <M>(h: Html.H<M>, passage: string, names: Names<M>) => {
   const forwarded = parseForwardedReply(passage);
-  return forwarded === null
-    ? h.blockquote.class("text-sm whitespace-pre-wrap wrap-anywhere", quoteClass).children(passage)
-    : ForwardedQuote(h, forwarded, names);
+  if (forwarded !== null) return ForwardedQuote(h, forwarded, names);
+  const selected = parseTerminalPassage(passage);
+  if (selected !== null) return TerminalQuote(h, selected, names);
+  return h.blockquote.class("text-sm whitespace-pre-wrap wrap-anywhere", quoteClass).children(passage);
 };
 
 /** The start of a message, with the skill it runs, if any, as a chip. */

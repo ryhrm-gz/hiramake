@@ -13,10 +13,9 @@ import { ShowPane } from "../../src/components/app/lib/windowParts";
 import { PaneViewNoDeps } from "../../src/components/app/PaneView";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { ToolbarButtonsEvents, ToolbarButtonsNoDeps } from "../../src/components/app/ToolbarButtons";
-import {
-  CommandError,
-  OpenInTerminal,
-} from "../../src/services/Commands";
+import { CommandError, OpenInTerminal, ShowToast } from "../../src/services/Commands";
+import { AddPassageComment } from "../../src/services/PassageComments";
+import { SelectionComment, SelectionCommentEvents } from "../../src/components/comment/SelectionComment";
 import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import { makeProject, makeThread, makeWorkspace, makeWorktree, sampleProviderCatalog } from "../../src/fixtures/workspace";
@@ -60,7 +59,14 @@ test("App opens each terminal in a tab of its own, and ends it with the tab", ()
     inPane(pickTool("terminal"));
     running();
     expect(tabs()).toMatchObject({ activeKey: "terminal-1", tabs: [{ key: auto }, { key: "terminal-1", title: "Terminal" }] });
-    expect(childProps(s, TerminalPanelNoDeps)).toEqual({ terminalId: "terminal-1", cwd: wtPath, connected: true, takesKeyboard: true });
+    expect(childProps(s, TerminalPanelNoDeps)).toEqual({
+      terminalId: "terminal-1",
+      cwd: wtPath,
+      title: "Terminal",
+      composer: auto,
+      connected: true,
+      takesKeyboard: true,
+    });
 
     inPane(pickTool("terminal"));
     expect(tabs()).toMatchObject({ activeKey: "terminal-2", tabs: [{}, {}, { key: "terminal-2", title: "Terminal 2" }] });
@@ -190,7 +196,34 @@ test("App tells the composers which terminals and run commands a message can nam
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-const terminalProps = { terminalId: "terminal-1", cwd: "/tmp/repo", connected: true, takesKeyboard: true };
+test("App writes a comment on a terminal in the thread behind it, and shows that one only to send it", () => {
+  Effect.gen(function* () {
+    const { s, inPane, running } = yield* app;
+    inPane(pickTool("terminal"));
+    running();
+    const comment = { passage: "@terminal:terminal-1\n1 fail", comment: "why?", send: false };
+    s.childEmit(TerminalPanelNoDeps, "terminal-1", TerminalPanelEvents.Commented(comment)).expectExact(
+      AddPassageComment,
+      ShowToast,
+    );
+    expect(s.pending[0]?.command.args).toEqual({ tabId: auto, comment });
+    s.resolve(AddPassageComment, Component.noop).resolve(ShowToast, Component.noop);
+    expect(paneState(s, wtPath).activeKey).toBe("terminal-1");
+    s.childEmit(TerminalPanelNoDeps, "terminal-1", TerminalPanelEvents.Commented({ ...comment, send: true }))
+      .resolve(SaveOpenTabs, Component.noop)
+      .resolve(AddPassageComment, Component.noop);
+    expect(paneState(s, wtPath).activeKey).toBe(auto);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+const terminalProps = {
+  terminalId: "terminal-1",
+  cwd: "/tmp/repo",
+  title: "Terminal",
+  composer: "t1",
+  connected: true,
+  takesKeyboard: true,
+};
 const opened = makeTerminalInfo("terminal-1");
 const attach = AttachTerminal({ terminalId: "terminal-1", takesKeyboard: true });
 
@@ -212,6 +245,22 @@ test("TerminalPanel opens its terminal, connects again when asked, and tells tha
       .toBeAbsent();
 
     s.mounted(AttachTerminal, { _tag: "Exited" }).emitted(TerminalPanelEvents.Exited()).expectNone();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("TerminalPanel passes on a comment on what is selected in it, and offers none without a composer", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TerminalPanelNoDeps, terminalProps);
+    s.resolve(OpenTerminal, opened);
+    s.mounted(AttachTerminal, { _tag: "Connected" });
+    expect(childProps(s, SelectionComment)).toEqual({
+      source: { _tag: "Terminal", terminalId: "terminal-1", name: "terminal-1", title: "Terminal" },
+      composer: "t1",
+    });
+    const comment = { passage: "@terminal:terminal-1\n1 fail", comment: "why?", send: false };
+    s.childEmit(SelectionComment, "comment", SelectionCommentEvents.Commented(comment)).emitted(TerminalPanelEvents.Commented(comment));
+    s.props({ ...terminalProps, composer: null });
+    expect(hasChild(s, SelectionComment)).toBe(false);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

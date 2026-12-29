@@ -5,6 +5,7 @@ import type { Mount, View } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { FollowSelection } from "../../src/components/comment/lib/FollowSelection";
+import { FollowTerminalSelection } from "../../src/components/comment/lib/FollowTerminalSelection";
 import { ShowCommentForm } from "../../src/components/comment/lib/ShowCommentForm";
 import { SelectionComment, SelectionCommentEvents } from "../../src/components/comment/SelectionComment";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
@@ -12,6 +13,7 @@ import { userMessage } from "../../src/fixtures/workspace";
 import { mountArgs } from "./lib/scene";
 
 const { Commented } = SelectionCommentEvents;
+const source = { _tag: "Area", id: "timeline" } as const;
 const button = HtmlLocator.role("button", { name: "Comment" });
 
 /** The passage that the app shows a form for. Null while there is none. */
@@ -25,7 +27,7 @@ const commentedPassage = (s: { readonly view: View.Node<any, any>; expectMount(m
 
 test("what is selected can be commented on, and sent or only added", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(SelectionComment, { area: "timeline", composer: "t1" });
+    const s = yield* HtmlScene.make(SelectionComment, { source, composer: "t1" });
     s.expect(button).toBeAbsent();
     s.mounted(FollowSelection, "It works.");
     s.click(button);
@@ -48,9 +50,26 @@ test("what is selected can be commented on, and sent or only added", () => {
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("what is selected in a terminal goes by its title in the form, and says which it is in the comment", () => {
+  Effect.gen(function* () {
+    const terminal = { _tag: "Terminal", terminalId: "run-7f", name: "run-dev", title: "Run: dev" } as const;
+    const s = yield* HtmlScene.make(SelectionComment, { source: terminal, composer: "t1" });
+    s.mounted(FollowTerminalSelection, "  1 fail\n  2 pass\n");
+    s.click(button);
+    s.expectMount(FollowTerminalSelection({ terminalId: "run-7f", open: true }));
+    const form = mountArgs(s.view, ShowCommentForm)!;
+    expect(form.passage).toBe("Run: dev\n  1 fail\n  2 pass\n");
+    s.expectMount(ShowCommentForm(form));
+    s.mounted(ShowCommentForm, CommentFormAction.Submitted({ comment: "why?", send: false })).emitted(
+      Commented({ passage: "@terminal:run-dev\n  1 fail\n  2 pass", comment: "why?", send: false }),
+    );
+    s.expectMount(FollowTerminalSelection({ terminalId: "run-7f", open: false }));
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("a comment can be cancelled in the app", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(SelectionComment, { area: "timeline", composer: "t1" });
+    const s = yield* HtmlScene.make(SelectionComment, { source, composer: "t1" });
     s.mounted(FollowSelection, "It works.");
     s.click(button);
     s.mounted(ShowCommentForm, CommentFormAction.Closed());
