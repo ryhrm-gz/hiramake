@@ -702,7 +702,7 @@ test("another app starts threads for the user, by the project's name, in the mod
       expect(sessions[2]!.options.permissionMode).toBe("bypassPermissions");
 
       expect((yield* Effect.flip(cli.startThread({ payload: { text: "where?" } }))).message).toContain("project");
-      expect((yield* Effect.flip(cli.listThreads({ query: {} }))).message).toBe("Specify a project");
+      expect((yield* Effect.flip(cli.listWorktrees({ query: {} }))).message).toBe("Specify a project");
       expect((yield* Effect.flip(cli.setUsageStop({ payload: { lines: [{ window: "weekly", remaining: 5 }], resume: false } }))).message).toContain("Only the agent");
     }),
   ));
@@ -765,6 +765,69 @@ test("another app that starts the same thing again with its key gets what it sta
       commit(join(dir, "later"), "init");
       yield* cli.addProject({ payload: { path: join(dir, "later") } });
       expect((yield* cli.startThread(nowhere)).path).toBe(join(dir, "later"));
+    }),
+  ));
+
+test("another app sees the threads of all projects, and what an agent did in its last turn", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const cli = yield* appCliOf("codex");
+      const second = makeRepo();
+      yield* cli.addProject({ payload: { path: second } });
+      const { threadId } = yield* cli.startThread({ payload: { path: repo, text: "slow" } });
+      const { threadId: other } = yield* cli.startThread({ payload: { path: second, text: "slow" } });
+      const { threads } = yield* cli.listThreads({ query: {} });
+      expect(threads.map(({ id, project }) => [id, project])).toEqual([
+        [other, basename(second)],
+        [threadId, basename(repo)],
+      ]);
+      expect((yield* cli.listThreads({ query: { project: second } })).threads.map(({ id }) => id)).toEqual([other]);
+
+      const store = yield* EventStore;
+      const turnId = (yield* store.workspace).threads.get(threadId)!.activeTurnId!;
+      const uses = (toolUseId: string, name: string, input: unknown, parentToolUseId?: string) =>
+        store.append({ _tag: "ToolStarted", threadId, turnId, toolUseId, name, input, parentToolUseId });
+      const ends = (toolUseId: string, isError: boolean) =>
+        store.append({ _tag: "ToolCompleted", threadId, turnId, toolUseId, isError, output: "secret output" });
+      yield* uses("1", "Bash", { command: "bun test\n  --bail", description: "Run the tests" });
+      yield* ends("1", true);
+      yield* uses("2", "Task", { description: "Look around", prompt: "…" });
+      yield* uses("3", "Read", { file_path: "/inside/subagent.ts" }, "2");
+      const read = (activity?: "true") => cli.readThread({ params: { threadId }, query: { last: 1, activity } });
+      expect((yield* read()).activity).toBeNull();
+      const told = yield* read("true");
+      expect(told.activity).toMatchObject({
+        steps: [
+          { tool: "Bash", target: "bun test --bail", status: "failed" },
+          { tool: "Task", target: "Look around", status: "running" },
+        ],
+        omitted: 0,
+      });
+      expect(JSON.stringify(told)).not.toContain("secret output");
+
+      // It reaches the agent in the turn that runs, which is still the one to tell of.
+      yield* cli.sendMessage({ params: { threadId }, payload: { text: "slow, but not that one", steer: true } });
+      yield* until(Effect.sync(() => sessions[0]!.messages.length === 2));
+      expect(sessions[0]!.messages[1]).toStartWith("slow, but not that one");
+      expect((yield* store.workspace).threads.get(threadId)).toMatchObject({ activeTurnId: turnId, queuedMessages: [] });
+      yield* ends("2", false);
+      yield* uses("4", "Edit", { file_path: "/a.ts" });
+      yield* cli.stopThread({ params: { threadId } });
+      yield* until(isIdle(threadId));
+      expect((yield* read("true")).activity!.steps).toMatchObject([
+        { status: "failed" },
+        { status: "completed" },
+        { target: "/a.ts", status: "interrupted" },
+      ]);
+
+      yield* cli.sendMessage({ params: { threadId }, payload: { text: "slow again" } });
+      expect((yield* read("true")).activity).toEqual({ steps: [], omitted: 0 });
+
+      // The agent of a thread can only have its message wait.
+      const { cli: agent } = yield* userThread(repo);
+      const steered = agent.sendMessage({ params: { threadId: other }, payload: { text: "hi", steer: true } });
+      expect((yield* Effect.flip(steered)).message).toContain("Only the user");
     }),
   ));
 

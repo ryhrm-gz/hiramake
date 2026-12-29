@@ -85,11 +85,15 @@ export const CliThreadStatus = Schema.Literals(["idle", "running", "waiting"]);
 export const CliThread = Schema.Struct({
   id: Schema.String,
   title: Schema.NullOr(Schema.String),
+  /** The name of its project. */
+  project: Schema.String,
   provider: ProviderKind,
   model: Schema.NullOr(Schema.String),
   status: CliThreadStatus,
   path: Schema.String,
   queuedMessages: Schema.Int,
+  /** When it was last written to, or ended a turn. */
+  lastActiveAt: Schema.String,
 });
 export type CliThread = typeof CliThread.Type;
 
@@ -115,6 +119,25 @@ export const CliMessage = Schema.Struct({
   at: Schema.String,
 });
 export type CliMessage = typeof CliMessage.Type;
+
+/** A tool the agent used. */
+export const CliStep = Schema.Struct({
+  tool: Schema.String,
+  /** What it worked on, such as a command or a file, on one line; null if that is not known. */
+  target: Schema.NullOr(Schema.String),
+  /** `interrupted`: its turn ended before it did. */
+  status: Schema.Literals(["running", "completed", "failed", "interrupted"]),
+  at: Schema.String,
+});
+export type CliStep = typeof CliStep.Type;
+
+/** What the agent of a thread did in its last turn, oldest first. */
+export const CliActivity = Schema.Struct({
+  steps: Schema.Array(CliStep),
+  /** How many more there were before them. */
+  omitted: Schema.Int,
+});
+export type CliActivity = typeof CliActivity.Type;
 
 export const CliModels = Schema.Struct({
   provider: ProviderKind,
@@ -254,6 +277,7 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
     success: Schema.Struct({ path: Schema.String }),
     error: CommandFailed,
   }),
+  /** For another app, which has no project of its own, those of all projects if it names none. */
   HttpApiEndpoint.get("listThreads", "/threads", {
     query: { project: Project },
     success: Schema.Struct({ threads: Schema.Array(CliThread) }),
@@ -295,7 +319,11 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
   /** Starts a turn with the message, once the running one is over if there is one. */
   HttpApiEndpoint.post("sendMessage", "/threads/:threadId/messages", {
     params: { threadId: Schema.String },
-    payload: Schema.Struct({ text: Text }),
+    payload: Schema.Struct({
+      text: Text,
+      /** Gives it to the running turn, rather than after that. Not for the agent of a thread. */
+      steer: Schema.optional(Schema.Boolean),
+    }),
     success: Schema.Struct({ thread: CliThread }),
     error: CommandFailed,
   }),
@@ -312,11 +340,15 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
     error: CommandFailed,
   }),
   HttpApiEndpoint.delete("clearUsageStop", "/usage/stop", { success: CliUsage, error: CommandFailed }),
-  /** The last messages of the thread, oldest first, without what its tools and subagents did. */
+  /** The last messages of the thread, oldest first. What its agent did is only there if it is asked for. */
   HttpApiEndpoint.get("readThread", "/threads/:threadId/messages", {
     params: { threadId: Schema.String },
-    query: { last: Schema.NumberFromString },
-    success: Schema.Struct({ thread: CliThread, messages: Schema.Array(CliMessage) }),
+    query: { last: Schema.NumberFromString, activity: Schema.optional(Schema.Literal("true")) },
+    success: Schema.Struct({
+      thread: CliThread,
+      messages: Schema.Array(CliMessage),
+      activity: Schema.NullOr(CliActivity),
+    }),
     error: CommandFailed,
   }),
   /**

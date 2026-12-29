@@ -20,6 +20,7 @@ import {
 } from "@hiramake/protocol";
 import {
   type Caller,
+  type CliActivity,
   type CliMessage,
   type CliModels,
   type CliProgress,
@@ -44,6 +45,7 @@ import { leftAt, UsageStops } from "../providers/UsageStops";
 import { EventStore } from "../store/EventStore";
 import { isFreer, mcpMode } from "./permissionModes";
 import { makeStartOnce } from "./startOnce";
+import { activityOf } from "./threadActivity";
 
 interface NewThread {
   readonly text: string;
@@ -116,14 +118,21 @@ const toProject = (project: ProjectState): CliProject => ({
   branch: project.branch,
 });
 
-const toThread = (thread: ThreadState): CliThread => ({
+const projectNameOf = (workspace: WorkspaceState, { projectId, cwd }: ThreadState): string => {
+  const project = workspace.projects.get(projectId);
+  return project === undefined ? cwd : projectName(project);
+};
+
+const toThread = (workspace: WorkspaceState, thread: ThreadState): CliThread => ({
   id: thread.threadId,
   title: thread.title,
+  project: projectNameOf(workspace, thread),
   provider: thread.provider,
   model: thread.model,
   status: thread.pendingApprovals.length > 0 ? "waiting" : thread.status,
   path: thread.cwd,
   queuedMessages: thread.queuedMessages.length,
+  lastActiveAt: thread.lastActiveAt,
 });
 
 /** A project's own folder, without a `worktree`, or one of its worktrees. */
@@ -231,7 +240,7 @@ export class CliService extends Context.Service<
       },
     ): Effect.Effect<CreatedWorktree, CommandFailed>;
     discardWorktree(caller: Caller, path: string): Effect.Effect<{ path: string }, CommandFailed>;
-    /** The newest first. */
+    /** The newest first. Another app gets those of all projects if it names none. */
     listThreads(caller: Caller, project?: string): Effect.Effect<ReadonlyArray<CliThread>, CommandFailed>;
     startThread(
       caller: Caller,
@@ -253,7 +262,12 @@ export class CliService extends Context.Service<
     ): Effect.Effect<Delegated, CommandFailed>;
     /** Ends the turn of a thread, and for an agent only that of one that works for it. False if none ran. */
     stopThread(caller: Caller, threadId: string): Effect.Effect<{ stopped: boolean }, CommandFailed>;
-    sendMessage(caller: Caller, threadId: string, text: string): Effect.Effect<{ thread: CliThread }, CommandFailed>;
+    /** With `steer` the running turn gets it at once, if there is one. */
+    sendMessage(
+      caller: Caller,
+      threadId: string,
+      message: { readonly text: string; readonly steer?: boolean | undefined },
+    ): Effect.Effect<{ thread: CliThread }, CommandFailed>;
     /** What is used of the user's plan with `provider`, or with the caller's agent; in a terminal, with every agent. */
     usage(caller: Caller, provider?: ProviderKind): Effect.Effect<CliUsage, CommandFailed>;
     /** Has the caller's own thread stop before the user's plan is used up, in place of any stop it had. */
@@ -261,8 +275,11 @@ export class CliService extends Context.Service<
     clearUsageStop(caller: Caller): Effect.Effect<CliUsage, CommandFailed>;
     readThread(
       threadId: string,
-      last: number,
-    ): Effect.Effect<{ thread: CliThread; messages: ReadonlyArray<CliMessage> }, CommandFailed>;
+      input: { readonly last: number; readonly activity: boolean },
+    ): Effect.Effect<
+      { thread: CliThread; messages: ReadonlyArray<CliMessage>; activity: CliActivity | null },
+      CommandFailed
+    >;
     /** Where the thread is once it has come to rest or waits for an answer, or after `seconds`. */
     waitThread(caller: Caller, threadId: string, seconds: number): Effect.Effect<CliProgress, CommandFailed>;
     /** `answers` are by the text of each question. */
@@ -394,7 +411,7 @@ export class CliService extends Context.Service<
           project: place === undefined ? null : toProject(place.project),
           worktree: place === undefined ? null : toWorktree(workspace, place.project, place.worktree),
           baseBranch: base ?? null,
-          thread: thread === null ? null : toThread(thread),
+          thread: thread === null ? null : toThread(workspace, thread),
           askedBy: thread === null ? null : yield* askedBy(thread.threadId),
         };
       });
@@ -470,11 +487,15 @@ export class CliService extends Context.Service<
 
       const listThreads = Effect.fn("CliService.listThreads")(function* (caller: Caller, named?: string) {
         const workspace = yield* store.workspace;
-        const { projectId } = yield* findProject(workspace, caller, named);
+        const listed =
+          caller._tag === "App" && named === undefined
+            ? orderedProjects(workspace)
+            : [yield* findProject(workspace, caller, named)];
+        const projectIds = new Set(listed.map(({ projectId }) => projectId));
         return [...workspace.threads.values()]
-          .filter((thread) => thread.projectId === projectId)
+          .filter((thread) => projectIds.has(thread.projectId))
           .sort((a, b) => b.createdSeq - a.createdSeq)
-          .map(toThread);
+          .map((thread) => toThread(workspace, thread));
       });
 
       const newThread = Effect.fn("CliService.startThread")(function* (
@@ -569,9 +590,12 @@ export class CliService extends Context.Service<
       const sendMessage = Effect.fn("CliService.sendMessage")(function* (
         caller: Caller,
         threadId: string,
-        text: string,
+        { text, steer = false }: Parameters<CliService["Service"]["sendMessage"]>[2],
       ) {
         const from = yield* askedByUser(caller);
+        if (from !== null && steer) {
+          return yield* failed("Only the user can add to a turn that is running. Send it without that, and it waits");
+        }
         if (from?.threadId === threadId) return yield* failed("Cannot send a message to your own thread");
         const workspace = yield* store.workspace;
         const to = yield* findWritable(workspace, threadId).pipe(explained);
@@ -591,9 +615,11 @@ export class CliService extends Context.Service<
           yield* providers.delegateAgain(to, from.threadId, text).pipe(explained);
         } else {
           const fromApp = caller._tag === "App" ? caller.name : undefined;
-          yield* providers.queueMessage(threadId, { text, fromThread: from?.threadId, fromApp }).pipe(explained);
+          const send = steer ? providers.steerTurn : providers.queueMessage;
+          yield* send(threadId, { text, fromThread: from?.threadId, fromApp }).pipe(explained);
         }
-        return { thread: toThread(yield* findThread(yield* store.workspace, threadId)) };
+        const sent = yield* store.workspace;
+        return { thread: toThread(sent, yield* findThread(sent, threadId)) };
       });
 
       const usage = Effect.fn("CliService.usage")(function* (caller: Caller, provider?: ProviderKind) {
@@ -651,9 +677,14 @@ export class CliService extends Context.Service<
         return yield* usage(caller);
       });
 
-      const readThread = Effect.fn("CliService.readThread")(function* (threadId: string, last: number) {
-        const thread = yield* findThread(yield* store.workspace, threadId);
-        const messages = (yield* store.threadEvents(threadId, 0)).flatMap(({ at, event }): Array<CliMessage> => {
+      const readThread = Effect.fn("CliService.readThread")(function* (
+        threadId: string,
+        { last, activity }: Parameters<CliService["Service"]["readThread"]>[1],
+      ) {
+        const workspace = yield* store.workspace;
+        const thread = yield* findThread(workspace, threadId);
+        const events = yield* store.threadEvents(threadId, 0);
+        const messages = events.flatMap(({ at, event }): Array<CliMessage> => {
           switch (event._tag) {
             case "TurnStarted":
             case "TurnSteered":
@@ -675,7 +706,11 @@ export class CliService extends Context.Service<
               return [];
           }
         });
-        return { thread: toThread(thread), messages: messages.slice(-Math.max(1, last)) };
+        return {
+          thread: toThread(workspace, thread),
+          messages: messages.slice(-Math.max(1, last)),
+          activity: activity ? activityOf(events) : null,
+        };
       });
 
       const addProject = Effect.fn("CliService.addProject")(function* (caller: Caller, path: string) {
@@ -744,7 +779,7 @@ export class CliService extends Context.Service<
         );
         const thread = yield* read;
         return {
-          thread: toThread(thread),
+          thread: toThread(yield* store.workspace, thread),
           requests: thread.pendingApprovals.map((approval) => toRequest(thread, approval)),
           ended: yield* lastTurn(thread),
         };

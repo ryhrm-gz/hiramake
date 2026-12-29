@@ -142,16 +142,18 @@ test("why the server refused, or that it is gone, goes to stderr", async () => {
 });
 
 test("a thread is read with who said what", async () => {
+  const at = "2026-12-27T00:00:00.000Z";
   const thread = {
     id: "t1",
     title: "Export",
+    project: "app",
     provider: "claude",
     model: null,
     status: "waiting",
     path: "/wt/a",
     queuedMessages: 1,
+    lastActiveAt: at,
   };
-  const at = "2026-12-27T00:00:00.000Z";
   answer = {
     body: {
       thread,
@@ -159,6 +161,7 @@ test("a thread is read with who said what", async () => {
         { from: "user", fromThread: "t0", fromApp: null, text: "Do it", at },
         { from: "agent", fromThread: null, fromApp: null, text: "Done", at },
       ],
+      activity: null,
     },
   };
   const { out } = await hrmk(["thread", "read", "t1", "--last", "2"]);

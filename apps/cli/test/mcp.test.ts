@@ -9,11 +9,13 @@ const dir = realpathSync(mkdtempSync(join(tmpdir(), "hrmk-mcp-")));
 const thread = {
   id: "t1",
   title: "Fix it",
+  project: "app",
   provider: "claude",
   model: null,
   status: "idle",
   path: "/code/app",
   queuedMessages: 0,
+  lastActiveAt: "2026-12-29T10:00:00.000Z",
 } as const;
 const done: CliProgress = { thread, requests: [], ended: { status: "completed", error: null, reply: "Fixed" } };
 const prompt = { message: "May it?", field: "Answer", allow: "Yes", deny: "No" };
@@ -58,6 +60,15 @@ const server = Bun.serve({
     if (pathname.includes("/approvals/") || pathname.includes("/questions/")) {
       progress = done;
       return new Response(null, { status: 204 });
+    }
+    if (pathname === "/cli/threads" && request.method === "GET") {
+      const older = { ...thread, id: "t0", project: "site", lastActiveAt: "2026-12-28T10:00:00.000Z" };
+      return Response.json({ threads: [older, thread] });
+    }
+    if (pathname === "/cli/threads/t1/messages") {
+      if (request.method === "POST") return Response.json({ thread });
+      const steps = [{ tool: "Bash", target: "bun test", status: "running", at: thread.lastActiveAt }];
+      return Response.json({ thread, messages: [], activity: search.includes("activity") ? { steps, omitted: 0 } : null });
     }
     if (pathname === "/cli/threads" && request.method === "POST") {
       return Response.json({ threadId: "t1", path: "/code/app" });
@@ -156,6 +167,28 @@ test("a thread is started in the project, or in a worktree of its own, with a li
     expect(wrong).toMatchObject({ isError: true });
     const failed = await call("send_message", { thread: "nope", text: "hi" });
     expect(failed).toMatchObject({ isError: true, content: [{ text: "Thread not found: nope" }] });
+  }));
+
+test("the threads of all projects come with the last active first, and what an agent does only when asked for", () =>
+  withApp({}, async (call) => {
+    const { threads } = (await call("list_threads")).structuredContent;
+    expect(threads.map(({ id, project }: any) => [id, project])).toEqual([["t1", "app"], ["t0", "site"]]);
+    expect((await call("list_threads", { project: "app", last: 1 })).structuredContent.threads).toHaveLength(1);
+    expect((await call("read_thread", { thread: "t1" })).structuredContent.activity).toBeNull();
+    const read = await call("read_thread", { thread: "t1", activity: true });
+    expect(read.structuredContent).toMatchObject({
+      thread: { link: "hiramake://thread/t1" },
+      activity: { steps: [{ tool: "Bash", target: "bun test", status: "running" }], omitted: 0 },
+    });
+    await call("send_message", { thread: "t1", text: "Not that file", steer: true });
+    expect(asked.map(({ what }) => what)).toEqual([
+      "GET /cli/threads",
+      "GET /cli/threads?project=app",
+      "GET /cli/threads/t1/messages?last=10",
+      "GET /cli/threads/t1/messages?last=10&activity=true",
+      "POST /cli/threads/t1/messages",
+    ]);
+    expect(asked.at(-1)!.body).toEqual({ text: "Not that file", steer: true });
   }));
 
 test("the wait for a thread tells its last words, or what it asks, which the agent may answer", () =>
