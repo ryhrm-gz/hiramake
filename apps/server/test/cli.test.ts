@@ -161,7 +161,8 @@ test("an agent gets hrmk with a token of its own, which opens nothing but the en
       expect(env.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBe("1");
       expect(env[CLI_ENV.url]).toBe("http://127.0.0.1");
       expect(env[CLI_ENV.token]).toMatch(/^[0-9a-f]{64}$/);
-      expect(systemPrompt).toContain("hrmk instructions worktree");
+      expect(systemPrompt).toMatchObject({ type: "preset", preset: "claude_code" });
+      expect(systemPrompt.append).toContain("hrmk instructions worktree");
 
       expect(yield* cli.status()).toMatchObject({
         repository: { name: basename(repo), path: repo, branch: "main" },

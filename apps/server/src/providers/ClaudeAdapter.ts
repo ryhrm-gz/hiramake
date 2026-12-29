@@ -652,7 +652,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 ...(shellScript === undefined ? {} : { CLAUDE_ENV_FILE: shellScript }),
                 ...environment,
               },
-              systemPrompt: HRMK_INSTRUCTIONS,
+              // A plain string would take the place of all that Claude Code tells its agent.
+              systemPrompt: { type: "preset", preset: "claude_code", append: HRMK_INSTRUCTIONS },
               // Claude Code would name Claude by itself.
               settings: { attribution: { commit: coAuthor ? CO_AUTHOR : "" } },
               // Over stdin it would take a newer Claude Code than the user may have.
