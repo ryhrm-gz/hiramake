@@ -39,7 +39,9 @@ export const SelectMenu = Html.component({
     /** What the options are for. */
     label: Schema.String,
     value: Schema.String,
-    options: Schema.Array(SelectMenuOption),
+    /** With a line between them. */
+    groups: Schema.Array(Schema.Array(SelectMenuOption)),
+    disabled: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: SelectMenuMessage,
@@ -56,9 +58,9 @@ export const SelectMenu = Html.component({
     },
   },
   view: (h, { open }) => {
-    const { label, value, options } = h.props;
-    const picked = options.find((option) => option.value === value)?.label ?? "";
-    return Button(h, { onPress: SelectMenuMessage.ClickedSelect() })
+    const { label, value, groups, disabled = false } = h.props;
+    const picked = groups.flat().find((option) => option.value === value)?.label ?? "";
+    return Button(h, { props: { disabled }, onPress: SelectMenuMessage.ClickedSelect() })
       .attrs({ "aria-label": `${label}: ${picked}`, "aria-haspopup": "menu", "aria-expanded": open ? "true" : "false" })
       .class("relative", selectTriggerClass)
       .children(
@@ -69,7 +71,9 @@ export const SelectMenu = Html.component({
             ShowMenu({
               id: h.id("menu"),
               menu: {
-                groups: [options.map((option) => menuItem({ ...option, picked: option.value === value }))],
+                groups: groups.map((options) =>
+                  options.map((option) => menuItem({ ...option, picked: option.value === value })),
+                ),
                 width: null,
                 side: "bottom",
               },
@@ -80,8 +84,8 @@ export const SelectMenu = Html.component({
 });
 
 /**
- * A select: `selectMenu(h, { key, label, value, options, onPick })`. `label` is only for screen readers. `fieldClass`
- * styles the wrapper the way the caller's form does. The button is as wide as its value.
+ * A select: `selectMenu(h, { key, label, value, options, onPick })`, or with `groups` of options. `label` is only for
+ * screen readers. `fieldClass` styles the wrapper the way the caller's form does. The button is as wide as its value.
  */
 export const selectMenu = <M>(
   h: Html.H<M>,
@@ -89,15 +93,23 @@ export const selectMenu = <M>(
     readonly key: string;
     readonly label: string;
     readonly value: string;
-    readonly options: ReadonlyArray<SelectMenuOption>;
+    readonly disabled?: boolean | undefined;
     readonly fieldClass?: string | undefined;
     readonly onPick: (value: string) => M;
-  },
+  } & (
+    | { readonly options: ReadonlyArray<SelectMenuOption> }
+    | { readonly groups: ReadonlyArray<ReadonlyArray<SelectMenuOption>> }
+  ),
 ) =>
   h.div.class(options.fieldClass).children(
     SelectMenu(h, {
       key: options.key,
-      props: { label: options.label, value: options.value, options: options.options },
+      props: {
+        label: options.label,
+        value: options.value,
+        groups: "groups" in options ? options.groups : [options.options],
+        disabled: options.disabled,
+      },
       onEmit: { Picked: ({ value }) => options.onPick(value) },
     }),
   );

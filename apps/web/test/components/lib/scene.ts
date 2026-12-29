@@ -92,7 +92,9 @@ type SceneOfSelects = Parameters<typeof childProps>[0];
 
 /** The values a select offers. */
 export const selectValues = (s: SceneOfSelects, key: string): ReadonlyArray<string> =>
-  childProps(s, SelectMenu, key).options.map(({ value }) => value);
+  childProps(s, SelectMenu, key)
+    .groups.flat()
+    .map(({ value }) => value);
 
 /** The value a select has picked. */
 export const selectedValue = (s: SceneOfSelects, key: string): string => childProps(s, SelectMenu, key).value;

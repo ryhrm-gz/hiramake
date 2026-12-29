@@ -80,7 +80,7 @@ test("RunPanel picks among several commands, the first that runs unless told, an
     s.loaded("terminals", [run]).expectMount(output("run-1"));
     expect(childProps(s, SelectMenu, "run")).toMatchObject({
       value: "dev",
-      options: [{ label: "bun test" }, { label: "Dev (Running)" }],
+      groups: [[{ label: "bun test" }, { label: "Dev (Running)" }]],
     });
     s.click(button("Stop"))
       .emitted(RunPanelEvents.ClickedStop({ terminalId: "run-1" }))

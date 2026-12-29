@@ -14,7 +14,7 @@ const button = HtmlLocator.role("button", { name: "Fruit: Apples" });
 
 test("a select shows what is picked, and has the app show the others from one press to the next", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(SelectMenu, { label: "Fruit", value: "a", options });
+    const s = yield* HtmlScene.make(SelectMenu, { label: "Fruit", value: "a", groups: [options] });
     s.expect(button).toHaveText("Apples");
     expect(mountArgs(s.view, ShowMenu)).toBeUndefined();
     s.click(button);
@@ -28,7 +28,7 @@ test("a select shows what is picked, and has the app show the others from one pr
 
 test("a select closes with a pick, and tells only of another option", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(SelectMenu, { label: "Fruit", value: "a", options });
+    const s = yield* HtmlScene.make(SelectMenu, { label: "Fruit", value: "a", groups: [options] });
     s.click(button).mounted(ShowMenu, MenuAction.Picked({ value: "b" })).emitted(SelectMenuEvents.Picked({ value: "b" }));
     expect(mountArgs(s.view, ShowMenu)).toBeUndefined();
     for (const action of [MenuAction.Picked({ value: "a" }), MenuAction.Closed()]) {
