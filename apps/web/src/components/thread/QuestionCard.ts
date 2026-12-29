@@ -1,42 +1,34 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Button, Input, RadioGroup } from "effect/ui/kit";
+import { Input, RadioGroup } from "effect/ui/kit";
 import type { QuestionItem } from "../../parsers/ToolCallParser";
 import { t } from "../../services/AppLanguage";
+import { askCardClass, askInsetClass, AskMark, askNoteClass, askTitleClass } from "../kit/AskCard";
 import { checkbox } from "../kit/Check";
-import { approvalCardClass, type ApprovalCardState, CardHeader, DenyReasonInput } from "./ApprovalCard";
+import { AnswerButton, ApprovalActions, type ApprovalCardState } from "./ApprovalActions";
 import { ApprovalCardMessage } from "./lib/ApprovalCardModel";
 import { buildQuestionAnswers, emptyQuestionDraft, OTHER_OPTION, type QuestionAnswerDraft } from "./lib/questionDrafts";
-import { buttonClass, codeBlockClass, inputClass } from "../kit/lib/styles";
-import { fieldsetClass, legendClass, optionClass, optionLabelClass, radioClass, tagClass } from "./lib/styles";
+import { optionClass, optionLabelClass, optionsClass, radioClass } from "./lib/styles";
 
 type H = Html.H<ApprovalCardMessage>;
 
 /**
  * ```
  * div question-card
- * ├─ CardHeader  "Question(s)", reason
- * ├─ QuestionFieldset (one per question)
- * └─ div approval-actions
- *    ├─ DenyReasonInput
- *    ├─ button  sends the answers
- *    └─ button  declines
+ * ├─ QuestionFieldset (one per question; the first one is the card's title)
+ * ├─ p  the agent's reason
+ * └─ ApprovalActions
  * ```
  */
 export const QuestionCard = (h: H, state: ApprovalCardState, questions: ReadonlyArray<QuestionItem>) => {
   const tr = t(state.language);
-  const { approval, disabled } = state;
-  const { questionDrafts: drafts, resolving } = state.model;
+  const { approval } = state;
+  const { questionDrafts: drafts } = state.model;
   const { answers, allAnswered } = buildQuestionAnswers(questions, drafts);
   return h.div
     .attr("data-testid", "approval-question-card")
-    .class(approvalCardClass)
+    .class(askCardClass)
     .children(
-      CardHeader(
-        h,
-        questions.length === 1 ? tr("question.singleTitle") : tr("question.multiTitle", { count: questions.length }),
-        approval.reason,
-      ),
       questions.map((question, index) =>
         QuestionFieldset(h, {
           card: state,
@@ -46,21 +38,18 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
           groupName: `q-${approval.requestId}-${index}`,
         }),
       ),
-      h.div.class("flex flex-wrap items-center gap-2").children(
-        DenyReasonInput(h, state, tr("question.declineReasonPlaceholder")),
-        Button(h, {
-          props: { disabled: disabled || !allAnswered },
+      approval.reason !== null && h.p.class(askInsetClass, askNoteClass).children(approval.reason),
+      ApprovalActions(h, state, {
+        declines: [{ label: tr("question.decline") }],
+        answers: AnswerButton(h, state, {
+          key: "submit",
+          label: tr("question.submit"),
+          tone: "primary",
+          incomplete: !allAnswered,
           onPress: ApprovalCardMessage.SubmittedQuestionAnswers({ answers }),
-        })
-          .class(buttonClass("primary"))
-          .children(resolving ? tr("approval.sending") : tr("question.submit")),
-        Button(h, {
-          props: { disabled },
-          onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
-        })
-          .class(buttonClass("danger"))
-          .children(resolving ? tr("approval.sending") : tr("question.decline")),
-      ),
+        }),
+        words: { open: tr("question.withReason"), placeholder: tr("question.declineReasonPlaceholder") },
+      }),
     );
 };
 
@@ -92,28 +81,31 @@ const toggledOther = (q: QuestionState, checked: boolean) =>
 /**
  * ```
  * fieldset question-fieldset
- * ├─ legend question-legend  header pill, question, whether several may be picked
+ * ├─ legend  AskMark (the first one), question, whether several may be picked
  * └─ div question-options    QuestionOptions (checkboxes or a RadioGroup)
  * ```
  */
-const QuestionFieldset = (h: H, q: QuestionState) =>
-  h.fieldset
+const QuestionFieldset = (h: H, q: QuestionState) => {
+  const isFirst = q.index === 0;
+  return h.fieldset
     .key(q.groupName)
-    .class(fieldsetClass)
+    .class("min-w-0", !isFirst && "mt-3")
     .children(
-      h.legend
-        .class(legendClass)
-        .children(
-          q.question.header !== null && h.span.class(tagClass()).children(q.question.header),
-          h.span(q.question.question),
-          q.question.multiSelect && h.span.class(tagClass()).children(t(q.card.language)("question.multiSelect")),
+      h.legend.class("w-full mb-1", isFirst ? askTitleClass : `text-sm font-medium ${askInsetClass}`).children(
+        isFirst && AskMark(h, true),
+        h.span.class("min-w-0 wrap-anywhere").children(
+          q.question.question,
+          q.question.multiSelect &&
+            h.span.class("ml-2 text-xs font-normal text-tx-2").children(t(q.card.language)("question.multiSelect")),
         ),
+      ),
       q.question.multiSelect ? CheckboxOptions(h, q) : RadioOptions(h, q),
     );
+};
 
 /** A multi-select question: a checkbox per option and one for "Other". */
 const CheckboxOptions = (h: H, q: QuestionState) =>
-  h.div.class("flex flex-col gap-1.5").children(
+  h.div.class(optionsClass).children(
     QuestionOptions(h, q, (value, checked, key) =>
       checkbox(h, {
         key,
@@ -138,7 +130,7 @@ const RadioOptions = (h: H, q: QuestionState) =>
     },
     view: (radios) =>
       radios
-        .root(h.div.attr("aria-label", q.question.question).class("flex flex-col gap-1.5"))
+        .root(h.div.attr("aria-label", q.question.question).class(optionsClass))
         .children(
           QuestionOptions(h, q, (value) =>
             radios
@@ -148,10 +140,10 @@ const RadioOptions = (h: H, q: QuestionState) =>
         ),
   });
 
-/** Draws an option's radio or checkbox; the cards around it are shared. */
+/** Draws an option's radio or checkbox; the rows around it are shared. */
 type OptionControl = (value: string, checked: boolean, key: string) => View.Input<ApprovalCardMessage>;
 
-/** A card per option, then the "Other" row. */
+/** A row per option, then the "Other" row. */
 const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
   ...q.question.options.map((opt, optIdx) => {
     const isSelected = q.draft.selected.includes(opt.label) && (q.question.multiSelect || !q.draft.useOther);
@@ -159,34 +151,41 @@ const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
       .key(`opt-${q.index}-${optIdx}`)
       .class(optionClass(isSelected))
       .children(
-        h.label
-          .class(optionLabelClass)
-          .children(control(opt.label, isSelected, `${q.groupName}:${optIdx}`), h.span(opt.label)),
-        (opt.description !== null || opt.preview !== null) &&
-          h.div
-            .class("pl-5.5 flex flex-col gap-1")
+        h.label.class(optionLabelClass).children(
+          control(opt.label, isSelected, `${q.groupName}:${optIdx}`),
+          // What it means goes on the same line where there is room, and below it otherwise.
+          h.span
+            .class("flex-1 min-w-0 flex flex-wrap items-baseline gap-x-2.25")
             .children(
-              opt.description !== null && h.div.class("text-xs text-tx-2 wrap-anywhere").children(opt.description),
-              opt.preview !== null && h.pre.class(codeBlockClass("preview")).children(h.code(opt.preview)),
+              h.span.class("min-w-0 wrap-anywhere").children(opt.label),
+              opt.description !== null && h.span.class("min-w-0", askNoteClass).children(opt.description),
             ),
+        ),
+        opt.preview !== null &&
+          h.pre
+            .class("max-h-40 overflow-y-auto pl-8 pr-2 pb-2 font-mono text-xs text-tx-2 whitespace-pre-wrap wrap-anywhere")
+            .children(h.code(opt.preview)),
       );
   }),
   OtherAnswerRow(h, q, control),
 ];
 
-/** `div`: the "Other" control and its free-text answer. */
+/** `div`: the "Other" control and its free-text answer, which has no frame, so the row has the ring of its focus. */
 const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) => {
   const tr = t(q.card.language);
   return h.div
     .key(`other-${q.index}`)
     .class(
-      "flex flex-wrap items-center gap-2 py-1.5 px-2 rounded-lg border",
-      q.draft.useOther ? "border-ui-2 bg-ui" : "border-ui bg-bg-2",
+      "flex items-center gap-2.25 pl-2 has-[input:focus]:outline-2 has-[input:focus]:outline-cy",
+      optionClass(q.draft.useOther),
     )
     .children(
       h.label
-        .class(optionLabelClass)
-        .children(control(OTHER_OPTION, q.draft.useOther, `${q.groupName}:other`), h.span(tr("common.other"))),
+        .class("shrink-0 inline-flex cursor-pointer")
+        .children(
+          control(OTHER_OPTION, q.draft.useOther, `${q.groupName}:other`),
+          h.span.class("sr-only").children(tr("common.other")),
+        ),
       Input(h, {
         props: { value: q.draft.otherText, disabled: q.card.disabled },
         onUpdate: ({ value }) =>
@@ -201,6 +200,6 @@ const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) => {
           "aria-label": tr("question.otherInputLabel", { question: q.question.question }),
           placeholder: tr("question.otherPlaceholder"),
         })
-        .class(inputClass, "flex-1 min-w-45"),
+        .class("flex-1 min-w-0 h-8 bg-transparent pr-2 text-sm text-tx outline-none"),
     );
 };

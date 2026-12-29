@@ -6,6 +6,7 @@ import type { MessageLog } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
+import { nth } from "./components/lib/scene";
 import { AppNoDeps } from "../src/components/app/App";
 import { AppMessage } from "../src/components/app/lib/AppModel";
 import { GitDiffPanelNoDeps } from "../src/components/git/GitDiffPanel";
@@ -167,7 +168,9 @@ test("ThreadPanel: typing in ApprovalCard[req-1] isolates sibling ApprovalCard[r
       ],
     });
     const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true, ...claudeProps });
-    yield* play.expect(HtmlLocator.label("Reason for denying Bash")).toExist();
+    yield* play.click(nth(HtmlLocator.role("button", { name: "Deny with a reason" }), 0));
+    const reason = HtmlLocator.role("textbox", { name: "Reason for denying Bash" });
+    yield* play.expect(reason).toExist();
 
     const initialLog = play.root.log();
     const panelPath = mountedPath(initialLog, "ThreadPanel");
@@ -178,7 +181,7 @@ test("ThreadPanel: typing in ApprovalCard[req-1] isolates sibling ApprovalCard[r
     const card2Path = mountedPath(initialLog, "ApprovalCard", "req-2");
     const since = initialLog.length;
 
-    yield* play.type(HtmlLocator.label("Reason for denying Bash"), "Too risky");
+    yield* play.type(reason, "Too risky");
 
     const afterLog = play.root.log();
     expect(activitySince(afterLog, since, card1Path).some((e) => e._tag === "Update")).toBe(true);

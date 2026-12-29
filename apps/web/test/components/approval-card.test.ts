@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
+import { HtmlCommand } from "effect/ui/html";
 import { Checkbox, RadioGroup, RadioGroupEvents } from "effect/ui/kit";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
@@ -22,10 +23,11 @@ test("ApprovalCard supports allow/deny with reason and emits Failed/ClearedError
       approval: bashApproval,
       connected: true,
     });
-    const denyInput = HtmlLocator.label("Reason for denying Bash");
     denyScene
-      .type(denyInput, "Too risky")
-      .click(HtmlLocator.role("button", { name: "Deny" }))
+      .click(HtmlLocator.role("button", { name: "Deny with a reason" }))
+      .resolve(HtmlCommand.Focus, { found: true })
+      .type(HtmlLocator.role("textbox", { name: "Reason for denying Bash" }), "Too risky")
+      .submit(HtmlLocator.role("form", { name: "Reason for denying Bash" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError());
     expect(denyScene.pending[0]?.command.args).toEqual({
@@ -119,8 +121,10 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
       connected: true,
     });
 
-    s2.type(HtmlLocator.label("Reason for denying run_command"), "Block external curl")
-      .click(HtmlLocator.role("button", { name: "常に拒否" }))
+    s2.click(HtmlLocator.role("button", { name: "Deny with a reason" }))
+      .resolve(HtmlCommand.Focus, { found: true })
+      .type(HtmlLocator.role("textbox", { name: "Reason for denying run_command" }), "Block external curl")
+      .submit(HtmlLocator.role("form", { name: "Reason for denying run_command" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError());
     expect(s2.pending[0]?.command.args).toEqual({
@@ -131,6 +135,110 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
       optionId: "acp-reject-always",
     });
     s2.resolve(RespondToApproval, Component.noop);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("ApprovalCard asks for a reason only when the user wants to give one, and forgets it when they don't", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/repo",
+      approval: approval("Bash", { command: "ls" }, { requestId: "req-1" }),
+      connected: true,
+    });
+    const open = HtmlLocator.role("button", { name: "Deny with a reason" });
+    const reason = HtmlLocator.role("textbox", { name: "Reason for denying Bash" });
+    s.expect(reason)
+      .toBeAbsent()
+      .click(open)
+      .expectExact(HtmlCommand.Focus)
+      .resolve(HtmlCommand.Focus, { found: true })
+      // Nothing can be allowed by mistake meanwhile
+      .expect(HtmlLocator.role("button", { name: "Allow" }))
+      .toBeAbsent()
+      .type(reason, "Too risky")
+      .click(HtmlLocator.role("button", { name: "Cancel" }))
+      .expectExact(HtmlCommand.Focus)
+      .resolve(HtmlCommand.Focus, { found: true })
+      .expect(reason)
+      .toBeAbsent()
+      .click(HtmlLocator.role("button", { name: "Deny" }))
+      .emitted(ApprovalCardEvents.ClearedError());
+    expect(s.pending[0]?.command.args).toMatchObject({ decision: "deny", message: null });
+    s.resolve(RespondToApproval, Component.noop);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("ApprovalCard has the answers in one order, whatever the agent's is", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/repo",
+      approval: approval(
+        "Bash",
+        { command: "ls" },
+        {
+          requestId: "req-1",
+          options: [
+            { id: "1", label: "Once", kind: "allow_once" },
+            { id: "2", label: "Always", kind: "allow_always" },
+            { id: "3", label: "No", kind: "reject_once" },
+            { id: "4", label: "Never", kind: "reject_always" },
+          ],
+        },
+      ),
+      connected: true,
+    });
+    const labels = s
+      .all(HtmlLocator.role("button"))
+      .map((button) => Locator.textOf(button))
+      .filter((label) => label !== "");
+    expect(labels).toEqual(["Deny with a reason", "Never", "No", "Always", "Once"]);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("ApprovalCard says what is to be done, and names a tool it does not know", () => {
+  const titles: ReadonlyArray<readonly [string, unknown, string]> = [
+    ["Bash", { command: "ls" }, "Run this command?"],
+    ["Write", { file_path: "/repo/a.txt", content: "a" }, "Write this file?"],
+    ["WebFetch", { url: "https://example.com", prompt: "Read" }, "Fetch this page?"],
+    // It has a command too, but what it does with it is not known
+    ["mcp__shell__exec", { command: "ls" }, "Use mcp__shell__exec?"],
+  ];
+  Effect.gen(function* () {
+    for (const [toolName, input, title] of titles) {
+      const s = yield* HtmlScene.make(ApprovalCardNoDeps, {
+        threadId: "t1",
+        cwd: "/repo",
+        approval: approval(toolName, input, { requestId: "req-1" }),
+        connected: true,
+      });
+      s.expect(HtmlLocator.role("heading", { name: title })).toExist();
+    }
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("ApprovalCard shows the JSON of the input when asked", () => {
+  const input = { command: "ls", timeout: 1000 };
+  const json = Locator.text(JSON.stringify(input));
+  const raw = HtmlLocator.role("button", { name: "Raw JSON" });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/repo",
+      approval: approval("Bash", input, { requestId: "req-1" }),
+      connected: true,
+    });
+    s.expect(json)
+      .toBeAbsent()
+      .click(raw)
+      .expect(json)
+      .toExist()
+      .expect(raw)
+      .toHaveAttribute("aria-expanded", "true")
+      .click(raw)
+      .expect(json)
+      .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

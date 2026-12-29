@@ -222,9 +222,9 @@ export const PalettePage = Html.component({
             h.div
               .class(rowClass)
               .children(
-                h.button.class(buttonClass("primary")).children("Allow"),
-                h.button.class(buttonClass("secondary")).children("Always allow"),
-                h.button.class(buttonClass("danger")).children("Deny"),
+                h.button.class(buttonClass("quiet", "sm")).children("Deny"),
+                h.button.class(buttonClass("secondary", "sm")).children("Always allow"),
+                h.button.class(buttonClass("primary", "sm")).children("Allow"),
               ),
             h.div
               .class(rowClass)

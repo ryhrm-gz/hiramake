@@ -34,11 +34,15 @@ const BUTTON_TONES = {
   primary: `border-tx bg-tx text-bg enabled:hover:opacity-85 ${fadeTransition}`,
   secondary: `border-ui-2 bg-ui text-tx enabled:hover:bg-ui-2 ${colorTransition}`,
   danger: `border-re-ui bg-transparent text-re-tx enabled:hover:bg-re-bg ${colorTransition}`,
+  /** Beside a filled one, for the answer that is not the usual one. */
+  quiet: `border-transparent text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx ${colorTransition}`,
 } as const;
 type ButtonTone = keyof typeof BUTTON_TONES;
 
 const BUTTON_SIZES = {
   md: "px-3 py-1.75 text-sm",
+  /** On a card that asks the user something. */
+  sm: "min-h-7 px-2.75 py-0.75 text-xs",
   xs: "px-2 py-0.75 text-2xs",
 } as const;
 type ButtonSize = keyof typeof BUTTON_SIZES;
@@ -83,6 +87,10 @@ export const subagentBadgeClass =
 /** A text input. */
 export const inputClass =
   "w-full rounded-lg border border-ui-2 bg-bg text-tx px-2.5 py-1.75 text-sm focus:outline-2 focus:outline-offset-1 focus:outline-cy";
+
+/** One beside the buttons of a card that asks the user something (`buttonClass(tone, "sm")`). */
+export const smallInputClass =
+  "h-7 rounded-lg border border-ui-2 bg-bg text-tx px-2.5 text-xs focus:outline-2 focus:outline-offset-1 focus:outline-cy";
 
 /** A button that opens a select: borderless and as wide as its value, as the app's `GhostPopupButton.swift`. */
 export const selectTriggerClass = `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 h-7 min-w-0 max-w-65 gap-1.25 rounded-lg px-2 text-sm font-medium text-tx enabled:hover:bg-ui aria-expanded:bg-ui ${focusRingClass}`;

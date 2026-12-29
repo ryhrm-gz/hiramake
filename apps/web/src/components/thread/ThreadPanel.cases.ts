@@ -1,4 +1,11 @@
-import { defaultSettings, type Elicitation, formatForwardedReply, formatQuote, type UsageStop } from "@hiramake/protocol";
+import {
+  defaultSettings,
+  type Elicitation,
+  formatForwardedReply,
+  formatQuote,
+  type PendingApproval,
+  type UsageStop,
+} from "@hiramake/protocol";
 import { Layer } from "effect";
 import { Case } from "effect/ui/testing";
 import { sampleImage, sampleLog } from "../../fixtures/attachments";
@@ -765,15 +772,60 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   },
 });
 
+/** A card on its own, whose answer never arrives. */
+const approvalCard = (pending: PendingApproval, messages: ReadonlyArray<ApprovalCardMessage> = []) => ({
+  props: { threadId: "t1", cwd: FIXTURE_CWD, approval: pending, connected: true },
+  messages,
+  layer: threadCommandsPendingLayer,
+});
+
 export const ApprovalCardCases = Case.make(ApprovalCardNoDeps, {
-  resolving: {
-    props: {
-      threadId: "t1",
-      cwd: FIXTURE_CWD,
-      approval: approval("Bash", { command: "bun update" }, { requestId: "req-resolving" }),
-      connected: true,
-    },
-    messages: [ApprovalCardMessage.ClickedApproval({ decision: "allow" })],
-    layer: threadCommandsPendingLayer,
-  },
+  resolving: approvalCard(approval("Bash", { command: "bun update" }, { requestId: "req-resolving" }), [
+    ApprovalCardMessage.ClickedApproval({ decision: "allow" }),
+  ]),
+  reason: approvalCard(approval("Bash", { command: "bun update" }, { requestId: "req-reason" }), [
+    ApprovalCardMessage.ClickedWriteReason(),
+    ApprovalCardMessage.UpdatedDenyReason({ value: "bun.lock は変えないでください" }),
+  ]),
+  rawJson: approvalCard(
+    approval("Bash", { command: "bun test", cwd: "/tmp/elsewhere", timeout: 120_000 }, { requestId: "req-raw" }),
+    [ApprovalCardMessage.ToggledRaw()],
+  ),
+  write: approvalCard(
+    approval(
+      "Write",
+      {
+        file_path: `${FIXTURE_CWD}/apps/web/src/components/thread/lib/approvalTitle.ts`,
+        content: 'export const title = "Run this command?";\n\nexport const wait = 120;\n',
+      },
+      { requestId: "req-write" },
+    ),
+  ),
+  unknownTool: approvalCard(
+    approval("mcp__linear__create_issue", { team: "app", title: "ボタンの色" }, { requestId: "req-unknown" }),
+  ),
+  longOptions: approvalCard(
+    approval(
+      "Bash",
+      {
+        command:
+          "find apps packages -name '*.test.ts' -not -path '*/node_modules/*' -print0 | xargs -0 grep -l 'ApprovalCard' | sort | uniq > /tmp/approval-tests.txt",
+        description: "Find the tests of the approval card",
+      },
+      {
+        requestId: "req-long",
+        options: [
+          { id: "once", label: "今回のみ許可", kind: "allow_once" },
+          {
+            id: "always",
+            label: "`find apps packages -name` と `xargs -0 grep -l` で始まるコマンドを、このプロジェクトのすべてのスレッドで常に許可",
+            kind: "allow_always",
+            description: "Bash(find:*), Bash(xargs:*)",
+          },
+          { id: "reject", label: "拒否", kind: "reject_once" },
+          { id: "never", label: "常に拒否", kind: "reject_always" },
+        ],
+      },
+    ),
+  ),
 });

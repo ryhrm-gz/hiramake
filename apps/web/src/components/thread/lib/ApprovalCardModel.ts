@@ -6,6 +6,10 @@ import { QuestionAnswerDraft } from "./questionDrafts";
 
 export const ApprovalCardModel = Schema.Struct({
   denyReason: Schema.String,
+  /** The reason to decline with stands in the answers' place. */
+  writingReason: Schema.Boolean,
+  /** The JSON of the tool's input is shown too. */
+  showsRaw: Schema.Boolean,
   questionDrafts: Schema.Record(Schema.String, QuestionAnswerDraft),
   elicitationDrafts: ElicitationDrafts,
   resolving: Schema.Boolean,
@@ -13,7 +17,10 @@ export const ApprovalCardModel = Schema.Struct({
 export type ApprovalCardModel = typeof ApprovalCardModel.Type;
 
 export const ApprovalCardMessage = UiSchema.TaggedEnum({
+  ClickedWriteReason: {},
   UpdatedDenyReason: { value: Schema.String },
+  ClickedCancelReason: {},
+  ToggledRaw: {},
   ClickedApproval: {
     decision: Decision,
     optionId: Schema.optional(Schema.String),

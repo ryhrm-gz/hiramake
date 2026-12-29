@@ -1,62 +1,38 @@
 import { Schema } from "effect";
 import { Command } from "effect/ui";
 import type { Html as HtmlNS } from "effect/ui/html";
-import { Html } from "effect/ui/html";
-import { Button, Input } from "effect/ui/kit";
-import { type Language } from "@hiramake/i18n";
-import { type Decision, PendingApproval } from "@hiramake/protocol";
+import { Html, HtmlCommand } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
+import { type ApprovalOption, type ApprovalOptionKind, PendingApproval } from "@hiramake/protocol";
 import { type ParsedToolInput, parseToolInput } from "../../parsers/ToolCallParser";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { RespondToApproval } from "../../services/Commands";
+import bracesSvg from "../icon/svg/braces.svg" with { type: "text" };
+import { defineIcon } from "../icon/Icon";
+import { askCardClass, AskHeader, askInsetClass, askNoteClass } from "../kit/AskCard";
+import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
+import {
+  AllowButton,
+  AnswerButton,
+  ApprovalActions,
+  type ApprovalCardState,
+  ReasonButton,
+  ReasonField,
+} from "./ApprovalActions";
 import { ApprovalCardEvents, ApprovalCardMessage, ApprovalCardModel } from "./lib/ApprovalCardModel";
+import { approvalTitle } from "./lib/approvalTitle";
 import { updateQuestionDraft } from "./lib/questionDrafts";
 import { ElicitationCard } from "./ElicitationCard";
 import { QuestionCard } from "./QuestionCard";
-import { renderToolInput } from "./ToolCallView";
-import { buttonClass, inputClass } from "../kit/lib/styles";
-import { defineIcon } from "../icon/Icon";
-import questionSvg from "../icon/svg/question.svg" with { type: "text" };
+import { AskedRawInput, AskedToolInput } from "./ToolCallView";
 
-const QuestionIcon = defineIcon(questionSvg, { size: 14 });
+const RawIcon = defineIcon(bracesSvg, { size: 14 });
 
 type H = HtmlNS.H<ApprovalCardMessage>;
 
-/** What a pending approval's card reads. */
-export interface ApprovalCardState {
-  readonly approval: PendingApproval;
-  readonly model: ApprovalCardModel;
-  /** Its controls are disabled: resolving, or offline. */
-  readonly disabled: boolean;
-  readonly language?: Language | undefined;
-}
-
-/** The card's box, which rises into place. */
-export const approvalCardClass = "border border-ui bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5";
-
-/** `header`: the mark of what waits for the user, what the card asks for, and the agent's reason. */
-export const CardHeader = (h: H, title: string, reason: string | null) =>
-  h.header
-    .class("flex flex-wrap items-baseline justify-between gap-2")
-    .children(
-      h.span
-        .class("inline-flex items-center gap-2 text-sm font-medium")
-        .children(h.span.class("inline-flex text-ye").children(QuestionIcon(h)), title),
-      reason !== null && h.span.class("text-xs text-tx-2").children(reason),
-    );
-
-/** The note sent with a decline. */
-export const DenyReasonInput = (h: H, state: ApprovalCardState, placeholder: string) =>
-  Input(h, {
-    props: { value: state.model.denyReason, disabled: state.disabled },
-    onUpdate: ({ value }) => ApprovalCardMessage.UpdatedDenyReason({ value }),
-  })
-    .attrs({
-      type: "text",
-      "aria-label": t(state.language)("approval.denyReasonLabel", { toolName: state.approval.toolName }),
-      placeholder,
-    })
-    .class(inputClass, "flex-1 min-w-40");
+const focusReason = Command.asNoop(HtmlCommand.Focus.make({ ref: ReasonField }));
+const focusReasonButton = Command.asNoop(HtmlCommand.Focus.make({ ref: ReasonButton }));
 
 const respond = (
   { threadId, approval }: { readonly threadId: string; readonly approval: PendingApproval },
@@ -88,12 +64,18 @@ export const ApprovalCardNoDeps = Html.component({
 }).make({
   init: () => ({
     denyReason: "",
+    writingReason: false,
+    showsRaw: false,
     questionDrafts: {},
     elicitationDrafts: {},
     resolving: false,
   }),
   update: {
+    ClickedWriteReason: ($) => $.evolve({ writingReason: true }).run(focusReason),
     UpdatedDenyReason: ($, { value }) => $.evolve({ denyReason: value }),
+    // What was written would otherwise go along with a decline without a reason.
+    ClickedCancelReason: ($) => $.evolve({ writingReason: false, denyReason: "" }).run(focusReasonButton),
+    ToggledRaw: ($) => $.evolve({ showsRaw: (shown) => !shown }),
     ClickedApproval: ($, { decision, optionId }) => {
       if (!$.props.connected || $.model.resolving) return $.model;
       const rawReason = decision === "deny" ? $.model.denyReason.trim() : "";
@@ -163,85 +145,79 @@ export const ApprovalCardNoDeps = Html.component({
 /**
  * ```
  * div approval-card
- * ├─ header approval-header  tool name, reason
- * ├─ input (renderToolInput)
- * ├─ div approval-hints      what each option means
- * └─ div approval-actions
- *    ├─ DenyReasonInput
- *    └─ ApprovalOptionButtons | AllowDenyButtons
+ * ├─ AskHeader  what is to be done, RawToggle
+ * ├─ AskedToolInput
+ * ├─ p  the agent's reason
+ * ├─ AskedRawInput (once it is asked for)
+ * ├─ OptionHints
+ * └─ ApprovalActions
  * ```
  */
 const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInput, cwd: string) => {
-  const { approval, language } = state;
+  const { approval, model, language } = state;
   const tr = t(language);
   const options = approval.options ?? [];
-  const optionsWithDescriptions = options.filter((opt) => opt.description !== undefined && opt.description !== "");
-  return h.div.class(approvalCardClass).children(
-    CardHeader(h, tr("approval.title", { toolName: approval.toolName }), approval.reason),
-    renderToolInput(h, { inputJson: approval.inputJson, cwd, parsed, language }),
-    optionsWithDescriptions.length > 0 &&
-      h.div
-        .attr("data-testid", "approval-option-hints")
-        .class("flex flex-wrap gap-1.5 text-2xs text-tx-2")
-        .children(
-          optionsWithDescriptions.map((opt) =>
-            h.span.key(`hint-${opt.id}`).children(`${opt.label}: ${opt.description}`),
-          ),
-        ),
-    h.div
-      .class("flex flex-wrap items-center gap-2")
-      .children(
-        DenyReasonInput(h, state, tr("approval.denyReasonPlaceholder")),
-        options.length > 0 ? ApprovalOptionButtons(h, state) : AllowDenyButtons(h, state),
-      ),
+  const hasOptions = options.length > 0;
+  return h.div.class("group/card", askCardClass).children(
+    AskHeader(h, {
+      title: approvalTitle(approval.toolName, parsed, language),
+      waits: true,
+      end: parsed._tag !== "Raw" && RawToggle(h, state),
+    }),
+    AskedToolInput(h, { parsed, cwd, language }),
+    approval.reason !== null && h.p.class(askInsetClass, askNoteClass).children(approval.reason),
+    model.showsRaw && AskedRawInput(h, approval.inputJson),
+    OptionHints(h, options),
+    ApprovalActions(h, state, {
+      declines: hasOptions
+        ? optionsOf(options, ["reject_always", "reject_once"]).map(({ id, label }) => ({ label, optionId: id }))
+        : [{ label: tr("approval.deny") }],
+      answers: hasOptions
+        ? optionsOf(options, ["allow_always", "allow_once"]).map((option) => AllowOption(h, state, option))
+        : AllowButton(h, state),
+      words: { open: tr("approval.withReason"), placeholder: tr("approval.denyReasonPlaceholder") },
+    }),
   );
 };
 
-/** One button per option the agent offers, with its description as a tooltip. */
-const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
-  const { approval, model, disabled, language } = state;
-  const tr = t(language);
-  return (approval.options ?? []).map((opt) => {
-    const decision: Decision = opt.kind === "reject_once" || opt.kind === "reject_always" ? "deny" : "allow";
-    const tone = opt.kind === "allow_once" ? "primary" : opt.kind === "allow_always" ? "secondary" : "danger";
-    const button = Button(h, {
-      props: { disabled },
-      onPress: ApprovalCardMessage.ClickedApproval({
-        decision,
-        optionId: opt.id,
-      }),
-    })
-      .class(buttonClass(tone))
-      .children(model.resolving ? tr("approval.sending") : opt.label);
-    return opt.description === undefined || opt.description === ""
-      ? button.key(opt.id)
-      : withTip(h, {
-          key: `option:${approval.requestId}:${opt.id}`,
-          label: opt.description,
-          side: "top",
-          describesTrigger: true,
-          trigger: button,
-        });
+/** The agent's options of some kinds, in the order of these. */
+const optionsOf = (options: ReadonlyArray<ApprovalOption>, kinds: ReadonlyArray<ApprovalOptionKind>) =>
+  kinds.flatMap((kind) => options.filter((option) => option.kind === kind));
+
+const AllowOption = (h: H, state: ApprovalCardState, { id, label, kind }: ApprovalOption) =>
+  AnswerButton(h, state, {
+    key: `allow:${id}`,
+    label,
+    tone: kind === "allow_once" ? "primary" : "secondary",
+    onPress: ApprovalCardMessage.ClickedApproval({ decision: "allow", optionId: id }),
   });
+
+/** `div`: how far the options go that say so, such as which commands are always allowed from now on. */
+const OptionHints = (h: H, options: ReadonlyArray<ApprovalOption>) => {
+  const described = options.filter(({ description }) => description !== undefined && description !== "");
+  return (
+    described.length > 0 &&
+    h.div
+      .attr("data-testid", "approval-option-hints")
+      .class("flex flex-col", askInsetClass, askNoteClass)
+      .children(described.map(({ id, label, description }) => h.span.key(id).children(`${label}: ${description}`)))
+  );
 };
 
-/** Allow and Deny, for what offers no options of its own. */
-export const AllowDenyButtons = (h: H, { model, disabled, language }: ApprovalCardState) => {
-  const tr = t(language);
-  return [
-    Button(h, {
-      props: { disabled },
-      onPress: ApprovalCardMessage.ClickedApproval({ decision: "allow" }),
-    })
-      .key("allow")
-      .class(buttonClass("primary"))
-      .children(model.resolving ? tr("approval.sending") : tr("approval.allow")),
-    Button(h, {
-      props: { disabled },
-      onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
-    })
-      .key("deny")
-      .class(buttonClass("danger"))
-      .children(model.resolving ? tr("approval.sending") : tr("approval.deny")),
-  ];
-};
+/** `span`: the button that shows the JSON of the tool's input, while the pointer or the keyboard is on the card. */
+const RawToggle = (h: H, { model }: ApprovalCardState) =>
+  h.span
+    .class(
+      "ml-auto shrink-0 -my-1 inline-flex opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/card:opacity-100 has-focus-visible:opacity-100 has-aria-expanded:opacity-100",
+    )
+    .children(
+      withTip(h, {
+        key: "raw",
+        label: "Raw JSON",
+        side: "top",
+        trigger: Button(h, { onPress: ApprovalCardMessage.ToggledRaw() })
+          .attrs({ "aria-label": "Raw JSON", "aria-expanded": model.showsRaw ? "true" : "false" })
+          .class(iconButtonClass({ active: model.showsRaw }))
+          .children(RawIcon(h)),
+      }),
+    );

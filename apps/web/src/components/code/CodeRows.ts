@@ -36,8 +36,8 @@ export interface LinePicking<M> {
 }
 
 /** The code of a line, each token in its color. */
-const CodeText = <M>(h: Html.H<M>, { code, changedClass }: CodeRow, onPress?: M) => {
-  const text = h.code.class("grow pl-3 pr-6 font-mono whitespace-pre").children(
+const CodeText = <M>(h: Html.H<M>, { code, changedClass }: CodeRow, codeClass: string, onPress?: M) => {
+  const text = h.code.class("grow pr-6 font-mono whitespace-pre", codeClass).children(
     code.map(({ text, scope, changed }) => {
       const color = scope === null ? undefined : tokenClass(scope);
       const ground = changed === true ? changedClass : undefined;
@@ -46,6 +46,14 @@ const CodeText = <M>(h: Html.H<M>, { code, changedClass }: CodeRow, onPress?: M)
   );
   return onPress === undefined ? text : text.on("pointerdown", onPress);
 };
+
+/** The room around a line's sign and before its code. */
+export interface CodeSpacing {
+  readonly signClass: string;
+  readonly codeClass: string;
+}
+
+const PANE_SPACING: CodeSpacing = { signClass: "px-1.75", codeClass: "pl-3" };
 
 const numberClass = "box-content pl-3 pr-1.5 text-right tabular-nums";
 
@@ -95,7 +103,10 @@ const Row = <M>(
   row: CodeRow,
   index: number,
   { digits, signs }: ReturnType<typeof measure>,
-  picking?: LinePicking<M>,
+  {
+    picking,
+    spacing = PANE_SPACING,
+  }: { readonly picking?: LinePicking<M> | undefined; readonly spacing?: CodeSpacing | undefined } = {},
 ) =>
   h.div
     .key(String(index))
@@ -111,19 +122,19 @@ const Row = <M>(
           digits > 0 && LineNumber(h, row, digits, picking),
           signs > 0 &&
             h.span
-              .class("box-content px-1.75 whitespace-pre", row.signClass)
+              .class("box-content whitespace-pre", spacing.signClass, row.signClass)
               .style({ width: `${signs}ch` })
               .children(row.sign ?? ""),
         ),
-      CodeText(h, row, picking?.onPressCode),
+      CodeText(h, row, spacing.codeClass, picking?.onPressCode),
     );
 
 const linesClass = "min-w-full font-mono text-xs leading-5 tab-4";
 
 /** `div`: a few lines, all in the DOM and as many as there are, for a frame that scrolls them. */
-export const CodeLines = <M>(h: Html.H<M>, rows: ReadonlyArray<CodeRow>) => {
+export const CodeLines = <M>(h: Html.H<M>, rows: ReadonlyArray<CodeRow>, spacing?: CodeSpacing) => {
   const widths = measure(rows);
-  return h.div.class(linesClass, "w-max").children(rows.map((row, index) => Row(h, row, index, widths)));
+  return h.div.class(linesClass, "w-max").children(rows.map((row, index) => Row(h, row, index, widths, { spacing })));
 };
 
 /**
@@ -158,7 +169,7 @@ export const CodeRows = <M>(
       .attrs({ "data-testid": options.testId, [COMMENTABLE]: options.commentable })
       .class(linesClass, "py-1")
       .style({ width: `calc(${widths.digits + widths.signs + widths.columns}ch + 72px)` }),
-    row: (index) => Row(h, rows[index]!, index, widths, options.picking),
+    row: (index) => Row(h, rows[index]!, index, widths, { picking: options.picking }),
     scrolling: options.scrolling,
   });
 };

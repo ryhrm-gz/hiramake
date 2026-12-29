@@ -1017,6 +1017,9 @@ const kindByName = new Map(TOOL_KINDS.flatMap((kind) => kind.names.map((name) =>
 
 const kindOf = (toolName: string): ToolKind | undefined => kindByName.get(toolName.trim().toLowerCase());
 
+/** Whether it is known by its name what `toolName` does. */
+export const isKnownTool = (toolName: string): boolean => kindOf(toolName) !== undefined;
+
 /** Whether a call of `toolName` surely changes no file. An unknown tool may. */
 export const isReadOnlyTool = (toolName: string): boolean => kindOf(toolName)?.readOnly === true;
 

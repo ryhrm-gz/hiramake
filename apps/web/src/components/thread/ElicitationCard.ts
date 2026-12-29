@@ -10,85 +10,79 @@ import type {
   ElicitationTextFormat,
 } from "@hiramake/protocol";
 import { t } from "../../services/AppLanguage";
+import { askActionsClass, askCardClass, AskHeader, askInsetClass, askNoteClass } from "../kit/AskCard";
 import { checkbox } from "../kit/Check";
 import { buttonClass, inputClass } from "../kit/lib/styles";
-import { AllowDenyButtons, approvalCardClass, type ApprovalCardState, CardHeader } from "./ApprovalCard";
+import { AllowButton, AnswerButton, type ApprovalCardState, DeclineButton } from "./ApprovalActions";
 import { ApprovalCardMessage } from "./lib/ApprovalCardModel";
 import { buildElicitationContent, fieldAnswer, fieldValues } from "./lib/elicitationDrafts";
-import { fieldsetClass, legendClass, optionClass, optionLabelClass, radioClass, tagClass } from "./lib/styles";
+import { optionClass, optionLabelClass, optionsClass, radioClass } from "./lib/styles";
 
 type H = Html.H<ApprovalCardMessage>;
 
 /**
- * What an MCP server of the user's asks. Its words are shown as they are, without Markdown, as they are not the agent's.
+ * What an MCP server of the user's asks. Its words are shown as they are, without Markdown, as they are not the
+ * agent's.
  *
  * ```
  * div elicitation-card
- * ├─ CardHeader  the MCP server
- * ├─ p           its message
- * ├─ p           the whole address of the page to open, or
+ * ├─ AskHeader  the MCP server
+ * ├─ p          its message
+ * ├─ p          the whole address of the page to open, or
  * ├─ FieldView (one per field)
- * └─ div approval-actions  OpenPageActions | FormActions | AllowDenyButtons
+ * └─ div        DeclineButton, then OpenPageLink | SubmitButton | AllowButton
  * ```
  */
-export const ElicitationCard = (h: H, state: ApprovalCardState, { server, message, fields, url }: Elicitation) =>
-  h.div
+export const ElicitationCard = (h: H, state: ApprovalCardState, { server, message, fields, url }: Elicitation) => {
+  const tr = t(state.language);
+  return h.div
     .attr("data-testid", "elicitation-card")
-    .class(approvalCardClass)
+    .class(askCardClass)
     .children(
-      CardHeader(h, t(state.language)("elicitation.title", { server }), null),
+      AskHeader(h, { title: tr("elicitation.title", { server }), waits: true }),
       message.trim() !== "" &&
-        h.p.class("max-h-65 overflow-y-auto text-sm whitespace-pre-wrap wrap-anywhere").children(message),
-      url !== null && h.p.class("font-mono text-xs text-tx-2 wrap-anywhere").children(url),
+        h.p
+          .class("max-h-65 overflow-y-auto text-sm whitespace-pre-wrap wrap-anywhere", askInsetClass)
+          .children(message),
+      url !== null && h.p.class("font-mono text-xs text-tx-2 wrap-anywhere", askInsetClass).children(url),
       fields.map((field, index) => FieldView(h, fieldState(state, field, index))),
       h.div
-        .class("flex flex-wrap items-center gap-2")
+        .class(askActionsClass, askInsetClass)
         .children(
+          DeclineButton(h, state, { label: tr("approval.deny") }),
           url !== null
-            ? OpenPageActions(h, state, url)
+            ? OpenPageLink(h, state, url)
             : fields.length > 0
-              ? FormActions(h, state, fields)
-              : AllowDenyButtons(h, state),
+              ? SubmitButton(h, state, fields)
+              : AllowButton(h, state),
         ),
     );
+};
 
-/** Opening the page is the answer. The MCP server hears from the page how it went on there. */
-const OpenPageActions = (h: H, state: ApprovalCardState, url: string) => {
+/** `a`: opening the page is the answer. The MCP server hears from the page how it went on there. */
+const OpenPageLink = (h: H, state: ApprovalCardState, url: string) => {
   const label = t(state.language)("elicitation.openPage", { host: URL.parse(url)?.host ?? url });
-  return [
-    state.disabled
-      ? Button(h, { props: { disabled: true } }).key("open").class(buttonClass("primary")).children(label)
-      : h.a
-          .key("open")
-          .attrs({ href: url, target: "_blank", rel: "noopener noreferrer" })
-          .on("click", ApprovalCardMessage.ClickedApproval({ decision: "allow" }))
-          // A link is never `enabled`, which the hover of a button asks for.
-          .class(buttonClass("primary"), "hover:opacity-85")
-          .children(label),
-    DeclineButton(h, state),
-  ];
+  return state.disabled
+    ? Button(h, { props: { disabled: true } }).key("open").class(buttonClass("primary", "sm")).children(label)
+    : h.a
+        .key("open")
+        .attrs({ href: url, target: "_blank", rel: "noopener noreferrer" })
+        .on("click", ApprovalCardMessage.ClickedApproval({ decision: "allow" }))
+        // A link is never `enabled`, which the hover of a button asks for.
+        .class(buttonClass("primary", "sm"), "hover:opacity-85")
+        .children(label);
 };
 
-const FormActions = (h: H, state: ApprovalCardState, fields: ReadonlyArray<ElicitationField>) => {
-  const tr = t(state.language);
+const SubmitButton = (h: H, state: ApprovalCardState, fields: ReadonlyArray<ElicitationField>) => {
   const { content, isComplete } = buildElicitationContent(fields, state.model.elicitationDrafts);
-  return [
-    Button(h, {
-      props: { disabled: state.disabled || !isComplete },
-      onPress: ApprovalCardMessage.SubmittedElicitation({ content }),
-    })
-      .key("submit")
-      .class(buttonClass("primary"))
-      .children(state.model.resolving ? tr("approval.sending") : tr("question.submit")),
-    DeclineButton(h, state),
-  ];
+  return AnswerButton(h, state, {
+    key: "submit",
+    label: t(state.language)("question.submit"),
+    tone: "primary",
+    incomplete: !isComplete,
+    onPress: ApprovalCardMessage.SubmittedElicitation({ content }),
+  });
 };
-
-const DeclineButton = (h: H, { disabled, language }: ApprovalCardState) =>
-  Button(h, { props: { disabled }, onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }) })
-    .key("decline")
-    .class(buttonClass("danger"))
-    .children(t(language)("approval.deny"));
 
 /** One field of a card, with what the user has put in it. */
 interface FieldState {
@@ -126,19 +120,20 @@ const FieldView = (h: H, f: FieldState) => {
   const isInvalid = fieldAnswer(input, f.values)._tag === "Invalid";
   return h.fieldset
     .key(f.groupName)
-    .class(fieldsetClass)
+    .class("min-w-0 mt-2 flex flex-col gap-1")
     .children(
       h.legend
-        .class(legendClass)
+        .class("w-full mb-1 text-sm font-medium wrap-anywhere", askInsetClass)
         .children(
-          h.span(label),
-          !required && h.span.class(tagClass()).children(t(f.card.language)("elicitation.optional")),
+          label,
+          !required &&
+            h.span.class("ml-2 text-xs font-normal text-tx-2").children(t(f.card.language)("elicitation.optional")),
         ),
       description !== null &&
-        h.div.class("text-xs text-tx-2 whitespace-pre-wrap wrap-anywhere").children(description),
+        h.div.class("whitespace-pre-wrap", askInsetClass, askNoteClass).children(description),
       FieldControl(h, f),
       hints.length > 0 &&
-        h.div.class("text-xs", isInvalid ? "text-re-tx" : "text-tx-2").children(hints.join(" · ")),
+        h.div.class("text-xs", askInsetClass, isInvalid ? "text-re-tx" : "text-tx-2").children(hints.join(" · ")),
     );
 };
 
@@ -167,12 +162,14 @@ const INPUT_TYPES: Record<ElicitationTextFormat, string> = {
 };
 
 const TypedInput = (h: H, f: FieldState, attrs: { readonly type: string; readonly inputmode?: string }) =>
-  Input(h, {
-    props: { value: f.values[0] ?? "", disabled: f.card.disabled },
-    onUpdate: ({ value }) => updated(f, [value]),
-  })
-    .attrs({ ...attrs, "aria-label": f.field.label })
-    .class(inputClass);
+  h.div.class(askInsetClass).children(
+    Input(h, {
+      props: { value: f.values[0] ?? "", disabled: f.card.disabled },
+      onUpdate: ({ value }) => updated(f, [value]),
+    })
+      .attrs({ ...attrs, "aria-label": f.field.label })
+      .class(inputClass),
+  );
 
 const yesNoOptions = (language?: Language): ReadonlyArray<ElicitationOption> => [
   { value: "true", label: t(language)("elicitation.yes") },
@@ -185,7 +182,7 @@ const RadioOptions = (h: H, f: FieldState, options: ReadonlyArray<ElicitationOpt
     props: { value: f.values[0] ?? null, items: options.map(({ value }) => ({ value })), disabled: f.card.disabled },
     onEmit: { Picked: ({ value }) => updated(f, [value]) },
     view: (radios) =>
-      radios.root(h.div.attr("aria-label", f.field.label).class("flex flex-col gap-1.5")).children(
+      radios.root(h.div.attr("aria-label", f.field.label).class(optionsClass)).children(
         options.map((option, i) =>
           OptionRow(
             h,
@@ -194,14 +191,16 @@ const RadioOptions = (h: H, f: FieldState, options: ReadonlyArray<ElicitationOpt
             i,
             radios
               .radio({ element: h.button.class(radioClass), value: option.value })
-              .children(radios.indicator({ element: h.span.class("rounded-full bg-cy size-1.75"), value: option.value })),
+              .children(
+                radios.indicator({ element: h.span.class("rounded-full bg-cy size-1.75"), value: option.value }),
+              ),
           ),
         ),
       ),
   });
 
 const CheckboxOptions = (h: H, f: FieldState, options: ReadonlyArray<ElicitationOption>) =>
-  h.div.class("flex flex-col gap-1.5").children(
+  h.div.class(optionsClass).children(
     options.map((option, i) =>
       OptionRow(
         h,

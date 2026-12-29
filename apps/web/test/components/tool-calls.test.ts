@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
+import { HtmlCommand } from "effect/ui/html";
 import { Checkbox, RadioGroup, RadioGroupEvents } from "effect/ui/kit";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
@@ -91,7 +92,7 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
       .toExist()
       .expect(Locator.text("export const debug = true"))
       .toExist()
-      .expect(Locator.text("Raw JSON"))
+      .expect(HtmlLocator.role("button", { name: "Raw JSON" }))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -167,8 +168,6 @@ test("ApprovalCard asks the questions of AskUserQuestion, and sends the answers"
     const submitBtn = HtmlLocator.role("button", { name: "Submit Answer" });
     s.expect(card)
       .toExist()
-      .expect(Locator.text("Questions (2)"))
-      .toExist()
       .expect(Locator.text("const store = create()"))
       .toExist()
       .expect(submitBtn)
@@ -178,16 +177,16 @@ test("ApprovalCard asks the questions of AskUserQuestion, and sends the answers"
     const feat = (index: number) => `q-req-q-1-1:${index}`;
     s.expect(HtmlLocator.role("radiogroup", { name: "Which state store?" }))
       .toExist()
-      .expect(HtmlLocator.role("radio", { name: "Option A" }).pipe(Locator.inside(card)))
+      .expect(HtmlLocator.role("radio", { name: /^Option A/ }).pipe(Locator.inside(card)))
       .toBeChecked(false)
       .childEmit(RadioGroup, storeGroup, RadioGroupEvents.Picked({ value: "Option A" }))
-      .expect(HtmlLocator.role("radio", { name: "Option A" }).pipe(Locator.inside(card)))
+      .expect(HtmlLocator.role("radio", { name: /^Option A/ }).pipe(Locator.inside(card)))
       .toBeChecked()
       .expect(submitBtn)
       .toBeDisabled()
       .childEmit(Checkbox, feat(1), toggled(true))
       .childEmit(Checkbox, feat(0), toggled(true))
-      .expect(HtmlLocator.role("checkbox", { name: "Feat 1" }).pipe(Locator.inside(card)))
+      .expect(HtmlLocator.role("checkbox", { name: /^Feat 1/ }).pipe(Locator.inside(card)))
       .toBeChecked()
       .expect(submitBtn)
       .toBeDisabled(false)
@@ -234,8 +233,10 @@ test("ApprovalCard asks the questions of AskUserQuestion, and sends the answers"
 
     const declined = yield* pendingCard;
     declined
-      .type(HtmlLocator.label("Reason for denying AskUserQuestion"), "Skip questions")
-      .click(HtmlLocator.role("button", { name: "Decline" }))
+      .click(HtmlLocator.role("button", { name: "Decline with a reason" }))
+      .resolve(HtmlCommand.Focus, { found: true })
+      .type(HtmlLocator.role("textbox", { name: "Reason for denying AskUserQuestion" }), "Skip questions")
+      .submit(HtmlLocator.role("form", { name: "Reason for denying AskUserQuestion" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError());
     expect(declined.pending[0]?.command.args).toEqual({

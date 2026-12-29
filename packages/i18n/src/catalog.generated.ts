@@ -329,9 +329,19 @@ export interface WebParams {
   readonly "approval.deny": never;
   readonly "approval.denyReasonLabel": { readonly toolName: string | number };
   readonly "approval.denyReasonPlaceholder": never;
+  readonly "approval.editFile": never;
+  readonly "approval.fetchPage": never;
+  readonly "approval.listFolder": never;
+  readonly "approval.readFile": never;
+  readonly "approval.runCommand": never;
+  readonly "approval.search": never;
+  readonly "approval.searchWeb": never;
   readonly "approval.sending": never;
-  readonly "approval.title": { readonly toolName: string | number };
+  readonly "approval.startSubagent": never;
+  readonly "approval.useTool": { readonly toolName: string | number };
   readonly "approval.waitingLabel": never;
+  readonly "approval.withReason": never;
+  readonly "approval.writeFile": never;
   readonly "artifact.frameTitle": never;
   readonly "changeMark.added": never;
   readonly "changeMark.conflicted": never;
@@ -687,11 +697,10 @@ export interface WebParams {
   readonly "question.decline": never;
   readonly "question.declineReasonPlaceholder": never;
   readonly "question.multiSelect": never;
-  readonly "question.multiTitle": { readonly count: string | number };
   readonly "question.otherInputLabel": { readonly question: string | number };
   readonly "question.otherPlaceholder": never;
-  readonly "question.singleTitle": never;
   readonly "question.submit": never;
+  readonly "question.withReason": never;
   readonly "queue.attachmentsCount": { readonly count: number };
   readonly "queue.fromOtherAgent": never;
   readonly "queue.label": never;
@@ -972,10 +981,20 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "approval.allow": "Allow",
     "approval.deny": "Deny",
     "approval.denyReasonLabel": "Reason for denying {toolName}",
-    "approval.denyReasonPlaceholder": "Reason for denying (optional)…",
+    "approval.denyReasonPlaceholder": "Reason for denying…",
+    "approval.editFile": "Edit this file?",
+    "approval.fetchPage": "Fetch this page?",
+    "approval.listFolder": "List this folder?",
+    "approval.readFile": "Read this file?",
+    "approval.runCommand": "Run this command?",
+    "approval.search": "Search the files?",
+    "approval.searchWeb": "Search the web?",
     "approval.sending": "Sending…",
-    "approval.title": "Approval needed: {toolName}",
+    "approval.startSubagent": "Start a subagent?",
+    "approval.useTool": "Use {toolName}?",
     "approval.waitingLabel": "Waiting for approval",
+    "approval.withReason": "Deny with a reason",
+    "approval.writeFile": "Write this file?",
     "artifact.frameTitle": "Agent-generated view",
     "changeMark.added": "Added",
     "changeMark.conflicted": "Conflicted",
@@ -1374,13 +1393,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.waitingTimerIn": "Continues in {duration}",
     "project.workHeading": "Workflow",
     "question.decline": "Decline",
-    "question.declineReasonPlaceholder": "Reason for declining (optional)…",
+    "question.declineReasonPlaceholder": "Reason for declining…",
     "question.multiSelect": "Multi-select",
-    "question.multiTitle": "Questions ({count})",
     "question.otherInputLabel": "Other answer for \"{question}\"",
-    "question.otherPlaceholder": "Type your answer…",
-    "question.singleTitle": "Question",
+    "question.otherPlaceholder": "Write another answer",
     "question.submit": "Submit Answer",
+    "question.withReason": "Decline with a reason",
     "queue.attachmentsCount": {
       "one": "{count} attachment",
       "other": "{count} attachments"
@@ -1680,10 +1698,20 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "approval.allow": "許可",
     "approval.deny": "拒否",
     "approval.denyReasonLabel": "{toolName} の拒否理由",
-    "approval.denyReasonPlaceholder": "拒否理由（任意）…",
+    "approval.denyReasonPlaceholder": "拒否する理由…",
+    "approval.editFile": "ファイルを編集しますか？",
+    "approval.fetchPage": "ページを読み込みますか？",
+    "approval.listFolder": "フォルダの中を見ますか？",
+    "approval.readFile": "ファイルを読みますか？",
+    "approval.runCommand": "コマンドを実行しますか？",
+    "approval.search": "ファイルを検索しますか？",
+    "approval.searchWeb": "ウェブを検索しますか？",
     "approval.sending": "送信中…",
-    "approval.title": "承認が必要です: {toolName}",
+    "approval.startSubagent": "サブエージェントを動かしますか？",
+    "approval.useTool": "{toolName} を使いますか？",
     "approval.waitingLabel": "承認待ち",
+    "approval.withReason": "理由を書いて拒否",
+    "approval.writeFile": "ファイルに書き込みますか？",
     "artifact.frameTitle": "エージェントが生成したビュー",
     "changeMark.added": "追加",
     "changeMark.conflicted": "競合",
@@ -2067,13 +2095,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.waitingTimerIn": "{duration}後に続けます",
     "project.workHeading": "進め方",
     "question.decline": "スキップ",
-    "question.declineReasonPlaceholder": "スキップする理由（任意）…",
+    "question.declineReasonPlaceholder": "スキップする理由…",
     "question.multiSelect": "複数選択可",
-    "question.multiTitle": "質問 ({count})",
     "question.otherInputLabel": "「{question}」のその他の回答",
-    "question.otherPlaceholder": "自由入力…",
-    "question.singleTitle": "質問",
+    "question.otherPlaceholder": "その他の答えを書く",
     "question.submit": "回答を送信",
+    "question.withReason": "理由を書いてスキップ",
     "queue.attachmentsCount": {
       "other": "添付 {count} 件"
     },
