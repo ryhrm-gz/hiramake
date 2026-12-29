@@ -43,6 +43,12 @@ public enum NoticeSubject: Hashable, Sendable {
   private static let threadPrefix = "thread:"
   private static let pullRequestPrefix = "pullRequest:"
 
+  /// What a link to the app is about, `hiramake://thread/<id>`, as the server gives it to other apps.
+  public init?(link: URL) {
+    guard link.host() == "thread", link.pathComponents.count == 2, let id = link.pathComponents.last else { return nil }
+    self = .thread(id)
+  }
+
   /// Kept with the notification, which may outlive this run of the app.
   public var identifier: String {
     switch self {

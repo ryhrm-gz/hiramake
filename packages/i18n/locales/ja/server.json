@@ -93,5 +93,15 @@
   "gitPrompt.addressReviewTitle": "レビューに対応",
   "usage.fiveHour": "5時間枠",
   "usage.weekly": "週間枠",
-  "notification.usageStopped": "{window}が残り {percent}% に達したため中断しました"
+  "notification.usageStopped": "{window}が残り {percent}% に達したため中断しました",
+  "mcp.approvalMessage": "hiramake のスレッド「{title}」が「{tool}」の実行許可を求めています。",
+  "mcp.untitledThread": "無題",
+  "mcp.approvalCut": "…（残り {count} 文字は hiramake で確認できます）",
+  "mcp.approvalField": "判断",
+  "mcp.approvalAllow": "許可",
+  "mcp.approvalDeny": "拒否",
+  "mcp.settingsUnreadable": "設定ファイルを読み取れませんでした: {path}",
+  "mcp.commandTimedOut": "{name} のコマンドが 30 秒以内に完了しませんでした",
+  "mcp.commandFailed": "{name} のコマンドが終了コード {code} で失敗しました",
+  "mcp.notInstalled": "{name} が見つかりません"
 }

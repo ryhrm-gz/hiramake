@@ -2,10 +2,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { BunHttpServer, BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
+import { Effect, FileSystem, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { CliAccess } from "../src/cli/CliAccess";
 import { CliService } from "../src/cli/CliService";
+import { McpConnections, type McpConnectionsOptions } from "../src/cli/McpConnections";
 import { ArtifactPreview } from "../src/artifacts/ArtifactPreview";
 import * as Database from "../src/store/Database";
 import { ArtifactStore } from "../src/store/ArtifactStore";
@@ -52,11 +53,33 @@ interface TestServices {
   readonly agentClis?: { readonly claude?: string; readonly antigravity?: string };
   /** GitHub's CLI. Without one it is as if it were not installed. */
   readonly gh?: string;
+  /** The other apps, and where their settings are. Without them none is installed, and the folders are empty ones. */
+  readonly mcp?: Partial<McpConnectionsOptions>;
 }
 
 const unusedQuery = (() => {
   throw new Error("This test has no Claude");
 }) as unknown as typeof query;
+
+/** Never with the settings of the apps on this machine. */
+const mcpConnections = (options: Partial<McpConnectionsOptions> = {}) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const dir = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({ prefix: "hiramake-mcp-" });
+      const none = "hiramake-test-no-app";
+      return McpConnections.layer({
+        stateDir: dir,
+        isDefaultStateDir: true,
+        bin: "/hrmk-bin",
+        name: "hiramake",
+        home: dir,
+        applications: [],
+        commands: { claude: none, codex: none, cursor: none },
+        env: {},
+        ...options,
+      });
+    }).pipe(Effect.orDie),
+  );
 
 /** Every service of the server, on an empty database. */
 export const testServices = (options: TestServices = {}) =>
@@ -96,6 +119,7 @@ export const testServices = (options: TestServices = {}) =>
     Layer.provideMerge(EventStore.layer),
     Layer.provideMerge(Layer.mergeAll(ArtifactPreview.layer, ArtifactStore.layer)),
     Layer.provideMerge(tempAttachmentsLayer),
+    Layer.provideMerge(mcpConnections(options.mcp)),
     Layer.provideMerge(CliAccess.layer({ url: "http://127.0.0.1", bin: "/hrmk-bin" })),
     Layer.provideMerge(Database.layer(options.db ?? ":memory:")),
     Layer.provideMerge(Git.layer),

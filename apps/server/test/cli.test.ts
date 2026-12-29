@@ -7,7 +7,7 @@ import { Effect, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import { Api, type PermissionMode } from "@hiramake/protocol";
-import { type Caller, CLI_ENV, CliApi } from "@hiramake/protocol/cli";
+import { APP_HEADER, CLI_ENV, CliApi } from "@hiramake/protocol/cli";
 import { CliAccess } from "../src/cli/CliAccess";
 import { limitMode } from "../src/cli/permissionModes";
 import { ProjectService } from "../src/projects/ProjectService";
@@ -90,7 +90,7 @@ const makeClaude = () => {
 };
 
 /** `hrmk`, as `caller` has it. */
-const cliOf = Effect.fnUntraced(function* (caller: Caller) {
+const cliOf = Effect.fnUntraced(function* (caller: Parameters<CliAccess["Service"]["environment"]>[0]) {
   const token = (yield* CliAccess).environment(caller)[CLI_ENV.token]!;
   return yield* HttpApiClient.make(CliApi, {
     transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(token)),
@@ -650,5 +650,153 @@ test("an agent has its own thread stop before the plan is used up, only as the u
       yield* service.steerTurn(threadId, { text: "", usage: { _tag: "Continued" } });
       yield* until(Effect.map(thread, ({ queuedMessages }) => queuedMessages.length === 0));
       expect((yield* thread).usageStop).toBeNull();
+    }),
+  ));
+
+/** `hrmk mcp`, as `app` runs it. */
+const appCliOf = Effect.fnUntraced(function* (app: string) {
+  const { token } = (yield* CliAccess).app;
+  return yield* HttpApiClient.make(CliApi, {
+    transformClient: HttpClient.mapRequest((request) =>
+      request.pipe(HttpClientRequest.bearerToken(token), HttpClientRequest.setHeader(APP_HEADER, encodeURIComponent(app))),
+    ),
+  });
+});
+
+const progressOf = (cli: Effect.Success<ReturnType<typeof appCliOf>>, threadId: string, seconds = 5) =>
+  cli.waitThread({ params: { threadId }, query: { seconds } });
+
+test("another app starts threads for the user, by the project's name, in the mode the settings have for them", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const cli = yield* appCliOf("codex");
+      const named = (yield* cli.listProjects()).projects[0]!.name;
+
+      const { threadId, path } = yield* cli.startThread({ payload: { path: named, text: "review it" } });
+      expect(path).toBe(repo);
+      expect(sessions[0]!.options.permissionMode).toBe("auto");
+      yield* until(Effect.sync(() => sessions[0]!.messages.length === 1));
+      expect(sessions[0]!.messages[0]).toStartWith('review it\n\n<sent_from_app name="Codex">');
+      expect(yield* progressOf(cli, threadId)).toMatchObject({
+        thread: { id: threadId, status: "idle" },
+        requests: [],
+        ended: { status: "completed", error: null, reply: "Did: review it" },
+      });
+      const { messages } = yield* cli.readThread({ params: { threadId }, query: { last: 2 } });
+      expect(messages).toMatchObject([
+        { from: "user", fromApp: "Codex", fromThread: null, text: "review it" },
+        { from: "agent", fromApp: null },
+      ]);
+
+      yield* (yield* WorktreeService).updateSettings({ mcpPermissionMode: "acceptEdits" });
+      // An app that hiramake does not know goes by what it calls itself.
+      const other = yield* appCliOf(` 別の\nアプリ${"x".repeat(100)}`);
+      const created = yield* other.createWorktree({ payload: { project: repo, thread: { text: "slow" } } });
+      expect(sessions[1]!.options).toMatchObject({ permissionMode: "acceptEdits", cwd: created.path });
+      const second = yield* other.readThread({ params: { threadId: created.threadId! }, query: { last: 1 } });
+      expect(second.messages[0]!.fromApp).toStartWith("別の アプリxxx");
+      expect(second.messages[0]!.fromApp).toHaveLength(40);
+      // The user's own threads keep their mode.
+      yield* userThread(repo);
+      expect(sessions[2]!.options.permissionMode).toBe("bypassPermissions");
+
+      expect((yield* Effect.flip(cli.startThread({ payload: { text: "where?" } }))).message).toContain("project");
+      expect((yield* Effect.flip(cli.listThreads({ query: {} }))).message).toBe("Specify a project");
+      expect((yield* Effect.flip(cli.setUsageStop({ payload: { lines: [{ window: "weekly", remaining: 5 }], resume: false } }))).message).toContain("Only the agent");
+    }),
+  ));
+
+test("another app writes to threads that are no freer than its own, and can stop them", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const cli = yield* appCliOf("cursor");
+      const { threadId: free } = yield* userThread(repo);
+      const refused = yield* Effect.flip(cli.sendMessage({ params: { threadId: free }, payload: { text: "hi" } }));
+      expect(refused.message).toContain("freer permission mode");
+      expect((yield* cli.stopThread({ params: { threadId: free } })).stopped).toBe(true);
+
+      yield* (yield* WorktreeService).updateSettings({ mcpPermissionMode: "bypassPermissions" });
+      yield* until(isIdle(free));
+      yield* cli.sendMessage({ params: { threadId: free }, payload: { text: "slow part" } });
+      const { thread } = yield* cli.sendMessage({ params: { threadId: free }, payload: { text: "and then" } });
+      expect(thread.queuedMessages).toBe(1);
+      expect((yield* progressOf(cli, free, 0)).ended).toBeNull();
+      const { threads } = yield* (yield* EventStore).workspace;
+      expect(threads.get(free)!.queuedMessages).toMatchObject([{ text: "and then", fromApp: "Cursor" }]);
+      expect(sessions[0]!.messages).toHaveLength(2);
+    }),
+  ));
+
+test("another app hears what an agent asks, and answers a question, but approval only as the user decided", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const cli = yield* appCliOf("codex");
+      const { threadId } = yield* cli.startThread({ payload: { path: repo, text: "slow" } });
+      yield* until(Effect.sync(() => sessions[0]!.messages.length === 1));
+      const { canUseTool } = sessions[0]!.options;
+      const asks = (tool: string, input: unknown): Promise<any> =>
+        canUseTool(tool, input, { signal: new AbortController().signal });
+
+      const question = { question: "Which one?", options: [{ label: "A" }, { label: "B", description: "Better" }] };
+      const answered = asks("AskUserQuestion", { questions: [{ ...question, header: "Pick" }] });
+      const asked = yield* progressOf(cli, threadId);
+      expect(asked).toMatchObject({
+        thread: { status: "waiting" },
+        requests: [{ _tag: "Question", questions: [{ ...question, multiSelect: false }] }],
+        ended: null,
+      });
+      const params = { threadId, requestId: asked.requests[0]!.id };
+      const wrong = yield* Effect.flip(cli.answerQuestion({ params, payload: { answers: { "Which?": "B" } } }));
+      expect(wrong.message).toContain("Which one?");
+      expect((yield* Effect.flip(cli.answerApproval({ params, payload: { decision: "allow" } }))).message).toContain("question");
+      yield* cli.answerQuestion({ params, payload: { answers: { "Which one?": "B" } } });
+      expect((yield* Effect.promise(() => answered)).updatedInput.answers).toEqual({ "Which one?": "B" });
+
+      const long = `echo ${"x".repeat(3000)}`;
+      const denied = asks("Bash", { command: long });
+      const [request] = (yield* progressOf(cli, threadId)).requests;
+      if (request?._tag !== "Approval") throw new Error("Expected a request for approval");
+      expect(request.tool).toBe("Bash");
+      expect(request.prompt.message).toContain(long.slice(0, 1990));
+      expect(request.prompt.message).toMatch(/1[,.]?005/);
+      const approval = { threadId, requestId: request.id };
+      const notItsOwn = yield* Effect.flip(cli.answerQuestion({ params: approval, payload: { answers: { a: "b" } } }));
+      expect(notItsOwn.message).toContain("only the user");
+
+      // An agent in a thread can neither, not even for another thread.
+      const { cli: agent } = yield* userThread(repo);
+      const attempts = [
+        agent.answerApproval({ params: approval, payload: { decision: "allow" } }),
+        agent.answerQuestion({ params: approval, payload: { answers: { a: "b" } } }),
+        agent.waitThread({ params: { threadId }, query: { seconds: 0 } }),
+        agent.addProject({ payload: { path: repo } }),
+      ];
+      for (const attempt of attempts) {
+        const refused = yield* Effect.flip(attempt as Effect.Effect<unknown, { message: string }>);
+        expect(refused.message).toContain("Only for agents in other apps");
+      }
+
+      yield* cli.answerApproval({ params: approval, payload: { decision: "deny" } });
+      expect((yield* Effect.promise(() => denied)).behavior).toBe("deny");
+      const again = yield* Effect.flip(cli.answerApproval({ params: approval, payload: { decision: "allow" } }));
+      expect(again.message).toContain("any more");
+    }),
+  ));
+
+test("another app adds a project, but only a folder that is a repository", () =>
+  run(() =>
+    Effect.gen(function* () {
+      const cli = yield* appCliOf("codex");
+      const repo = makeRepo();
+      const added = yield* cli.addProject({ payload: { path: repo } });
+      expect(added).toEqual({ name: basename(repo), path: repo, branch: "main" });
+      expect(yield* cli.addProject({ payload: { path: repo } })).toEqual(added);
+      const plain = mkdtempSync(join(dir, "plain-"));
+      expect((yield* Effect.flip(cli.addProject({ payload: { path: plain } }))).message).toContain("Not a Git repository");
+      expect((yield* cli.listProjects()).projects).toHaveLength(1);
+      expect((yield* cli.listModels()).agents.map(({ provider }) => provider)).toEqual(["claude", "antigravity"]);
     }),
   ));

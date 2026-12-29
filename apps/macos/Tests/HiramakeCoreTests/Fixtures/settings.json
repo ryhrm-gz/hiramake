@@ -111,7 +111,8 @@
         "defaultEffort": "low",
         "visibleModels": ["gemini"]
       }
-    }
+    },
+    "mcpPermissionMode": "auto"
   },
   "changes": [
     { "worktreeRoot": null },
@@ -130,7 +131,8 @@
     { "agents": { "claude": { "visibleModels": ["haiku"], "defaultModel": null } } },
     { "agents": { "antigravity": { "defaultModel": null } } },
     { "agents": { "antigravity": { "defaultEffort": null } } },
-    { "agents": { "antigravity": { "visibleModels": null } } }
+    { "agents": { "antigravity": { "visibleModels": null } } },
+    { "mcpPermissionMode": "bypassPermissions" }
   ],
   "after": {
     "worktreeRoot": null,
@@ -163,6 +165,7 @@
         "defaultEffort": null,
         "visibleModels": null
       }
-    }
+    },
+    "mcpPermissionMode": "bypassPermissions"
   }
 }

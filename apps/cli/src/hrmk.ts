@@ -3,6 +3,7 @@ import { Array, Console, Effect, FileSystem, Option, Stdio, Stream } from "effec
 import { Argument, Command, Flag } from "effect/cli";
 import { EffortLevels, formatModelMention, parseModelMentions, ProviderKinds } from "@hiramake/protocol";
 import { guides, overview, topics } from "./guides";
+import { serveMcp } from "./mcp";
 import {
   showConversation,
   showCreated,
@@ -355,6 +356,21 @@ const usageClear = Command.make("clear", { json }, ({ json }) =>
   ),
 ).pipe(Command.withDescription("Have this thread no longer stop for what is left of the user's plan"));
 
+const mcp = Command.make(
+  "mcp",
+  {
+    app: Flag.String("app").pipe(
+      Flag.withDescription("The app that runs this (defaults to the name it gives itself)"),
+      Flag.optional,
+    ),
+    home: Flag.String("home").pipe(
+      Flag.withDescription("Data directory of the hiramake to use (defaults to ~/.hiramake)"),
+      Flag.optional,
+    ),
+  },
+  ({ app, home }) => serveMcp({ appId: Option.getOrUndefined(app), home: Option.getOrUndefined(home) }),
+).pipe(Command.withDescription("Serve hiramake to another app over MCP (stdio)"));
+
 export const hrmk = Command.make("hrmk").pipe(
   Command.withDescription("Manage hiramake projects, worktrees, and threads"),
   Command.withSubcommands([
@@ -375,6 +391,7 @@ export const hrmk = Command.make("hrmk").pipe(
       Command.withSubcommands([threadList, threadStart, threadDelegate, threadStop, threadSend, threadRead]),
       Command.provide(Server.layer),
     ),
+    mcp,
     usage.pipe(Command.withSubcommands([usageStopAt, usageClear]), Command.provide(Server.layer)),
   ]),
 );

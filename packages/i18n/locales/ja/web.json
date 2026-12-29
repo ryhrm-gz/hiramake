@@ -397,6 +397,7 @@
   "thread.loading": "スレッドを読み込み中…",
   "thread.loadFailed": "スレッドを読み込めませんでした。",
   "thread.delegatedRequest": "エージェントからの委任",
+  "thread.fromApp": "{app} から",
   "thread.otherAgent": "別のスレッドのエージェント",
   "thread.attachmentsLabel": "添付ファイル",
   "thread.rewindHere": "ここまで巻き戻す",

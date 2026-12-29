@@ -418,6 +418,7 @@
   "thread.loading": "Loading thread…",
   "thread.loadFailed": "Could not load thread.",
   "thread.delegatedRequest": "Delegated by agent",
+  "thread.fromApp": "From {app}",
   "thread.otherAgent": "Agent from another thread",
   "thread.attachmentsLabel": "Attachments",
   "thread.rewindHere": "Rewind to here",

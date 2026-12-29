@@ -1,11 +1,13 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Duration, Effect, Layer, Option, Schedule, Schema } from "effect";
 import {
   type AppEvent,
+  type Decision,
   type EffortLevel,
   formatModelMention,
   type ModelMention,
   normalizeCwd,
   orderedProjects,
+  type PendingApproval,
   placeAt,
   projectName,
   type ProjectState,
@@ -19,7 +21,10 @@ import {
 import {
   type Caller,
   type CliMessage,
+  type CliModels,
+  type CliProgress,
   type CliProject,
+  type CliRequest,
   type CliStatus,
   type CliThread,
   type CliUsage,
@@ -27,14 +32,17 @@ import {
   CommandFailed,
   type CreatedWorktree,
   type Delegated,
+  MAX_WAIT_SECONDS,
 } from "@hiramake/protocol/cli";
 import { Git } from "../git/Git";
+import { serverMessages } from "../host/ServerLanguage";
+import { ProjectService } from "../projects/ProjectService";
 import { WorktreeService } from "../projects/WorktreeService";
 import { findWritable, permissionModeOf, ProviderService, type SendError } from "../providers/ProviderService";
 import { UsageService } from "../providers/UsageService";
 import { leftAt, UsageStops } from "../providers/UsageStops";
 import { EventStore } from "../store/EventStore";
-import { isFreer } from "./permissionModes";
+import { isFreer, mcpMode } from "./permissionModes";
 
 interface NewThread {
   readonly text: string;
@@ -48,6 +56,7 @@ const MAX_DELEGATIONS = 10;
 
 type ServiceError =
   | SendError
+  | Effect.Error<ReturnType<ProjectService["Service"]["addProject"]>>
   | Effect.Error<ReturnType<WorktreeService["Service"]["createWorktree"]>>
   | Effect.Error<ReturnType<WorktreeService["Service"]["discardWorktree"]>>;
 
@@ -56,6 +65,10 @@ const reasonOf = (err: ServiceError): string => {
     case "ProjectNotFound":
     case "InvalidProjectPath":
       return `Project not found: ${err.cwd}`;
+    case "ProjectNeedsGit":
+      return err.outerRepository === null
+        ? `Not a Git repository: ${err.cwd}`
+        : `Not the root of a Git repository: ${err.cwd}. The root is ${err.outerRepository}`;
     case "NotAGitRepository":
       return `Not a Git repository: ${err.cwd}`;
     case "WorktreeNotFound":
@@ -84,6 +97,7 @@ const reasonOf = (err: ServiceError): string => {
       ]
         .filter((line) => line !== "")
         .join("\n");
+    case "ProjectSetupFailed":
     case "WorktreeCreationFailed":
     case "WorktreeRemovalFailed":
       return err.message;
@@ -123,16 +137,76 @@ const toWorktree = (workspace: WorkspaceState, project: ProjectState, worktree: 
   ).length,
 });
 
+const Questions = Schema.fromJsonString(
+  Schema.Struct({
+    questions: Schema.NonEmptyArray(
+      Schema.Struct({
+        question: Schema.String,
+        options: Schema.optional(
+          Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optional(Schema.String) })),
+        ),
+        multiSelect: Schema.optional(Schema.Boolean),
+      }),
+    ),
+  }),
+);
+const decodeQuestions = Schema.decodeUnknownOption(Questions);
+
+const Command = Schema.fromJsonString(Schema.Struct({ command: Schema.String }));
+const decodeCommand = Schema.decodeUnknownOption(Command);
+
+/** More than a dialog of another app has room for. What is cut off says so, as the user decides by it. */
+const MAX_SHOWN_CHARS = 2_000;
+
+const shown = (text: string): string =>
+  text.length <= MAX_SHOWN_CHARS
+    ? text
+    : `${text.slice(0, MAX_SHOWN_CHARS).toWellFormed()}\n${serverMessages()("mcp.approvalCut", { count: text.length - MAX_SHOWN_CHARS })}`;
+
+const toRequest = (
+  { title }: ThreadState,
+  { requestId: id, toolName: tool, inputJson, reason }: PendingApproval,
+): CliRequest => {
+  const asked = decodeQuestions(inputJson);
+  if (Option.isSome(asked)) {
+    const questions = asked.value.questions.map(({ question, options = [], multiSelect = false }) => ({
+      question,
+      options,
+      multiSelect,
+    }));
+    return { _tag: "Question", id, questions };
+  }
+  const tr = serverMessages();
+  const input = Option.match(decodeCommand(inputJson), { onNone: () => inputJson, onSome: ({ command }) => command });
+  const message = tr("mcp.approvalMessage", { title: title ?? tr("mcp.untitledThread"), tool });
+  return {
+    _tag: "Approval",
+    id,
+    tool,
+    prompt: {
+      message: [message, reason, shown(input)].filter((part) => part !== null).join("\n\n"),
+      field: tr("mcp.approvalField"),
+      allow: tr("mcp.approvalAllow"),
+      deny: tr("mcp.approvalDeny"),
+    },
+  };
+};
+
 /**
  * What `hrmk` can do, and for whom. The user may do all of it, and so may an agent whose turn the user asked for. In a
  * turn that another agent asked for, an agent can only look: otherwise agents could keep each other going, and start
  * ever more of them, with no user in between.
+ *
+ * An agent in another app (`hrmk mcp`) calls for the user, who asked for it there. It may do what the user may, but its
+ * threads run in the mode that the settings have for them, and it gets no say in one that is freer.
  */
 export class CliService extends Context.Service<
   CliService,
   {
     status(caller: Caller): Effect.Effect<CliStatus, CommandFailed>;
     readonly listProjects: Effect.Effect<ReadonlyArray<CliProject>>;
+    addProject(caller: Caller, path: string): Effect.Effect<CliProject, CommandFailed>;
+    readonly listModels: Effect.Effect<ReadonlyArray<CliModels>>;
     listWorktrees(caller: Caller, project?: string): Effect.Effect<ReadonlyArray<CliWorktree>, CommandFailed>;
     createWorktree(
       caller: Caller,
@@ -176,6 +250,22 @@ export class CliService extends Context.Service<
       threadId: string,
       last: number,
     ): Effect.Effect<{ thread: CliThread; messages: ReadonlyArray<CliMessage> }, CommandFailed>;
+    /** Where the thread is once it has come to rest or waits for an answer, or after `seconds`. */
+    waitThread(caller: Caller, threadId: string, seconds: number): Effect.Effect<CliProgress, CommandFailed>;
+    /** `answers` are by the text of each question. */
+    answerQuestion(
+      caller: Caller,
+      threadId: string,
+      requestId: string,
+      answers: Readonly<Record<string, string>>,
+    ): Effect.Effect<void, CommandFailed>;
+    /** Passes on what the user decided in the other app. */
+    answerApproval(
+      caller: Caller,
+      threadId: string,
+      requestId: string,
+      decision: Decision,
+    ): Effect.Effect<void, CommandFailed>;
   }
 >()("hiramake/server/CliService") {
   static readonly layer = Layer.effect(
@@ -184,6 +274,7 @@ export class CliService extends Context.Service<
       const store = yield* EventStore;
       const git = yield* Git;
       const providers = yield* ProviderService;
+      const projects = yield* ProjectService;
       const worktrees = yield* WorktreeService;
       const usageService = yield* UsageService;
       const usageStops = yield* UsageStops;
@@ -197,6 +288,8 @@ export class CliService extends Context.Service<
 
       /** The project and worktree the caller is in. Nothing if they were removed. */
       const placeOf = Effect.fnUntraced(function* (workspace: WorkspaceState, caller: Caller) {
+        // It says where with each request.
+        if (caller._tag === "App") return undefined;
         const cwd = caller._tag === "Terminal" ? caller.cwd : (yield* findThread(workspace, caller.threadId)).cwd;
         return placeAt(workspace, cwd);
       });
@@ -210,7 +303,12 @@ export class CliService extends Context.Service<
         if (named === undefined) {
           const place = yield* placeOf(workspace, caller);
           return (
-            place?.project ?? (yield* failed("Not inside a project directory. Specify --project"))
+            place?.project ??
+            (yield* failed(
+              caller._tag === "App"
+                ? "Specify a project"
+                : "Not inside a project directory. Specify --project",
+            ))
           );
         }
         const at = placeAt(workspace, named);
@@ -241,7 +339,7 @@ export class CliService extends Context.Service<
 
       /** The caller's thread, if it is one, once it is known that the user asked for what it does. */
       const askedByUser = Effect.fnUntraced(function* (caller: Caller) {
-        if (caller._tag === "Terminal") return null;
+        if (caller._tag !== "Thread") return null;
         const thread = yield* findThread(yield* store.workspace, caller.threadId);
         const other = yield* askedBy(caller.threadId);
         if (other === null) return thread;
@@ -249,6 +347,23 @@ export class CliService extends Context.Service<
           `This turn was requested by the agent of another thread (${other}), not by the user, so creating, sending, and removing are not allowed. Tell the user if needed`,
         );
       });
+
+      /** An agent in a thread must not answer for the user, nor needs to wait: it gets a message. */
+      const onlyForApps = (caller: Caller) =>
+        caller._tag === "App" ? Effect.void : Effect.fail(failed("Only for agents in other apps, over MCP"));
+
+      /** Fails for an app if the thread may do more without asking than those it starts. */
+      const checkMode = (workspace: WorkspaceState, caller: Caller, to: ThreadState) => {
+        if (caller._tag !== "App") return Effect.void;
+        const limit = mcpMode(to.provider, workspace.settings.mcpPermissionMode);
+        return isFreer(permissionModeOf(workspace, to), limit)
+          ? Effect.fail(
+              failed(
+                "This thread runs in a freer permission mode than the user allows for threads used from other apps. Tell the user: they can write to it or answer it in hiramake, or change the permission mode under MCP in hiramake's settings",
+              ),
+            )
+          : Effect.void;
+      };
 
       const status = Effect.fn("CliService.status")(function* (caller: Caller) {
         const workspace = yield* store.workspace;
@@ -278,17 +393,26 @@ export class CliService extends Context.Service<
         return [null, ...own].map((worktree) => toWorktree(workspace, project, worktree));
       });
 
-      const start = Effect.fnUntraced(function* (from: ThreadState | null, cwd: string, thread: NewThread) {
+      const start = Effect.fnUntraced(function* (
+        caller: Caller,
+        from: ThreadState | null,
+        cwd: string,
+        thread: NewThread,
+      ) {
         const { text, provider = from?.provider ?? "claude", model, effort } = thread;
+        const workspace = yield* store.workspace;
+        const app = caller._tag === "App" ? caller.name : undefined;
         const { threadId } = yield* providers
           .startThread({
             provider,
             cwd,
             model,
             effort,
-            initialMessage: { text, fromThread: from?.threadId },
+            initialMessage: { text, fromThread: from?.threadId, fromApp: app },
             // An agent must not get around what it has to ask for by having another do it.
-            permissionModeLimit: from === null ? undefined : permissionModeOf(yield* store.workspace, from),
+            permissionModeLimit: from === null ? undefined : permissionModeOf(workspace, from),
+            permissionMode:
+              app === undefined ? undefined : mcpMode(provider, workspace.settings.mcpPermissionMode).mode,
           })
           .pipe(explained);
         return threadId;
@@ -313,7 +437,7 @@ export class CliService extends Context.Service<
         const threadId =
           thread === undefined
             ? null
-            : yield* start(from, created.path, thread).pipe(
+            : yield* start(caller, from, created.path, thread).pipe(
                 // Nothing was done in it yet, and whoever asked again would get a second one.
                 Effect.tapError(() => Effect.ignore(worktrees.discardWorktree(created.path))),
               );
@@ -341,12 +465,18 @@ export class CliService extends Context.Service<
       ) {
         const from = yield* askedByUser(caller);
         const workspace = yield* store.workspace;
-        const place = path === undefined ? yield* placeOf(workspace, caller) : placeAt(workspace, path);
+        const place =
+          path === undefined
+            ? yield* placeOf(workspace, caller)
+            : (placeAt(workspace, path) ??
+              // It names the project as `listProjects` does.
+              (caller._tag === "App" ? { project: yield* findProject(workspace, caller, path) } : undefined));
         if (place === undefined) {
           return yield* failed(`Not a project or worktree directory: ${path ?? "current location"}`);
         }
-        const cwd = place.worktree?.path ?? place.project.cwd;
-        return { threadId: yield* start(from, cwd, thread), path: cwd };
+        const worktree = "worktree" in place ? place.worktree : undefined;
+        const cwd = worktree?.path ?? place.project.cwd;
+        return { threadId: yield* start(caller, from, cwd, thread), path: cwd };
       });
 
       const checkDelegations = Effect.fnUntraced(function* (threadId: string) {
@@ -429,17 +559,24 @@ export class CliService extends Context.Service<
             "Cannot send to a thread running in a freer permission mode than this thread. Tell the user",
           );
         }
+        yield* checkMode(workspace, caller, to);
+        if (caller._tag === "App" && to.usageStop?.reached != null) {
+          return yield* failed(
+            "This thread is paused, as it reached the limit that was set to save some of the user's plan. Only the user can have it go on, in hiramake. Tell them",
+          );
+        }
         if (from !== null && to.delegatedBy === from.threadId) {
           yield* checkDelegations(from.threadId);
           yield* providers.delegateAgain(to, from.threadId, text).pipe(explained);
         } else {
-          yield* providers.queueMessage(threadId, { text, fromThread: from?.threadId }).pipe(explained);
+          const fromApp = caller._tag === "App" ? caller.name : undefined;
+          yield* providers.queueMessage(threadId, { text, fromThread: from?.threadId, fromApp }).pipe(explained);
         }
         return { thread: toThread(yield* findThread(yield* store.workspace, threadId)) };
       });
 
       const usage = Effect.fn("CliService.usage")(function* (caller: Caller, provider?: ProviderKind) {
-        const thread = caller._tag === "Terminal" ? null : yield* findThread(yield* store.workspace, caller.threadId);
+        const thread = caller._tag === "Thread" ? yield* findThread(yield* store.workspace, caller.threadId) : null;
         const asked = provider !== undefined ? [provider] : thread !== null ? [thread.provider] : ProviderKinds;
         const agents = yield* Effect.forEach(
           asked,
@@ -501,11 +638,17 @@ export class CliService extends Context.Service<
             case "TurnSteered":
               if (event.usage !== undefined) return [];
               return [
-                { from: "user", fromThread: event.fromThread ?? event.report?.threadId ?? null, text: event.text, at },
+                {
+                  from: "user",
+                  fromThread: event.fromThread ?? event.report?.threadId ?? null,
+                  fromApp: event.fromApp ?? null,
+                  text: event.text,
+                  at,
+                },
               ];
             case "MessageCompleted":
               return event.parentToolUseId === undefined && event.text !== ""
-                ? [{ from: "agent", fromThread: null, text: event.text, at }]
+                ? [{ from: "agent", fromThread: null, fromApp: null, text: event.text, at }]
                 : [];
             default:
               return [];
@@ -514,8 +657,138 @@ export class CliService extends Context.Service<
         return { thread: toThread(thread), messages: messages.slice(-Math.max(1, last)) };
       });
 
+      const addProject = Effect.fn("CliService.addProject")(function* (caller: Caller, path: string) {
+        yield* onlyForApps(caller);
+        const known = placeAt(yield* store.workspace, path);
+        if (known !== undefined) return toProject(known.project);
+        const { cwd } = yield* projects.addProject(path).pipe(explained);
+        return toProject(yield* findProject(yield* store.workspace, caller, cwd));
+      });
+
+      const listModels = Effect.gen(function* () {
+        const { settings } = yield* store.workspace;
+        const { providers: catalog } = yield* providers.listProviderModels();
+        return catalog.map(({ provider, models, defaultModelId, error }): CliModels => ({
+          provider,
+          default: settings.agents[provider].defaultModel ?? defaultModelId,
+          models: models.map(({ id, name, supportedEfforts }) => ({
+            id,
+            name,
+            ...(supportedEfforts === undefined ? {} : { efforts: supportedEfforts }),
+          })),
+          error,
+        }));
+      });
+
+      /** The last turn of a thread, if it is over, and the last thing the agent said in it. */
+      const lastTurn = Effect.fnUntraced(function* (thread: ThreadState) {
+        if (thread.activeTurnId !== null) return null;
+        const events = (yield* store.threadEvents(thread.threadId, 0)).map(({ event }) => event);
+        const end = events.findLast((event) => event._tag === "TurnCompleted");
+        if (end === undefined) return null;
+        const said = events.findLast(
+          (event) =>
+            event._tag === "MessageCompleted" &&
+            event.turnId === end.turnId &&
+            event.parentToolUseId === undefined &&
+            event.text.trim() !== "",
+        );
+        return {
+          status: end.status,
+          error: end.error ?? null,
+          reply: said?._tag === "MessageCompleted" ? said.text : null,
+        };
+      });
+
+      /** Whether nothing more happens in the thread until someone does something. */
+      const isAtRest = Effect.fnUntraced(function* (thread: ThreadState) {
+        if (thread.pendingApprovals.length > 0) return true;
+        // Its agent goes on once it has their reports.
+        if (thread.activeTurnId !== null || thread.delegates.length > 0) return false;
+        if (thread.queuedMessages.length === 0 || thread.usageStop?.reached != null) return true;
+        // The next one is about to be sent, but not after a turn that did not end well.
+        return (yield* lastTurn(thread))?.status !== "completed";
+      });
+
+      const waitThread = Effect.fn("CliService.waitThread")(function* (
+        caller: Caller,
+        threadId: string,
+        seconds: number,
+      ) {
+        yield* onlyForApps(caller);
+        const read = Effect.flatMap(store.workspace, (workspace) => findThread(workspace, threadId));
+        yield* Effect.flatMap(read, isAtRest).pipe(
+          Effect.repeat({ until: (atRest) => atRest, schedule: Schedule.spaced("200 millis") }),
+          Effect.timeoutOption(Duration.seconds(Math.min(Math.max(seconds, 0), MAX_WAIT_SECONDS))),
+        );
+        const thread = yield* read;
+        return {
+          thread: toThread(thread),
+          requests: thread.pendingApprovals.map((approval) => toRequest(thread, approval)),
+          ended: yield* lastTurn(thread),
+        };
+      });
+
+      /** The request that the thread still waits with. */
+      const findRequest = Effect.fnUntraced(function* (thread: ThreadState, requestId: string) {
+        const approval = thread.pendingApprovals.find((approval) => approval.requestId === requestId);
+        if (approval !== undefined) return toRequest(thread, approval);
+        return yield* failed(`The thread does not wait for this any more: ${requestId}. It may have been answered in hiramake. Call \`wait_thread\` to see how it stands`);
+      });
+
+      const respond = (threadId: string, requestId: string, response: Parameters<typeof providers.respondToApproval>[2]) =>
+        providers.respondToApproval(threadId, requestId, response).pipe(
+          Effect.mapError((err) =>
+            failed(
+              err._tag === "ThreadNotFound"
+                ? `Thread not found: ${threadId}`
+                : `The thread does not wait for this any more: ${requestId}. It may have been answered in hiramake. Call \`wait_thread\` to see how it stands`,
+            ),
+          ),
+        );
+
+      const answerQuestion = Effect.fn("CliService.answerQuestion")(function* (
+        caller: Caller,
+        threadId: string,
+        requestId: string,
+        answers: Readonly<Record<string, string>>,
+      ) {
+        yield* onlyForApps(caller);
+        const workspace = yield* store.workspace;
+        const thread = yield* findThread(workspace, threadId);
+        const request = yield* findRequest(thread, requestId);
+        if (request._tag !== "Question") {
+          return yield* failed("This is a request for approval, which only the user can decide on. Call `wait_thread`, which asks them or gives you a link for them");
+        }
+        yield* checkMode(workspace, caller, thread);
+        const questions = request.questions.map(({ question }) => question);
+        const missing = questions.filter((question) => answers[question] === undefined);
+        const unknown = Object.keys(answers).filter((question) => !questions.includes(question));
+        if (missing.length > 0 || unknown.length > 0) {
+          return yield* failed(`Answer each of these questions, by its exact text: ${JSON.stringify(questions)}`);
+        }
+        yield* respond(threadId, requestId, { decision: "allow", answers });
+      });
+
+      const answerApproval = Effect.fn("CliService.answerApproval")(function* (
+        caller: Caller,
+        threadId: string,
+        requestId: string,
+        decision: Decision,
+      ) {
+        yield* onlyForApps(caller);
+        const request = yield* findRequest(yield* findThread(yield* store.workspace, threadId), requestId);
+        if (request._tag !== "Approval") return yield* failed("This is a question, not a request for approval");
+        yield* respond(threadId, requestId, { decision });
+      });
+
       return CliService.of({
         status,
+        addProject,
+        listModels,
+        waitThread,
+        answerQuestion,
+        answerApproval,
         listProjects: Effect.map(store.workspace, (workspace) => orderedProjects(workspace).map(toProject)),
         listWorktrees,
         createWorktree,

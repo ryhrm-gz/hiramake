@@ -42,12 +42,13 @@ import { ClaudeAdapter } from "./ClaudeAdapter";
 import type { DelegateOutcome, ProviderAdapter, TextGenerationFailed, TurnInput } from "./ProviderAdapter";
 
 /**
- * A message to an agent, with the git action whose prompt it is, if it is one, and the thread whose agent sent it or the
- * delegate that it is the report of. With `usage` there is no text: the server tells the agent that.
+ * A message to an agent, with the git action whose prompt it is, if it is one, and the thread or the app whose agent sent
+ * it, or the delegate that it is the report of. With `usage` there is no text: the server tells the agent that.
  */
 interface OutgoingMessage extends MessageInput {
   readonly gitAction?: GitAction | undefined;
   readonly fromThread?: string | undefined;
+  readonly fromApp?: string | undefined;
   readonly report?: DelegateReport | undefined;
   readonly outcome?: DelegateOutcome | undefined;
   readonly usage?: UsageNote | undefined;
@@ -160,6 +161,8 @@ export class ProviderService extends Context.Service<
       readonly initialMessage?: OutgoingMessage | undefined;
       /** It gets a mode no freer than this one, whatever is set for the provider. */
       readonly permissionModeLimit?: ProviderMode | undefined;
+      /** In place of the one that is set for the provider. */
+      readonly permissionMode?: PermissionMode | undefined;
       /** The thread it works for, whose agent gets its report, and what it is to do. */
       readonly delegation?: { readonly by: string; readonly title: string } | undefined;
     }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>;
@@ -286,9 +289,9 @@ export class ProviderService extends Context.Service<
 
       yield* attachments.removeAbandoned;
 
-      const openFiles = ({ text, attachmentIds, gitAction, fromThread, report, outcome, usage }: OutgoingMessage) =>
+      const openFiles = ({ text, attachmentIds, gitAction, fromThread, fromApp, report, outcome, usage }: OutgoingMessage) =>
         Effect.forEach(attachmentIds ?? [], attachments.open).pipe(
-          Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread, report, outcome, usage })),
+          Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread, fromApp, report, outcome, usage })),
         );
 
       /**
@@ -358,7 +361,7 @@ export class ProviderService extends Context.Service<
         const firstTurn =
           opened === null || by === undefined ? opened : { ...opened, delegated: { ownWorktree: by.cwd !== cwd } };
         const agentSettings = settings.agents[input.provider];
-        const configuredMode = agentSettings.permissionMode;
+        const configuredMode = input.permissionMode ?? agentSettings.permissionMode;
         const configured = { provider: input.provider, mode: configuredMode };
         const mode = limitMode(configured, input.permissionModeLimit ?? configured);
         // "default" leaves it to the agent's own settings, which can be freer than the limit.
@@ -511,7 +514,7 @@ export class ProviderService extends Context.Service<
           yield* startTurn(threadId, turn);
           return;
         }
-        const { text, files, gitAction, fromThread } = turn;
+        const { text, files, gitAction, fromThread, fromApp } = turn;
         const attachments = files.map(({ attachment }) => attachment);
         yield* store.append({
           _tag: "MessageQueued",
@@ -522,6 +525,7 @@ export class ProviderService extends Context.Service<
             attachments,
             ...(gitAction !== undefined ? { gitAction } : {}),
             ...(fromThread !== undefined ? { fromThread } : {}),
+            ...(fromApp !== undefined ? { fromApp } : {}),
           },
         });
       });
@@ -639,8 +643,9 @@ export class ProviderService extends Context.Service<
 
       /** It leaves the queue only once it is sent, so that it is not lost where that fails. */
       const sendQueued = Effect.fnUntraced(function* (threadId: string, queued: QueuedMessage) {
-        const { messageId, text, attachments, gitAction, fromThread } = queued;
-        yield* steerTurn(threadId, { text, attachmentIds: attachments.map(({ id }) => id), gitAction, fromThread });
+        const { messageId, text, attachments, gitAction, fromThread, fromApp } = queued;
+        const attachmentIds = attachments.map(({ id }) => id);
+        yield* steerTurn(threadId, { text, attachmentIds, gitAction, fromThread, fromApp });
         yield* store.append({ _tag: "MessageUnqueued", threadId, messageId });
       });
 

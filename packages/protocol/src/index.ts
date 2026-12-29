@@ -443,6 +443,8 @@ export const SessionReady = Schema.TaggedStruct("SessionReady", {
 });
 /** The thread whose agent sent a message with `hrmk`, in the user's place. */
 const FromThread = Schema.String;
+/** The name of the app whose agent sent a message for the user, over MCP. */
+const FromApp = Schema.String;
 
 /** A thread that an agent has do a part of its work, with a model that the user named (`ModelMention`). */
 export const Delegate = Schema.Struct({
@@ -482,6 +484,7 @@ export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   /** The git action whose prompt the text is. */
   gitAction: Schema.optional(GitAction),
   fromThread: Schema.optional(FromThread),
+  fromApp: Schema.optional(FromApp),
   /** The text is what this delegate reports. */
   report: Schema.optional(DelegateReport),
   /** There is no text: the server tells the agent this. */
@@ -495,6 +498,7 @@ export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
   attachments: Schema.optional(Schema.Array(Attachment)),
   gitAction: Schema.optional(GitAction),
   fromThread: Schema.optional(FromThread),
+  fromApp: Schema.optional(FromApp),
   report: Schema.optional(DelegateReport),
   usage: Schema.optional(UsageNote),
 });
@@ -512,6 +516,7 @@ export const QueuedMessage = Schema.Struct({
   attachments: Schema.Array(Attachment),
   gitAction: Schema.optional(GitAction),
   fromThread: Schema.optional(FromThread),
+  fromApp: Schema.optional(FromApp),
 });
 export type QueuedMessage = typeof QueuedMessage.Type;
 
@@ -866,6 +871,10 @@ export const ModelChoice = Schema.Struct({
 });
 export type ModelChoice = typeof ModelChoice.Type;
 
+/** How much a thread that another app starts may do without asking. Each agent has a mode for it. */
+export const McpPermissionMode = Schema.Literals(["auto", "acceptEdits", "bypassPermissions"]);
+export type McpPermissionMode = typeof McpPermissionMode.Type;
+
 /**
  * A change to app settings: only the fields present change.
  * `worktreeRoot: null` means the server default.
@@ -880,6 +889,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   naming: Schema.optional(Schema.NullOr(ModelChoice)),
   prompts: Schema.optional(PromptSettingsPatch),
   agents: Schema.optional(AgentsSettingsPatch),
+  mcpPermissionMode: Schema.optional(McpPermissionMode),
 });
 
 export const Settings = Schema.Struct({
@@ -904,6 +914,8 @@ export const Settings = Schema.Struct({
   /** What agents are asked for the git actions, and for titles and branch names. */
   prompts: PromptSettings,
   agents: AgentSettingsMap,
+  /** The mode of the threads that other apps start over MCP, in place of the agent's own. */
+  mcpPermissionMode: McpPermissionMode,
 });
 export type Settings = typeof Settings.Type;
 
@@ -921,6 +933,7 @@ export const defaultSettings: Settings = {
     claude: { permissionMode: "bypassPermissions", ...defaultAgentSettings },
     antigravity: { permissionMode: SKIP_PERMISSIONS, ...defaultAgentSettings },
   },
+  mcpPermissionMode: "auto",
 };
 
 export type SettingsPatch = Omit<typeof SettingsUpdated.Type, "_tag">;
@@ -951,6 +964,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),
   },
+  mcpPermissionMode: update.mcpPermissionMode ?? settings.mcpPermissionMode,
 });
 
 // Git status & diff
@@ -2598,6 +2612,48 @@ class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true }).add(
   }),
 ) {}
 
+/** The apps on this machine that hiramake can add its MCP server to. */
+export const McpApps = ["claude-code", "codex", "cursor", "claude-desktop"] as const;
+export const McpApp = Schema.Literals(McpApps);
+export type McpApp = typeof McpApp.Type;
+
+export const McpConnection = Schema.Struct({
+  app: McpApp,
+  name: Schema.String,
+  /** The app's own settings have hiramake's MCP server. */
+  connected: Schema.Boolean,
+  /** When an agent in it last called hiramake; null if none has. */
+  lastUsedAt: Schema.NullOr(Schema.String),
+});
+export type McpConnection = typeof McpConnection.Type;
+
+export const McpConnections = Schema.Struct({
+  /** Of the apps that are installed. */
+  apps: Schema.Array(McpConnection),
+  /** What any other app is to run. */
+  command: Schema.String,
+});
+export type McpConnections = typeof McpConnections.Type;
+
+/** The settings of the other app could not be read or changed. */
+export class McpConnectionFailed extends Schema.TaggedError<McpConnectionFailed>()(
+  "McpConnectionFailed",
+  { message: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
+/** Which other apps may use hiramake. Only the app's settings window asks. */
+class McpConnectionsApi extends HttpApiGroup.make("mcpConnections", { topLevel: true }).add(
+  HttpApiEndpoint.get("getMcpConnections", "/mcp-connections", { success: McpConnections }),
+  /** Adds hiramake's MCP server to the app's own settings, or takes it out. */
+  HttpApiEndpoint.put("setMcpConnection", "/mcp-connections/:app", {
+    params: { app: McpApp },
+    payload: Schema.Struct({ connected: Schema.Boolean }),
+    success: McpConnections,
+    error: McpConnectionFailed,
+  }),
+) {}
+
 class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: true }).add(
   HttpApiEndpoint.get("listProviderModels", "/providers/models", {
     success: ProviderModelsResponse,
@@ -2890,6 +2946,7 @@ export class Api extends HttpApi.make("hiramake").add(
   AttachmentsApi,
   ProjectsApi,
   SettingsApi,
+  McpConnectionsApi,
   ProvidersApi,
   GitApi,
   PullRequestsApi,

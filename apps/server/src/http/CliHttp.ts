@@ -1,16 +1,40 @@
-import { Effect, Layer, Redacted } from "effect";
+import { Effect, Layer, Option, Redacted, Result, Schema } from "effect";
+import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { CallerAuthorization, CallerUnknown, CliApi, CurrentCaller } from "@hiramake/protocol/cli";
+import { McpApp } from "@hiramake/protocol";
+import { APP_HEADER, CallerAuthorization, CallerUnknown, CliApi, CurrentCaller } from "@hiramake/protocol/cli";
 import { CliAccess } from "../cli/CliAccess";
 import { CliService } from "../cli/CliService";
+import { McpAppNames, McpConnections } from "../cli/McpConnections";
+
+const isKnownApp = Schema.is(McpApp);
+const MAX_APP_NAME_CHARS = 40;
+
+/** What the user reads of the app that calls: the name of one hiramake knows, or what it calls itself. */
+const appName = (header: string | undefined): string => {
+  const decoded = header === undefined ? Option.none() : Result.getSuccess(Result.try(() => decodeURIComponent(header)));
+  const said = Option.getOrElse(decoded, () => "")
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .trim();
+  if (isKnownApp(said)) return McpAppNames[said];
+  return said.slice(0, MAX_APP_NAME_CHARS).toWellFormed() || "MCP";
+};
 
 const AuthorizationLive = Layer.effect(
   CallerAuthorization,
   Effect.gen(function* () {
     const access = yield* CliAccess;
+    const connections = yield* McpConnections;
     return CallerAuthorization.of({
       bearer: Effect.fnUntraced(function* (httpEffect, { credential }) {
-        const caller = access.callerOf(Redacted.value(credential));
+        const token = Redacted.value(credential);
+        if (token === access.app.token) {
+          const { headers } = yield* HttpServerRequest.HttpServerRequest;
+          const name = appName(headers[APP_HEADER]);
+          yield* connections.used(name);
+          return yield* Effect.provideService(httpEffect, CurrentCaller, { _tag: "App", name });
+        }
+        const caller = access.callerOf(token);
         if (caller === undefined) {
           return yield* new CallerUnknown({
             message: "hiramake was restarted. Reopen the thread or terminal",
@@ -30,6 +54,8 @@ const CliHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       status: () => CurrentCaller.use(cli.status),
       listProjects: () => cli.listProjects.pipe(Effect.map((projects) => ({ projects }))),
+      addProject: ({ payload }) => CurrentCaller.use((caller) => cli.addProject(caller, payload.path)),
+      listModels: () => cli.listModels.pipe(Effect.map((agents) => ({ agents }))),
       listWorktrees: ({ query }) =>
         CurrentCaller.use((caller) => cli.listWorktrees(caller, query.project)).pipe(
           Effect.map((worktrees) => ({ worktrees })),
@@ -49,6 +75,16 @@ const CliHandlers = HttpApiBuilder.group(
       setUsageStop: ({ payload }) => CurrentCaller.use((caller) => cli.setUsageStop(caller, payload)),
       clearUsageStop: () => CurrentCaller.use(cli.clearUsageStop),
       readThread: ({ params, query }) => cli.readThread(params.threadId, query.last),
+      waitThread: ({ params, query }) =>
+        CurrentCaller.use((caller) => cli.waitThread(caller, params.threadId, query.seconds)),
+      answerQuestion: ({ params, payload }) =>
+        CurrentCaller.use((caller) =>
+          cli.answerQuestion(caller, params.threadId, params.requestId, payload.answers),
+        ),
+      answerApproval: ({ params, payload }) =>
+        CurrentCaller.use((caller) =>
+          cli.answerApproval(caller, params.threadId, params.requestId, payload.decision),
+        ),
     });
   }),
 );

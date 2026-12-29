@@ -190,6 +190,14 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       assistantMessage("確認しました。問題はありません。"),
     ]),
   },
+  /** A message that the user had an agent in another app send. */
+  fromApp: {
+    props: { thread: makeThread({ model: "claude-opus-5-5" }), connected: true, ...claudeProps },
+    layer: withItems([
+      userMessage("ログイン画面のテストを追加してください。", { fromApp: "Codex" }),
+      assistantMessage("テストを 3 件追加しました。すべて成功しています。"),
+    ]),
+  },
   /** Threads that messages name, one of them gone, and a reply that was forwarded from one. */
   threads: {
     props: { thread: makeThread(), connected: true, ...claudeProps, threads: threadNames(sampleWorkspace()) },

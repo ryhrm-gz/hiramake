@@ -68,6 +68,7 @@ extension SettingsCategory {
     case .shortcuts: .keyboard
     case .agents: .sparkles
     case .prompts: .message
+    case .mcp: .squareArrowRight
     case .git: .gitBranch
     case .worktree: .stack
     case .projects: .folder
@@ -81,6 +82,7 @@ extension SettingsCategory {
     case .shortcuts: Flexoki.cy
     case .agents: Flexoki.pu
     case .prompts: Flexoki.ye
+    case .mcp: Flexoki.ma
     case .git: Flexoki.or
     case .worktree: Flexoki.gr
     case .projects: Flexoki.bl

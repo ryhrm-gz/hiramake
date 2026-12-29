@@ -1,4 +1,4 @@
-import { type PermissionMode, type ProviderKind, SKIP_PERMISSIONS } from "@hiramake/protocol";
+import { type McpPermissionMode, type PermissionMode, type ProviderKind, SKIP_PERMISSIONS } from "@hiramake/protocol";
 
 /** A mode, which only means something together with the provider that has it. */
 export interface ProviderMode {
@@ -37,3 +37,14 @@ export const limitMode = ({ provider, mode }: ProviderMode, limit: ProviderMode)
   isFreer({ provider, mode }, limit)
     ? [...FREEDOM[provider].keys()].findLast((other) => !isFreer({ provider, mode: other }, limit))!
     : mode;
+
+/** What each agent calls the modes of the threads that other apps start. */
+const MCP_MODES: Record<ProviderKind, Record<McpPermissionMode, PermissionMode>> = {
+  claude: { auto: "auto", acceptEdits: "acceptEdits", bypassPermissions: "bypassPermissions" },
+  antigravity: { auto: "auto", acceptEdits: "accept-edits", bypassPermissions: SKIP_PERMISSIONS },
+};
+
+export const mcpMode = (provider: ProviderKind, setting: McpPermissionMode): ProviderMode => ({
+  provider,
+  mode: MCP_MODES[provider][setting],
+});

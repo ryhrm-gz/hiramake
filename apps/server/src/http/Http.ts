@@ -21,6 +21,7 @@ import { TurnCheckpoints } from "../git/TurnCheckpoints";
 import { HostService } from "../host/HostService";
 import { ResourceMonitor } from "../host/ResourceMonitor";
 import { setServerLanguage } from "../host/ServerLanguage";
+import { McpConnections } from "../cli/McpConnections";
 import { CliHttpLive } from "./CliHttp";
 import { EventStreams } from "./EventStreams";
 import { LoginCodes } from "./LoginCodes";
@@ -167,6 +168,18 @@ const SettingsHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       getSettings: () => store.workspace.pipe(Effect.map(({ settings }) => ({ settings }))),
       updateSettings: ({ payload }) => worktrees.updateSettings(payload),
+    });
+  }),
+);
+
+const McpConnectionsHandlers = HttpApiBuilder.group(
+  Api,
+  "mcpConnections",
+  Effect.fn(function* (handlers) {
+    const connections = yield* McpConnections;
+    return handlers.handleAll({
+      getMcpConnections: () => connections.list,
+      setMcpConnection: ({ params, payload }) => connections.setConnected(params.app, payload.connected),
     });
   }),
 );
@@ -428,6 +441,7 @@ export const HttpLive = Layer.mergeAll(
         AttachmentsHandlers,
         ProjectsHandlers,
         SettingsHandlers,
+        McpConnectionsHandlers,
         ProvidersHandlers,
         GitHandlers,
         PullRequestsHandlers,

@@ -6,8 +6,8 @@
   - `artifacts/`: エージェントが返信の中に見せるページ（artifact）の組み立て、ページで使える自前のグラフ（`chart.js`）、見せる前の試し描き。
   - `projects/`: プロジェクトとワークツリー。`git/`: git の操作。`providers/`: スレッドと各エージェントのアダプター。
   - `host/`: このマシンでの操作（ターミナル、フォルダの選択、外部アプリ）と、プロセスごとの CPU とメモリの計測。
-  - `cli/`: `hrmk` からの操作。呼び出し元ごとのトークン（`CliAccess`）、できることと断ること（`CliService`）、エージェントに `hrmk` を知らせる文（`agentInstructions.ts`）。
-- `apps/cli`: スレッドのエージェントとターミナルが使うコマンド `hrmk`。先に `apps/cli/AGENTS.md` を読む。
+  - `cli/`: `hrmk` からの操作。呼び出し元ごとのトークン（`CliAccess`）、できることと断ること（`CliService`）、エージェントに `hrmk` を知らせる文（`agentInstructions.ts`）、ほかのアプリの MCP の設定への追加（`McpConnections.ts`）。
+- `apps/cli`: スレッドのエージェントとターミナルが使うコマンド `hrmk`。ほかのアプリのエージェントには、`hrmk mcp` が MCP のツールとして同じ API を見せる。先に `apps/cli/AGENTS.md` を読む。
 - `apps/web`: web で書いた部分。メニューバーアプリのウィンドウ（WKWebView）で開くページで、チャット・差分・ファイル・ターミナルを描く。開発でも同じで、ブラウザーでは開けない（サーバーとの接続とトークンの決まりは `apps/web/AGENTS.md`）。
 - `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`Window/`）で開く。サイドバーとツールバー（タブとボタン）はネイティブで、その状態はページが持つ。設定画面は SwiftUI で作ってある（`Settings/`。設定を足すときは先に `apps/macos/AGENTS.md` を読む）。アプリ全体の CPU とメモリを見るウィンドウは `Resources/`。初回だけ出る画面は `Onboarding/`。`HiramakeCore` は画面のない部分で、テストはここに書く。
 - `packages/protocol`: サーバーとクライアントが共有する API とイベント。`window.ts` は、ページとアプリのウィンドウの間のやりとり。`cli.ts` は、`hrmk` とサーバーの間の API。`artifact.ts` は、エージェントが返信の中に見せるページ（artifact）の決まり。

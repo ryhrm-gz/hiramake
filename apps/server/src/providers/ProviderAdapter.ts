@@ -109,6 +109,8 @@ export interface TurnInput {
   readonly gitAction?: GitAction | undefined;
   /** The thread whose agent sent it, in the user's place. */
   readonly fromThread?: string | undefined;
+  /** The app whose agent sent it for the user. */
+  readonly fromApp?: string | undefined;
   /** `fromThread` is the thread that this one works for, which gets what it says last as its report. */
   readonly delegated?: { readonly ownWorktree: boolean } | undefined;
   /** The text is the report of a delegate, which the server gives to the agent. */
@@ -134,14 +136,16 @@ export interface DelegateOutcome {
  * comes the word of delegates that will not report.
  */
 export const textForAgent = (input: TurnInput): string => {
-  const { text, fromThread, delegated, report, outcome, usage, stopped = [] } = input;
+  const { text, fromThread, fromApp, delegated, report, outcome, usage, stopped = [] } = input;
   if (usage !== undefined) return usageText(usage, stopped);
   const message =
     report !== undefined
       ? reportText(text, report, outcome)
       : fromThread !== undefined
         ? textFromAgent(text, fromThread, delegated)
-        : textWithMentions(text);
+        : fromApp !== undefined
+          ? `${textWithMentions(text)}\n\n${appNote(fromApp)}`
+          : textWithMentions(text);
   return stopped.length === 0 ? message : `${message}\n\n${stoppedNote(stopped)}`;
 };
 
@@ -155,6 +159,11 @@ const textWithMentions = (text: string): string => {
   const sources = parts.flatMap(({ quoted, text }) => (quoted ? (parseForwardedReply(text)?.threadId ?? []) : []));
   return [text, modelsNote(own), threadsNote(own, sources)].filter((part) => part !== null).join("\n\n");
 };
+
+/** The user asked for it in another app, and what they said there is not known here. */
+const appNote = (app: string): string => `<sent_from_app name=${JSON.stringify(app)}>
+The user asked for this in ${app}. The agent there wrote the message for them, so take it as the user's request. Only your last message in a turn is passed on to them there, not your earlier messages, what your tools did or the pages you show. So have it stand on its own: say what you did, what came of it and what is left. Ask the user as you usually do, and the question reaches them there.
+</sent_from_app>`;
 
 /** Naming a model in a message is how the user allows its use, so it goes with how that is done. */
 const modelsNote = (text: string): string | null => {
@@ -314,7 +323,7 @@ export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
   _tag: Tag,
   threadId: string,
   turnId: string,
-  { text, files, gitAction, fromThread, report, usage }: TurnInput,
+  { text, files, gitAction, fromThread, fromApp, report, usage }: TurnInput,
 ) => ({
   _tag,
   threadId,
@@ -323,6 +332,7 @@ export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
   ...(files.length > 0 ? { attachments: files.map(({ attachment }) => attachment) } : {}),
   ...(gitAction !== undefined ? { gitAction } : {}),
   ...(fromThread !== undefined ? { fromThread } : {}),
+  ...(fromApp !== undefined ? { fromApp } : {}),
   ...(report !== undefined ? { report } : {}),
   ...(usage !== undefined ? { usage } : {}),
 });

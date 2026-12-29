@@ -13,6 +13,9 @@ public protocol SettingsServer: Sendable {
   func agentClis() async throws -> [AgentCli]
   /// Answers once the update is over, which can take minutes.
   func updateAgentCli(of provider: ProviderKind) async throws -> AgentCliUpdate
+  func mcpConnections() async throws -> McpConnections
+  /// Adds hiramake to the app's own settings, or takes it out.
+  func setMcpConnection(of app: String, connected: Bool) async throws -> McpConnections
 }
 
 /// The server's settings for the settings window. Nothing else changes them, so they are read when the window comes to
@@ -29,6 +32,12 @@ public final class SettingsStore {
   public private(set) var agentClis: [ProviderKind: AgentCli] = [:]
   /// The last update of each agent's command, since the app was started.
   public private(set) var agentCliUpdates: [ProviderKind: AgentCliUpdateState] = [:]
+  /// Nil until the server has told them.
+  public private(set) var mcpConnections: McpConnections?
+  /// The apps that are being connected or disconnected.
+  public private(set) var changingMcpApps: Set<McpConnection.ID> = []
+  /// Why the last change of an app's connection failed.
+  public private(set) var mcpErrors: [McpConnection.ID: String] = [:]
   /// Why the settings could not be read.
   public private(set) var loadError: String?
   /// Why the last change of `save` was not saved, until it has been shown.
@@ -64,6 +73,8 @@ public final class SettingsStore {
     if catalogs.isEmpty { Task { await loadModels(refresh: false) } }
     // The user may have updated one in a terminal.
     Task { await loadAgentClis() }
+    // It may have been used, or changed in the other app.
+    Task { await loadMcpConnections() }
     do {
       let answered = answeredChanges
       async let readProjects = server.projects()
@@ -150,6 +161,26 @@ extension SettingsStore {
   public func saveTyped() async {
     await saveCommands()
     await savePrompts()
+  }
+}
+
+/// The other apps that may use hiramake.
+extension SettingsStore {
+  func loadMcpConnections() async {
+    guard let server, let connections = try? await server.mcpConnections() else { return }
+    // It may have been read before what is being changed.
+    if changingMcpApps.isEmpty { mcpConnections = connections }
+  }
+
+  public func setMcpConnection(of app: McpConnection.ID, connected: Bool) async {
+    guard let server, changingMcpApps.insert(app).inserted else { return }
+    defer { changingMcpApps.remove(app) }
+    do {
+      mcpConnections = try await server.setMcpConnection(of: app, connected: connected)
+      mcpErrors[app] = nil
+    } catch {
+      mcpErrors[app] = error.localizedDescription
+    }
   }
 }
 

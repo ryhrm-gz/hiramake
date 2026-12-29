@@ -3,6 +3,7 @@
 The command that agents (in a thread) and the user (in a terminal of the app) steer hiramake with. It only parses, asks the server and prints. What a caller may do is decided in the server (`apps/server/src/cli/CliService.ts`), never here: an agent can call the endpoints without this command.
 
 - `src/hrmk.ts`: the commands. `src/output.ts`: what they print without `--json`.
+- `src/mcp.ts`: `hrmk mcp`, the tools for agents in other apps (below). `src/RunningApp.ts` finds the server for it.
 - `src/guides/`: what `hrmk instructions` prints. The text every session starts with (`apps/server/src/cli/agentInstructions.ts`) only names them, so that it stays short.
 - `packages/protocol/src/cli.ts`: the endpoints, under `/cli`.
 
@@ -22,3 +23,16 @@ The command that agents (in a thread) and the user (in a terminal of the app) st
 - Help, errors, guides and output are all in English.
 - `usage stop-at` is for the caller's own thread, as is `usage clear`. The agent only sets the lines (`usageStop` of the thread); the server watches for them, tells the agent to finish up and ends its turn if that takes too long (`UsageStops`). Once a line is reached, only the user can have the thread go on.
 - With a new command, or another way for one to work, change the guide that tells of it.
+
+# For other apps
+
+An agent in another app on this Mac (Claude Code, Codex, Cursor, Claude Desktop) uses hiramake through `hrmk mcp`, an MCP server on stdin and stdout. It is meant to work without the user opening hiramake. Nothing is reachable from another machine.
+
+- The server writes its address and a token of its own for this to `mcp-access.json` in its folder (`McpAccessFile`), readable only by the user and gone when it stops. When it is not there, `RunningApp` opens the app without a window (`--background`) and waits for it. In `bun run dev` it only says that hiramake is not running.
+- The caller is an `App`, by the name in the header `hrmk-app`. It acts for the user, who asked for it there, so `askedByUser` lets it through. Its messages carry `fromApp`, and the agent is told so (`appNote`).
+- Its threads run in the mode of the setting `mcpPermissionMode`, not in the agent's own. It can't write to, or answer for, a thread that runs in a freer one (`checkMode`).
+- It can answer an agent's questions, but only the user may approve something. `wait_thread` shows them the request in the app they are in (elicitation). If that app can't, or they dismiss it, the tool gives a link that opens the thread in hiramake. Never add a tool that approves. This too rests on the agent using the tools: whatever runs as the user can read `mcp-access.json`, and with that token call the endpoints itself.
+- A client may give up on a call after a minute, so a wait is at most `MAX_WAIT_SECONDS` and the agent calls again. While a request is before the user the call takes longer.
+- In a thread of hiramake it refuses to work: an agent there has `hrmk`, whose rules it would get around. That goes by the environment only, so it keeps an agent from doing so by mistake, not one that means to.
+- `McpConnections.ts` (`apps/server/src/cli`) adds the command to the settings of the other apps: with the app's own command for Claude Code and Codex, and in the file for Cursor and Claude Desktop. A file it can't read stays as it is. Tests give it a home of their own: never run them on the user's.
+- The texts of the tools are in English, those that the user reads (the request for approval) in the app's language (`mcp.*` in `server.json`).

@@ -81,7 +81,7 @@ const HiramakeToolsLive = HiramakeTools.toLayer(
     return HiramakeTools.of({
       [SHOW_ARTIFACT]: Effect.fn("HiramakeTools.show_artifact")(function* ({ html }) {
         const caller = yield* CurrentCaller;
-        if (caller._tag === "Terminal") {
+        if (caller._tag !== "Thread") {
           return yield* new ShowArtifactFailed({ message: "Only the agent of a thread has a reply to show a page in" });
         }
         const refused = refusal(html);

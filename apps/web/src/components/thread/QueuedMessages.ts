@@ -89,7 +89,7 @@ export const QueuedMessagesNoDeps = Html.component({
 /** `li`: whether it waits for the turn or for the user, what it says, and its two buttons. */
 const QueuedRow = (
   h: H,
-  { messageId, text, attachments, gitAction, fromThread }: QueuedMessage,
+  { messageId, text, attachments, gitAction, fromThread, fromApp }: QueuedMessage,
   { running, disabled, language }: { readonly running: boolean; readonly disabled: boolean; readonly language?: Language | undefined },
 ) => {
   const tr = t(language);
@@ -116,6 +116,8 @@ const QueuedRow = (
         ),
       fromThread !== undefined &&
         h.span.class("shrink-0 text-2xs text-tx-2").children(tr("queue.fromOtherAgent")),
+      fromApp !== undefined &&
+        h.span.class("shrink-0 text-2xs text-tx-2").children(tr("thread.fromApp", { app: fromApp })),
       text !== "" &&
         attachments.length > 0 &&
         h.span

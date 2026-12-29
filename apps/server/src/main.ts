@@ -10,6 +10,7 @@ import { ArtifactStore } from "./store/ArtifactStore";
 import { AttachmentStore } from "./store/AttachmentStore";
 import { CliAccess } from "./cli/CliAccess";
 import { CliService } from "./cli/CliService";
+import { McpConnections } from "./cli/McpConnections";
 import { BranchNamingLive } from "./projects/BranchNaming";
 import * as Database from "./store/Database";
 import { EventStore } from "./store/EventStore";
@@ -64,6 +65,8 @@ const claudeBin = process.env.HIRAMAKE_CLAUDE_BIN ?? "claude";
 const agyBin = process.env.HIRAMAKE_AGY_BIN ?? "agy";
 // Where the UI is when the server does not serve it: in development, the Rsbuild dev server.
 const webUrl = process.env.HIRAMAKE_WEB_URL;
+// Has a name of its own in the settings of other apps, or it would take the place of the built app.
+const isDevelopment = webUrl !== undefined;
 // Set when hiramake was started from an app that runs Claude Code. Claude Code saves it with each session, and the Claude
 // app lists the sessions of apps it does not know, but not those of the Agent SDK, which names itself if this is unset.
 delete process.env.CLAUDE_CODE_ENTRYPOINT;
@@ -72,6 +75,16 @@ mkdirSync(stateDir, { recursive: true });
 const ServicesLive = Layer.mergeAll(
   BranchNamingLive,
   CliService.layer,
+  McpConnections.layer({
+    stateDir,
+    isDefaultStateDir: process.env.HIRAMAKE_HOME === undefined,
+    bin,
+    name: isDevelopment ? "hiramake-dev" : "hiramake",
+    home: homedir(),
+    applications: ["/Applications", join(homedir(), "Applications")],
+    commands: { claude: claudeBin, codex: "codex", cursor: "cursor-agent" },
+    env: process.env,
+  }),
   GitActionService.layer,
   MainBranchWatchLive,
   MainWorktreeSync.schedule,

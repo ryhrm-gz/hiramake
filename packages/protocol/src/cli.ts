@@ -4,20 +4,38 @@
  * It has a token of its own, which the server gives to each agent session and terminal it starts (`CLI_ENV`). That
  * token opens nothing but these endpoints and the server's MCP server (`McpHttp.ts`), and tells the server who calls, so
  * that it decides what they may do.
+ *
+ * `hrmk mcp`, which other apps run, gets its token from a file instead (`McpAccessFile`), and says which app it is for.
  */
 import { Context, Schema } from "effect";
-import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSecurity } from "effect/http-api";
-import { EffortLevel, ModelMention, ProviderKind, ProviderUsage, UsageLine, UsageStop, WorktreeSetupStatus } from "./index";
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
+import { Decision, EffortLevel, ModelMention, ProviderKind, ProviderUsage, UsageLine, UsageStop, WorktreeSetupStatus } from "./index";
 
 /** The variables `hrmk` finds the server with. */
 export const CLI_ENV = { url: "HRMK_URL", token: "HRMK_TOKEN" } as const;
 
 export const CLI_PATH = "/cli";
 
-/** Who runs `hrmk`: the agent of a thread, or the user in a terminal of the app. */
+/** The file in the server's folder with what `hrmk mcp` needs. It is there while the server runs, for the user only. */
+export const MCP_ACCESS_FILE = "mcp-access.json";
+export const McpAccessFile = Schema.Struct({
+  url: Schema.String,
+  token: Schema.String,
+  /** The scheme of the links that open the app. */
+  scheme: Schema.String,
+});
+
+/** The header in which `hrmk mcp` names the app it runs for, as `encodeURIComponent` writes it. */
+export const APP_HEADER = "hrmk-app";
+
+/**
+ * Who runs `hrmk`: the agent of a thread, the user in a terminal of the app, or another app whose agent the user asked
+ * (`hrmk mcp`).
+ */
 export const Caller = Schema.Union([
   Schema.TaggedStruct("Thread", { threadId: Schema.String }),
   Schema.TaggedStruct("Terminal", { cwd: Schema.String }),
+  Schema.TaggedStruct("App", { name: Schema.String }),
 ]);
 export type Caller = typeof Caller.Type;
 
@@ -80,7 +98,7 @@ export const CliStatus = Schema.Struct({
   worktree: Schema.NullOr(CliWorktree),
   /** The branch the worktree was created from. */
   baseBranch: Schema.NullOr(Schema.String),
-  /** Null in a terminal. */
+  /** Null unless the agent of one asks. */
   thread: Schema.NullOr(CliThread),
   /** The thread whose agent sent the message that is being worked on; null when the user did. */
   askedBy: Schema.NullOr(Schema.String),
@@ -91,10 +109,67 @@ export const CliMessage = Schema.Struct({
   from: Schema.Literals(["user", "agent"]),
   /** The thread whose agent sent it in the user's place. */
   fromThread: Schema.NullOr(Schema.String),
+  /** The app whose agent sent it for the user. */
+  fromApp: Schema.NullOr(Schema.String),
   text: Schema.String,
   at: Schema.String,
 });
 export type CliMessage = typeof CliMessage.Type;
+
+export const CliModels = Schema.Struct({
+  provider: ProviderKind,
+  /** What a thread gets that names none; null if it is not known. */
+  default: Schema.NullOr(Schema.String),
+  models: Schema.Array(
+    Schema.Struct({ id: Schema.String, name: Schema.String, efforts: Schema.optional(Schema.Array(EffortLevel)) }),
+  ),
+  /** Why there are none. */
+  error: Schema.NullOr(Schema.String),
+});
+export type CliModels = typeof CliModels.Type;
+
+export const CliQuestion = Schema.Struct({
+  question: Schema.String,
+  options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optional(Schema.String) })),
+  /** More than one of the options may be the answer. */
+  multiSelect: Schema.Boolean,
+});
+export type CliQuestion = typeof CliQuestion.Type;
+
+/** What the agent of a thread waits for, in the middle of a turn. */
+export const CliRequest = Schema.Union([
+  Schema.TaggedStruct("Question", { id: Schema.String, questions: Schema.Array(CliQuestion) }),
+  /** Only the user may answer it. The texts are for them, in the app's language. */
+  Schema.TaggedStruct("Approval", {
+    id: Schema.String,
+    tool: Schema.String,
+    prompt: Schema.Struct({
+      message: Schema.String,
+      field: Schema.String,
+      allow: Schema.String,
+      deny: Schema.String,
+    }),
+  }),
+]);
+export type CliRequest = typeof CliRequest.Type;
+
+export const CliProgress = Schema.Struct({
+  thread: CliThread,
+  requests: Schema.Array(CliRequest),
+  /** How the last turn ended; null while one runs, and if there was none. */
+  ended: Schema.NullOr(
+    Schema.Struct({
+      status: Schema.Literals(["completed", "interrupted", "error"]),
+      error: Schema.NullOr(Schema.String),
+      /** What the agent said last in it. */
+      reply: Schema.NullOr(Schema.String),
+    }),
+  ),
+});
+export type CliProgress = typeof CliProgress.Type;
+
+/** The longest that `waitThread` waits. */
+export const MAX_WAIT_SECONDS = 45;
 
 const Text = Schema.String.check(Schema.makeFilter((text) => text.trim() !== "" || "Expected some text"));
 
@@ -137,6 +212,15 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
   HttpApiEndpoint.get("status", "/status", { success: CliStatus, error: CommandFailed }),
   HttpApiEndpoint.get("listProjects", "/projects", {
     success: Schema.Struct({ projects: Schema.Array(CliProject) }),
+  }),
+  /** Makes a project of a folder with a repository. Only for other apps. */
+  HttpApiEndpoint.post("addProject", "/projects", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString }),
+    success: CliProject,
+    error: CommandFailed,
+  }),
+  HttpApiEndpoint.get("listModels", "/models", {
+    success: Schema.Struct({ agents: Schema.Array(CliModels) }),
   }),
   HttpApiEndpoint.get("listWorktrees", "/worktrees", {
     query: { project: Project },
@@ -223,6 +307,30 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
     params: { threadId: Schema.String },
     query: { last: Schema.NumberFromString },
     success: Schema.Struct({ thread: CliThread, messages: Schema.Array(CliMessage) }),
+    error: CommandFailed,
+  }),
+  /**
+   * Answers once the thread has come to rest or waits for an answer, and after `seconds` in any case. This and the two
+   * below are only for other apps.
+   */
+  HttpApiEndpoint.get("waitThread", "/threads/:threadId/progress", {
+    params: { threadId: Schema.String },
+    query: { seconds: Schema.NumberFromString },
+    success: CliProgress,
+    error: CommandFailed,
+  }),
+  HttpApiEndpoint.post("answerQuestion", "/threads/:threadId/questions/:requestId", {
+    params: { threadId: Schema.String, requestId: Schema.String },
+    /** By the text of each question. */
+    payload: Schema.Struct({ answers: Schema.Record(Schema.String, Text) }),
+    success: HttpApiSchema.NoContent,
+    error: CommandFailed,
+  }),
+  /** What the user decided, whom the other app showed the request to. */
+  HttpApiEndpoint.post("answerApproval", "/threads/:threadId/approvals/:requestId", {
+    params: { threadId: Schema.String, requestId: Schema.String },
+    payload: Schema.Struct({ decision: Decision }),
+    success: HttpApiSchema.NoContent,
     error: CommandFailed,
   }),
 ) {}

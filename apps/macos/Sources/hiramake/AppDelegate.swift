@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     onOpenSettings: { [weak self] in self?.openSettings(nil) },
     onOpenResources: { [weak self] in self?.resourcesWindow.show() }
   )
+  /// Started by `hrmk mcp`, for an agent in another app: no window opens until the user asks for one.
+  private var isInBackground = CommandLine.arguments.contains("--background")
   /// Whether the window has the UI of the server that runs now, or is loading it.
   private var hasPage = false
 
@@ -154,7 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       state = .running(client)
       let language = preferences.language
       Task { try? await client.setLanguage(language) }
-      openUI()
+      if !isInBackground { openUI() }
       settingsWindow?.reload()
     case (.ready, _):
       break
@@ -182,6 +184,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if sender.command == .closeTab { NSApp.keyWindow?.performClose(nil) }
   }
 
+  /// The links to threads that other apps are given (`hrmk mcp`). One may have launched the app.
+  func application(_ application: NSApplication, open urls: [URL]) {
+    if let subject = urls.lazy.compactMap(NoticeSubject.init(link:)).first { open(subject) }
+  }
+
   /// From a notification, which may have launched the app, or from the menu.
   private func open(_ subject: NoticeSubject) {
     window.open(subject)
@@ -190,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   /// Shows the main window, or the onboarding with the main window's page behind it.
   private func openUI() {
+    isInBackground = false
     if let onboarding { onboarding.show() }
     guard let client else { return }
     if !hasPage {

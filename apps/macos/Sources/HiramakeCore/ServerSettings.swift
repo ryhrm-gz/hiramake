@@ -82,6 +82,8 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
     .claude: AgentSettings(permissionMode: "bypassPermissions"),
     .antigravity: AgentSettings(permissionMode: "--dangerously-skip-permissions"),
   ]
+  /// The mode of the threads that other apps start, in place of the agent's own.
+  public var mcpPermissionMode = McpPermissionMode.auto
 
   public func agent(_ provider: ProviderKind) -> AgentSettings {
     agents[provider] ?? AgentSettings()

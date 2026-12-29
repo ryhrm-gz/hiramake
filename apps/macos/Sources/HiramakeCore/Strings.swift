@@ -2317,6 +2317,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public var categoryMcp: String {
+      switch _language {
+      case .en: "MCP"
+      case .ja: "MCP"
+      }
+    }
+
     public var categoryNotifications: String {
       switch _language {
       case .en: "Notifications"
@@ -2520,6 +2527,160 @@ public struct Strings: Sendable {
       }
     }
 
+    public var mcpAppsDescription: String {
+      switch _language {
+      case .en: "Allow agents in other apps on this Mac to control hiramake threads and worktrees via MCP. Restart apps that are already open to use it there."
+      case .ja: "この Mac のほかのアプリのエージェントから、MCP 経由で hiramake のスレッドや Worktree を操作できるようにします。起動中のアプリは、そのアプリを再起動すると使えるようになります。"
+      }
+    }
+
+    public var mcpAppsHeading: String {
+      switch _language {
+      case .en: "Use from Other Apps"
+      case .ja: "ほかのアプリから使用"
+      }
+    }
+
+    public var mcpConnect: String {
+      switch _language {
+      case .en: "Connect"
+      case .ja: "接続"
+      }
+    }
+
+    public func mcpConnectLabel(app: String) -> String {
+      switch _language {
+      case .en: "Connect \(app)"
+      case .ja: "\(app) を接続"
+      }
+    }
+
+    public var mcpConnectedJustUsed: String {
+      switch _language {
+      case .en: "Connected · Used just now"
+      case .ja: "接続済み・たった今使用"
+      }
+    }
+
+    public var mcpConnectedUnused: String {
+      switch _language {
+      case .en: "Connected · Unused"
+      case .ja: "接続済み・未使用"
+      }
+    }
+
+    public func mcpConnectedUsed(time: String) -> String {
+      switch _language {
+      case .en: "Connected · Used \(time)"
+      case .ja: "接続済み・\(time)に使用"
+      }
+    }
+
+    public var mcpCopied: String {
+      switch _language {
+      case .en: "Copied"
+      case .ja: "コピーしました"
+      }
+    }
+
+    public var mcpCopyCommand: String {
+      switch _language {
+      case .en: "Copy Command"
+      case .ja: "コマンドをコピー"
+      }
+    }
+
+    public var mcpDisconnect: String {
+      switch _language {
+      case .en: "Disconnect"
+      case .ja: "解除"
+      }
+    }
+
+    public func mcpDisconnectLabel(app: String) -> String {
+      switch _language {
+      case .en: "Disconnect \(app)"
+      case .ja: "\(app) の接続を解除"
+      }
+    }
+
+    public var mcpModeAcceptEdits: String {
+      switch _language {
+      case .en: "Allow Edits"
+      case .ja: "編集を許可"
+      }
+    }
+
+    public var mcpModeAcceptEditsDescription: String {
+      switch _language {
+      case .en: "Runs file edits without confirmation and asks for approval for commands and other operations."
+      case .ja: "ファイルの編集は確認なしで実行し、コマンド実行などは承認を求めます。"
+      }
+    }
+
+    public var mcpModeAuto: String {
+      switch _language {
+      case .en: "Auto"
+      case .ja: "自動"
+      }
+    }
+
+    public var mcpModeAutoDescription: String {
+      switch _language {
+      case .en: "Runs most operations without confirmation and asks for approval only when needed."
+      case .ja: "多くの操作を確認なしで実行し、必要な場合のみ承認を求めます。"
+      }
+    }
+
+    public var mcpModeBypass: String {
+      switch _language {
+      case .en: "Allow All"
+      case .ja: "すべて許可"
+      }
+    }
+
+    public var mcpModeBypassDescription: String {
+      switch _language {
+      case .en: "Runs all operations without asking for approval."
+      case .ja: "承認を求めず、すべての操作を実行します。"
+      }
+    }
+
+    public var mcpNotConnected: String {
+      switch _language {
+      case .en: "Not connected"
+      case .ja: "未接続"
+      }
+    }
+
+    public var mcpOtherApps: String {
+      switch _language {
+      case .en: "Other Apps"
+      case .ja: "その他のアプリ"
+      }
+    }
+
+    public var mcpOtherAppsDescription: String {
+      switch _language {
+      case .en: "Copy the command and add it to the app's MCP settings."
+      case .ja: "コマンドをコピーして、アプリの MCP 設定に追加してください。"
+      }
+    }
+
+    public var mcpPermissionMode: String {
+      switch _language {
+      case .en: "Permission Mode"
+      case .ja: "権限モード"
+      }
+    }
+
+    public var mcpThreadsHeading: String {
+      switch _language {
+      case .en: "Threads Started via MCP"
+      case .ja: "MCP 経由で開始したスレッド"
+      }
+    }
+
     public var noMatchingSettings: String {
       switch _language {
       case .en: "No matching settings"
@@ -2706,6 +2867,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: ["Commit", "Co-Author", "Co-Authored-By", "Branch Name", "Prefix", "Main Worktree", "Worktree", "Remote", "Pull"]
       case .ja: ["コミット", "Co-Author", "Co-Authored-By", "共同作成者", "ブランチ名", "プレフィックス", "prefix", "メイン Worktree", "ワークツリー", "リモート", "プル", "pull", "取り込む"]
+      }
+    }
+
+    public var searchMcp: [String] {
+      switch _language {
+      case .en: ["Claude Code", "Codex", "Cursor", "Claude Desktop", "External", "Other Apps", "Connect", "Integration", "Permission Mode"]
+      case .ja: ["Claude Code", "Codex", "Cursor", "Claude Desktop", "外部", "ほかのアプリ", "他のアプリ", "接続", "連携", "権限モード"]
       }
     }
 

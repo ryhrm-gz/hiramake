@@ -13,6 +13,7 @@ public enum SettingsChange: Equatable, Sendable {
   case defaultEffort(ProviderKind, EffortLevel?)
   /// A default model that is not visible any more goes with it.
   case visibleModels(ProviderKind, [String]?, clearsDefaultModel: Bool)
+  case mcpPermissionMode(McpPermissionMode)
 
   func apply(to settings: inout ServerSettings) {
     switch self {
@@ -33,6 +34,7 @@ public enum SettingsChange: Equatable, Sendable {
     case .visibleModels(let provider, let models, let clearsDefaultModel):
       settings.agents[provider, default: AgentSettings()].visibleModels = models
       if clearsDefaultModel { settings.agents[provider]?.defaultModel = nil }
+    case .mcpPermissionMode(let mode): settings.mcpPermissionMode = mode
     }
   }
 }
@@ -85,6 +87,8 @@ extension SettingsChange: Encodable {
       var agent = agent(provider)
       try agent.encode(models, forKey: Key("visibleModels"))
       if clearsDefaultModel { try agent.encodeNil(forKey: Key("defaultModel")) }
+    case .mcpPermissionMode(let mode):
+      try patch.encode(mode, forKey: Key("mcpPermissionMode"))
     }
   }
 }

@@ -41,6 +41,7 @@ enum PageIcon: String {
   case refresh = "refresh"
   case settings = "settings"
   case sparkles = "sparkles"
+  case squareArrowRight = "square-arrow-right"
   case stack = "stack"
   case star = "star"
   case stop = "stop"

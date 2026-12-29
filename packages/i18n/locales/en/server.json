@@ -94,5 +94,15 @@
   "gitPrompt.addressReviewTitle": "Address Review",
   "usage.fiveHour": "5-hour",
   "usage.weekly": "weekly",
-  "notification.usageStopped": "Paused at {percent}% left on {window} limit"
+  "notification.usageStopped": "Paused at {percent}% left on {window} limit",
+  "mcp.approvalMessage": "The hiramake thread \"{title}\" is asking for approval to use {tool}.",
+  "mcp.untitledThread": "Untitled",
+  "mcp.approvalCut": "… ({count} more characters. Open hiramake to see the rest)",
+  "mcp.approvalField": "Decision",
+  "mcp.approvalAllow": "Allow",
+  "mcp.approvalDeny": "Deny",
+  "mcp.settingsUnreadable": "Could not read the settings file: {path}",
+  "mcp.commandTimedOut": "The {name} command did not finish within 30 seconds",
+  "mcp.commandFailed": "The {name} command failed with exit code {code}",
+  "mcp.notInstalled": "{name} was not found"
 }

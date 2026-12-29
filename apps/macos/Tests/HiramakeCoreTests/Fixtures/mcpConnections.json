@@ -1,0 +1,9 @@
+{
+  "apps": [
+    { "app": "claude-code", "name": "Claude Code", "connected": true, "lastUsedAt": "2026-12-29T08:22:47.773Z" },
+    { "app": "codex", "name": "Codex", "connected": true, "lastUsedAt": null },
+    { "app": "cursor", "name": "Cursor", "connected": false, "lastUsedAt": "2026-12-29T08:22:47.773Z" },
+    { "app": "claude-desktop", "name": "Claude Desktop", "connected": false, "lastUsedAt": null }
+  ],
+  "command": "/Applications/hiramake.app/Contents/Resources/bin/hrmk mcp"
+}

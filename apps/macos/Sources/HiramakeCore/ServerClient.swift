@@ -160,6 +160,15 @@ extension ServerClient: SettingsServer {
     // Longer than the server gives it.
     try await send("POST", "/providers/\(provider.rawValue)/cli/update", timeout: 720, as: AgentCliUpdate.self)
   }
+
+  public func mcpConnections() async throws -> McpConnections {
+    try await send("GET", "/mcp-connections", as: McpConnections.self)
+  }
+
+  public func setMcpConnection(of app: String, connected: Bool) async throws -> McpConnections {
+    // The server runs a command of the app's for it, twice at most.
+    try await send("PUT", "/mcp-connections/\(app)", ["connected": connected], timeout: 70, as: McpConnections.self)
+  }
 }
 
 extension ServerClient: ProjectServer {

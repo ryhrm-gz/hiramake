@@ -238,10 +238,11 @@ const RunningMark = <M>(h: Html.H<M>, label: string) =>
     .class("shrink-0 inline-flex items-center gap-1.5 text-2xs text-tx-2")
     .children(LoadingIcon(h, { size: 12 }).class("text-cy"), label);
 
-/** Who sent a message in the user's place; null if they did themselves. */
-const senderLabel = ({ fromThread, delegated }: UserMessageItem, language?: Language): string | null => {
+/** Who sent a message for the user; null if they did themselves. */
+const senderLabel = ({ fromThread, fromApp, delegated }: UserMessageItem, language?: Language): string | null => {
   const tr = t(language);
   if (delegated === true) return tr("thread.delegatedRequest");
+  if (fromApp !== undefined) return tr("thread.fromApp", { app: fromApp });
   return fromThread !== undefined ? tr("thread.otherAgent") : null;
 };
 

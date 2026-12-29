@@ -156,8 +156,8 @@ test("a thread is read with who said what", async () => {
     body: {
       thread,
       messages: [
-        { from: "user", fromThread: "t0", text: "Do it", at },
-        { from: "agent", fromThread: null, text: "Done", at },
+        { from: "user", fromThread: "t0", fromApp: null, text: "Do it", at },
+        { from: "agent", fromThread: null, fromApp: null, text: "Done", at },
       ],
     },
   };

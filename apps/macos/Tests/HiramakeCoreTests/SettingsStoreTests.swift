@@ -82,6 +82,22 @@ private actor FakeServer: SettingsServer {
     claude.version = "2.1.0"
     return AgentCliUpdate(from: from, cli: claude, output: "")
   }
+
+  private var connections = McpConnections(
+    apps: [
+      McpConnection(app: "codex", name: "Codex", connected: false),
+      McpConnection(app: "cursor", name: "Cursor", connected: false),
+    ],
+    command: "hrmk mcp")
+
+  func mcpConnections() -> McpConnections { connections }
+
+  /// The settings of Cursor can't be read.
+  func setMcpConnection(of app: String, connected: Bool) throws -> McpConnections {
+    guard app == "codex" else { throw Refused() }
+    connections.apps[0].connected = connected
+    return connections
+  }
 }
 
 @MainActor
@@ -130,6 +146,18 @@ struct SettingsStoreTests {
     await store.reload()
     #expect(store.settings?.pullMainWorktree == false)
     #expect(store.projects.first?.commands.setup == "make")
+  }
+
+  @Test func anotherAppIsConnectedAndDisconnected() async {
+    await connect()
+    await store.loadMcpConnections()
+    #expect(store.mcpConnections?.apps.map(\.connected) == [false, false])
+    await store.setMcpConnection(of: "codex", connected: true)
+    await store.setMcpConnection(of: "cursor", connected: true)
+    #expect(store.mcpConnections?.apps.map(\.connected) == [true, false])
+    #expect(store.mcpErrors == ["cursor": "refused"] && store.changingMcpApps.isEmpty)
+    await store.setMcpConnection(of: "codex", connected: false)
+    #expect(store.mcpConnections?.apps.map(\.connected) == [false, false])
   }
 
   @Test func planIsOfferedAsAPermissionModeOnlyWhileItIsChosen() async {

@@ -48,6 +48,7 @@ private let changes: [SettingsChange] = [
   .defaultModel(.antigravity, nil),
   .defaultEffort(.antigravity, nil),
   .visibleModels(.antigravity, nil, clearsDefaultModel: false),
+  .mcpPermissionMode(.bypassPermissions),
 ]
 
 @Test func aChangeIsSentAsTheServerTakesIt() throws {

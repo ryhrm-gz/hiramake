@@ -4,6 +4,8 @@ import {
   AgentCliUpdate,
   applySettingsUpdate,
   InvalidProjectPath,
+  McpApps,
+  McpConnections,
   NotificationMessage,
   ProjectFolderExists,
   ProjectNeedsGit,
@@ -25,6 +27,7 @@ import {
 } from "@hiramake/protocol";
 import { Schema } from "effect";
 import agentClis from "../Tests/HiramakeCoreTests/Fixtures/agentClis.json";
+import mcpConnections from "../Tests/HiramakeCoreTests/Fixtures/mcpConnections.json";
 import notifications from "../Tests/HiramakeCoreTests/Fixtures/notifications.json";
 import projectErrors from "../Tests/HiramakeCoreTests/Fixtures/projectErrors.json";
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/settings.json";
@@ -84,6 +87,11 @@ test("the resources in the fixture are the protocol's, with an owner, a state an
 test("the agents' commands in the fixture are the protocol's", () => {
   strictly(Schema.Array(AgentCli), agentClis.clis);
   strictly(Schema.Array(AgentCliUpdate), agentClis.updates);
+});
+
+test("the connections of other apps in the fixture are the protocol's, with every app", () => {
+  const { apps } = strictly(McpConnections, mcpConnections);
+  expect(apps.map(({ app }) => app)).toEqual([...McpApps]);
 });
 
 test("the errors of adding a project in the fixture are the protocol's, with each of them", () => {

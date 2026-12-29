@@ -9,13 +9,13 @@ export class HrmkError extends Schema.TaggedError<HrmkError>()("HrmkError", { me
   override readonly [CliError.userMessage] = this.message;
 }
 
-const environment = Config.all({
+export const environment = Config.all({
   url: Config.option(Config.String(CLI_ENV.url)),
   token: Config.option(Config.String(CLI_ENV.token)),
 }).pipe(Effect.orDie);
 
 /** Bun gives up on an answer after five minutes, which the teardown of a worktree alone may take. */
-const withoutTimeout: BunFetchRequestInit = { timeout: false };
+export const withoutTimeout: BunFetchRequestInit = { timeout: false };
 
 /** The server that started the agent or terminal this runs in. */
 export class Server extends Context.Service<Server, HttpApiClient.ForApi<typeof CliApi>>()("hiramake/cli/Server") {
@@ -40,17 +40,26 @@ export class Server extends Context.Service<Server, HttpApiClient.ForApi<typeof 
   );
 }
 
-type Failure = { readonly _tag: string; readonly message: string };
+export interface Failure {
+  readonly _tag: string;
+  readonly message: string;
+}
+
+/** Why a request to the server failed, to an agent as well as to the user. */
+export const reasonOf = ({ _tag, message }: Failure): HrmkError => {
+  switch (_tag) {
+    case "CommandFailed":
+    case "CallerUnknown":
+    case "HrmkError":
+      return new HrmkError({ message });
+    case "HttpClientError":
+      return new HrmkError({ message: `Cannot connect to hiramake: ${message}` });
+    default:
+      return new HrmkError({ message: `Cannot read response from hiramake: ${message}` });
+  }
+};
 
 /** Asks the server, and ends the command with the reason if that fails. */
 export const ask = <A, E extends Failure>(
   request: (server: Server["Service"]) => Effect.Effect<A, E>,
-): Effect.Effect<A, HrmkError, Server> =>
-  Server.use(request).pipe(
-    Effect.mapError((err) => {
-      if (err._tag === "CommandFailed" || err._tag === "CallerUnknown") return new HrmkError({ message: err.message });
-      if (err._tag === "HttpClientError")
-        return new HrmkError({ message: `Cannot connect to hiramake: ${err.message}` });
-      return new HrmkError({ message: `Cannot read response from hiramake: ${err.message}` });
-    }),
-  );
+): Effect.Effect<A, HrmkError, Server> => Server.use(request).pipe(Effect.mapError(reasonOf));

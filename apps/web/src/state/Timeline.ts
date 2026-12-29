@@ -12,6 +12,8 @@ export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   gitAction: Schema.optional(GitAction),
   /** The thread whose agent sent it, in the user's place. */
   fromThread: Schema.optional(Schema.String),
+  /** The app whose agent sent it for the user. */
+  fromApp: Schema.optional(Schema.String),
   /** The agent gave it to a subagent, whose thread it is the first message of. */
   delegated: Schema.optional(Schema.Boolean),
   /** It was sent while its turn ran, which another message had begun. */
@@ -290,6 +292,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         attachments: event.attachments ?? [],
         ...(event.gitAction !== undefined ? { gitAction: event.gitAction } : {}),
         ...(event.fromThread !== undefined ? { fromThread: event.fromThread } : {}),
+        ...(event.fromApp !== undefined ? { fromApp: event.fromApp } : {}),
         ...(event._tag === "TurnSteered" ? { steered: true } : {}),
         at,
       });

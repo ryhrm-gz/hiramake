@@ -79,8 +79,9 @@ export const showThreads = (threads: ReadonlyArray<CliThread>): string =>
 export const showConversation = (thread: CliThread, messages: ReadonlyArray<CliMessage>): string =>
   [
     fields(threadFields(thread)),
-    ...messages.map(({ from, fromThread, text, at }) => {
-      const sender = fromThread === null ? from : `agent of thread ${fromThread}`;
+    ...messages.map(({ from, fromThread, fromApp, text, at }) => {
+      const sender =
+        fromThread !== null ? `agent of thread ${fromThread}` : fromApp !== null ? `${from} in ${fromApp}` : from;
       return `--- ${sender} (${at})\n${text}`;
     }),
   ].join("\n\n");

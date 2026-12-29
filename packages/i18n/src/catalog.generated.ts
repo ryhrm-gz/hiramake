@@ -568,6 +568,7 @@ export interface WebParams {
   readonly "thread.forward": never;
   readonly "thread.forwardedFromNamed": { readonly title: string | number };
   readonly "thread.forwardedFromOther": never;
+  readonly "thread.fromApp": { readonly app: string | number };
   readonly "thread.input": never;
   readonly "thread.loadFailed": never;
   readonly "thread.loadThreadsFailed": never;
@@ -1096,6 +1097,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.forward": "Forward to another thread",
     "thread.forwardedFromNamed": "Forwarded from \"{title}\"",
     "thread.forwardedFromOther": "Forwarded from another thread",
+    "thread.fromApp": "From {app}",
     "thread.input": "Input",
     "thread.loadFailed": "Could not load thread.",
     "thread.loadThreadsFailed": "Could not load threads.",
@@ -1619,6 +1621,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.forward": "別のスレッドに転送",
     "thread.forwardedFromNamed": "「{title}」から転送",
     "thread.forwardedFromOther": "別のスレッドから転送",
+    "thread.fromApp": "{app} から",
     "thread.input": "入力",
     "thread.loadFailed": "スレッドを読み込めませんでした。",
     "thread.loadThreadsFailed": "スレッドを読み込めませんでした。",
@@ -1796,6 +1799,16 @@ export interface ServerParams {
   readonly "github.parseFailed": { readonly message: string | number };
   readonly "github.rateLimited": never;
   readonly "github.unreachable": never;
+  readonly "mcp.approvalAllow": never;
+  readonly "mcp.approvalCut": { readonly count: string | number };
+  readonly "mcp.approvalDeny": never;
+  readonly "mcp.approvalField": never;
+  readonly "mcp.approvalMessage": { readonly title: string | number; readonly tool: string | number };
+  readonly "mcp.commandFailed": { readonly code: string | number; readonly name: string | number };
+  readonly "mcp.commandTimedOut": { readonly name: string | number };
+  readonly "mcp.notInstalled": { readonly name: string | number };
+  readonly "mcp.settingsUnreadable": { readonly path: string | number };
+  readonly "mcp.untitledThread": never;
   readonly "notification.checksPassed": { readonly count: number };
   readonly "notification.reviewPlan": never;
   readonly "notification.usageStopped": { readonly percent: string | number; readonly window: string | number };
@@ -1938,6 +1951,16 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "github.parseFailed": "Could not parse gh output: {message}",
     "github.rateLimited": "Backing off GitHub requests due to rate limits",
     "github.unreachable": "No response from GitHub",
+    "mcp.approvalAllow": "Allow",
+    "mcp.approvalCut": "… ({count} more characters. Open hiramake to see the rest)",
+    "mcp.approvalDeny": "Deny",
+    "mcp.approvalField": "Decision",
+    "mcp.approvalMessage": "The hiramake thread \"{title}\" is asking for approval to use {tool}.",
+    "mcp.commandFailed": "The {name} command failed with exit code {code}",
+    "mcp.commandTimedOut": "The {name} command did not finish within 30 seconds",
+    "mcp.notInstalled": "{name} was not found",
+    "mcp.settingsUnreadable": "Could not read the settings file: {path}",
+    "mcp.untitledThread": "Untitled",
     "notification.checksPassed": {
       "one": "{count} check passed",
       "other": "{count} checks passed"
@@ -2088,6 +2111,16 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "github.parseFailed": "gh の出力を解析できませんでした: {message}",
     "github.rateLimited": "GitHub API のレート制限のためリクエストを一時停止しています",
     "github.unreachable": "GitHub から応答がありません",
+    "mcp.approvalAllow": "許可",
+    "mcp.approvalCut": "…（残り {count} 文字は hiramake で確認できます）",
+    "mcp.approvalDeny": "拒否",
+    "mcp.approvalField": "判断",
+    "mcp.approvalMessage": "hiramake のスレッド「{title}」が「{tool}」の実行許可を求めています。",
+    "mcp.commandFailed": "{name} のコマンドが終了コード {code} で失敗しました",
+    "mcp.commandTimedOut": "{name} のコマンドが 30 秒以内に完了しませんでした",
+    "mcp.notInstalled": "{name} が見つかりません",
+    "mcp.settingsUnreadable": "設定ファイルを読み取れませんでした: {path}",
+    "mcp.untitledThread": "無題",
     "notification.checksPassed": {
       "other": "{count} 件のチェックが成功しました"
     },

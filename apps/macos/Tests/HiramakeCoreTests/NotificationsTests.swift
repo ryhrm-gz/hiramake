@@ -31,6 +31,18 @@ private func notice(_ kind: NoticeKind, _ text: String, of subject: NoticeSubjec
   #expect(NoticeSubject(identifier: "t1") == nil)
 }
 
+@Test(arguments: [
+  ("hiramake://thread/t1", NoticeSubject.thread("t1")),
+  ("hiramake-dev://thread/t1", .thread("t1")),
+  ("hiramake://thread", nil),
+  ("hiramake://thread/", nil),
+  ("hiramake://thread/t1/more", nil),
+  ("hiramake://settings/t1", nil),
+])
+func aLinkOpensItsThread(link: String, subject: NoticeSubject?) throws {
+  #expect(NoticeSubject(link: try #require(URL(string: link))) == subject)
+}
+
 /// Gives the messages of one connection after another, and then stays connected.
 private actor FakeSource: NotificationSource {
   private var connections: [[NotificationMessage]]

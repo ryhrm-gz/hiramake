@@ -46,6 +46,8 @@ await Promise.all([
     hrmk,
     `#!/bin/sh
 resources=$(cd -- "$(dirname -- "$0")/.." && pwd)
+# What \`hrmk mcp\` opens when hiramake is not running.
+export HRMK_APP="\${resources%/Contents/Resources}"
 BUN_BE_BUN=1 exec "$resources/../Helpers/hiramake-server" --no-env-file --config=/dev/null "$resources/hrmk.js" "$@"
 `,
   ),

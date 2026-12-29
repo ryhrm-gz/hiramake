@@ -45,5 +45,8 @@ test("a queued message can be sent now or taken out, one change at a time", () =
     s.props({ ...props, messages: [{ ...props.messages[0]!, fromThread: "t0" }] })
       .expect(HtmlLocator.role("listitem"))
       .toHaveText(/From agent in another thread/);
+    s.props({ ...props, messages: [{ ...props.messages[0]!, fromApp: "Codex" }] })
+      .expect(HtmlLocator.role("listitem"))
+      .toHaveText(/From Codex/);
   }).pipe(Effect.scoped, Effect.runSync);
 });
