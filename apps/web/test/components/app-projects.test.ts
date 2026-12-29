@@ -15,6 +15,7 @@ import { ProjectThreadsEvents, ProjectThreadsNoDeps } from "../../src/components
 import { ThreadPanel } from "../../src/components/thread/ThreadPanel";
 import { PROJECT_FOLDER, sampleProject, sampleProjectWorkspace } from "../../src/fixtures/projects";
 import { FIXTURE_CWD, sampleProviderCatalog, sampleWorkspace } from "../../src/fixtures/workspace";
+import { findWorktree } from "../../src/state/WorkspaceState";
 import { AddRepository, AddRepositoryResult, CommandError, PickDirectory } from "../../src/services/Commands";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
@@ -131,31 +132,43 @@ test("App starts in the project of the newest thread, not in the worktree of tha
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App makes a project from a form in the place of the panes, and shows it once it is there", () => {
+test("App makes a project from a form over the panes, and shows it once it is there", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", sampleWorkspace()).loaded("providerModels", { providers: sampleProviderCatalog });
     const before = childProps(s, SidebarNoDeps).activePath;
+    const panes = shownPaneIds(s);
+    expect(hasChild(s, ProjectFormNoDeps)).toBe(false);
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedCreateProject());
-    expect(childProps(s, SidebarNoDeps)).toMatchObject({ creatingProject: true, activePath: null });
-    expect(hasChild(s, PaneViewNoDeps)).toBe(false);
+    expect(childProps(s, SidebarNoDeps).activePath).toBe(before);
+    expect(shownPaneIds(s)).toEqual(panes);
+    // It begins with the repository of the worktree that is shown
+    const repository = sampleWorkspace().repositories.get(
+      findWorktree(sampleWorkspace(), before!)!.repositoryId,
+    )!;
+    expect(childProps(s, ProjectFormNoDeps, "0")).toMatchObject({ current: [repository.repositoryId], added: null });
 
-    // A repository that is added from the form leaves the user there
+    // A repository that is added from the form leaves the user there, and is told to the form once it is on the list
     s.childEmit(ProjectFormNoDeps, "0", ProjectFormEvents.ClickedAddRepository())
       .resolve(PickDirectory, "/Users/me/more")
       .resolve(AddRepository, AddRepositoryResult.Added({ cwd: "/Users/me/more", seq: 90 }))
       .resolve(SaveLayout, Component.noop);
-    expect(childProps(s, SidebarNoDeps).creatingProject).toBe(true);
+    expect(childProps(s, SidebarNoDeps).activePath).toBe(before);
+    expect(childProps(s, ProjectFormNoDeps, "0").added).toBeNull();
+    const more = { ...repository, repositoryId: "r-more", cwd: "/Users/me/more" };
+    const repositories = new Map([...sampleWorkspace().repositories, [more.repositoryId, more]]);
+    s.loaded("workspace", sampleWorkspace({ repositories, lastSeq: 90 }));
+    expect(childProps(s, ProjectFormNoDeps, "0").added).toBe("r-more");
 
-    s.childEmit(ProjectFormNoDeps, "0", ProjectFormEvents.Cancelled());
-    expect(childProps(s, SidebarNoDeps)).toMatchObject({ creatingProject: false, activePath: before });
-
-    // The next one begins with an empty form
+    // Closed, it is the same form the next time
+    s.childEmit(ProjectFormNoDeps, "0", ProjectFormEvents.Closed());
+    expect(hasChild(s, ProjectFormNoDeps)).toBe(false);
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedCreateProject()).childEmit(
       ProjectFormNoDeps,
-      "1",
+      "0",
       ProjectFormEvents.Created({ folder: PROJECT_FOLDER, seq: 100 }),
     );
+    expect(hasChild(s, ProjectFormNoDeps)).toBe(false);
     s.expect(HtmlLocator.role("status")).toHaveText(/Loading/);
 
     // The server tells of the project first, and then of the thread of its lead
@@ -165,7 +178,11 @@ test("App makes a project from a form in the place of the panes, and shows it on
     expect(paneState(s, PROJECT_FOLDER).activeKey).toBe("lead");
     s.loaded("workspace", { ...workspace, lastSeq: 101 });
     expect(childProps(s, ThreadPanel, "lead").project).toMatchObject({ role: "lead" });
-    expect(childProps(s, SidebarNoDeps)).toMatchObject({ creatingProject: false, activePath: PROJECT_FOLDER });
+    expect(childProps(s, SidebarNoDeps).activePath).toBe(PROJECT_FOLDER);
+
+    // The next one has a form of its own, which begins with the repositories of the project that is shown
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedCreateProject());
+    expect(childProps(s, ProjectFormNoDeps, "1").current).toEqual(project.repositoryIds);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -215,6 +232,6 @@ test("App has the sidebar offer no project while there is no repository to make 
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", emptyWorkspace).loaded("providerModels", { providers: sampleProviderCatalog });
-    expect(childProps(s, SidebarNoDeps)).toMatchObject({ projects: [], repositories: [], creatingProject: false });
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({ projects: [], repositories: [] });
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -17,6 +17,7 @@ final class MainWindow: NSObject {
   private let composers: Composers
   private let gitPrompt: GitPromptPopover
   private let comments: CommentPopovers
+  private let projectDialog: ProjectDialog
   private let menu: PageMenu
   private let usage = UsageStore()
   private let preferences: Preferences
@@ -66,6 +67,7 @@ final class MainWindow: NSObject {
     #endif
 
     window = NSWindow()
+    projectDialog = ProjectDialog(frame: frame, window: window, preferences: preferences)
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     super.init()
 
@@ -114,7 +116,7 @@ final class MainWindow: NSObject {
     Task { [weak self, frame] in
       for await error in Observations({ frame.sidebar?.error }) {
         guard let error, let self else { continue }
-        await Alerts.failed(error, in: window)
+        await Alerts.failed(error, in: front)
         frame.perform(.dismissError)
       }
     }
@@ -165,6 +167,9 @@ final class MainWindow: NSObject {
     if !isOpening { AppWindows.show(window) }
   }
 
+  /// What a dialog of the window goes over: the one for a new project, while that is open.
+  private var front: NSWindow { projectDialog.sheet ?? window }
+
   /// Whether the user can see it, if they look at the screen at all.
   var isInFront: Bool { NSApp.isActive && window.isVisible }
 
@@ -204,11 +209,14 @@ final class MainWindow: NSObject {
   /// From the menu.
   @objc func runCommand(_ sender: NSMenuItem) {
     guard let command = sender.command else { return }
-    // Of a window over this one, such as that about the app, which has no tabs.
-    if command == .closeTab, let key = NSApp.keyWindow, key !== window, key.styleMask.contains(.closable) {
-      return key.performClose(nil)
-    }
+    if command == .closeTab, let windowOver { return windowOver.performClose(nil) }
     run(command)
+  }
+
+  /// One that the user has over this one, such as that about the app, which has no tabs.
+  private var windowOver: NSWindow? {
+    guard let key = NSApp.keyWindow, key !== window, key.styleMask.contains(.closable) else { return nil }
+    return key
   }
 
   private func run(_ command: ShortcutCommand) {
@@ -258,7 +266,10 @@ final class MainWindow: NSObject {
 
 extension MainWindow: NSMenuItemValidation {
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
-    item.command.map(canRun) ?? true
+    guard let command = item.command else { return true }
+    if command == .closeTab, windowOver != nil { return true }
+    // Under a dialog nothing can be done in the window.
+    return window.attachedSheet == nil && canRun(command)
   }
 }
 
@@ -327,7 +338,7 @@ extension MainWindow: WKUIDelegate {
   func webView(
     _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo
   ) async -> Bool {
-    await Alerts.confirm(message, in: window, language: preferences.language)
+    await Alerts.confirm(message, in: front, language: preferences.language)
   }
 }
 

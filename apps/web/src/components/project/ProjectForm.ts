@@ -1,22 +1,20 @@
 import { Schema } from "effect";
-import { Command, UiSchema, type View } from "effect/ui";
+import { Command, Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button, Input } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
 import { AgentSettingsMap, ModelChoice, ProviderCatalogEntry } from "@hiramake/protocol";
-import { AppLocale, t } from "../../services/AppLanguage";
+import { ProjectFormAction, type ProjectFormState } from "@hiramake/protocol/window";
+import { AppLocale } from "../../services/AppLanguage";
 import { CreateProject } from "../../services/ProjectCommands";
-import { buttonClass, inputClass } from "../kit/lib/styles";
-import { ErrorAlert } from "../thread/ErrorAlert";
-import { defaultChoice } from "./lib/modelChoice";
-import { fieldHintClass, fieldLabelClass } from "./lib/styles";
-import { ModelFields } from "./ModelFields";
-import { PickableRepository, RepositoryList } from "./RepositoryList";
+import { ShowProjectForm } from "../app/lib/windowParts";
+import { modelsToStart } from "../thread/lib/modelMenu";
+import { defaultChoice, withEffort, withModel } from "./lib/modelChoice";
+import { PickableRepository } from "./RepositoryList";
 
 const ProjectFormModel = Schema.Struct({
   name: Schema.String,
   goal: Schema.String,
-  /** Null until the user has picked any: the only one there is needs no picking. */
+  /** Null until the user has picked any. Until then it is those they are in, or the only one there is. */
   picked: Schema.NullOr(Schema.Array(Schema.String)),
   lead: ModelChoice,
   /** It is on its way. */
@@ -26,57 +24,74 @@ const ProjectFormModel = Schema.Struct({
 type ProjectFormModel = typeof ProjectFormModel.Type;
 
 export const ProjectFormMessage = UiSchema.TaggedEnum({
-  UpdatedName: { value: Schema.String },
-  UpdatedGoal: { value: Schema.String },
-  PickedRepositories: { picked: Schema.Array(Schema.String) },
-  ClickedAddRepository: {},
-  PickedLead: { lead: ModelChoice },
-  DismissedError: {},
-  Submitted: {},
-  ClickedCancel: {},
+  Acted: { action: ProjectFormAction },
+  AddedRepository: { repositoryId: Schema.String },
   SucceededCreate: { folder: Schema.String, seq: Schema.Int },
   FailedCreate: { message: Schema.String },
 });
-type ProjectFormMessage = typeof ProjectFormMessage.Type;
 
 export const ProjectFormEvents = UiSchema.TaggedEnum({
   Created: { folder: Schema.String, seq: Schema.Int },
-  Cancelled: {},
+  Closed: {},
   /** One that is not on the list yet. */
   ClickedAddRepository: {},
 });
 
-type H = Html.H<ProjectFormMessage>;
-
 const ProjectFormProps = Schema.Struct({
   repositories: Schema.Array(PickableRepository),
+  /** The repository of the worktree that the user has before them, or those of the project. */
+  current: Schema.Array(Schema.String),
+  /** The repository that was added last for this project. */
+  added: Schema.NullOr(Schema.String),
   agentsSettings: AgentSettingsMap,
   providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
+  modelsLoading: Schema.optional(Schema.Boolean),
   connected: Schema.Boolean,
 });
 type ProjectFormProps = typeof ProjectFormProps.Type;
 
-const pickedIn = ({ repositories }: ProjectFormProps, { picked }: ProjectFormModel): ReadonlyArray<string> => {
+const pickedIn = ({ repositories, current }: ProjectFormProps, { picked }: ProjectFormModel): ReadonlyArray<string> => {
   const known = repositories.map(({ repositoryId }) => repositoryId);
-  return picked === null ? (known.length === 1 ? known : []) : known.filter((id) => picked.includes(id));
+  if (picked !== null) return known.filter((id) => picked.includes(id));
+  return known.length === 1 ? known : known.filter((id) => current.includes(id));
+};
+
+/** All that are picked once `repositoryId` is, or is not any more. */
+const withRepository = (
+  props: ProjectFormProps,
+  model: ProjectFormModel,
+  repositoryId: string,
+  isPicked: boolean,
+): ReadonlyArray<string> => {
+  const others = pickedIn(props, model).filter((id) => id !== repositoryId);
+  return isPicked ? [...others, repositoryId] : others;
 };
 
 const isReady = (props: ProjectFormProps, model: ProjectFormModel): boolean =>
   props.connected && !model.creating && model.name.trim() !== "" && pickedIn(props, model).length > 0;
 
+const formState = (props: ProjectFormProps, model: ProjectFormModel, language?: Language): ProjectFormState => {
+  const { name, goal, lead, creating, error } = model;
+  const picked = pickedIn(props, model);
+  return {
+    name,
+    goal,
+    repositories: props.repositories.map((repository) => ({
+      ...repository,
+      picked: picked.includes(repository.repositoryId),
+    })),
+    ...modelsToStart(props, { ...lead, model: lead.model ?? "", effort: lead.effort ?? "" }, language),
+    connected: props.connected,
+    creating,
+    error,
+  };
+};
+
 /**
- * Where the user makes a project, in the place of the panes.
+ * Where the user makes a project, in a dialog that the app draws (`ProjectDialog.swift`) for as long as this is drawn.
  *
  * ```
- * section
- * └─ form column
- *    ├─ header
- *    ├─ Field  the name
- *    ├─ RepositoryField
- *    ├─ Field  the goal
- *    ├─ Field  the lead's model
- *    ├─ ErrorAlert (while there is an error)
- *    └─ div  the buttons
+ * div (shows nothing)  ShowProjectForm
  * ```
  */
 export const ProjectFormNoDeps = Html.component({
@@ -88,142 +103,54 @@ export const ProjectFormNoDeps = Html.component({
   reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({ name: "", goal: "", picked: null, lead: defaultChoice, creating: false, error: null }),
+  onPropsChange: ({ added }, previous) =>
+    added !== null && added !== previous.added ? ProjectFormMessage.AddedRepository({ repositoryId: added }) : undefined,
   update: {
-    UpdatedName: ($, { value }) => $.evolve({ name: value }),
-    UpdatedGoal: ($, { value }) => $.evolve({ goal: value }),
-    PickedRepositories: ($, { picked }) => $.evolve({ picked }),
-    ClickedAddRepository: ($) => $.emit(ProjectFormEvents.ClickedAddRepository()),
-    PickedLead: ($, { lead }) => $.evolve({ lead }),
-    DismissedError: ($) => $.evolve({ error: null }),
-    Submitted: ($) => {
-      if (!isReady($.props, $.model)) return $.model;
-      const { name, goal, lead } = $.model;
-      return $.evolve({ creating: true, error: null }).run(
-        CreateProject.make({
-          name: name.trim(),
-          goal: goal.trim(),
-          repositoryIds: pickedIn($.props, $.model),
-          lead,
-        }).pipe(
-          Command.match({
-            onSuccess: ({ folder, seq }) => ProjectFormMessage.SucceededCreate({ folder, seq }),
-            onFailure: (err) => ProjectFormMessage.FailedCreate({ message: err.message }),
-          }),
-        ),
-      );
+    Acted: ($, { action }) => {
+      // What is typed as the project is made is there again if that fails.
+      if (action._tag === "Edited") return $.evolve({ name: action.name, goal: action.goal });
+      if ($.model.creating) return $.model;
+      const { lead } = $.model;
+      switch (action._tag) {
+        case "ToggledRepository":
+          return $.evolve({ picked: withRepository($.props, $.model, action.repositoryId, action.picked) });
+        case "ClickedAddRepository":
+          return $.emit(ProjectFormEvents.ClickedAddRepository());
+        case "PickedModel":
+          return $.evolve({ lead: withModel($.props, lead, action.provider, action.value) });
+        case "PickedEffort":
+          return $.evolve({ lead: withEffort(lead, action.value) });
+        case "Submitted": {
+          if (!isReady($.props, $.model)) return $.model;
+          return $.evolve({ creating: true, error: null }).run(
+            CreateProject.make({
+              name: $.model.name.trim(),
+              goal: $.model.goal.trim(),
+              repositoryIds: pickedIn($.props, $.model),
+              lead,
+            }).pipe(
+              Command.match({
+                onSuccess: ({ folder, seq }) => ProjectFormMessage.SucceededCreate({ folder, seq }),
+                onFailure: (err) => ProjectFormMessage.FailedCreate({ message: err.message }),
+              }),
+            ),
+          );
+        }
+        case "Closed":
+          return $.evolve({ error: null }).emit(ProjectFormEvents.Closed());
+      }
     },
-    ClickedCancel: ($) => $.emit(ProjectFormEvents.Cancelled()),
+    AddedRepository: ($, { repositoryId }) =>
+      $.evolve({ picked: withRepository($.props, $.model, repositoryId, true) }),
     SucceededCreate: ($, { folder, seq }) => $.emit(ProjectFormEvents.Created({ folder, seq })),
     FailedCreate: ($, { message }) => $.evolve({ creating: false, error: message }),
   },
-  view: (h, model) => {
-    const lang = h.reads.lang;
-    const tr = t(lang);
-    const { creating } = model;
-    return h.section
-      .attr("aria-label", tr("project.create"))
-      .class("flex-1 min-h-0 overflow-y-auto flex flex-col bg-bg")
-      .children(
-        h.form
-          .attr("novalidate", "")
-          .on("submit", ProjectFormMessage.Submitted())
-          .class("w-full max-w-130 m-auto px-6.5 py-6 flex flex-col gap-5")
-          .children(
-            h.header.class("flex flex-col gap-1").children(
-              h.h1.class("text-md font-semibold").children(tr("project.create")),
-              h.p.class("text-sm text-tx-2").children(tr("project.createHint")),
-            ),
-            Field(h, {
-              label: tr("project.name"),
-              control: Input(h, {
-                props: { value: model.name, disabled: creating },
-                onUpdate: ({ value }) => ProjectFormMessage.UpdatedName({ value }),
-              })
-                .attrs({ "aria-label": tr("project.name"), autofocus: "" })
-                .class(inputClass),
-            }),
-            RepositoryField(h, h.props.repositories, pickedIn(h.props, model), creating, lang),
-            Field(h, {
-              label: tr("project.goalOptional"),
-              hint: tr("project.goalHint"),
-              control: Input(h, {
-                props: { value: model.goal, disabled: creating },
-                onUpdate: ({ value }) => ProjectFormMessage.UpdatedGoal({ value }),
-              })
-                .attr("aria-label", tr("project.goal"))
-                .class(inputClass),
-            }),
-            Field(h, {
-              label: tr("common.projectLead"),
-              hint: tr("project.leadHint"),
-              control: ModelFields(h, {
-                id: "lead",
-                label: tr("project.leadModel"),
-                choice: model.lead,
-                models: h.props,
-                disabled: creating,
-                onPick: (lead) => ProjectFormMessage.PickedLead({ lead }),
-                language: lang,
-              }),
-            }),
-            model.error !== null && ErrorAlert(h, model.error, ProjectFormMessage.DismissedError(), lang),
-            h.div.class("flex justify-end gap-2").children(
-              Button(h, { onPress: ProjectFormMessage.ClickedCancel() })
-                .class(buttonClass("secondary"))
-                .children(tr("common.cancel")),
-              Button(h, { props: { disabled: !isReady(h.props, model), type: "submit" } })
-                .class(buttonClass("primary"))
-                .children(creating ? tr("project.creating") : tr("project.createButton")),
-            ),
-          ),
-      );
-  },
+  view: (h, model) =>
+    h.div
+      .class("hidden")
+      .onMount(
+        ShowProjectForm({ state: formState(h.props, model, h.reads.lang) }).pipe(
+          Mount.map((action) => ProjectFormMessage.Acted({ action })),
+        ),
+      ),
 });
-
-/** `div`: a field with its label above it and, below, what it is for. */
-const Field = <M>(
-  h: Html.H<M>,
-  {
-    label,
-    hint,
-    control,
-  }: { readonly label: string; readonly hint?: string; readonly control: View.Content<M, never> },
-) =>
-  h.div
-    .class("flex flex-col gap-1.5")
-    .children(
-      h.span.class(fieldLabelClass).children(label),
-      control,
-      hint !== undefined && h.span.class(fieldHintClass).children(hint),
-    );
-
-/**
- * ```
- * fieldset
- * ├─ legend
- * ├─ RepositoryList (with any)
- * └─ button  adds another one
- * ```
- */
-const RepositoryField = (
-  h: H,
-  repositories: ReadonlyArray<PickableRepository>,
-  picked: ReadonlyArray<string>,
-  disabled: boolean,
-  language?: Language,
-) => {
-  const tr = t(language);
-  return h.fieldset.class("min-w-0 flex flex-col gap-1.5").children(
-    h.legend.class(fieldLabelClass, "mb-1.5").children(tr("project.repositories")),
-    repositories.length > 0 &&
-      RepositoryList(h, {
-        repositories,
-        picked,
-        isDisabled: () => disabled,
-        onPick: (picked) => ProjectFormMessage.PickedRepositories({ picked }),
-      }),
-    Button(h, { props: { disabled }, onPress: ProjectFormMessage.ClickedAddRepository() })
-      .class("self-start", buttonClass("secondary", "xs"))
-      .children(tr("project.addRepository")),
-  );
-};

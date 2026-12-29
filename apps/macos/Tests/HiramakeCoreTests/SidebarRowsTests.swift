@@ -105,7 +105,6 @@ private func other(than value: Any?) throws -> Any {
     "confirmingRemoval": Changed(projects: [0, 1], repositories: [0, 1], worktrees: [1, 2]),
     // Shown at the bottom, at the top, or in an alert.
     "addingRepository": Changed(),
-    "creatingProject": Changed(),
     "error": Changed(),
   ]
   #expect(Set(sidebar.state.keys) == Set(expected.keys).union(["projects", "repositories"]))

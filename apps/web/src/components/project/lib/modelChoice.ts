@@ -100,10 +100,14 @@ export const effortOptions = (
   };
 };
 
-/** `choice` with the model of `value` (`modelOptions`). Its level goes along if that model has it too. */
-export const withModel = (models: Models, choice: ModelChoice, value: string): ModelChoice => {
+/** `choice` with the model of `value` (`modelOptions`). */
+export const withOption = (models: Models, choice: ModelChoice, value: string): ModelChoice => {
   const provider = ProviderKinds.find((kind) => value.startsWith(`${kind}/`)) ?? choice.provider;
-  const model = value.slice(provider.length + 1);
+  return withModel(models, choice, provider, value.slice(provider.length + 1));
+};
+
+/** `choice` with another model, an empty one for the default. Its level goes along if that model has it too. */
+export const withModel = (models: Models, choice: ModelChoice, provider: ProviderKind, model: string): ModelChoice => {
   const picked = { ...choice, provider, model: model === "" ? null : model };
   const keeps = picked.effort !== null && effortsOf(models, picked).includes(picked.effort);
   return keeps ? picked : { ...picked, effort: null };

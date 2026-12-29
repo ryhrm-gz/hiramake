@@ -583,7 +583,6 @@ export interface WebParams {
   readonly "pr.summaryNone": never;
   readonly "pr.summaryPassed": { readonly count: string | number };
   readonly "pr.summaryPending": { readonly count: string | number };
-  readonly "project.addRepository": never;
   readonly "project.addSuggestion": never;
   readonly "project.autoFix": never;
   readonly "project.autoFixAuto": never;
@@ -592,10 +591,6 @@ export interface WebParams {
   readonly "project.backToMemos": never;
   readonly "project.complete": never;
   readonly "project.completeNamed": { readonly title: string | number };
-  readonly "project.create": never;
-  readonly "project.createButton": never;
-  readonly "project.createHint": never;
-  readonly "project.creating": never;
   readonly "project.decline": never;
   readonly "project.declineNamed": { readonly title: string | number };
   readonly "project.declined": never;
@@ -607,10 +602,8 @@ export interface WebParams {
   readonly "project.fromLead": never;
   readonly "project.goal": never;
   readonly "project.goalHint": never;
-  readonly "project.goalOptional": never;
   readonly "project.instructions": never;
   readonly "project.instructionsHint": never;
-  readonly "project.leadHint": never;
   readonly "project.leadModel": never;
   readonly "project.leadModelHint": never;
   readonly "project.maxRunning": never;
@@ -624,7 +617,6 @@ export interface WebParams {
   readonly "project.memoVersion": never;
   readonly "project.memosHint": never;
   readonly "project.merged": { readonly title: string | number };
-  readonly "project.name": never;
   readonly "project.newMemo": never;
   readonly "project.newThreads": never;
   readonly "project.newThreadsHint": never;
@@ -1274,7 +1266,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "pr.summaryNone": "No checks have run",
     "pr.summaryPassed": "{count} passed",
     "pr.summaryPending": "{count} running",
-    "project.addRepository": "Add…",
     "project.addSuggestion": "Add",
     "project.autoFix": "Conflicts, CI, and reviews",
     "project.autoFixAuto": "Automatic",
@@ -1283,10 +1274,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.backToMemos": "Back to list",
     "project.complete": "Mark as done",
     "project.completeNamed": "Mark \"{title}\" as done",
-    "project.create": "New project",
-    "project.createButton": "Create",
-    "project.createHint": "The lead splits work into threads and keeps things moving. You always decide what gets merged.",
-    "project.creating": "Creating…",
     "project.decline": "Skip",
     "project.declineNamed": "Skip \"{title}\"",
     "project.declined": "Skipped",
@@ -1298,10 +1285,8 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.fromLead": "From the lead",
     "project.goal": "Goal",
     "project.goalHint": "Shared with the lead and all threads.",
-    "project.goalOptional": "Goal (optional)",
     "project.instructions": "Instructions",
     "project.instructionsHint": "Rules that every agent follows. Changes take effect on the next message.",
-    "project.leadHint": "The agent you talk to. It splits work into threads and reviews results without writing code.",
     "project.leadModel": "Lead model",
     "project.leadModelHint": "Can't be changed while the lead is working.",
     "project.maxRunning": "Concurrent threads",
@@ -1315,7 +1300,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.memoVersion": "Version",
     "project.memosHint": "Shared with all agents in this project",
     "project.merged": "\"{title}\" was merged",
-    "project.name": "Name",
     "project.newMemo": "New note",
     "project.newThreads": "New threads",
     "project.newThreadsHint": "When the lead creates threads",
@@ -1977,7 +1961,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "pr.summaryNone": "実行されたチェックはありません",
     "pr.summaryPassed": "{count} 件成功",
     "pr.summaryPending": "{count} 件実行中",
-    "project.addRepository": "追加…",
     "project.addSuggestion": "追加",
     "project.autoFix": "競合・CI・レビューへの対応",
     "project.autoFixAuto": "自動",
@@ -1986,10 +1969,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.backToMemos": "一覧に戻る",
     "project.complete": "完了にする",
     "project.completeNamed": "「{title}」を完了にする",
-    "project.create": "新しいプロジェクト",
-    "project.createButton": "作成",
-    "project.createHint": "リードが仕事をスレッドに分けて進めます。変更をマージするかどうかは、いつでもあなたが決めます。",
-    "project.creating": "作成中…",
     "project.decline": "見送る",
     "project.declineNamed": "「{title}」を見送る",
     "project.declined": "見送りました",
@@ -2001,10 +1980,8 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.fromLead": "リードから",
     "project.goal": "目標",
     "project.goalHint": "リードとすべてのスレッドに共有されます。",
-    "project.goalOptional": "目標（任意）",
     "project.instructions": "指示",
     "project.instructionsHint": "すべてのエージェントが守る決まりです。変更すると、次のメッセージで伝わります。",
-    "project.leadHint": "あなたと話し、仕事を分けて結果を確かめるエージェントです。コードは書きません。",
     "project.leadModel": "リードのモデル",
     "project.leadModelHint": "リードの作業中は変更できません。",
     "project.maxRunning": "同時に動かす数",
@@ -2018,7 +1995,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.memoVersion": "表示する版",
     "project.memosHint": "すべてのエージェントと共有するメモ",
     "project.merged": "「{title}」がマージされました",
-    "project.name": "名前",
     "project.newMemo": "新しいメモ",
     "project.newThreads": "新しいスレッド",
     "project.newThreadsHint": "確認してから始めるか、すぐ始めるか",

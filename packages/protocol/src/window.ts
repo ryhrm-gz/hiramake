@@ -1,8 +1,9 @@
 /**
  * What the page and the app's window tell each other. The window's frame is native: the sidebar, the tabs of each pane
  * and the buttons in its toolbar. So are the composers, which the app lays over the page, the popovers with the prompt of a git
- * action and with the form for a comment, and the menus of the page's buttons. The page has the state of all of it. It
- * shows a part by its state, and gets back what the user does with it as an action of that part.
+ * action and with the form for a comment, the dialog for a new project, and the menus of the page's buttons. The page has
+ * the state of all of it. It shows a part by its state, and gets back what the user does with it as an action of that
+ * part.
  *
  * The app has the same in Swift (`WindowParts.swift`, `ComposerParts.swift`), and `test/window.test.ts` in `apps/macos` holds both to one file.
  */
@@ -98,8 +99,6 @@ export const SidebarState = Schema.Struct({
   addingRepository: Schema.Boolean,
   removingRepository: Schema.Boolean,
   confirmingRemoval: Schema.Boolean,
-  /** The page has the form for a new project, and no worktree. */
-  creatingProject: Schema.Boolean,
 });
 export type SidebarState = typeof SidebarState.Type;
 
@@ -461,6 +460,46 @@ export const CommentFormAction = UiSchema.TaggedEnum({
 });
 export type CommentFormAction = typeof CommentFormAction.Type;
 
+/** The form for a new project, which the app shows in a dialog over the window for as long as the page has it. */
+export const ProjectFormState = Schema.Struct({
+  /** The app takes these two only as the dialog opens: from then on it has what is typed first. */
+  name: Schema.String,
+  goal: Schema.String,
+  repositories: Schema.Array(
+    Schema.Struct({
+      repositoryId: Schema.String,
+      name: Schema.String,
+      /** Its folder, as it is shown. */
+      folder: Schema.String,
+      picked: Schema.Boolean,
+    }),
+  ),
+  /** What the lead runs with, as in a composer. */
+  provider: ProviderKind,
+  model: Schema.String,
+  agents: Schema.Array(ComposerAgent),
+  effort: Schema.NullOr(ComposerEffort),
+  connected: Schema.Boolean,
+  /** The project is on its way, and nothing can be changed. */
+  creating: Schema.Boolean,
+  /** Why it could not be made. */
+  error: Schema.NullOr(Schema.String),
+});
+export type ProjectFormState = typeof ProjectFormState.Type;
+
+export const ProjectFormAction = UiSchema.TaggedEnum({
+  Edited: { name: Schema.String, goal: Schema.String },
+  ToggledRepository: { repositoryId: Schema.String, picked: Schema.Boolean },
+  /** One that is not on the list yet, which is picked once it is. */
+  ClickedAddRepository: {},
+  PickedModel: { provider: ProviderKind, value: Schema.String },
+  PickedEffort: { value: Schema.String },
+  Submitted: {},
+  /** What is filled in stays for the next time. */
+  Closed: {},
+});
+export type ProjectFormAction = typeof ProjectFormAction.Type;
+
 export const MenuItem = Schema.Struct({
   value: Schema.String,
   label: Schema.String,
@@ -506,6 +545,7 @@ export const WindowParts = {
   ComposerPlace,
   GitPrompt: GitPromptState,
   CommentForm: CommentFormState,
+  ProjectForm: ProjectFormState,
   Menu: MenuState,
 } as const;
 
@@ -518,5 +558,6 @@ export const WindowActions = {
   Composer: ComposerAction,
   GitPrompt: GitPromptAction,
   CommentForm: CommentFormAction,
+  ProjectForm: ProjectFormAction,
   Menu: MenuAction,
 } as const;

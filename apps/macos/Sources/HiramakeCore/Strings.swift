@@ -71,6 +71,7 @@ public struct Strings: Sendable {
   public var notices: Notices { Notices(language) }
   public var onboarding: Onboarding { Onboarding(language) }
   public var preferences: Preferences { Preferences(language) }
+  public var projectForm: ProjectForm { ProjectForm(language) }
   public var prompts: Prompts { Prompts(language) }
   public var repository: Repository { Repository(language) }
   public var repositoryIcon: RepositoryIcon { RepositoryIcon(language) }
@@ -1332,6 +1333,99 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Used"
       case .ja: "使用済み"
+      }
+    }
+  }
+
+  public struct ProjectForm: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var addAnother: String {
+      switch _language {
+      case .en: "Add Another Folder…"
+      case .ja: "別のフォルダを追加…"
+      }
+    }
+
+    public var addRepository: String {
+      switch _language {
+      case .en: "Add Repository…"
+      case .ja: "リポジトリを追加…"
+      }
+    }
+
+    public func andMore(count: Int, name: String) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(name) and \(count) more"
+        default: "\(name) and \(count) more"
+        }
+      case .ja: "\(name) ほか \(count) 件"
+      }
+    }
+
+    public var create: String {
+      switch _language {
+      case .en: "Create"
+      case .ja: "作成"
+      }
+    }
+
+    public var creating: String {
+      switch _language {
+      case .en: "Creating…"
+      case .ja: "作成中…"
+      }
+    }
+
+    public var goal: String {
+      switch _language {
+      case .en: "Goal"
+      case .ja: "目標"
+      }
+    }
+
+    public var goalPlaceholder: String {
+      switch _language {
+      case .en: "Goal (optional). With one, the lead proposes threads right away"
+      case .ja: "目標（任意）。書くと、リードがすぐにスレッドを提案します"
+      }
+    }
+
+    public var leadModel: String {
+      switch _language {
+      case .en: "Lead model"
+      case .ja: "リードのモデル"
+      }
+    }
+
+    public var name: String {
+      switch _language {
+      case .en: "Name"
+      case .ja: "名前"
+      }
+    }
+
+    public var namePlaceholder: String {
+      switch _language {
+      case .en: "Project name"
+      case .ja: "プロジェクトの名前"
+      }
+    }
+
+    public var pickRepository: String {
+      switch _language {
+      case .en: "Pick Repository"
+      case .ja: "リポジトリを選ぶ"
+      }
+    }
+
+    public var repositories: String {
+      switch _language {
+      case .en: "Repositories"
+      case .ja: "対象のリポジトリ"
       }
     }
   }

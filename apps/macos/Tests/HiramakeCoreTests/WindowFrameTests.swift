@@ -61,6 +61,13 @@ private let actions: [WindowAction] = [
   .closeGitPrompt(id: "m1"),
   .closeCommentForm(id: "c1"),
   .submitComment(id: "c1", "Does it?", send: true),
+  .projectForm(.edit(name: "設定", goal: "")),
+  .projectForm(.toggleRepository(id: "r2", picked: true)),
+  .projectForm(.addRepository),
+  .projectForm(.pickModel(.antigravity, "gemini")),
+  .projectForm(.pickEffort("high")),
+  .projectForm(.submit),
+  .projectForm(.close),
   .closeMenu(id: "s1"),
   .pickMenuItem(id: "s1", "t-2"),
 ]
@@ -96,7 +103,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(sidebar.repositories[0].id != sidebar.repositories[0].worktrees[0].id)
   #expect(sidebar.projects.map(\.name) == ["ログインの改善", "Docs"] && sidebar.projects.map(\.paused) == [false, true])
   #expect(sidebar.repositories[1].worktrees.prefix(6).map(\.projectStatus) == ProjectThreadStatus.allCases)
-  #expect(sidebar.repositories[0].worktrees.allSatisfy { $0.projectStatus == nil } && !sidebar.creatingProject)
+  #expect(sidebar.repositories[0].worktrees.allSatisfy { $0.projectStatus == nil })
   #expect(frame.git["/wt/two"]?.changedFiles == 3)
   #expect(frame.git["/wt/two"]?.pullRequest?.checksFailed == true)
   #expect(frame.git["/wt/two"]?.standing == .conflicts && frame.runs["/wt/two"]?.names == ["dev"])
@@ -138,6 +145,11 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(prompt.state.button.frame == CGRect(x: 276.5, y: 320, width: 20, height: 20))
   let form = try #require(frame.commentForms["c1"])
   #expect(form.passage == "It works." && form.end.frame == CGRect(x: 512.5, y: 240, width: 0, height: 22) && form.canSend)
+  let project = try #require(frame.projectForm)
+  #expect(project.name == "設定画面" && project.goal == "新しい部品だけで書く" && !project.creating)
+  #expect(project.repositories.map(\.name) == ["app", "docs"] && project.repositories.map(\.picked) == [true, false])
+  #expect(project.modelMenu.modelLabel == "Opus" && project.modelMenu.effortLabel == "High")
+  #expect(project.error == "Claude Code が見つかりません")
   let open = try #require(frame.menu)
   #expect(open.id == "s1" && open.state.side == .top && open.state.width == 344)
   #expect(open.state.groups.map { $0.map(\.value) } == [["new-thread"], ["t-2", "b", "notice"]])
@@ -216,6 +228,29 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
   #expect(frame.commentForms.keys.sorted() == ["c1", "c2"])
   try tell("c1", "null")
   #expect(frame.commentForms.keys.sorted() == ["c2"])
+}
+
+@MainActor
+@Test func aProjectNeedsANameAndARepository() throws {
+  let part = try #require(try Fixture().parts.first { $0["part"] as? String == "ProjectForm" })
+  func form(_ change: [String: Any] = [:]) throws -> ProjectFormState {
+    let state = try #require(part["state"] as? [String: Any]).merging(change) { $1 }
+    return try JSONDecoder().decode(ProjectFormState.self, from: JSONSerialization.data(withJSONObject: state))
+  }
+  func repository(_ name: String, picked: Bool) -> [String: Any] {
+    ["repositoryId": name, "name": name, "folder": "~/\(name)", "picked": picked]
+  }
+  #expect(try form().canCreate(named: "設定"))
+  // By what is typed, not by what the page has of it.
+  #expect(try !form().canCreate(named: " "))
+  #expect(try !form(["creating": true]).canCreate(named: "設定"))
+  #expect(try !form(["connected": false]).canCreate(named: "設定"))
+
+  let none = try form(["repositories": [repository("app", picked: false)]])
+  #expect(!none.canCreate(named: "設定") && none.pickedLabel(in: .ja) == nil)
+  let several = try form(["repositories": ["app", "docs", "web"].map { repository($0, picked: $0 != "app") }])
+  #expect(several.pickedLabel(in: .ja) == "docs ほか 1 件" && several.pickedLabel(in: .en) == "docs and 1 more")
+  #expect(try form().pickedLabel(in: .ja) == "app")
 }
 
 @MainActor
@@ -319,7 +354,7 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
   frame.reset()
   #expect(frame.sidebar == nil && frame.gitButton == nil && frame.toolbarButtons == nil && frame.panePlaces.isEmpty)
   #expect(frame.composers.isEmpty && frame.composerPlaces.isEmpty && frame.gitPrompt == nil)
-  #expect(frame.commentForms.isEmpty && frame.menu == nil)
+  #expect(frame.commentForms.isEmpty && frame.projectForm == nil && frame.menu == nil)
   #expect(throws: (any Error).self) { try frame.receive(Data(#"{ "part": "Footer", "id": "", "state": null }"#.utf8)) }
 }
 

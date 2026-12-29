@@ -18,6 +18,7 @@ public final class WindowFrame {
     case composerPlace = "ComposerPlace"
     case gitPrompt = "GitPrompt"
     case commentForm = "CommentForm"
+    case projectForm = "ProjectForm"
     case menu = "Menu"
   }
 
@@ -119,6 +120,9 @@ public final class WindowFrame {
   /// closes one.
   public private(set) var commentForms: [String: CommentFormState] = [:]
 
+  /// The form for a new project, while its dialog is open. Only the page closes it.
+  public private(set) var projectForm: ProjectFormState?
+
   /// By the composer's id, how often the page had asked for its message to be sent when that was last looked at.
   @ObservationIgnored private var submits: [String: Int] = [:]
   /// By the composer's id, how many passages its message quoted when that was last looked at.
@@ -154,6 +158,7 @@ public final class WindowFrame {
     case .gitPrompt:
       if let before = gitPrompts.receive(try state(), of: header.id) { send(.closeGitPrompt(id: before)) }
     case .commentForm: commentForms[header.id] = try state()
+    case .projectForm: projectForm = try state()
     case .menu:
       if let before = menus.receive(try state(), of: header.id) { send(.closeMenu(id: before)) }
     }
@@ -172,6 +177,7 @@ public final class WindowFrame {
     composerPlaces = [:]
     gitPrompts = Opened()
     commentForms = [:]
+    projectForm = nil
     menus = Opened()
     submits = [:]
     quotes = [:]

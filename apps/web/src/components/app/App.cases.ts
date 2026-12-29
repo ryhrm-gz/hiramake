@@ -228,7 +228,6 @@ export const AppCases = Case.make(AppNoDeps, {
   },
   /** A project with its lead, and its threads beside it. */
   project: { props, model: model({ selectedPath: PROJECT_FOLDER }), layer: withProject },
-  newProject: { props, model: model({ ...mainThread, creatingProject: true }), layer: sample },
   reconnecting: {
     props,
     model: model(mainThread),

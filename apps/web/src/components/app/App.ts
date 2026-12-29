@@ -7,6 +7,7 @@ import {
   formatForwardedReply,
   type GitAction,
   isAtWork,
+  orderedRepositories,
   placeAt,
   projectAt,
   type ProjectState,
@@ -410,18 +411,21 @@ const AppDef = Html.component({
           PickedMerge: ({ merge }, path) => AppMessage.PickedMergePullRequest({ path, merge }),
         },
       }),
-      // Always there, so that what is written in it stays while the user looks at something else.
+      // Always there, so that what is written in it stays once its dialog is closed.
       projectForms: Component.childMany<typeof ProjectFormNoDeps, AppMessage>(ProjectFormNoDeps, {
         keys: [String($.model.projectForm)],
         props: () => ({
           repositories: pickableRepositories(workspace, $.props.homeDir ?? null),
+          current: current === null || current === "loading" ? [] : repositoriesOf(current),
+          added: repositoryIdAt(workspace, $.model.addedForProject),
           agentsSettings: workspace.settings.agents,
           providerCatalog,
+          modelsLoading,
           connected,
         }),
         onEmit: {
           Created: ({ folder, seq }) => AppMessage.CreatedProject({ folder, seq }),
-          Cancelled: () => AppMessage.CancelledProjectForm(),
+          Closed: () => AppMessage.ClosedProjectForm(),
           ClickedAddRepository: () => AppMessage.ClickedAddExistingRepository(),
         },
       }),
@@ -465,6 +469,13 @@ const openFileKey = (path: string, tool: ToolTab): string => `${path}//${tool}`;
 
 const loaded = (result: WorkspaceResult): WorkspaceState | null => (AsyncResult.isSuccess(result) ? result.value : null);
 
+/** The id of the repository with the folder `cwd`, once it is on the list. */
+const repositoryIdAt = (workspace: WorkspaceState, cwd: string | null): string | null =>
+  orderedRepositories(workspace).find((repository) => repository.cwd === cwd)?.repositoryId ?? null;
+
+const repositoriesOf = (place: Place): ReadonlyArray<string> =>
+  isProjectPlace(place) ? place.project.repositoryIds : [place.repositoryId];
+
 /** The lead's thread of the project at `path`; null for a worktree. */
 const leadAt = (workspace: WorkspaceState | null, path: string): string | null =>
   workspace === null ? null : (projectAt(workspace, path)?.leadId ?? null);
@@ -472,9 +483,9 @@ const leadAt = (workspace: WorkspaceState | null, path: string): string | null =
 const panesIn = (model: AppModel, workspace: WorkspaceState | null, path: string): WorktreePanes =>
   effectivePanes(model.panes, path, leadAt(workspace, path));
 
-/** What is on screen: a worktree or a project, or null while it loads or the user makes a new project. */
+/** What is on screen: a worktree or a project, or null while it loads. */
 const shownPlace = (model: AppModel, workspace: WorkspaceState): Place | null => {
-  const place = model.creatingProject ? null : resolvePlace(model, workspace);
+  const place = resolvePlace(model, workspace);
   return place === "loading" ? null : place;
 };
 
@@ -587,6 +598,13 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
   });
 });
 
+/** The window's dialog for a new project, while it is open. */
+const projectForm = AppDef.fragment((h, model: AppModel) =>
+  AsyncResult.isSuccess(h.queries.workspace) && model.creatingProject
+    ? h.children.projectForms(String(model.projectForm))
+    : null,
+);
+
 /** Where a pane or an edge is among the panes, as CSS. */
 const share = (value: number): string => `${value * 100}%`;
 
@@ -603,7 +621,7 @@ const rectStyle = ({ x, y, width, height }: PaneRect) => ({
  *
  * ```
  * main panes
- * └─ placePanes | Unpaned (LoadingState | CenterState (offline) | noRepositories | ProjectForm)
+ * └─ placePanes | Unpaned (LoadingState | CenterState (offline) | noRepositories)
  * ```
  */
 const panes = AppDef.fragment((h, model: AppModel) => {
@@ -625,7 +643,6 @@ const panes = AppDef.fragment((h, model: AppModel) => {
           ),
         ],
         onSuccess: ({ value }) => {
-          if (model.creatingProject) return [Unpaned(h, projectForm(h, model))];
           const place = resolvePlace(model, value);
           if (place === null) return [Unpaned(h, noRepositories(h))];
           return place === "loading"
@@ -639,13 +656,6 @@ const panes = AppDef.fragment((h, model: AppModel) => {
 /** `div`: what is shown in the place of the panes while there are none, below the toolbar. */
 const Unpaned = <R>(h: Html.H<AppMessage>, content: View.Input<AppMessage, R>) =>
   h.div.key("unpaned").class("size-full pt-(--toolbar-height) flex flex-col overflow-hidden").children(content);
-
-/** `ProjectForm`: where the user makes a new project. */
-const projectForm = AppDef.fragment((h, { projectForm }: AppModel) =>
-  h.children.projectForms(String(projectForm), {
-    fallback: () => PanelError(h, t(h.reads.lang)("project.create"), h.reads.lang),
-  }),
-);
 
 /**
  * The panes of the shown worktree or project, each where the layout has it, and the edges between them. They are
@@ -1052,7 +1062,6 @@ const withoutPath = <A>(map: Readonly<Record<string, A>>, path: string): Readonl
 const selectPlace = (path: string | null, pendingSeq: number | null = null) => ({
   selectedPath: path,
   pendingSeq,
-  creatingProject: false,
   terminalTakesKeyboard: false,
 });
 
@@ -1314,7 +1323,7 @@ export const AppNoDeps = AppDef.make({
     },
     ClickedAddExistingRepository: ($) => {
       if (!isConnected($.queries.workspace)) return $.model;
-      return $.evolve({ error: null }).run(
+      return $.evolve({ error: null, addedForProject: null }).run(
         PickDirectory.make().pipe(
           Command.match({
             onSuccess: (path) => AppMessage.CompletedPickDirectory({ path }),
@@ -1334,9 +1343,9 @@ export const AppNoDeps = AppDef.make({
       confirmed ? $.run(addRepository(cwd, { initGit: true })) : $.model,
     SucceededAddRepository: ($, { cwd, seq }) => {
       const next = $.evolve({
-        // One that was added for a project is picked in the form for it.
+        // One that was added for a project is picked in the form for it, and the user stays there.
         ...($.model.creatingProject
-          ? {}
+          ? { addedForProject: cwd }
           : { panes: keepPanes($.model, $.queries.workspace), ...selectPlace(cwd, seq) }),
         collapsedRepositories: (list) => list.filter((item) => item !== cwd),
         error: null,
@@ -1524,12 +1533,15 @@ export const AppNoDeps = AppDef.make({
         error: message,
       }),
     ClickedCreateProject: ($) =>
-      isConnected($.queries.workspace)
-        ? $.evolve({ panes: keepPanes($.model, $.queries.workspace), creatingProject: true, error: null })
-        : $.model,
-    CancelledProjectForm: ($) => $.evolve({ creatingProject: false, projectForm: $.model.projectForm + 1 }),
+      isConnected($.queries.workspace) ? $.evolve({ creatingProject: true, error: null }) : $.model,
+    ClosedProjectForm: ($) => $.evolve({ creatingProject: false }),
     CreatedProject: ($, { folder, seq }) =>
-      $.evolve({ ...selectPlace(folder, seq), projectForm: $.model.projectForm + 1 }),
+      $.evolve({
+        panes: keepPanes($.model, $.queries.workspace),
+        ...selectPlace(folder, seq),
+        creatingProject: false,
+        projectForm: $.model.projectForm + 1,
+      }),
     RenamedProject: ($, { projectId, name }) =>
       name.trim() === ""
         ? $.model
@@ -1829,7 +1841,7 @@ export const AppNoDeps = AppDef.make({
     PickedNotifiedThread: ($, { threadId }) => {
       const changes = showThread($.model, $.queries.workspace, threadId);
       if (changes === null) return $.model;
-      const next = $.evolve(changes);
+      const next = $.evolve({ ...changes, creatingProject: false });
       return next.run(saveOpenTabs(next.model));
     },
     OpenedMentionedThread: ($, { threadId }) => {
@@ -1888,6 +1900,7 @@ export const AppNoDeps = AppDef.make({
       const next = kept.evolve({
         ...selectPlace(path),
         ...showToolIn(kept.model, workspaceResult.value, path, "pullRequest"),
+        creatingProject: false,
       });
       return next.run(saveOpenTabs(next.model));
     },
@@ -2044,7 +2057,7 @@ export const AppNoDeps = AppDef.make({
             .class(
               "relative @container flex h-full pl-(--sidebar-width) overflow-clip bg-bg transition-[padding] duration-(--sidebar-duration) ease-smooth-out",
             )
-            .children(sidebar(h, model), panes(h, model)),
+            .children(sidebar(h, model), projectForm(h, model), panes(h, model)),
       }),
       h.reads.lang,
     ),

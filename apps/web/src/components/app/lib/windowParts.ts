@@ -7,6 +7,8 @@ import {
   type PagePlace,
   PaneAction,
   PaneState,
+  ProjectFormAction,
+  ProjectFormState,
   SidebarAction,
   SidebarState,
   ToolbarButtonsAction,
@@ -217,6 +219,12 @@ export const ShowToolbarButtons = Mount.makeStream(
   "ShowToolbarButtons",
   { args: { state: ToolbarButtonsState } },
   (_: HTMLElement, _args, changes) => showActivePart("ToolbarButtons", changes, ToolbarButtonsAction),
+);
+
+export const ShowProjectForm = Mount.makeStream(
+  "ShowProjectForm",
+  { args: { state: ProjectFormState } },
+  (_: HTMLElement, _args, changes) => showActivePart("ProjectForm", changes, ProjectFormAction),
 );
 
 /** By the id of its tab. What the user does in it comes from `windowActions`, also while another tab is shown. */

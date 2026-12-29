@@ -19,10 +19,12 @@ export const AppModel = Schema.Struct({
   pendingSeq: Schema.NullOr(Schema.Int),
   ...OpenTabs.fields,
   ...Layout.fields,
-  /** The form for a new project is in the place of the panes. */
+  /** The dialog for a new project is open. */
   creatingProject: Schema.Boolean,
-  /** Goes by this number until its project is made, so what is written in it stays while the user looks at others. */
+  /** Its form goes by this number until the project is made, so what is written in it stays once it is closed. */
   projectForm: Schema.Int,
+  /** The folder of the repository that was added last from that form. */
+  addedForProject: Schema.NullOr(Schema.String),
   /** The ids of the projects that are being deleted. */
   deletingProjects: Schema.Array(Schema.String),
   creatingWorktrees: Schema.Array(Schema.String),
@@ -63,6 +65,7 @@ export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = d
   ...layout,
   creatingProject: false,
   projectForm: 0,
+  addedForProject: null,
   deletingProjects: [],
   creatingWorktrees: [],
   removingWorktrees: [],
@@ -112,7 +115,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   KeptWorktree: { path: Schema.String, use: WorktreeUse },
   FailedRemoveWorktree: { path: Schema.String, message: Schema.String },
   ClickedCreateProject: {},
-  CancelledProjectForm: {},
+  ClosedProjectForm: {},
   CreatedProject: { folder: Schema.String, seq: Schema.Int },
   RenamedProject: { projectId: Schema.String, name: Schema.String },
   ClickedPauseProject: { projectId: Schema.String },

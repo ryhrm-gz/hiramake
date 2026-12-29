@@ -106,8 +106,6 @@ public struct SidebarState: Decodable, Equatable, Sendable {
   public let addingRepository: Bool
   public let removingRepository: Bool
   public let confirmingRemoval: Bool
-  /// The page has the form for a new project, and no worktree.
-  public let creatingProject: Bool
 
   /// How wide the user can make the sidebar.
   public static let maxWidth = 320.0
@@ -495,6 +493,9 @@ public enum WindowAction: Equatable, Sendable {
   /// `send`: at once, with what is in the composer.
   case submitComment(id: String, String, send: Bool)
 
+  /// In the dialog for a new project.
+  case projectForm(ProjectFormAction)
+
   /// Without a pick, which closes it too.
   case closeMenu(id: String)
   case pickMenuItem(id: String, String)
@@ -553,6 +554,7 @@ public enum WindowAction: Equatable, Sendable {
     case .closeCommentForm: (.commentForm, action("Closed"))
     case .submitComment(_, let comment, let send):
       (.commentForm, action("Submitted", ["comment": comment, "send": send]))
+    case .projectForm(let action): (.projectForm, action.message)
     case .closeMenu: (.menu, action("Closed"))
     case .pickMenuItem(_, let value): (.menu, action("Picked", ["value": value]))
     }

@@ -305,6 +305,5 @@ const projectCommands = (answer: Answer, { confirm = false }: { readonly confirm
 
 /** All that the user does with a project, and what its panels read. */
 export const projectCommandsLayer = projectCommands(answers.soon);
-export const projectCommandsPendingLayer = projectCommands(answers.never);
 export const projectCommandsFailingLayer = (message: string) =>
   projectCommands(() => Effect.fail(new CommandError({ message })));

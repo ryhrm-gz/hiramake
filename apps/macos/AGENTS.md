@@ -62,6 +62,15 @@ Wherever a model is picked, in the composer and in the settings, it is with `Mod
 - It takes the keyboard as it opens, and gives it back to the window. The keys are `CommentTextView`'s, not shortcuts of the buttons, as the input method comes first while its text is marked.
 - What is written is not lost to a press elsewhere, nor to another app coming to the front: only an empty form closes by a press.
 
+# The dialog for a new project
+
+`ProjectDialog` (`Window/`) shows the form for a new project as a sheet over the window (`ProjectDialogView.swift`), for as long as the page has it (`ProjectFormState`). It has the name and the goal, and below them only what is picked already: the repositories and the lead's model.
+
+- The page keeps what is filled in, also while the dialog is closed, so Esc, 「×」 and a press beside it all close it without a question. Only while the project is made does it stay. The text is the app's own while the dialog is open (`ProjectDraft`), and each change goes to the page.
+- ⌘↵ and Esc are the window's (`DialogWindow`), as they work wherever the keyboard is, and come after the input method while its text is marked. Return in the name goes on to the goal.
+- Why the project could not be made is said in the dialog. What is asked or told meanwhile, as when a repository is added, comes over it (`MainWindow.front`), and the menu's commands for the window can't be used.
+- The goal and a comment are written in the same text box, `GrowingTextBox`, which is as high as its text.
+
 # Usage
 
 In the line below the composer, at its end, is what is used of the 5 hours and the week of the user's plan with the agent that is written to (`Composer/UsageLine.swift`). A press shows every limit and in how long it starts over (`3時間20分後`). That is an `instantPopover`, since the system's own takes half a second to open and to close. An agent that is not installed, not signed in or without limits has nothing there.

@@ -15,7 +15,7 @@ struct SidebarView: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           if let state, !state.projects.isEmpty || !state.repositories.isEmpty {
-            ProjectsHeading(frame: frame, isCreating: state.creatingProject, isConnected: state.connected)
+            ProjectsHeading(frame: frame, isConnected: state.connected)
             VStack(spacing: 1) {
               ForEach(state.projects) {
                 ProjectRow(frame: frame, state: state.row(of: $0), language: preferences.language).equatable()
@@ -46,12 +46,10 @@ struct SidebarView: View {
   }
 }
 
-/// With a button at its end that has the page show the form for another one.
+/// With a button at its end that opens the dialog for another one.
 private struct ProjectsHeading: View {
   @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
-  /// The page shows the form.
-  let isCreating: Bool
   let isConnected: Bool
 
   var body: some View {
@@ -59,7 +57,7 @@ private struct ProjectsHeading: View {
     HStack(spacing: 0) {
       SidebarHeading(title: s.projects)
       Spacer(minLength: 0)
-      SidebarIconButton(label: s.newProject, icon: .plus, size: 18, isOpen: isCreating) {
+      SidebarIconButton(label: s.newProject, icon: .plus, size: 18) {
         frame.perform(.createProject)
       }
       .help(s.newProject)

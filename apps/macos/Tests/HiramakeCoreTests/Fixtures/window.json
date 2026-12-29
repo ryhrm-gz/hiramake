@@ -241,8 +241,7 @@
         "error": "Git リポジトリではありません",
         "addingRepository": false,
         "removingRepository": false,
-        "confirmingRemoval": false,
-        "creatingProject": false
+        "confirmingRemoval": false
       }
     },
     {
@@ -745,6 +744,68 @@
       }
     },
     {
+      "part": "ProjectForm",
+      "id": "",
+      "state": {
+        "name": "設定画面",
+        "goal": "新しい部品だけで書く",
+        "repositories": [
+          {
+            "repositoryId": "r1",
+            "name": "app",
+            "folder": "~/code/app",
+            "picked": true
+          },
+          {
+            "repositoryId": "r2",
+            "name": "docs",
+            "folder": "~/code/docs",
+            "picked": false
+          }
+        ],
+        "provider": "claude",
+        "model": "opus",
+        "agents": [
+          {
+            "provider": "claude",
+            "models": [
+              {
+                "value": "opus",
+                "label": "Opus",
+                "resolved": null
+              }
+            ]
+          },
+          {
+            "provider": "antigravity",
+            "models": [
+              {
+                "value": "",
+                "label": "デフォルト",
+                "resolved": "Gemini"
+              }
+            ]
+          }
+        ],
+        "effort": {
+          "value": "high",
+          "options": [
+            {
+              "value": "low",
+              "label": "Low"
+            },
+            {
+              "value": "high",
+              "label": "High"
+            }
+          ]
+        },
+        "connected": true,
+        "creating": false,
+        "error": "Claude Code が見つかりません"
+      }
+    },
+    {
       "part": "Menu",
       "id": "s1",
       "state": {
@@ -1164,6 +1225,62 @@
         "_tag": "Submitted",
         "comment": "Does it?",
         "send": true
+      }
+    },
+    {
+      "part": "ProjectForm",
+      "id": "",
+      "action": {
+        "_tag": "Edited",
+        "name": "設定",
+        "goal": ""
+      }
+    },
+    {
+      "part": "ProjectForm",
+      "id": "",
+      "action": {
+        "_tag": "ToggledRepository",
+        "repositoryId": "r2",
+        "picked": true
+      }
+    },
+    {
+      "part": "ProjectForm",
+      "id": "",
+      "action": {
+        "_tag": "ClickedAddRepository"
+      }
+    },
+    {
+      "part": "ProjectForm",
+      "id": "",
+      "action": {
+        "_tag": "PickedModel",
+        "provider": "antigravity",
+        "value": "gemini"
+      }
+    },
+    {
+      "part": "ProjectForm",
+      "id": "",
+      "action": {
+        "_tag": "PickedEffort",
+        "value": "high"
+      }
+    },
+    {
+      "part": "ProjectForm",
+      "id": "",
+      "action": {
+        "_tag": "Submitted"
+      }
+    },
+    {
+      "part": "ProjectForm",
+      "id": "",
+      "action": {
+        "_tag": "Closed"
       }
     },
     {

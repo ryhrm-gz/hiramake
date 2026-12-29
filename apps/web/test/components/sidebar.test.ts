@@ -52,7 +52,6 @@ test("Sidebar has the app show the repositories, and passes on what the user doe
     addingRepository: false,
     removingRepository: false,
     confirmingRemoval: false,
-    creatingProject: false,
   };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(SidebarNoDeps, state);

@@ -3,7 +3,7 @@ import { type Language } from "@hiramake/i18n";
 import type { ModelChoice, ProviderKind } from "@hiramake/protocol";
 import { t } from "../../services/AppLanguage";
 import { selectMenu } from "../kit/SelectMenu";
-import { effortOptions, modelOptions, type Models, withEffort, withModel } from "./lib/modelChoice";
+import { effortOptions, modelOptions, type Models, withEffort, withOption } from "./lib/modelChoice";
 
 /**
  * Picks a model and, if it has levels, how hard it thinks.
@@ -48,7 +48,7 @@ export const ModelFields = <M>(
       label,
       ...modelOptions(models, choice, { providers, withDefaults, language }),
       disabled,
-      onPick: (value) => onPick(withModel(models, choice, value)),
+      onPick: (value) => onPick(withOption(models, choice, value)),
     }),
     effort !== null &&
       selectMenu(h, {

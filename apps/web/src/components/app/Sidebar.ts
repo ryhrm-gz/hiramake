@@ -163,7 +163,6 @@ export function buildSidebarState(options: {
     addingRepository: options.addingRepository,
     removingRepository: options.removingRepository,
     confirmingRemoval: options.confirmingRemoval,
-    creatingProject: model.creatingProject,
   };
 }
 
