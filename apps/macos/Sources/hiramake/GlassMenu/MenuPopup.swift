@@ -9,6 +9,7 @@ final class MenuPopup {
   /// What a menu is laid out by, on the screen with y going down.
   struct Place {
     let button: CGRect
+    /// Of the button, or the one that this is a dialog of.
     let window: CGRect
     let screen: CGRect
     /// Only for a menu that opens at the pointer.
@@ -25,7 +26,7 @@ final class MenuPopup {
   @ObservationIgnored weak var anchor: NSView?
   @ObservationIgnored private var panel: MenuPanel?
   /// Where the button was as it opened, and the pointer when last looked at.
-  @ObservationIgnored private var openedAt: NSPoint?
+  @ObservationIgnored private var openedAt: [NSPoint] = []
   @ObservationIgnored private var pointer: NSPoint?
   /// Tells of the clicks that leave the panel the keyboard.
   @ObservationIgnored private var clicks: Any?
@@ -54,8 +55,8 @@ final class MenuPopup {
   private var place: Place? {
     guard let anchor, let window = anchor.window, let screen = window.screen else { return nil }
     return Place(
-      button: window.convertToScreen(anchor.convert(anchor.bounds, to: nil)).flipped, window: window.frame.flipped,
-      screen: screen.visibleFrame.flipped)
+      button: window.convertToScreen(anchor.convert(anchor.bounds, to: nil)).flipped,
+      window: (window.sheetParent ?? window).frame.flipped, screen: screen.visibleFrame.flipped)
   }
 
   /// `area` is what the cards can take. `onKey` answers whether the key is taken. `onPointer` gets the pointer's place
@@ -73,7 +74,7 @@ final class MenuPopup {
     place(area)
     window.addChildWindow(panel, ordered: .above)
     panel.makeKey()
-    openedAt = corner
+    openedAt = corners
     pointer = nil
     panel.followFrames()
     clicks = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .otherMouseDown]) { [weak self] event in
@@ -82,9 +83,10 @@ final class MenuPopup {
     }
   }
 
-  /// Of the button in its window. It keeps this one as another label makes it wider or narrower.
-  private var corner: NSPoint? {
-    anchor.map { $0.convert($0.bounds, to: nil) }.map { NSPoint(x: $0.maxX, y: $0.minY) }
+  /// The lower ones of the button in its window. It keeps one of them as another label makes it wider or narrower.
+  private var corners: [NSPoint] {
+    guard let place = anchor.map({ $0.convert($0.bounds, to: nil) }) else { return [] }
+    return [NSPoint(x: place.minX, y: place.minY), NSPoint(x: place.maxX, y: place.minY)]
   }
 
   func place(_ area: CGRect) {
@@ -111,7 +113,7 @@ final class MenuPopup {
   private func followPointer(_ onPointer: (CGPoint, Bool) -> Void) {
     // The button has moved away from under the menu, as when the settings are scrolled. Glass only grows a little under a
     // press.
-    guard let corner, let openedAt, hypot(corner.x - openedAt.x, corner.y - openedAt.y) < 6 else { return close() }
+    guard zip(corners, openedAt).contains(where: { hypot($0.x - $1.x, $0.y - $1.y) < 6 }) else { return close() }
     let location = NSEvent.mouseLocation
     let hasMoved = location != pointer
     pointer = location

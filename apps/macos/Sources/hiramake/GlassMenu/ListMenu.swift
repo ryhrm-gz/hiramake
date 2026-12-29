@@ -2,8 +2,8 @@ import AppKit
 import HiramakeCore
 import SwiftUI
 
-/// An open menu of a single list, which stays until something is picked or another place is clicked. It looks as the
-/// menu of a model does.
+/// An open menu of a single list, which stays until something is picked or another place is clicked, or for longer where
+/// several can be picked (`Item.keepsOpen`). It looks as the menu of a model does.
 @MainActor
 @Observable
 final class ListMenu {
@@ -15,6 +15,8 @@ final class ListMenu {
     var thread: FoundThread?
     var isEnabled = true
     var isPicked = false
+    /// The menu stays for more to be picked, as one of several can be.
+    var keepsOpen = false
 
     fileprivate var height: CGFloat { thread == nil ? ModelMenuLayout.rowHeight : ListMenuLayout.threadRowHeight }
   }
@@ -76,6 +78,7 @@ final class ListMenu {
 
   fileprivate func pick(_ index: Int) {
     guard popup.isOpen, canPick(index) else { return }
+    if items[index].keepsOpen { return onPick(index) }
     let onDismiss = onDismiss
     self.onDismiss = {}
     popup.close()
@@ -187,10 +190,10 @@ private struct ListMenuGroup: View {
             ThreadLabel(thread: thread)
           } else {
             if let icon = item.icon { icon.image(size: 16).padding(.trailing, 2) }
-            Text(item.label).truncationMode(.middle)
+            Text(item.label).truncationMode(.middle).layoutPriority(1)
             Spacer(minLength: 8)
           }
-          if let note = item.note { Text(note).font(.system(size: 12)).foregroundStyle(Flexoki.tx2).fixedSize() }
+          if let note = item.note { Text(note).font(.system(size: 12)).foregroundStyle(Flexoki.tx2).truncationMode(.head) }
           if item.isPicked { PageIcon.check.image(size: 14) }
         }
       }
