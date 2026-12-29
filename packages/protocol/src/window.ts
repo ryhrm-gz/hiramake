@@ -69,22 +69,22 @@ export const SidebarRepositoryItem = Schema.Struct({
 });
 export type SidebarRepositoryItem = typeof SidebarRepositoryItem.Type;
 
-/** A project, whose row opens the thread of its lead, with the worktrees of its other threads. */
+/** A project, whose row opens the thread of its lead. The worktrees of its other threads are with their repositories. */
 export const SidebarProjectItem = Schema.Struct({
   projectId: Schema.String,
   /** The folder of its lead, by which it is picked as a worktree is by its own. */
   path: Schema.String,
   name: Schema.String,
-  collapsed: Schema.Boolean,
   /** The user has it paused, or it is for the plan's usage. */
   paused: Schema.Boolean,
   deleting: Schema.Boolean,
-  /** These are of the lead, and of all the threads while they are folded away. */
+  /** The threads at work, the lead among them. */
   runningCount: Schema.Int,
+  /** What the lead asks for, and the threads that wait for the user. */
   approvalCount: Schema.Int,
+  /** These are of the lead alone. */
   unreadCount: Schema.Int,
   failedCount: Schema.Int,
-  worktrees: Schema.Array(SidebarWorktreeItem),
 });
 export type SidebarProjectItem = typeof SidebarProjectItem.Type;
 
@@ -115,7 +115,6 @@ export const SidebarAction = UiSchema.TaggedEnum({
   ClickedRemoveRepository: { cwd: Schema.String },
   PickedRepositoryIcon: { cwd: Schema.String, icon: RepositoryIcon },
   ClickedCreateProject: {},
-  ToggledProject: { projectId: Schema.String, open: Schema.Boolean },
   RenamedProject: { projectId: Schema.String, name: Schema.String },
   ClickedPauseProject: { projectId: Schema.String },
   ClickedResumeProject: { projectId: Schema.String },

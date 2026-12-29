@@ -116,16 +116,12 @@ private func other(than value: Any?) throws -> Any {
 }
 
 @MainActor
-@Test func aProjectsRowChangesWithAllButItsWorktrees() throws {
+@Test func onlyTheProjectsOwnRowChangesWithIt() throws {
   let sidebar = try Sidebar()
-  for key in sidebar.project.keys where key != "worktrees" {
+  for key in sidebar.project.keys {
     let state = sidebar.with(project: [key: try other(than: sidebar.project[key])])
     #expect(try sidebar.changed(state: state) == Changed(projects: [0]), "\(key)")
   }
-  // But for whether there are any to fold away.
-  let worktrees = sidebar.project["worktrees"] as! [Fields]
-  #expect(try sidebar.changed(state: sidebar.with(project: ["worktrees": [worktrees[0]]])) == Changed())
-  #expect(try sidebar.changed(state: sidebar.with(project: ["worktrees": []])) == Changed(projects: [0]))
 }
 
 @MainActor
@@ -194,7 +190,7 @@ private func other(than value: Any?) throws -> Any {
     return shown.row(of: shown.projects[0])
   }
   let plain = try row()
-  #expect(!plain.isActive && plain.hasWorktrees && plain.canChange && plain.canDelete)
+  #expect(!plain.isActive && plain.canChange && plain.canDelete)
   #expect(try row(["activePath": sidebar.project["path"]!]).isActive)
   #expect(try row(["confirmingRemoval": true]).canChange && !row(["confirmingRemoval": true]).canDelete)
   for locked in [try row(["connected": false]), try row(project: ["deleting": true])] {

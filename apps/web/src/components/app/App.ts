@@ -573,7 +573,6 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       ClickedRemoveRepository: ({ cwd }) => AppMessage.ClickedRemoveRepository({ cwd }),
       PickedRepositoryIcon: ({ cwd, icon }) => AppMessage.PickedRepositoryIcon({ cwd, icon }),
       ClickedCreateProject: () => AppMessage.ClickedCreateProject(),
-      ToggledProject: ({ projectId, open }) => AppMessage.ToggledProject({ projectId, open }),
       RenamedProject: ({ projectId, name }) => AppMessage.RenamedProject({ projectId, name }),
       ClickedPauseProject: ({ projectId }) => AppMessage.ClickedPauseProject({ projectId }),
       ClickedResumeProject: ({ projectId }) => AppMessage.ClickedResumeProject({ projectId }),
@@ -1531,15 +1530,6 @@ export const AppNoDeps = AppDef.make({
     CancelledProjectForm: ($) => $.evolve({ creatingProject: false, projectForm: $.model.projectForm + 1 }),
     CreatedProject: ($, { folder, seq }) =>
       $.evolve({ ...selectPlace(folder, seq), projectForm: $.model.projectForm + 1 }),
-    ToggledProject: ($, { projectId, open }) => {
-      const next = $.evolve({
-        collapsedProjects: (list) => {
-          const others = list.filter((item) => item !== projectId);
-          return open ? others : [...others, projectId];
-        },
-      });
-      return next.run(saveLayout(next.model));
-    },
     RenamedProject: ($, { projectId, name }) =>
       name.trim() === ""
         ? $.model
@@ -1577,11 +1567,10 @@ export const AppNoDeps = AppDef.make({
     SucceededDeleteProject: ($, { projectId, folder }) => {
       const next = $.evolve({
         deletingProjects: (list) => list.filter((item) => item !== projectId),
-        collapsedProjects: (list) => list.filter((item) => item !== projectId),
         panes: (panes) => withoutPath(panes, folder),
         ...($.model.selectedPath === folder ? selectPlace(null) : {}),
       });
-      return next.run(saveOpenTabs(next.model), saveLayout(next.model));
+      return next.run(saveOpenTabs(next.model));
     },
     FailedDeleteProject: ($, { projectId, message }) =>
       $.evolve({ deletingProjects: (list) => list.filter((item) => item !== projectId), error: message }),

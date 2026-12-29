@@ -3460,13 +3460,6 @@ public struct Strings: Sendable {
       }
     }
 
-    public func hideProjectThreads(name: String) -> String {
-      switch _language {
-      case .en: "Hide threads in \(name)"
-      case .ja: "「\(name)」のスレッドを隠す"
-      }
-    }
-
     public var mainWorktree: String {
       switch _language {
       case .en: "Main Worktree"
@@ -3716,13 +3709,6 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Setup failed"
       case .ja: "セットアップ失敗"
-      }
-    }
-
-    public func showProjectThreads(name: String) -> String {
-      switch _language {
-      case .en: "Show threads in \(name)"
-      case .ja: "「\(name)」のスレッドを表示"
       }
     }
 

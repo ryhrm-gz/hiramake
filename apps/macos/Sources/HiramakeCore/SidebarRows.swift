@@ -11,10 +11,7 @@ public struct RepositoryRowState: Equatable, Sendable {
 }
 
 public struct ProjectRowState: Equatable, Sendable {
-  /// Without the worktrees of its threads, which have rows of their own.
   public let project: SidebarState.Project
-  /// There are any to fold away.
-  public let hasWorktrees: Bool
   public let isActive: Bool
   /// Its name, and whether it is paused.
   public let canChange: Bool
@@ -70,11 +67,9 @@ extension SidebarState.Worktree {
 
 extension SidebarState {
   public func row(of project: Project) -> ProjectRowState {
-    var alone = project
-    alone.worktrees = []
     let canChange = connected && !project.deleting
     return ProjectRowState(
-      project: alone, hasWorktrees: !project.worktrees.isEmpty, isActive: activePath == project.path, canChange: canChange,
+      project: project, isActive: activePath == project.path, canChange: canChange,
       canDelete: canChange && !confirmingRemoval)
   }
 

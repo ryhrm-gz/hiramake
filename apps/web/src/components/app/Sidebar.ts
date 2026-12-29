@@ -9,7 +9,6 @@ import {
   type ProjectState,
   projectThreadStatus,
   type ProjectThreadStatus,
-  projectWorktrees,
   repositoryName,
   type ThreadState,
   type WorkspaceState,
@@ -33,7 +32,6 @@ import {
   usageStopIn,
   type WorktreeEntry,
   worktreeLabel,
-  worktreeOf,
   worktreesForRepository,
 } from "../../state/WorkspaceState";
 import { type AppModel } from "./lib/AppModel";
@@ -81,52 +79,60 @@ const worktreeItem = (
   };
 };
 
-const repositoryItems = (context: SidebarContext): ReadonlyArray<SidebarRepositoryItem> => {
-  const { model, workspace, watchedThreads } = context;
-  const inProjects = projectWorktrees(workspace);
-  const isOwn = ({ worktreeId }: { readonly worktreeId: string | null }) =>
-    worktreeId === null || !inProjects.has(worktreeId);
-  return orderedRepositories(workspace).map((repository, _index, ordered) => ({
-    cwd: repository.cwd,
-    name: repositoryName(repository),
-    disambiguator: repositoryDisambiguator(repository, ordered),
-    icon: repository.icon,
-    collapsed: model.collapsedRepositories.includes(repository.cwd),
-    creating: model.creatingWorktrees.includes(repository.cwd),
-    ...threadCounts(threadsForRepository(workspace, repository).filter(isOwn), watchedThreads),
-    worktrees: worktreesForRepository(workspace, repository)
-      .filter(isOwn)
-      .map((entry) => worktreeItem(context, entry, null)),
-  }));
+/** How each worktree that works for a project stands in it, by the worktree's id. */
+const projectStatuses = (workspace: WorkspaceState): ReadonlyMap<string, ProjectThreadStatus> => {
+  const statuses = new Map<string, ProjectThreadStatus>();
+  for (const project of workspace.projects.values()) {
+    for (const item of project.threads) {
+      const worktreeId = item.threadId === null ? null : workspace.threads.get(item.threadId)?.worktreeId;
+      const status = projectThreadStatus(workspace, project, item);
+      if (worktreeId != null && status !== null) statuses.set(worktreeId, status);
+    }
+  }
+  return statuses;
 };
 
-/** The project's row, with the worktrees of its threads below it, the newest first. */
+const repositoryItems = (context: SidebarContext): ReadonlyArray<SidebarRepositoryItem> => {
+  const { model, workspace, watchedThreads } = context;
+  const statuses = projectStatuses(workspace);
+  const statusOf = ({ worktreeId }: { readonly worktreeId: string | null }) =>
+    worktreeId === null ? null : (statuses.get(worktreeId) ?? null);
+  return orderedRepositories(workspace).map((repository, _index, ordered) => {
+    const threads = threadsForRepository(workspace, repository);
+    // As in the rows of the worktrees, nothing is unread in those of a project.
+    const own = threads.filter((thread) => statusOf(thread) === null);
+    return {
+      cwd: repository.cwd,
+      name: repositoryName(repository),
+      disambiguator: repositoryDisambiguator(repository, ordered),
+      icon: repository.icon,
+      collapsed: model.collapsedRepositories.includes(repository.cwd),
+      creating: model.creatingWorktrees.includes(repository.cwd),
+      ...threadCounts(threads, watchedThreads),
+      unreadCount: unreadThreadCount(own, watchedThreads),
+      failedCount: failedThreadCount(own, watchedThreads),
+      worktrees: worktreesForRepository(workspace, repository).map((entry) =>
+        worktreeItem(context, entry, statusOf(entry)),
+      ),
+    };
+  });
+};
+
+/** The project's row, which tells of its lead and of all its threads. */
 const projectItem = (context: SidebarContext, project: ProjectState): SidebarProjectItem => {
   const { model, workspace, watchedThreads } = context;
-  const collapsed = model.collapsedProjects.includes(project.projectId);
-  const members = project.threads.toReversed().map((item) => {
-    const thread = item.threadId === null ? undefined : workspace.threads.get(item.threadId);
-    const entry = thread === undefined ? undefined : worktreeOf(workspace, thread);
-    return { status: projectThreadStatus(workspace, project, item), thread, entry };
-  });
-  const worktrees = members.flatMap(({ status, entry }) =>
-    entry === undefined || entry.worktreeId === null ? [] : [worktreeItem(context, entry, status)],
-  );
+  const statuses = project.threads.map((item) => projectThreadStatus(workspace, project, item));
   const lead = workspace.threads.get(project.leadId);
   const counts = threadCounts(lead === undefined ? [] : [lead], watchedThreads);
-  // One that could not be started has no row of its own, so the project's always counts it.
-  const hidden = members.filter(({ entry }) => collapsed || entry === undefined);
   return {
     projectId: project.projectId,
     path: project.folder,
     name: project.name,
-    collapsed,
     paused: project.paused !== null,
     deleting: model.deletingProjects.includes(project.projectId),
     ...counts,
-    runningCount: counts.runningCount + hidden.filter(({ status }) => status === "working").length,
-    approvalCount: counts.approvalCount + hidden.filter(({ status }) => status === "needsYou").length,
-    worktrees,
+    runningCount: counts.runningCount + statuses.filter((status) => status === "working").length,
+    approvalCount: counts.approvalCount + statuses.filter((status) => status === "needsYou").length,
   };
 };
 
@@ -164,8 +170,8 @@ export function buildSidebarState(options: {
 const SidebarMessage = UiSchema.TaggedEnum({ Acted: { action: SidebarAction } });
 
 /**
- * The window's sidebar with the projects, the repositories and the worktrees of both, which the app draws (`SidebarView.swift`). What git says
- * of each worktree goes there on its own, and so does what runs in it.
+ * The window's sidebar with the projects, the repositories and their worktrees, which the app draws
+ * (`SidebarView.swift`). What git says of each worktree goes there on its own, and so does what runs in it.
  *
  * ```
  * div (shows nothing)  ShowSidebar
@@ -187,7 +193,7 @@ export const SidebarNoDeps = Html.component({
       .class("hidden")
       .onMount(ShowSidebar({ state: h.props }).pipe(Mount.map((action) => SidebarMessage.Acted({ action }))))
       .children(
-        [...h.props.projects, ...h.props.repositories].flatMap(({ worktrees }) =>
+        h.props.repositories.flatMap(({ worktrees }) =>
           worktrees.flatMap(({ path }) => {
             const props = { path, connected: h.props.connected };
             return [WorktreeGitNoDeps(h, { key: path, props }), WorktreeRunsNoDeps(h, { key: path, props })];

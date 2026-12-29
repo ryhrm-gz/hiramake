@@ -38,7 +38,7 @@ const projectApp = Effect.map(app, (s) =>
   s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: PROJECT_FOLDER })),
 );
 
-test("App tells the sidebar the projects with their threads, which are not with the repositories then", () => {
+test("App tells the sidebar how each project is, and lists the worktrees of its threads with their repositories", () => {
   Effect.gen(function* () {
     const s = yield* app;
     const { projects, repositories } = childProps(s, SidebarNoDeps);
@@ -47,13 +47,16 @@ test("App tells the sidebar the projects with their threads, which are not with 
         projectId: "p1",
         path: PROJECT_FOLDER,
         name: project.name,
-        collapsed: false,
         paused: false,
         deleting: false,
-        approvalCount: 0,
+        // What its threads are at counts with the lead
+        runningCount: 2,
+        approvalCount: 1,
       },
     ]);
-    expect(projects[0]!.worktrees.map(({ path, projectStatus }) => [path, projectStatus])).toEqual([
+    const listed = repositories.flatMap(({ worktrees }) => worktrees);
+    const ofProject = listed.filter(({ projectStatus }) => projectStatus !== null);
+    expect(ofProject.map(({ path, projectStatus }) => [path, projectStatus])).toEqual([
       ["/wt/t-notify", "working"],
       ["/wt/t-agents", "working"],
       ["/wt/t-keys", "needsYou"],
@@ -61,19 +64,8 @@ test("App tells the sidebar the projects with their threads, which are not with 
       ["/wt/t-base", "completed"],
       ["/wt/t-inventory", "completed"],
     ]);
-    const listed = repositories.flatMap(({ worktrees }) => worktrees);
-    expect(listed.every(({ path, projectStatus }) => !path.startsWith("/wt/t-") && projectStatus === null)).toBe(true);
-
-    // Folded in, the project's own row counts what its threads are at
-    s.childEmit(SidebarNoDeps, SidebarAction.ToggledProject({ projectId: "p1", open: false })).resolve(
-      SaveLayout,
-      Component.noop,
-    );
-    expect(childProps(s, SidebarNoDeps).projects[0]).toMatchObject({
-      collapsed: true,
-      runningCount: 2,
-      approvalCount: 1,
-    });
+    // Beside the user's own
+    expect(listed.length).toBeGreaterThan(ofProject.length);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -210,8 +202,7 @@ test("App deletes a project once the user agrees, and its worktrees are with the
     const threads = new Map([...workspace.threads].filter(([threadId]) => threadId !== "lead"));
     s.loaded("workspace", { ...workspace, projects: new Map(), threads })
       .resolve(DeleteProject, Component.noop)
-      .resolve(SaveOpenTabs, Component.noop)
-      .resolve(SaveLayout, Component.noop);
+      .resolve(SaveOpenTabs, Component.noop);
     const sidebar = childProps(s, SidebarNoDeps);
     expect(sidebar.projects).toEqual([]);
     expect(sidebar.activePath).not.toBe(PROJECT_FOLDER);
@@ -227,4 +218,3 @@ test("App has the sidebar offer no project while there is no repository to make 
     expect(childProps(s, SidebarNoDeps)).toMatchObject({ projects: [], repositories: [], creatingProject: false });
   }).pipe(Effect.scoped, Effect.runSync);
 });
-

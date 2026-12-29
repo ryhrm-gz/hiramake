@@ -449,8 +449,6 @@
   "sidebar.projectPaused": "Paused",
   "sidebar.needsYouCount": "Needs you {count}",
   "sidebar.deleteProject": "Delete Project…",
-  "sidebar.showProjectThreads": "Show threads in {name}",
-  "sidebar.hideProjectThreads": "Hide threads in {name}",
   "sidebar.settings": "Settings",
   "sidebar.resources": "Resources",
   "sidebar.addRepository": "Add Repository",

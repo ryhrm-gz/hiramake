@@ -10,10 +10,114 @@
             "projectId": "p1",
             "path": "/data/projects/p1",
             "name": "ログインの改善",
-            "collapsed": false,
             "paused": false,
             "deleting": false,
+            "runningCount": 2,
+            "approvalCount": 1,
+            "unreadCount": 0,
+            "failedCount": 0
+          },
+          {
+            "projectId": "p2",
+            "path": "/data/projects/p2",
+            "name": "Docs",
+            "paused": true,
+            "deleting": false,
+            "runningCount": 2,
+            "approvalCount": 1,
+            "unreadCount": 1,
+            "failedCount": 0
+          }
+        ],
+        "repositories": [
+          {
+            "cwd": "/code/app",
+            "name": "app",
+            "disambiguator": "code",
+            "icon": "🚀",
+            "collapsed": false,
+            "creating": false,
             "runningCount": 1,
+            "approvalCount": 1,
+            "unreadCount": 1,
+            "failedCount": 0,
+            "worktrees": [
+              {
+                "path": "/code/app",
+                "label": "main",
+                "unnamed": false,
+                "naming": false,
+                "isRoot": true,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "unreadCount": 1,
+                "failedCount": 0,
+                "stopped": null,
+                "hasSetup": false,
+                "setupStatus": null,
+                "deleting": false,
+                "projectStatus": null
+              },
+              {
+                "path": "/wt/one",
+                "label": "新しい Worktree",
+                "unnamed": true,
+                "naming": true,
+                "isRoot": false,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "unreadCount": 0,
+                "failedCount": 0,
+                "stopped": null,
+                "hasSetup": true,
+                "setupStatus": "running",
+                "deleting": false,
+                "projectStatus": null
+              },
+              {
+                "path": "/wt/two",
+                "label": "feat/two",
+                "unnamed": false,
+                "naming": false,
+                "isRoot": false,
+                "runningCount": 1,
+                "approvalCount": 1,
+                "unreadCount": 0,
+                "failedCount": 0,
+                "stopped": {
+                  "resumesAt": "2026-08-01T06:00:00.000Z"
+                },
+                "hasSetup": true,
+                "setupStatus": "completed",
+                "deleting": false,
+                "projectStatus": null
+              },
+              {
+                "path": "/wt/three",
+                "label": "feat/three",
+                "unnamed": false,
+                "naming": false,
+                "isRoot": false,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "unreadCount": 0,
+                "failedCount": 0,
+                "stopped": null,
+                "hasSetup": true,
+                "setupStatus": "failed",
+                "deleting": true,
+                "projectStatus": null
+              }
+            ]
+          },
+          {
+            "cwd": "/other/app",
+            "name": "app",
+            "disambiguator": null,
+            "icon": null,
+            "collapsed": true,
+            "creating": true,
+            "runningCount": 3,
             "approvalCount": 0,
             "unreadCount": 0,
             "failedCount": 0,
@@ -113,21 +217,7 @@
                 "setupStatus": null,
                 "deleting": false,
                 "projectStatus": "completed"
-              }
-            ]
-          },
-          {
-            "projectId": "p2",
-            "path": "/data/projects/p2",
-            "name": "Docs",
-            "collapsed": true,
-            "paused": true,
-            "deleting": false,
-            "runningCount": 2,
-            "approvalCount": 1,
-            "unreadCount": 1,
-            "failedCount": 0,
-            "worktrees": [
+              },
               {
                 "path": "/wt/docs",
                 "label": "docs/guide",
@@ -145,101 +235,6 @@
                 "projectStatus": "working"
               }
             ]
-          }
-        ],
-        "repositories": [
-          {
-            "cwd": "/code/app",
-            "name": "app",
-            "disambiguator": "code",
-            "icon": "🚀",
-            "collapsed": false,
-            "creating": false,
-            "runningCount": 1,
-            "approvalCount": 1,
-            "unreadCount": 1,
-            "failedCount": 0,
-            "worktrees": [
-              {
-                "path": "/code/app",
-                "label": "main",
-                "unnamed": false,
-                "naming": false,
-                "isRoot": true,
-                "runningCount": 0,
-                "approvalCount": 0,
-                "unreadCount": 1,
-                "failedCount": 0,
-                "stopped": null,
-                "hasSetup": false,
-                "setupStatus": null,
-                "deleting": false,
-                "projectStatus": null
-              },
-              {
-                "path": "/wt/one",
-                "label": "新しい Worktree",
-                "unnamed": true,
-                "naming": true,
-                "isRoot": false,
-                "runningCount": 0,
-                "approvalCount": 0,
-                "unreadCount": 0,
-                "failedCount": 0,
-                "stopped": null,
-                "hasSetup": true,
-                "setupStatus": "running",
-                "deleting": false,
-                "projectStatus": null
-              },
-              {
-                "path": "/wt/two",
-                "label": "feat/two",
-                "unnamed": false,
-                "naming": false,
-                "isRoot": false,
-                "runningCount": 1,
-                "approvalCount": 1,
-                "unreadCount": 0,
-                "failedCount": 0,
-                "stopped": {
-                  "resumesAt": "2026-08-01T06:00:00.000Z"
-                },
-                "hasSetup": true,
-                "setupStatus": "completed",
-                "deleting": false,
-                "projectStatus": null
-              },
-              {
-                "path": "/wt/three",
-                "label": "feat/three",
-                "unnamed": false,
-                "naming": false,
-                "isRoot": false,
-                "runningCount": 0,
-                "approvalCount": 0,
-                "unreadCount": 0,
-                "failedCount": 0,
-                "stopped": null,
-                "hasSetup": true,
-                "setupStatus": "failed",
-                "deleting": true,
-                "projectStatus": null
-              }
-            ]
-          },
-          {
-            "cwd": "/other/app",
-            "name": "app",
-            "disambiguator": null,
-            "icon": null,
-            "collapsed": true,
-            "creating": true,
-            "runningCount": 0,
-            "approvalCount": 0,
-            "unreadCount": 0,
-            "failedCount": 0,
-            "worktrees": []
           }
         ],
         "activePath": "/code/app",
@@ -883,15 +878,6 @@
       "id": "",
       "action": {
         "_tag": "ClickedCreateProject"
-      }
-    },
-    {
-      "part": "Sidebar",
-      "id": "",
-      "action": {
-        "_tag": "ToggledProject",
-        "projectId": "p1",
-        "open": false
       }
     },
     {

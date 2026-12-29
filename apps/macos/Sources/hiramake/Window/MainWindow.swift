@@ -127,8 +127,8 @@ final class MainWindow: NSObject {
     }
     // A turn that ends has used some of the plan.
     Task { [weak self, usage, frame] in
-      var before = frame.sidebar?.runningCount
-      for await running in Observations({ frame.sidebar?.runningCount }) {
+      var before = frame.sidebar?.runningCounts
+      for await running in Observations({ frame.sidebar?.runningCounts }) {
         guard let self else { return }
         defer { before = running }
         if running != before, isInFront { usage.refresh() }

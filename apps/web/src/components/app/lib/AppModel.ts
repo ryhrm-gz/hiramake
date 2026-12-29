@@ -114,7 +114,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedCreateProject: {},
   CancelledProjectForm: {},
   CreatedProject: { folder: Schema.String, seq: Schema.Int },
-  ToggledProject: { projectId: Schema.String, open: Schema.Boolean },
   RenamedProject: { projectId: Schema.String, name: Schema.String },
   ClickedPauseProject: { projectId: Schema.String },
   ClickedResumeProject: { projectId: Schema.String },

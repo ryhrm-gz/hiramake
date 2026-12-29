@@ -26,7 +26,6 @@ private let actions: [WindowAction] = [
   .removeRepository(cwd: "/code/app"),
   .pickRepositoryIcon(cwd: "/code/app", icon: nil),
   .createProject,
-  .toggleProject(projectId: "p1", open: false),
   .renameProject(projectId: "p1", name: "Login"),
   .pauseProject(projectId: "p1"),
   .resumeProject(projectId: "p1"),
@@ -96,7 +95,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
   // A repository's own worktree has its path.
   #expect(sidebar.repositories[0].id != sidebar.repositories[0].worktrees[0].id)
   #expect(sidebar.projects.map(\.name) == ["ログインの改善", "Docs"] && sidebar.projects.map(\.paused) == [false, true])
-  #expect(sidebar.projects[0].worktrees.map(\.projectStatus) == ProjectThreadStatus.allCases)
+  #expect(sidebar.repositories[1].worktrees.prefix(6).map(\.projectStatus) == ProjectThreadStatus.allCases)
   #expect(sidebar.repositories[0].worktrees.allSatisfy { $0.projectStatus == nil } && !sidebar.creatingProject)
   #expect(frame.git["/wt/two"]?.changedFiles == 3)
   #expect(frame.git["/wt/two"]?.pullRequest?.checksFailed == true)
@@ -371,7 +370,7 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
   for action in actions { frame.perform(action) }
   #expect(sent == told)
   #expect(frame.sidebar?.repositories[0].collapsed == true)
-  #expect(frame.sidebar?.projects[0].collapsed == true && frame.sidebar?.projects[0].name == "Login")
+  #expect(frame.sidebar?.projects[0].name == "Login")
   #expect(frame.sidebar?.activePath == "/wt/two")
   let pane = try #require(frame.pane("pane-0")?.state)
   #expect(pane.activeKey == "t2")
@@ -487,13 +486,10 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
 }
 
 @MainActor
-@Test func theRunningThreadsOfAProjectCountOnce() throws {
+@Test func theThreadsAtWorkAreCountedByProjectAndWorktree() throws {
   let frame = try frameWithEveryPart()
-  // The lead of the first project and one of its threads, the two folded away in the second, and one of the user's own.
-  #expect(frame.sidebar?.runningCount == 5)
-  // Until the page tells the count of the folded one, its threads are not in it.
-  frame.perform(.toggleProject(projectId: "p1", open: false))
-  #expect(frame.sidebar?.runningCount == 4)
+  #expect(
+    frame.sidebar?.runningCounts == ["project:p1": 2, "project:p2": 2, "/wt/two": 1, "/wt/working": 1, "/wt/docs": 2])
 }
 
 @MainActor

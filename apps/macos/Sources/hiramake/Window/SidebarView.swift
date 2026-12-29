@@ -1,8 +1,8 @@
 import HiramakeCore
 import SwiftUI
 
-/// The projects, the repositories and the worktrees of both, of which the page shows the picked one. It looks as the page does, in the colors
-/// and sizes of its theme, and not as the system's own lists.
+/// The projects, the repositories and their worktrees, of which the page shows the picked one. It looks as the page does,
+/// in the colors and sizes of its theme, and not as the system's own lists.
 struct SidebarView: View {
   let frame: WindowFrame
   let onOpenSettings: () -> Void
@@ -16,8 +16,10 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 0) {
           if let state, !state.projects.isEmpty || !state.repositories.isEmpty {
             ProjectsHeading(frame: frame, isCreating: state.creatingProject, isConnected: state.connected)
-            VStack(spacing: 12) {
-              ForEach(state.projects) { ProjectGroup(frame: frame, state: state, project: $0) }
+            VStack(spacing: 1) {
+              ForEach(state.projects) {
+                ProjectRow(frame: frame, state: state.row(of: $0), language: preferences.language).equatable()
+              }
             }
             .padding(.bottom, 12)
           }
@@ -147,49 +149,21 @@ private struct NoRepositories: View {
   }
 }
 
-private struct ProjectGroup: View {
-  @Environment(Preferences.self) private var preferences
-  let frame: WindowFrame
-  let state: SidebarState
-  let project: SidebarState.Project
-
-  var body: some View {
-    WorktreeGroup(frame: frame, state: state, worktrees: project.worktrees, isCollapsed: project.collapsed) {
-      ProjectRow(frame: frame, state: state.row(of: project), language: preferences.language).equatable()
-    }
-  }
-}
-
+/// The row of a repository, and under it, unless it is collapsed, those of its worktrees.
 private struct RepositoryGroup: View {
   @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
   let state: SidebarState
   let repository: SidebarState.Repository
-
-  var body: some View {
-    WorktreeGroup(frame: frame, state: state, worktrees: repository.worktrees, isCollapsed: repository.collapsed) {
-      RepositoryRow(frame: frame, state: state.row(of: repository), language: preferences.language).equatable()
-    }
-  }
-}
-
-/// The row of a repository or a project, and under it, unless it is collapsed, those of its worktrees.
-private struct WorktreeGroup<Head: View>: View {
-  @Environment(Preferences.self) private var preferences
-  let frame: WindowFrame
-  let state: SidebarState
-  let worktrees: [SidebarState.Worktree]
-  let isCollapsed: Bool
-  @ViewBuilder let head: Head
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     let language = preferences.language
     VStack(spacing: 1) {
-      head
-      if !isCollapsed {
+      RepositoryRow(frame: frame, state: state.row(of: repository), language: language).equatable()
+      if !repository.collapsed {
         VStack(spacing: 1) {
-          ForEach(worktrees) {
+          ForEach(repository.worktrees) {
             WorktreeRow(
               frame: frame, state: state.row(of: $0, git: frame.git[$0.path], runs: frame.runs[$0.path]),
               language: language
@@ -200,12 +174,11 @@ private struct WorktreeGroup<Head: View>: View {
       }
     }
     .clipped()
-    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.25), value: isCollapsed)
+    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.25), value: repository.collapsed)
   }
 }
 
-/// The project's name, which opens the thread of its lead, and how it is. Its icon turns into a chevron while the pointer
-/// is on the row, a button of its own that folds the threads away.
+/// The project's name, which opens the thread of its lead, and how it is.
 private struct ProjectRow: View, @MainActor Equatable {
   let frame: WindowFrame
   let state: ProjectRowState
@@ -235,31 +208,15 @@ private struct ProjectRow: View, @MainActor Equatable {
 
   private var row: some View {
     let s = language.strings.sidebar
-    let toggleLabel = project.collapsed ? s.showProjectThreads(name: project.name) : s.hideProjectThreads(name: project.name)
     return SidebarRow(isActive: state.isActive, isLit: isHovered || menu.popup.isOpen, action: select) {
       PageIcon.flag.image()
         .foregroundStyle(Flexoki.tx2)
-        .opacity(showsToggle ? 0 : 1)
         .accessibilityHidden(true)
       Text(project.name).truncationMode(.tail).layoutPriority(1)
       Spacer(minLength: 0)
       ProjectNote(project: project, language: language)
     }
     .accessibilityAddTraits(state.isActive ? .isSelected : [])
-    // The button for it is only there for the pointer.
-    .accessibilityActions {
-      if state.hasWorktrees { Button(toggleLabel, action: toggle) }
-    }
-    .overlay(alignment: .leading) {
-      if state.hasWorktrees {
-        SidebarIconButton(label: toggleLabel, icon: .chevronRight, action: toggle)
-          .rotationEffect(.degrees(project.collapsed ? 0 : 90))
-          .help(toggleLabel)
-          // Over the icon.
-          .padding(.leading, 4)
-          .opacity(showsToggle ? 1 : 0)
-      }
-    }
     .onHover { isHovered = $0 }
     .help(project.name)
     .contextMenu(
@@ -284,14 +241,12 @@ private struct ProjectRow: View, @MainActor Equatable {
   }
 
   private var project: SidebarState.Project { state.project }
-  private var showsToggle: Bool { isHovered && state.hasWorktrees }
 
   private func select() { frame.perform(.selectWorktree(path: project.path)) }
-  private func toggle() { frame.perform(.toggleProject(projectId: project.projectId, open: project.collapsed)) }
 }
 
-/// How the lead is, and also the threads while they are folded away: first what asks something of the user, then that all
-/// is paused, and last that it is at work.
+/// How the lead and its threads are: first what asks something of the user, then that all is paused, and last that there
+/// is work under way.
 private struct ProjectNote: View {
   let project: SidebarState.Project
   let language: AppLanguage

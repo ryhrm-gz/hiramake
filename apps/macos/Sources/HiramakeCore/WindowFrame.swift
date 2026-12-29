@@ -229,9 +229,6 @@ public final class WindowFrame {
       guard let index = sidebar?.repositories.firstIndex(where: { $0.cwd == cwd }) else { break }
       // The page tells which one a blank name stands for.
       if !name.allSatisfy(\.isWhitespace) { sidebar?.repositories[index].name = name }
-    case .toggleProject(let id, let open):
-      guard let index = sidebar?.projects.firstIndex(where: { $0.projectId == id }) else { break }
-      sidebar?.projects[index].collapsed = !open
     case .renameProject(let id, let name):
       guard let index = sidebar?.projects.firstIndex(where: { $0.projectId == id }) else { break }
       sidebar?.projects[index].name = name

@@ -24,22 +24,22 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public var id: String { "repository:\(cwd)" }
   }
 
-  /// Its row opens the thread of its lead. Under it are the worktrees of its other threads.
+  /// Its row opens the thread of its lead. The worktrees of its other threads are with their repositories.
   public struct Project: Decodable, Equatable, Identifiable, Sendable {
     public let projectId: String
     /// The folder of its lead, by which it is picked as a worktree is by its own.
     public let path: String
     public internal(set) var name: String
-    public internal(set) var collapsed: Bool
     /// The user has it paused, or it is for the plan's usage.
     public let paused: Bool
     public let deleting: Bool
-    /// These are of the lead, and of all the threads while they are folded away.
+    /// The threads at work, the lead among them.
     public let runningCount: Int
+    /// What the lead asks for, and the threads that wait for the user.
     public let approvalCount: Int
+    /// These are of the lead alone.
     public let unreadCount: Int
     public let failedCount: Int
-    public internal(set) var worktrees: [Worktree]
 
     public var id: String { "project:\(projectId)" }
   }
@@ -112,11 +112,11 @@ public struct SidebarState: Decodable, Equatable, Sendable {
   /// How wide the user can make the sidebar.
   public static let maxWidth = 320.0
 
-  /// The threads at work, in all the projects and repositories.
-  public var runningCount: Int {
-    // A project that is folded counts its threads with its lead.
-    let threads = (projects.filter { !$0.collapsed }.flatMap(\.worktrees) + repositories.flatMap(\.worktrees))
-    return (projects.map(\.runningCount) + threads.map(\.runningCount)).reduce(0, +)
+  /// The threads at work, by the project and by the worktree. One of a project is in both, so these don't add up.
+  public var runningCounts: [String: Int] {
+    let counts =
+      projects.map { ($0.id, $0.runningCount) } + repositories.flatMap(\.worktrees).map { ($0.id, $0.runningCount) }
+    return Dictionary(counts.filter { $0.1 > 0 }, uniquingKeysWith: max)
   }
 }
 
@@ -450,7 +450,6 @@ public enum WindowAction: Equatable, Sendable {
   /// Nil is the folder.
   case pickRepositoryIcon(cwd: String, icon: String?)
   case createProject
-  case toggleProject(projectId: String, open: Bool)
   case renameProject(projectId: String, name: String)
   case pauseProject(projectId: String)
   case resumeProject(projectId: String)
@@ -527,7 +526,6 @@ public enum WindowAction: Equatable, Sendable {
     case .pickRepositoryIcon(let cwd, let icon):
       (.sidebar, action("PickedRepositoryIcon", ["cwd": cwd, "icon": icon ?? NSNull()]))
     case .createProject: (.sidebar, action("ClickedCreateProject"))
-    case .toggleProject(let id, let open): (.sidebar, action("ToggledProject", ["projectId": id, "open": open]))
     case .renameProject(let id, let name): (.sidebar, action("RenamedProject", ["projectId": id, "name": name]))
     case .pauseProject(let id): (.sidebar, action("ClickedPauseProject", ["projectId": id]))
     case .resumeProject(let id): (.sidebar, action("ClickedResumeProject", ["projectId": id]))

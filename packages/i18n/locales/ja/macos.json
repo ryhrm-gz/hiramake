@@ -457,8 +457,6 @@
   "sidebar.projectPaused": "一時停止中",
   "sidebar.needsYouCount": "要対応 {count}",
   "sidebar.deleteProject": "プロジェクトを削除…",
-  "sidebar.showProjectThreads": "「{name}」のスレッドを表示",
-  "sidebar.hideProjectThreads": "「{name}」のスレッドを隠す",
   "sidebar.settings": "設定",
   "sidebar.resources": "リソース",
   "sidebar.addRepository": "リポジトリを追加",
