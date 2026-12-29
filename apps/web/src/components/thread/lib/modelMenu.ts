@@ -8,13 +8,15 @@ import {
   ProviderKinds,
   type ProviderModel,
 } from "@hiramake/protocol";
-import type { ComposerAgent, ComposerEffort, ComposerModel } from "@hiramake/protocol/window";
+import type { ComposerAgent, ComposerEffort, ComposerModel, ComposerState } from "@hiramake/protocol/window";
 import { currentLanguage, t } from "../../../services/AppLanguage";
 import {
   catalogForProvider,
   effortLabel,
   providerLabel,
   resolvedModelName,
+  resolveNewThreadEffort,
+  resolveNewThreadModel,
   visibleModelsForProvider,
 } from "../../../state/WorkspaceState";
 
@@ -65,3 +67,59 @@ export const composerEffort = (
           ...options.map((level) => ({ value: level, label: effortLabel(level) })),
         ],
       };
+
+/** What tells which models there are to start a thread with. */
+interface Offer {
+  readonly agentsSettings: typeof AgentSettingsMap.Type;
+  readonly providerCatalog?: ReadonlyArray<ProviderCatalogEntry> | undefined;
+  readonly modelsLoading?: boolean | undefined;
+}
+
+/** What is picked to start a thread with. The model and the effort are empty until the user has picked them. */
+interface Picked {
+  readonly provider: ProviderKind;
+  readonly model: string;
+  readonly effort: string;
+}
+
+/** What the thread will run with: what is picked, or else the defaults of the settings and of the provider. */
+export const resolvePicked = (offer: Offer, { provider, model: picked, effort }: Picked) => {
+  const agentSettings = offer.agentsSettings[provider];
+  const catalog = catalogForProvider(offer.providerCatalog, provider);
+  const model = resolveNewThreadModel(
+    picked,
+    visibleModelsForProvider(catalog, agentSettings),
+    catalog,
+    agentSettings.defaultModel,
+  );
+  return {
+    agentSettings,
+    catalog,
+    model,
+    effort: resolveNewThreadEffort(effort, model, catalog, agentSettings.defaultEffort),
+  };
+};
+
+/** Every provider's models to start a thread with and, when the one picked has levels, the efforts. */
+export const modelsToStart = (
+  offer: Offer,
+  picked: Picked,
+  language?: Language,
+): Pick<ComposerState, "provider" | "model" | "agents" | "effort"> => {
+  const { agentSettings, catalog, model, effort } = resolvePicked(offer, picked);
+  return {
+    provider: picked.provider,
+    model,
+    agents: ProviderKinds.map((provider) => ({ provider, models: modelsOf(offer, provider, language) })),
+    effort: composerEffort(effort, agentSettings.defaultEffort === null && catalog?.defaultEffort == null, language),
+  };
+};
+
+/** The models of `provider`, or else what stands in for them. */
+const modelsOf = (offer: Offer, provider: ProviderKind, language?: Language): ReadonlyArray<ComposerModel> => {
+  const catalog = catalogForProvider(offer.providerCatalog, provider);
+  const visible = visibleModelsForProvider(catalog, offer.agentsSettings[provider]);
+  if (visible.length > 0) return composerModels(visible, catalog);
+  const tr = t(language);
+  return [{ value: "", label: offer.modelsLoading === true ? tr("common.loading") : tr("common.default"), resolved: null }];
+};

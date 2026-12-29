@@ -1,20 +1,13 @@
 import { Layer, Schema, Stream } from "effect";
 import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { type Language } from "@hiramake/i18n";
-import { AgentSettingsMap, GitAction, ProviderCatalogEntry, ProviderKind, ProviderKinds } from "@hiramake/protocol";
-import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState, TerminalName, ThreadName } from "@hiramake/protocol/window";
+import { AgentSettingsMap, GitAction, ProviderCatalogEntry, ProviderKind } from "@hiramake/protocol";
+import { ComposerAction, ComposerDraft, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { StartGitAction, StartThread } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
 import { tellWritten } from "../../services/WrittenDrafts";
-import {
-  catalogForProvider,
-  resolveNewThreadEffort,
-  resolveNewThreadModel,
-  visibleModelsForProvider,
-} from "../../state/WorkspaceState";
 import { ComposerRoom } from "./ComposerRoom";
 import {
   addComment,
@@ -25,7 +18,7 @@ import {
   isEmptyDraft,
   messageToSend,
 } from "./lib/composerDraft";
-import { composerEffort, composerModels, mentionableModels } from "./lib/modelMenu";
+import { mentionableModels, modelsToStart, resolvePicked } from "./lib/modelMenu";
 import { threadsNamedIn } from "./lib/threadNames";
 import { ErrorAlert } from "./ErrorAlert";
 import { ThreadFooter } from "./ThreadFooter";
@@ -210,9 +203,9 @@ export const NewThreadPanelNoDeps = Html.component({
               variant: "start",
               role: null,
               cwd,
-              provider: model.provider,
               draft: model.draft,
-              ...newThreadModel(h.props, model, lang),
+              ...modelsToStart(h.props, model, lang),
+              modelFixed: model.starting,
               mentionable: mentionableModels(h.props.agentsSettings, h.props.providerCatalog),
               threads: threadsNamedIn(model.draft.text, h.props.threads ?? []),
               terminals: h.props.terminals ?? [],
@@ -230,57 +223,15 @@ export const NewThreadPanelNoDeps = Html.component({
   },
 });
 
-/** What the thread will run with: what is picked, or else the defaults of the settings and of the provider. */
-const resolveChoice = (props: NewThreadPanelProps, { provider, model: picked, effort }: NewThreadPanelModel) => {
-  const agentSettings = props.agentsSettings[provider];
-  const catalog = catalogForProvider(props.providerCatalog, provider);
-  const visibleModels = visibleModelsForProvider(catalog, agentSettings);
-  const model = resolveNewThreadModel(picked, visibleModels, catalog, agentSettings.defaultModel);
-  return {
-    agentSettings,
-    catalog,
-    model,
-    effort: resolveNewThreadEffort(effort, model, catalog, agentSettings.defaultEffort),
-  };
-};
-
 /** What a Command starts a thread with. Null leaves it to the server. */
 const modelToStart = (props: NewThreadPanelProps, state: NewThreadPanelModel) => {
-  const { agentSettings, model, effort } = resolveChoice(props, state);
+  const { agentSettings, model, effort } = resolvePicked(props, state);
   const isExplicit = effort.value !== "" && (state.effortTouched || agentSettings.defaultEffort !== null);
   return {
     provider: state.provider,
     model: model === "" ? null : model,
     effort: isExplicit ? effort.value : null,
   };
-};
-
-/** Every provider's models and, when the one picked has levels, the efforts. */
-const newThreadModel = (
-  props: NewThreadPanelProps,
-  state: NewThreadPanelModel,
-  language?: Language,
-): Pick<ComposerState, "model" | "agents" | "effort" | "modelFixed"> => {
-  const { agentSettings, catalog, model, effort } = resolveChoice(props, state);
-  return {
-    model,
-    agents: ProviderKinds.map((provider) => ({ provider, models: modelsOf(props, provider, language) })),
-    effort: composerEffort(effort, agentSettings.defaultEffort === null && catalog?.defaultEffort == null, language),
-    modelFixed: state.starting,
-  };
-};
-
-/** The models to start a thread of `provider` with, or else what stands in for them. */
-const modelsOf = (
-  props: NewThreadPanelProps,
-  provider: ProviderKind,
-  language?: Language,
-): ReadonlyArray<ComposerModel> => {
-  const catalog = catalogForProvider(props.providerCatalog, provider);
-  const visible = visibleModelsForProvider(catalog, props.agentsSettings[provider]);
-  if (visible.length > 0) return composerModels(visible, catalog);
-  const tr = t(language);
-  return [{ value: "", label: props.modelsLoading === true ? tr("common.loading") : tr("common.default"), resolved: null }];
 };
 
 export const NewThreadPanel = NewThreadPanelNoDeps.pipe(
