@@ -9,6 +9,7 @@ import {
   type PullRequest,
   type WorktreePullRequest,
 } from "@hiramake/protocol";
+import type { WorktreeStanding } from "@hiramake/protocol/window";
 import { currentLanguage, t } from "../../../services/AppLanguage";
 
 /**
@@ -147,3 +148,15 @@ export const nextGitOperation = (status: GitStatus, pullRequest: PullRequest | n
   hasConflicts(status)
     ? "resolveConflicts"
     : (stepsOf(pullRequest).find((operation) => canRunGitOperation(status, pullRequest, operation)) ?? null);
+
+/** What the worktree's row says of how far the work in it has come; null while there is nothing for the user to do. */
+export const standingOf = (status: GitStatus, pullRequest: PullRequest | null): WorktreeStanding | null => {
+  if (canRunGitOperation(status, pullRequest, "removeWorktree")) return "removable";
+  const open = pullRequest?.state === "open" ? pullRequest : null;
+  if (hasConflicts(status) || open?.mergeState === "conflicts") return "conflicts";
+  if (open === null) return null;
+  if (open.review === "changesRequested") return "changesRequested";
+  // The button offers the merge also after a check that is not required has failed, but that is no reason to call for it.
+  const mergeable = nextGitOperation(status, open) === "mergePullRequest" && checksState(open) !== "failed";
+  return mergeable ? "mergeable" : null;
+};

@@ -12,6 +12,7 @@ enum PageIcon: String {
   case chevronDown = "chevron-down"
   case chevronLeft = "chevron-left"
   case chevronRight = "chevron-right"
+  case clockPause = "clock-pause"
   case close = "close"
   case cloudUpload = "cloud-upload"
   case code = "code"

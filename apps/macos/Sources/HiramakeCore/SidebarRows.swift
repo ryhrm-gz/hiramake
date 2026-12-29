@@ -13,9 +13,33 @@ public struct ProjectRowState: Equatable, Sendable {
 public struct WorktreeRowState: Equatable, Sendable {
   public let worktree: SidebarState.Worktree
   public let git: WorktreeGitState?
+  public let runs: WorktreeRunsState?
   public let isActive: Bool
   public let isConnected: Bool
   public let canRemove: Bool
+}
+
+/// The one thing that a worktree's row has words for.
+public enum WorktreeWord: Equatable, Sendable {
+  case approvals(Int)
+  case deleting, settingUp, setupFailed
+  case stopped(SidebarState.Worktree.Stopped)
+  case standing(WorktreeGitState.Standing)
+}
+
+extension WorktreeRowState {
+  /// First what is asked of the user, then what is done to the worktree, then how far the work in it has come.
+  public var word: WorktreeWord? {
+    if worktree.approvalCount > 0 { return .approvals(worktree.approvalCount) }
+    if worktree.deleting { return .deleting }
+    if worktree.setupStatus == .running { return .settingUp }
+    if worktree.setupStatus == .failed { return .setupFailed }
+    let standing = git?.standing
+    if standing == .conflicts || standing == .changesRequested { return standing.map(WorktreeWord.standing) }
+    // What is still at work, or was stopped in it, may change what there is to merge or would be lost with the worktree.
+    if let stopped = worktree.stopped { return .stopped(stopped) }
+    return worktree.runningCount > 0 ? nil : standing.map(WorktreeWord.standing)
+  }
 }
 
 extension SidebarState {
@@ -27,9 +51,9 @@ extension SidebarState {
       canRemove: connected && !removingProject && !confirmingRemoval, canChangeIcon: connected)
   }
 
-  public func row(of worktree: Worktree, git: WorktreeGitState?) -> WorktreeRowState {
+  public func row(of worktree: Worktree, git: WorktreeGitState?, runs: WorktreeRunsState?) -> WorktreeRowState {
     WorktreeRowState(
-      worktree: worktree, git: git, isActive: activePath == worktree.path, isConnected: connected,
+      worktree: worktree, git: git, runs: runs, isActive: activePath == worktree.path, isConnected: connected,
       canRemove: !worktree.isRoot && connected && !worktree.deleting && !confirmingRemoval)
   }
 }

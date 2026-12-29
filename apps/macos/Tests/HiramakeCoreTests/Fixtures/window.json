@@ -13,6 +13,7 @@
             "icon": "🚀",
             "collapsed": false,
             "creating": false,
+            "runningCount": 1,
             "approvalCount": 1,
             "unreadCount": 1,
             "failedCount": 0,
@@ -27,6 +28,7 @@
                 "approvalCount": 0,
                 "unreadCount": 1,
                 "failedCount": 0,
+                "stopped": null,
                 "hasSetup": false,
                 "setupStatus": null,
                 "deleting": false
@@ -41,6 +43,7 @@
                 "approvalCount": 0,
                 "unreadCount": 0,
                 "failedCount": 0,
+                "stopped": null,
                 "hasSetup": true,
                 "setupStatus": "running",
                 "deleting": false
@@ -55,6 +58,7 @@
                 "approvalCount": 1,
                 "unreadCount": 0,
                 "failedCount": 0,
+                "stopped": { "resumesAt": "2026-08-01T06:00:00.000Z" },
                 "hasSetup": true,
                 "setupStatus": "completed",
                 "deleting": false
@@ -69,6 +73,7 @@
                 "approvalCount": 0,
                 "unreadCount": 0,
                 "failedCount": 0,
+                "stopped": null,
                 "hasSetup": true,
                 "setupStatus": "failed",
                 "deleting": true
@@ -82,6 +87,7 @@
             "icon": null,
             "collapsed": true,
             "creating": true,
+            "runningCount": 0,
             "approvalCount": 0,
             "unreadCount": 0,
             "failedCount": 0,
@@ -103,12 +109,18 @@
         "changedFiles": 3,
         "ahead": 2,
         "behind": 1,
+        "standing": "conflicts",
         "pullRequest": {
           "number": 12,
           "state": "open",
           "checksFailed": true
         }
       }
+    },
+    {
+      "part": "WorktreeRuns",
+      "id": "/wt/two",
+      "state": { "path": "/wt/two", "names": ["dev"] }
     },
     {
       "part": "Pane",

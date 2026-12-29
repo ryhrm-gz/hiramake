@@ -219,6 +219,22 @@ export const unreadThreadCount = (threads: ReadonlyArray<ThreadState>, watched: 
 export const failedThreadCount = (threads: ReadonlyArray<ThreadState>, watched: ReadonlyArray<string>): number =>
   threads.filter((thread) => thread.failed && isThreadUnread(thread, watched)).length;
 
+/** How many of the threads are at work. */
+export const runningThreadCount = (threads: ReadonlyArray<ThreadState>): number => threads.filter(isAtWork).length;
+
+/** That threads were stopped before the user's plan is used up, and when the first goes on; null while none is. */
+export const usageStopIn = (threads: ReadonlyArray<ThreadState>): { readonly resumesAt: string | null } | null => {
+  // At the line an agent first leaves its work in order.
+  const stops = threads.flatMap((thread) =>
+    thread.usageStop === null || thread.usageStop.reached === null || isAtWork(thread)
+      ? []
+      : [{ resume: thread.usageStop.resume, resetsAt: thread.usageStop.reached.resetsAt }],
+  );
+  if (stops.length === 0) return null;
+  const resumes = stops.flatMap(({ resume, resetsAt }) => (resume && resetsAt !== null ? [resetsAt] : []));
+  return { resumesAt: resumes.toSorted()[0] ?? null };
+};
+
 /** The server hears only a moment later that the user saw a turn end, so a thread before them never counts. */
 export const isThreadUnread = (thread: ThreadState, watched: ReadonlyArray<string>): boolean =>
   thread.unread && !watched.includes(thread.threadId);

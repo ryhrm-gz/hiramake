@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html";
 import { checksState } from "@hiramake/protocol";
 import { WorktreeGitStatus } from "../../services/GitQueries";
 import { LivePullRequest } from "../../services/PullRequestQueries";
-import { pullRequestOf } from "../git/lib/gitOperations";
+import { pullRequestOf, standingOf } from "../git/lib/gitOperations";
 import { ShowWorktreeGit } from "./lib/windowParts";
 
 /** Tells the window's sidebar what git says of a worktree, once it is read, and how its pull request is. */
@@ -44,6 +44,7 @@ export const WorktreeGitNoDeps = Html.component({
           changedFiles: totalFiles,
           ahead,
           behind,
+          standing: standingOf(result.value, pullRequest),
           pullRequest:
             pullRequest === null
               ? null

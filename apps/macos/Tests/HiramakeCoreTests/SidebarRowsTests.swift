@@ -19,7 +19,8 @@ private struct Changed: Equatable {
 private struct Sidebar {
   let state: Fields
   let git: Fields
-  /// The one git tells of, `/wt/two`.
+  let runs: Fields
+  /// The one git tells of, and in which a command runs, `/wt/two`.
   static let gitWorktree = 2
 
   init() throws {
@@ -29,6 +30,7 @@ private struct Sidebar {
     }
     state = try told("Sidebar")
     git = try told("WorktreeGit")
+    runs = try told("WorktreeRuns")
   }
 
   var project: Fields { (state["projects"] as! [Fields])[0] }
@@ -46,21 +48,21 @@ private struct Sidebar {
     return with(project: ["worktrees": worktrees])
   }
 
-  private func rows(_ state: Fields, _ git: Fields) throws -> ([ProjectRowState], [WorktreeRowState]) {
+  private func rows(_ state: Fields, _ git: Fields, _ runs: Fields) throws -> ([ProjectRowState], [WorktreeRowState]) {
     let frame = WindowFrame()
-    for (part, id, state) in [("Sidebar", "", state), ("WorktreeGit", "/wt/two", git)] {
+    for (part, id, state) in [("Sidebar", "", state), ("WorktreeGit", "/wt/two", git), ("WorktreeRuns", "/wt/two", runs)] {
       try frame.receive(JSONSerialization.data(withJSONObject: ["part": part, "id": id, "state": state]))
     }
     let sidebar = try #require(frame.sidebar)
     return (
       sidebar.projects.map { sidebar.row(of: $0) },
-      sidebar.projects[0].worktrees.map { sidebar.row(of: $0, git: frame.git[$0.path]) }
+      sidebar.projects[0].worktrees.map { sidebar.row(of: $0, git: frame.git[$0.path], runs: frame.runs[$0.path]) }
     )
   }
 
-  func changed(state: Fields? = nil, git: Fields? = nil) throws -> Changed {
-    let before = try rows(self.state, self.git)
-    let after = try rows(state ?? self.state, git ?? self.git)
+  func changed(state: Fields? = nil, git: Fields? = nil, runs: Fields? = nil) throws -> Changed {
+    let before = try rows(self.state, self.git, self.runs)
+    let after = try rows(state ?? self.state, git ?? self.git, runs ?? self.runs)
     return Changed(
       projects: before.0.indices.filter { before.0[$0] != after.0[$0] },
       worktrees: before.1.indices.filter { before.1[$0] != after.1[$0] })
@@ -119,9 +121,10 @@ private func other(than value: Any?) throws -> Any {
     #expect(try sidebar.changed(state: sidebar.with(worktree: [key: value])) == row, "\(key)")
   }
   for key in sidebar.git.keys where key != "path" {
-    let git = sidebar.git.merging([key: try other(than: sidebar.git[key])]) { $1 }
-    #expect(try sidebar.changed(git: git) == row, "\(key)")
+    let value = key == "standing" ? "removable" : try other(than: sidebar.git[key])
+    #expect(try sidebar.changed(git: sidebar.git.merging([key: value]) { $1 }) == row, "\(key)")
   }
+  #expect(try sidebar.changed(runs: sidebar.runs.merging(["names": ["dev", "docs"]]) { $1 }) == row)
 }
 
 @MainActor
@@ -134,7 +137,7 @@ private func other(than value: Any?) throws -> Any {
     return try #require(frame.sidebar)
   }
   func canRemove(_ sidebar: SidebarState) -> [Bool] {
-    sidebar.projects[0].worktrees.map { sidebar.row(of: $0, git: nil).canRemove }
+    sidebar.projects[0].worktrees.map { sidebar.row(of: $0, git: nil, runs: nil).canRemove }
   }
   let sidebar = try tell([:])
   // The second one is creating a worktree.
@@ -154,4 +157,66 @@ private func other(than value: Any?) throws -> Any {
   #expect(sidebar.projects.map { sidebar.row(of: $0).canChangeIcon } == [true, true])
   let unconnected = try tell(["connected": false])
   #expect(!unconnected.projects.contains { unconnected.row(of: $0).canChangeIcon })
+}
+
+/// What the row of `/wt/two` says in a word, if nothing goes on in it but for what is told here.
+@MainActor
+private func word(_ worktree: Fields = [:], standing: String? = nil) throws -> WorktreeWord? {
+  let sidebar = try Sidebar()
+  let quiet: Fields = ["approvalCount": 0, "runningCount": 0, "stopped": NSNull(), "setupStatus": "completed"]
+  let state = sidebar.with(worktree: quiet.merging(worktree) { $1 })
+  let git = sidebar.git.merging(["standing": standing ?? NSNull()]) { $1 }
+  let frame = WindowFrame()
+  for (part, id, state) in [("Sidebar", "", state), ("WorktreeGit", "/wt/two", git)] {
+    try frame.receive(JSONSerialization.data(withJSONObject: ["part": part, "id": id, "state": state]))
+  }
+  let shown = try #require(frame.sidebar)
+  return shown.row(of: shown.projects[0].worktrees[Sidebar.gitWorktree], git: frame.git["/wt/two"], runs: nil).word
+}
+
+@MainActor
+@Test func aRowSaysTheFirstThingThereIsToTellInAWord() throws {
+  #expect(try word() == nil)
+  for standing in WorktreeGitState.Standing.allCases {
+    #expect(try word(standing: standing.rawValue) == .standing(standing))
+  }
+  // Each comes before all that follow it.
+  let stopped: Fields = ["resumesAt": NSNull()]
+  let steps: [(Fields, WorktreeWord)] = [
+    (["approvalCount": 2], .approvals(2)),
+    (["deleting": true], .deleting),
+    (["setupStatus": "running"], .settingUp),
+    (["setupStatus": "failed"], .setupFailed),
+  ]
+  for (index, step) in steps.enumerated() {
+    let rest = steps[(index + 1)...].reduce(into: ["stopped": stopped]) { $0.merge($1.0) { $1 } }
+    #expect(try word(rest.merging(step.0) { $1 }, standing: "conflicts") == step.1)
+  }
+  for standing in [WorktreeGitState.Standing.conflicts, .changesRequested] {
+    #expect(try word(["stopped": stopped], standing: standing.rawValue) == .standing(standing))
+  }
+}
+
+@MainActor
+@Test func aWorktreeIsNotCalledDoneWhileItsThreadsAreNot() throws {
+  for standing in ["mergeable", "removable"] {
+    #expect(try word(["runningCount": 1], standing: standing) == nil)
+    #expect(try word(["stopped": ["resumesAt": NSNull()]], standing: standing) == .stopped(.init(resumesAt: nil)))
+  }
+  #expect(try word(["runningCount": 1], standing: "conflicts") == .standing(.conflicts))
+}
+
+@Test func aStoppedWorktreeSaysWhenItGoesOn() throws {
+  let now = try Date("2026-08-01T03:00:00Z", strategy: .iso8601)
+  let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
+  func text(in hours: Double?, _ language: AppLanguage) -> String {
+    SidebarState.Worktree.Stopped(resumesAt: hours.map { now + $0 * 3600 }).text(now: now, timeZone: tokyo, in: language)
+      // Foundation has a narrow space before PM.
+      .replacing("\u{202F}", with: " ")
+  }
+  #expect(text(in: 3, .ja) == "15:00 に再開" && text(in: 3, .en) == "Resumes 3:00 PM")
+  // Tomorrow, but no such time comes before it.
+  #expect(text(in: 20, .ja) == "8:00 に再開")
+  #expect(text(in: 72, .ja) == "8月4日 に再開" && text(in: 72, .en) == "Resumes Aug 4")
+  #expect(text(in: nil, .ja) == "停止中" && text(in: nil, .en) == "Stopped")
 }

@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import { WorktreeSetupStatus } from "@hiramake/protocol";
-import { PaneSide, TerminalTab, ToolKind, ToolTab, WindowActions, WindowParts } from "@hiramake/protocol/window";
+import {
+  PaneSide,
+  TerminalTab,
+  ToolKind,
+  ToolTab,
+  WindowActions,
+  WindowParts,
+  WorktreeStanding,
+} from "@hiramake/protocol/window";
 import { Schema } from "effect";
 import swift from "../Sources/HiramakeCore/WindowParts.swift" with { type: "text" };
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/window.json";
@@ -35,7 +43,10 @@ test("the fixture has every choice of the protocol", () => {
   expect(statuses.filter((status) => status !== null)).toEqual([...WorktreeSetupStatus.literals]);
 });
 
-test("the app has the protocol's choices of what a pane opens and of its sides", () => {
+test("the app has the protocol's choices of what a pane opens, of its sides and of how a worktree stands", () => {
   expect(swift).toContain(`case ${ToolKind.literals.join(", ")}\n`);
+  expect(Array.from(swift.split("enum Standing")[1]!.split("\n  }")[0]!.matchAll(/case (\w+)/g), ([, name]) => name!)).toEqual([
+    ...WorktreeStanding.literals,
+  ]);
   expect(swift).toContain(`enum PaneSide: String, CaseIterable, Sendable { case ${PaneSide.literals.join(", ")} }`);
 });

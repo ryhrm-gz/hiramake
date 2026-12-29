@@ -11,9 +11,11 @@ import {
   isWorktreeBeingNamed,
   projectDisambiguator,
   projectPendingApprovalCount,
+  runningThreadCount,
   threadsForProject,
   threadsForWorktree,
   unreadThreadCount,
+  usageStopIn,
   worktreeLabel,
   worktreesForProject,
 } from "../../state/WorkspaceState";
@@ -21,6 +23,7 @@ import { type AppModel } from "./lib/AppModel";
 import { isConnected, type WorkspaceResult } from "./lib/selection";
 import { ShowSidebar } from "./lib/windowParts";
 import { WorktreeGitNoDeps } from "./WorktreeGit";
+import { WorktreeRunsNoDeps } from "./WorktreeRuns";
 
 /** Derives compact summary props so text streaming or tab edits do not send the sidebar again. */
 export function buildSidebarState(options: {
@@ -49,6 +52,7 @@ export function buildSidebarState(options: {
             icon: project.icon,
             collapsed: model.collapsedProjects.includes(project.cwd),
             creating: model.creatingWorktrees.includes(project.cwd),
+            runningCount: runningThreadCount(projectThreads),
             approvalCount: projectPendingApprovalCount(projectThreads),
             unreadCount: unreadThreadCount(projectThreads, watchedThreads),
             failedCount: failedThreadCount(projectThreads, watchedThreads),
@@ -60,10 +64,11 @@ export function buildSidebarState(options: {
                 unnamed: isUnnamedWorktree(entry),
                 naming: isWorktreeBeingNamed(workspace, entry),
                 isRoot: entry.worktreeId === null,
-                runningCount: threads.filter((thread) => thread.status === "running").length,
+                runningCount: runningThreadCount(threads),
                 approvalCount: projectPendingApprovalCount(threads),
                 unreadCount: unreadThreadCount(threads, watchedThreads),
                 failedCount: failedThreadCount(threads, watchedThreads),
+                stopped: usageStopIn(threads),
                 hasSetup: entry.worktreeId !== null && project.commands.setup !== "",
                 setupStatus: entry.setup?.status ?? null,
                 deleting: model.removingWorktrees.includes(entry.path),
@@ -87,11 +92,12 @@ const SidebarMessage = UiSchema.TaggedEnum({ Acted: { action: SidebarAction } })
 
 /**
  * The window's sidebar with the projects and their worktrees, which the app draws (`SidebarView.swift`). What git says
- * of each worktree goes there on its own.
+ * of each worktree goes there on its own, and so does what runs in it.
  *
  * ```
  * div (shows nothing)  ShowSidebar
- * └─ WorktreeGit (one per worktree)
+ * ├─ WorktreeGit  (one per worktree)
+ * └─ WorktreeRuns (one per worktree)
  * ```
  */
 export const SidebarNoDeps = Html.component({
@@ -109,9 +115,10 @@ export const SidebarNoDeps = Html.component({
       .onMount(ShowSidebar({ state: h.props }).pipe(Mount.map((action) => SidebarMessage.Acted({ action }))))
       .children(
         h.props.projects.flatMap((project) =>
-          project.worktrees.map(({ path }) =>
-            WorktreeGitNoDeps(h, { key: path, props: { path, connected: h.props.connected } }),
-          ),
+          project.worktrees.flatMap(({ path }) => {
+            const props = { path, connected: h.props.connected };
+            return [WorktreeGitNoDeps(h, { key: path, props }), WorktreeRunsNoDeps(h, { key: path, props })];
+          }),
         ),
       ),
 });

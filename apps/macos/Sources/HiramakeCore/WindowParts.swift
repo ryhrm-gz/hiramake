@@ -14,6 +14,7 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public internal(set) var collapsed: Bool
     /// A worktree is being created in it.
     public let creating: Bool
+    public let runningCount: Int
     public let approvalCount: Int
     public let unreadCount: Int
     public let failedCount: Int
@@ -27,6 +28,30 @@ public struct SidebarState: Decodable, Equatable, Sendable {
   public struct Worktree: Decodable, Equatable, Identifiable, Sendable {
     public enum SetupStatus: String, Decodable, CaseIterable, Sendable { case running, completed, failed }
 
+    /// Threads were stopped before the user's plan is used up.
+    public struct Stopped: Decodable, Equatable, Sendable {
+      /// When the first of them goes on by itself. Nil if none does, or that is not known.
+      public let resumesAt: Date?
+
+      init(resumesAt: Date?) { self.resumesAt = resumesAt }
+
+      private enum CodingKeys: CodingKey { case resumesAt }
+
+      public init(from decoder: any Decoder) throws {
+        resumesAt = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .resumesAt)
+          .map { try Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+      }
+
+      /// When it goes on: at what time, or on which day if that is more than a day away.
+      public func text(now: Date = .now, timeZone: TimeZone = .current, in language: AppLanguage) -> String {
+        let s = language.strings.sidebar
+        guard let resumesAt else { return s.stopped }
+        let format = Date.FormatStyle(locale: language.locale, timeZone: timeZone)
+        let isSoon = resumesAt.timeIntervalSince(now) < 24 * 60 * 60
+        return s.resumesAt(time: resumesAt.formatted(isSoon ? format.hour().minute() : format.month().day()))
+      }
+    }
+
     public let path: String
     public let label: String
     /// Neither it nor its branch has a name of its own yet, so `label` only stands in for one.
@@ -34,12 +59,14 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     /// A model is making a name to take the place of `label`.
     public let naming: Bool
     public let isRoot: Bool
+    /// The threads at work, also those that only wait for one they handed work to.
     public let runningCount: Int
     public let approvalCount: Int
     /// The threads whose last turn ended without the user having seen it.
     public let unreadCount: Int
     /// Those of the unread whose turn failed.
     public let failedCount: Int
+    public let stopped: Stopped?
     /// Whether the project has a setup to run in it.
     public let hasSetup: Bool
     public let setupStatus: SetupStatus?
@@ -60,12 +87,24 @@ public struct SidebarState: Decodable, Equatable, Sendable {
   /// How wide the user can make the sidebar.
   public static let maxWidth = 320.0
 
-  /// The threads with a turn running, in all the projects.
+  /// The threads at work, in all the projects.
   public var runningCount: Int { projects.flatMap(\.worktrees).map(\.runningCount).reduce(0, +) }
 }
 
 /// What git says of a worktree in the sidebar.
 public struct WorktreeGitState: Decodable, Equatable, Sendable {
+  /// How far the work in it has come, if that is for the user to act on.
+  public enum Standing: String, Decodable, CaseIterable, Sendable {
+    /// With the base branch, or left by a merge.
+    case conflicts
+    /// By a reviewer.
+    case changesRequested
+    /// The pull request only has to be merged.
+    case mergeable
+    /// The pull request is merged, and has all there is in the worktree.
+    case removable
+  }
+
   /// The one on GitHub from its branch.
   public struct PullRequest: Decodable, Equatable, Sendable {
     public enum State: String, Decodable, Sendable { case open, draft, merged }
@@ -89,7 +128,14 @@ public struct WorktreeGitState: Decodable, Equatable, Sendable {
   public let changedFiles: Int
   public let ahead: Int
   public let behind: Int
+  public let standing: Standing?
   public let pullRequest: PullRequest?
+}
+
+/// The run commands that run in a worktree in the sidebar.
+public struct WorktreeRunsState: Decodable, Equatable, Sendable {
+  /// What they are called.
+  public let names: [String]
 }
 
 /// Something of a worktree that a tab shows, beside its threads.

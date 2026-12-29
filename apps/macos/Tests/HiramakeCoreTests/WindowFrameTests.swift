@@ -91,6 +91,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(sidebar.projects[0].id != sidebar.projects[0].worktrees[0].id)
   #expect(frame.git["/wt/two"]?.changedFiles == 3)
   #expect(frame.git["/wt/two"]?.pullRequest?.checksFailed == true)
+  #expect(frame.git["/wt/two"]?.standing == .conflicts && frame.runs["/wt/two"]?.names == ["dev"])
   let pane = try #require(frame.pane("pane-0")?.state)
   #expect(pane.tabs.prefix(3).map(\.provider) == [.claude, .antigravity, nil])
   #expect(pane.tabs.compactMap(\.tool) == [.changes, .pullRequest, .files, .history, .run, .terminal(1), .terminal(12)])

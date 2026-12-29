@@ -1,12 +1,15 @@
-import { test } from "bun:test";
+import { expect, test } from "bun:test";
 import { SidebarAction, type SidebarState, type WorktreeGitState } from "@hiramake/protocol/window";
 import { Effect } from "effect";
 import { HtmlScene } from "effect/ui/html/testing";
-import { ShowSidebar, ShowWorktreeGit } from "../../src/components/app/lib/windowParts";
+import { ShowSidebar, ShowWorktreeGit, ShowWorktreeRuns } from "../../src/components/app/lib/windowParts";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeGitNoDeps } from "../../src/components/app/WorktreeGit";
+import { WorktreeRunsNoDeps } from "../../src/components/app/WorktreeRuns";
 import { makeGitStatus, modifiedFile } from "../../src/fixtures/git";
 import { makeCheck, makePullRequest } from "../../src/fixtures/pullRequest";
+import { makeTerminalInfo } from "../../src/fixtures/terminal";
+import { mountArgs } from "./lib/scene";
 
 test("Sidebar has the app show the projects, and passes on what the user does with them", () => {
   const state: SidebarState = {
@@ -19,6 +22,7 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
         icon: null,
         collapsed: false,
         creating: false,
+        runningCount: 0,
         approvalCount: 0,
         unreadCount: 0,
         failedCount: 0,
@@ -33,6 +37,7 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
             approvalCount: 0,
             unreadCount: 0,
             failedCount: 0,
+            stopped: null,
             hasSetup: false,
             setupStatus: null,
             deleting: false,
@@ -59,7 +64,7 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
 test("WorktreeGit tells the sidebar what git says of a worktree, once it is read", () => {
   const path = "/Users/me/hiramake";
   const shown = (state: { readonly changedFiles: number } & Partial<WorktreeGitState>) =>
-    ShowWorktreeGit({ state: { path, ahead: 2, behind: 1, pullRequest: null, ...state } });
+    ShowWorktreeGit({ state: { path, ahead: 2, behind: 1, standing: null, pullRequest: null, ...state } });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(WorktreeGitNoDeps, { path, connected: true });
     const upstream = { upstream: "origin/main", ahead: 2, behind: 1 };
@@ -80,5 +85,26 @@ test("WorktreeGit tells the sidebar what git says of a worktree, once it is read
     s.loaded("pullRequest", { pullRequest, problem: null }).expectMount(
       shown({ changedFiles: 750, pullRequest: { number: 12, state: "open", checksFailed: true } }),
     );
+    s.loaded("pullRequest", { pullRequest: { ...pullRequest, mergeState: "conflicts" }, problem: null }).expectMount(
+      shown({
+        changedFiles: 750,
+        standing: "conflicts",
+        pullRequest: { number: 12, state: "open", checksFailed: true },
+      }),
+    );
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("WorktreeRuns tells the sidebar which run commands run in a worktree, and nothing while none does", () => {
+  const path = "/Users/me/hiramake";
+  const dev = { runId: "r1", name: "dev" };
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(WorktreeRunsNoDeps, { path, connected: true });
+    expect(mountArgs(s.view, ShowWorktreeRuns)).toBeUndefined();
+    // A shell is no run command.
+    s.loaded("terminals", [makeTerminalInfo("terminal-1"), makeTerminalInfo("run-1", { run: dev })]);
+    s.expectMount(ShowWorktreeRuns({ state: { path, names: ["dev"] } }));
+    s.loaded("terminals", [makeTerminalInfo("run-1", { run: dev, status: "exited" })]);
+    expect(mountArgs(s.view, ShowWorktreeRuns)).toBeUndefined();
   }).pipe(Effect.scoped, Effect.runSync);
 });

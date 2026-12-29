@@ -18,7 +18,7 @@ import {
   type StoredEvent,
   type WorkspaceState,
 } from "@hiramake/protocol";
-import { at, makeProject, sampleProviderCatalog } from "../src/fixtures/workspace";
+import { at, makeProject, makeThread, sampleProviderCatalog } from "../src/fixtures/workspace";
 import { applyToTimeline } from "../src/state/Timeline";
 import {
   basenameOf,
@@ -43,10 +43,12 @@ import {
   resolveNewThreadModel,
   resolveThreadModelSelect,
   runningGitAction,
+  runningThreadCount,
   threadsForProject,
   threadsForWorktree,
   threadTitle,
   tildePath,
+  usageStopIn,
   visibleModelsForProvider,
   worktreeLabel,
   worktreesForProject,
@@ -323,6 +325,28 @@ test("a thread has failed from when a turn does until the next one starts", () =
   expect(after(failed, ev(4, { _tag: "ThreadRead", threadId: "t1" }))).toEqual([true, 0, 0]);
   expect(after(failed, ev(4, { _tag: "TurnStarted", ...turn, text: "more" }))).toEqual([false, 0, 0]);
   expect(after(failed, ev(4, { _tag: "ThreadRewound", ...turn }))).toEqual([false, 0, 0]);
+});
+
+test("threads that were stopped before the plan is used up go on with the first of them", () => {
+  const stopped = (resume: boolean, resetsAt: string | null, thread: Parameters<typeof makeThread>[0] = {}) =>
+    makeThread({
+      usageStop: {
+        lines: [{ window: "fiveHour", remaining: 10 }],
+        resume,
+        reached: { window: "fiveHour", remaining: 10, resetsAt, at: "2026-12-24T09:00:00.000Z" },
+      },
+      ...thread,
+    });
+  const [early, late] = ["2026-12-24T12:00:00.000Z", "2026-12-24T15:00:00.000Z"];
+  const watched = makeThread({
+    usageStop: { lines: [{ window: "fiveHour", remaining: 10 }], resume: true, reached: null },
+  });
+  expect(usageStopIn([makeThread(), watched])).toBeNull();
+  // It still leaves its work in order.
+  expect(usageStopIn([stopped(true, early, { status: "running" })])).toBeNull();
+  expect(usageStopIn([stopped(false, early)])).toEqual({ resumesAt: null });
+  expect(usageStopIn([stopped(true, null)])).toEqual({ resumesAt: null });
+  expect(usageStopIn([stopped(true, late), stopped(false, null), stopped(true, early)])).toEqual({ resumesAt: early });
 });
 
 test("a rewound thread has no session to go on with, and nothing unread", () => {
@@ -1140,6 +1164,7 @@ test("a delegate is in the thread it works for, which is at work until its deleg
   expect(delegatesOf(base, own(base)).map(({ threadId }) => threadId)).toEqual(["d1"]);
   expect(pendingApprovalCount(base, own(base))).toBe(1);
   expect([isAtWork(own(base)), own(base).unread]).toEqual([true, false]);
+  expect(runningThreadCount([own(base)])).toBe(1);
 
   const done = reduceAll(
     [

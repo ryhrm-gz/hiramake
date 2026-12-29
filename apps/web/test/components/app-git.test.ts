@@ -383,7 +383,7 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
 
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppLiveGit, {});
-    yield* play.expectMount(ShowWorktreeGit({ state: { path: repoPath, changedFiles: 1, ahead: 2, behind: 0, pullRequest: null } }));
+    yield* play.expectMount(ShowWorktreeGit({ state: { path: repoPath, changedFiles: 1, ahead: 2, behind: 0, standing: null, pullRequest: null } }));
 
     yield* play.mounted(ShowPane, pickTool("changes"));
     const quiet = { naming: false, tool: null, provider: null, running: false, approvals: 0, unread: false, failed: false };

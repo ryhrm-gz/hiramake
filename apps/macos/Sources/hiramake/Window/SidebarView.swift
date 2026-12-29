@@ -128,7 +128,10 @@ private struct ProjectGroup: View {
       if !project.collapsed {
         VStack(spacing: 1) {
           ForEach(project.worktrees) {
-            WorktreeRow(frame: frame, state: state.row(of: $0, git: frame.git[$0.path]), language: language).equatable()
+            WorktreeRow(
+              frame: frame, state: state.row(of: $0, git: frame.git[$0.path], runs: frame.runs[$0.path]),
+              language: language
+            ).equatable()
           }
         }
         .transition(.opacity)
@@ -183,14 +186,16 @@ private struct ProjectRow: View, @MainActor Equatable {
       }
       Spacer(minLength: 0)
       if project.collapsed && !showsActions {
+        // As in the row of a worktree, which is folded away.
         if project.approvalCount > 0 {
-          // As in the row of a worktree, which is folded away.
           HStack(spacing: 6) {
             WaitingIcon().accessibilityHidden(true)
             ApprovalsText(count: project.approvalCount, language: language)
           }
         } else if project.unreadCount > 0 {
           UnreadDot(count: project.unreadCount, failedCount: project.failedCount, language: language)
+        } else if project.runningCount > 0 {
+          LoadingIcon().accessibilityElement().accessibilityLabel(s.common.running)
         }
       }
       // Room for the buttons, which are not part of the row's own.
@@ -323,7 +328,7 @@ private struct WorktreeRow: View, @MainActor Equatable {
       }
       Spacer(minLength: 0)
       // It makes way for the button, but keeps its room, so the name stays as it is.
-      WorktreeNote(worktree: worktree, git: state.git, language: language).opacity(isHovered && state.canRemove ? 0 : 1)
+      WorktreeNote(state: state, language: language).opacity(isHovered && state.canRemove ? 0 : 1)
     }
     .accessibilityAddTraits(state.isActive ? .isSelected : [])
     .overlay(alignment: .trailing) {
@@ -373,8 +378,8 @@ private struct WorktreeRow: View, @MainActor Equatable {
 }
 
 /// How the worktree is, first what asks something of the user: an approval, then a thread to read. After that comes that
-/// it is at work or could not be set up, which its note says too. The place is kept without any, so that the names line
-/// up with the project's.
+/// it is at work, could not be set up or was stopped, of which its note says more. The place is kept without any, so that
+/// the names line up with the project's.
 private struct WorktreeMark: View {
   let worktree: SidebarState.Worktree
   let language: AppLanguage
@@ -389,30 +394,29 @@ private struct WorktreeMark: View {
       LoadingIcon().accessibilityElement().accessibilityLabel(language.strings.common.running)
     } else if worktree.setupStatus == .failed {
       StatusDot(color: Flexoki.re)
+    } else if worktree.stopped != nil {
+      let label = language.strings.sidebar.stoppedTip
+      PageIcon.clockPause.image(size: 14).foregroundStyle(Flexoki.tx2).help(label).accessibilityLabel(label)
     } else {
       Color.clear
     }
   }
 }
 
-/// What the worktree is doing, and what git says of it.
+/// What there is to say of the worktree in a word, that commands of the project's run in it, and what git says of it.
 private struct WorktreeNote: View {
-  let worktree: SidebarState.Worktree
-  let git: WorktreeGitState?
+  let state: WorktreeRowState
   let language: AppLanguage
 
   var body: some View {
     let s = language.strings.sidebar
     HStack(spacing: 6) {
-      if worktree.approvalCount > 0 { ApprovalsText(count: worktree.approvalCount, language: language) }
-      if worktree.deleting {
-        Text(s.deleting)
-      } else if worktree.setupStatus == .running {
-        Text(s.settingUp)
-      } else if worktree.setupStatus == .failed {
-        Text(s.setupFailed).foregroundStyle(Flexoki.reTx)
+      if let word = state.word { WordText(word: word, language: language) }
+      if let runs = state.runs {
+        let label = s.runs(names: runs.names.joined(separator: ", "))
+        PageIcon.play.image(size: 12).foregroundStyle(Flexoki.cy).help(label).accessibilityLabel(label)
       }
-      if let git {
+      if let git = state.git {
         HStack(spacing: 4) {
           if git.ahead > 0 { Text("↑\(git.ahead)").help(s.commitsAhead(count: git.ahead)) }
           if git.behind > 0 { Text("↓\(git.behind)").help(s.commitsBehind(count: git.behind)) }
@@ -438,6 +442,28 @@ private struct WorktreeNote: View {
     .monospacedDigit()
     .foregroundStyle(Flexoki.tx2)
     .fixedSize()
+  }
+}
+
+/// A row has one at most (`WorktreeRowState.word`). Those of what git says are short, and have a tip.
+private struct WordText: View {
+  let word: WorktreeWord
+  let language: AppLanguage
+
+  var body: some View {
+    let s = language.strings.sidebar
+    switch word {
+    case .approvals(let count): ApprovalsText(count: count, language: language)
+    case .deleting: Text(s.deleting)
+    case .settingUp: Text(s.settingUp)
+    case .setupFailed: Text(s.setupFailed).foregroundStyle(Flexoki.reTx)
+    case .stopped(let stopped): Text(stopped.text(in: language)).help(s.stoppedTip)
+    case .standing(.conflicts): Text(s.conflicts).foregroundStyle(Flexoki.orTx).help(s.conflictsTip)
+    case .standing(.changesRequested):
+      Text(s.changesRequested).foregroundStyle(Flexoki.orTx).help(s.changesRequestedTip)
+    case .standing(.mergeable): Text(s.mergeable).foregroundStyle(Flexoki.grTx).help(s.mergeableTip)
+    case .standing(.removable): Text(s.removable).help(s.removableTip)
+    }
   }
 }
 

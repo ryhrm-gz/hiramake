@@ -9,6 +9,7 @@ public final class WindowFrame {
   public enum Part: String, Decodable, CaseIterable, Sendable {
     case sidebar = "Sidebar"
     case worktreeGit = "WorktreeGit"
+    case worktreeRuns = "WorktreeRuns"
     case pane = "Pane"
     case panePlace = "PanePlace"
     case gitButton = "GitButton"
@@ -70,6 +71,8 @@ public final class WindowFrame {
   public private(set) var sidebar: SidebarState?
   /// By the worktree's path.
   public private(set) var git: [String: WorktreeGitState] = [:]
+  /// By the worktree's path, of those in which any runs.
+  public private(set) var runs: [String: WorktreeRunsState] = [:]
   /// The shown worktree's, by their ids.
   public private(set) var paneStates: [String: PaneState] = [:]
   /// Where each pane is, with the room at its top for its tabs. By the pane's id.
@@ -141,6 +144,7 @@ public final class WindowFrame {
     switch header.part {
     case .sidebar: sidebar = try state()
     case .worktreeGit: git[header.id] = try state()
+    case .worktreeRuns: runs[header.id] = try state()
     case .pane: paneStates[header.id] = try state()
     case .panePlace: panePlaces[header.id] = try state()
     case .gitButton: gitButton = try state()
@@ -159,6 +163,7 @@ public final class WindowFrame {
   public func reset() {
     sidebar = nil
     git = [:]
+    runs = [:]
     paneStates = [:]
     panePlaces = [:]
     gitButton = nil

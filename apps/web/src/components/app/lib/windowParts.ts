@@ -14,6 +14,7 @@ import {
   type WindowActions,
   type WindowParts,
   WorktreeGitState,
+  WorktreeRunsState,
 } from "@hiramake/protocol/window";
 
 /*
@@ -165,6 +166,13 @@ export const ShowWorktreeGit = Mount.makeStream(
   "ShowWorktreeGit",
   { args: { state: WorktreeGitState } },
   (_: HTMLElement, { state }, changes) => showPart("WorktreeGit", changes, state.path),
+);
+
+/** One for each worktree with a run command that runs, by its path. */
+export const ShowWorktreeRuns = Mount.makeStream(
+  "ShowWorktreeRuns",
+  { args: { state: WorktreeRunsState } },
+  (_: HTMLElement, { state }, changes) => showPart("WorktreeRuns", changes, state.path),
 );
 
 /** One for each pane of the shown worktree, by its id. */

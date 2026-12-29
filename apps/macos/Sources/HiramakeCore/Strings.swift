@@ -3234,6 +3234,20 @@ public struct Strings: Sendable {
       }
     }
 
+    public var changesRequested: String {
+      switch _language {
+      case .en: "Needs changes"
+      case .ja: "要修正"
+      }
+    }
+
+    public var changesRequestedTip: String {
+      switch _language {
+      case .en: "A review requested changes"
+      case .ja: "レビューで変更がリクエストされています"
+      }
+    }
+
     public var ciFailed: String {
       switch _language {
       case .en: "CI failed"
@@ -3267,6 +3281,20 @@ public struct Strings: Sendable {
         default: "\(count) commits behind remote"
         }
       case .ja: "リモートより \(count) コミット遅れています"
+      }
+    }
+
+    public var conflicts: String {
+      switch _language {
+      case .en: "Conflicts"
+      case .ja: "競合"
+      }
+    }
+
+    public var conflictsTip: String {
+      switch _language {
+      case .en: "There are conflicts to resolve"
+      case .ja: "解決が必要な競合があります"
       }
     }
 
@@ -3320,6 +3348,20 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Main Worktree"
       case .ja: "メイン Worktree"
+      }
+    }
+
+    public var mergeable: String {
+      switch _language {
+      case .en: "Mergeable"
+      case .ja: "マージ可"
+      }
+    }
+
+    public var mergeableTip: String {
+      switch _language {
+      case .en: "The pull request can be merged"
+      case .ja: "プルリクエストをマージできます"
       }
     }
 
@@ -3386,6 +3428,20 @@ public struct Strings: Sendable {
       }
     }
 
+    public var removable: String {
+      switch _language {
+      case .en: "Removable"
+      case .ja: "削除可"
+      }
+    }
+
+    public var removableTip: String {
+      switch _language {
+      case .en: "Everything is merged, so the worktree can be removed"
+      case .ja: "すべてマージ済みなので、Worktree を削除できます"
+      }
+    }
+
     public var removeProject: String {
       switch _language {
       case .en: "Remove Project"
@@ -3442,10 +3498,24 @@ public struct Strings: Sendable {
       }
     }
 
+    public func resumesAt(time: String) -> String {
+      switch _language {
+      case .en: "Resumes \(time)"
+      case .ja: "\(time) に再開"
+      }
+    }
+
     public var runSetup: String {
       switch _language {
       case .en: "Run Setup"
       case .ja: "セットアップを実行"
+      }
+    }
+
+    public func runs(names: String) -> String {
+      switch _language {
+      case .en: "Running: \(names)"
+      case .ja: "実行中: \(names)"
       }
     }
 
@@ -3467,6 +3537,20 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Setup failed"
       case .ja: "セットアップ失敗"
+      }
+    }
+
+    public var stopped: String {
+      switch _language {
+      case .en: "Stopped"
+      case .ja: "停止中"
+      }
+    }
+
+    public var stoppedTip: String {
+      switch _language {
+      case .en: "Stopped before your plan is used up"
+      case .ja: "使用量の上限に近づいたため停止しています"
       }
     }
 

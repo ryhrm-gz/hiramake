@@ -19,12 +19,20 @@ const SidebarWorktreeItem = Schema.Struct({
   /** A model is making a name to take the place of `label`. */
   naming: Schema.Boolean,
   isRoot: Schema.Boolean,
+  /** The threads at work, also those that only wait for one they handed work to. */
   runningCount: Schema.Int,
   approvalCount: Schema.Int,
   /** The threads whose last turn ended without the user having seen it. */
   unreadCount: Schema.Int,
   /** Those of the unread whose turn failed. */
   failedCount: Schema.Int,
+  /** Threads were stopped before the user's plan is used up; null while none is. */
+  stopped: Schema.NullOr(
+    Schema.Struct({
+      /** When the first of them goes on by itself; null if none does, or that is not known. */
+      resumesAt: Schema.NullOr(Schema.String),
+    }),
+  ),
   /** Whether the project has a setup to run in it. */
   hasSetup: Schema.Boolean,
   setupStatus: Schema.NullOr(WorktreeSetupStatus),
@@ -39,6 +47,7 @@ export const SidebarProjectItem = Schema.Struct({
   icon: ProjectIcon,
   collapsed: Schema.Boolean,
   creating: Schema.Boolean,
+  runningCount: Schema.Int,
   approvalCount: Schema.Int,
   unreadCount: Schema.Int,
   failedCount: Schema.Int,
@@ -78,12 +87,21 @@ export const SidebarAction = UiSchema.TaggedEnum({
 });
 export type SidebarAction = typeof SidebarAction.Type;
 
+/**
+ * How far the work in a worktree has come, if that is for the user to act on. `conflicts`: with the base branch, or left
+ * by a merge. `changesRequested`: by a reviewer. `mergeable`: the pull request only has to be merged. `removable`: it is
+ * merged and has all there is in the worktree.
+ */
+export const WorktreeStanding = Schema.Literals(["conflicts", "changesRequested", "mergeable", "removable"]);
+export type WorktreeStanding = typeof WorktreeStanding.Type;
+
 /** What git and GitHub say of a worktree in the sidebar. Not part of `SidebarState`, as each worktree's is read on its own. */
 export const WorktreeGitState = Schema.Struct({
   path: Schema.String,
   changedFiles: Schema.Int,
   ahead: Schema.Int,
   behind: Schema.Int,
+  standing: Schema.NullOr(WorktreeStanding),
   /** That of its branch. */
   pullRequest: Schema.NullOr(
     Schema.Struct({
@@ -95,6 +113,10 @@ export const WorktreeGitState = Schema.Struct({
   ),
 });
 export type WorktreeGitState = typeof WorktreeGitState.Type;
+
+/** The run commands that run in a worktree in the sidebar, by what they are called. Not there while none does. */
+export const WorktreeRunsState = Schema.Struct({ path: Schema.String, names: Schema.Array(Schema.String) });
+export type WorktreeRunsState = typeof WorktreeRunsState.Type;
 
 /** The tab of one terminal, which has the same id (`terminalId`). There can be many. */
 export const TerminalTab = Schema.TemplateLiteral(["terminal-", Schema.Int]);
@@ -393,6 +415,7 @@ export type MenuAction = typeof MenuAction.Type;
 export const WindowParts = {
   Sidebar: SidebarState,
   WorktreeGit: WorktreeGitState,
+  WorktreeRuns: WorktreeRunsState,
   Pane: PaneState,
   PanePlace,
   GitButton: GitButtonState,
@@ -404,7 +427,7 @@ export const WindowParts = {
   Menu: MenuState,
 } as const;
 
-/** What the user can do with a part. `WorktreeGit`, `PanePlace` and `ComposerPlace` only tell. */
+/** What the user can do with a part. `WorktreeGit`, `WorktreeRuns`, `PanePlace` and `ComposerPlace` only tell. */
 export const WindowActions = {
   Sidebar: SidebarAction,
   Pane: PaneAction,

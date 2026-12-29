@@ -403,6 +403,18 @@
   "sidebar.failedCount": {
     "other": "失敗 {count} 件"
   },
+  "sidebar.conflicts": "競合",
+  "sidebar.conflictsTip": "解決が必要な競合があります",
+  "sidebar.changesRequested": "要修正",
+  "sidebar.changesRequestedTip": "レビューで変更がリクエストされています",
+  "sidebar.mergeable": "マージ可",
+  "sidebar.mergeableTip": "プルリクエストをマージできます",
+  "sidebar.removable": "削除可",
+  "sidebar.removableTip": "すべてマージ済みなので、Worktree を削除できます",
+  "sidebar.stopped": "停止中",
+  "sidebar.resumesAt": "{time} に再開",
+  "sidebar.stoppedTip": "使用量の上限に近づいたため停止しています",
+  "sidebar.runs": "実行中: {names}",
   "sidebar.prLabel": "プルリクエスト #{number}",
   "sidebar.prDraft": "プルリクエスト #{number}（ドラフト）",
   "sidebar.prMerged": "プルリクエスト #{number}（マージ済み）",

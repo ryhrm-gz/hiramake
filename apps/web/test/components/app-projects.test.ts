@@ -184,6 +184,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
         {
           cwd: "/Users/me/hiramake",
           collapsed: false,
+          runningCount: 1,
           approvalCount: 1,
           worktrees: [
             { path: "/Users/me/hiramake", label: "main", isRoot: true },
