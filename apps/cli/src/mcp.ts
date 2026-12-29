@@ -129,8 +129,12 @@ const ListThreads = annotated(
 const StartThread = annotated(
   Tool.make("start_thread", {
     description:
-      "Starts a new thread, in which an agent in hiramake does what the prompt says. It returns at once, while the agent works. If the call times out or fails without a response, check `list_threads` before you try again, or there may be two.",
+      "Starts a new thread, in which an agent in hiramake does what the prompt says. It returns without waiting for the agent's work. If the call times out or fails without a response, call it again with the same `key` and input: you get the thread that was started, not a second one.",
     parameters: Schema.Struct({
+      key: described(
+        Schema.NonEmptyString,
+        "A random ID that you make up for this start. Use another for each thread, and the same only to repeat a call that got no response",
+      ),
       project,
       prompt: described(
         Schema.NonEmptyString,
@@ -442,7 +446,7 @@ const HiramakeToolsLive = (appId: string | undefined) =>
               })),
             ),
           ),
-        start_thread: Effect.fnUntraced(function* ({ project, prompt: text, new_worktree, branch, ...agent }) {
+        start_thread: Effect.fnUntraced(function* ({ key, project, prompt: text, new_worktree, branch, ...agent }) {
           if (branch !== undefined && new_worktree !== true) {
             return yield* new HrmkError({ message: "`branch` is only for a `new_worktree`" });
           }
@@ -451,8 +455,8 @@ const HiramakeToolsLive = (appId: string | undefined) =>
               const { server } = connection;
               const started =
                 new_worktree === true
-                  ? yield* server.createWorktree({ payload: { project, branch, thread: { text, ...agent } } })
-                  : { ...(yield* server.startThread({ payload: { path: project, text, ...agent } })), branch: null };
+                  ? yield* server.createWorktree({ payload: { key, project, branch, thread: { text, ...agent } } })
+                  : { ...(yield* server.startThread({ payload: { key, path: project, text, ...agent } })), branch: null };
               const thread = started.threadId!;
               const { path } = started;
               return { thread, path, branch: started.branch, link: linkTo(connection, thread), next: WAIT_NEXT };

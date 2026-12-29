@@ -183,6 +183,12 @@ const NewThread = {
   effort: Schema.optional(EffortLevel),
 };
 
+/**
+ * The caller's own name for what it starts, for when it can't tell whether a call came to anything: another one with the
+ * same key and input gets what the first one made.
+ */
+const StartKey = Schema.optional(Schema.NonEmptyString);
+
 /** A project's folder or name; the caller's own if it is left out. */
 const Project = Schema.optional(Schema.NonEmptyString);
 
@@ -237,6 +243,7 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
       title: Schema.optional(Text),
       /** Also starts a thread in it. */
       thread: Schema.optional(Schema.Struct(NewThread)),
+      key: StartKey,
     }),
     success: CreatedWorktree,
     error: CommandFailed,
@@ -257,6 +264,7 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
       /** A project's folder or a worktree; the caller's own if it is left out. */
       path: Schema.optional(Schema.NonEmptyString),
       ...NewThread,
+      key: StartKey,
     }),
     success: Schema.Struct({ threadId: Schema.String, path: Schema.String }),
     error: CommandFailed,

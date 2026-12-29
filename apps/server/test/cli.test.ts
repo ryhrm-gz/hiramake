@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { Effect, Schedule } from "effect";
+import { Effect, Fiber, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import { Api, type PermissionMode } from "@hiramake/protocol";
@@ -726,6 +726,45 @@ test("another app writes to threads that are no freer than its own, and can stop
       const { threads } = yield* (yield* EventStore).workspace;
       expect(threads.get(free)!.queuedMessages).toMatchObject([{ text: "and then", fromApp: "Cursor" }]);
       expect(sessions[0]!.messages).toHaveLength(2);
+    }),
+  ));
+
+test("another app that starts the same thing again with its key gets what it started, and not a second one", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const cli = yield* appCliOf("codex");
+      const thread = { path: repo, text: "slow review" };
+      const started = yield* cli.startThread({ payload: { ...thread, key: "k1" } });
+      expect(yield* cli.startThread({ payload: { ...thread, key: "k1" } })).toEqual(started);
+      const other = yield* Effect.flip(cli.startThread({ payload: { ...thread, text: "slow fix", key: "k1" } }));
+      expect(other.message).toContain("already used");
+      // Another app's key is its own, and without one each call starts a thread.
+      const elsewhere = yield* (yield* appCliOf("cursor")).startThread({ payload: { ...thread, key: "k1" } });
+      const again = yield* cli.startThread({ payload: thread });
+      expect(new Set([started, elsewhere, again].map(({ threadId }) => threadId)).size).toBe(3);
+
+      // Also while the first is still under way, after the app gave up on it.
+      const worktree = { project: repo, thread: { text: "slow export" }, key: "k2" };
+      const before = (yield* cli.listWorktrees({ query: { project: repo } })).worktrees.length;
+      const given = yield* Effect.forkChild(cli.createWorktree({ payload: worktree }));
+      yield* until(Effect.map((yield* EventStore).workspace, ({ worktrees }) => worktrees.size > 0));
+      yield* Fiber.interrupt(given);
+      const [first, second] = yield* Effect.all(
+        [cli.createWorktree({ payload: worktree }), cli.createWorktree({ payload: worktree })],
+        { concurrency: 2 },
+      );
+      expect(second).toEqual(first);
+      expect((yield* cli.listWorktrees({ query: { project: repo } })).worktrees).toHaveLength(before + 1);
+      expect(sessions.filter(({ options }) => options.cwd === first.path)).toHaveLength(1);
+
+      // One that failed can be tried again.
+      const nowhere = { payload: { path: join(dir, "later"), text: "slow", key: "k3" } };
+      yield* Effect.flip(cli.startThread(nowhere));
+      initRepo(join(dir, "later"));
+      commit(join(dir, "later"), "init");
+      yield* cli.addProject({ payload: { path: join(dir, "later") } });
+      expect((yield* cli.startThread(nowhere)).path).toBe(join(dir, "later"));
     }),
   ));
 

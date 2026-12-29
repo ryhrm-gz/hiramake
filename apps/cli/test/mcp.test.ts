@@ -143,16 +143,16 @@ const withApp = async (
 
 test("a thread is started in the project, or in a worktree of its own, with a link to it", () =>
   withApp({ args: ["--home", home, "--app", "codex"] }, async (call) => {
-    const started = await call("start_thread", { project: "app", prompt: "Fix it", model: "haiku" });
+    const started = await call("start_thread", { key: "k1", project: "app", prompt: "Fix it", model: "haiku" });
     expect(started.structuredContent).toMatchObject({ thread: "t1", branch: null, link: "hiramake://thread/t1" });
-    const apart = await call("start_thread", { project: "app", prompt: "Fix it", new_worktree: true });
+    const apart = await call("start_thread", { key: "k2", project: "app", prompt: "Fix it", new_worktree: true });
     expect(apart.structuredContent).toMatchObject({ thread: "t2", path: "/wt/fox", branch: "fox" });
     const from = { app: "codex", token: "Bearer apps-token" };
     expect(asked).toEqual([
-      { ...from, what: "POST /cli/threads", body: { path: "app", text: "Fix it", model: "haiku" } },
-      { ...from, what: "POST /cli/worktrees", body: { project: "app", thread: { text: "Fix it" } } },
+      { ...from, what: "POST /cli/threads", body: { key: "k1", path: "app", text: "Fix it", model: "haiku" } },
+      { ...from, what: "POST /cli/worktrees", body: { key: "k2", project: "app", thread: { text: "Fix it" } } },
     ]);
-    const wrong = await call("start_thread", { project: "app", prompt: "Fix it", branch: "mine" });
+    const wrong = await call("start_thread", { key: "k3", project: "app", prompt: "Fix it", branch: "mine" });
     expect(wrong).toMatchObject({ isError: true });
     const failed = await call("send_message", { thread: "nope", text: "hi" });
     expect(failed).toMatchObject({ isError: true, content: [{ text: "Thread not found: nope" }] });

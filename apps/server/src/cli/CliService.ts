@@ -43,6 +43,7 @@ import { UsageService } from "../providers/UsageService";
 import { leftAt, UsageStops } from "../providers/UsageStops";
 import { EventStore } from "../store/EventStore";
 import { isFreer, mcpMode } from "./permissionModes";
+import { makeStartOnce } from "./startOnce";
 
 interface NewThread {
   readonly text: string;
@@ -226,6 +227,7 @@ export class CliService extends Context.Service<
         readonly branch?: string | undefined;
         readonly title?: string | undefined;
         readonly thread?: NewThread | undefined;
+        readonly key?: string | undefined;
       },
     ): Effect.Effect<CreatedWorktree, CommandFailed>;
     discardWorktree(caller: Caller, path: string): Effect.Effect<{ path: string }, CommandFailed>;
@@ -233,7 +235,7 @@ export class CliService extends Context.Service<
     listThreads(caller: Caller, project?: string): Effect.Effect<ReadonlyArray<CliThread>, CommandFailed>;
     startThread(
       caller: Caller,
-      input: NewThread & { readonly path?: string | undefined },
+      input: NewThread & { readonly path?: string | undefined; readonly key?: string | undefined },
     ): Effect.Effect<{ threadId: string; path: string }, CommandFailed>;
     /**
      * Has the model do a part of the work in a thread that is shown in the caller's, and report to the caller. It works
@@ -289,6 +291,8 @@ export class CliService extends Context.Service<
       const worktrees = yield* WorktreeService;
       const usageService = yield* UsageService;
       const usageStops = yield* UsageStops;
+      const createOnce = yield* makeStartOnce<CreatedWorktree>();
+      const startOnce = yield* makeStartOnce<{ threadId: string; path: string }>();
 
       const findThread = (workspace: WorkspaceState, threadId: string) => {
         const thread = workspace.threads.get(threadId);
@@ -429,9 +433,9 @@ export class CliService extends Context.Service<
         return threadId;
       });
 
-      const createWorktree = Effect.fn("CliService.createWorktree")(function* (
+      const newWorktree = Effect.fn("CliService.createWorktree")(function* (
         caller: Caller,
-        { project: named, branch, title, thread }: Parameters<CliService["Service"]["createWorktree"]>[1],
+        { project: named, branch, title, thread }: Omit<Parameters<CliService["Service"]["createWorktree"]>[1], "key">,
       ) {
         const from = yield* askedByUser(caller);
         // The agent goes on in its own thread, so none in the worktree would give it a title.
@@ -455,6 +459,9 @@ export class CliService extends Context.Service<
         return { path: created.path, branch: created.branch, baseBranch: base ?? null, threadId };
       });
 
+      const createWorktree: CliService["Service"]["createWorktree"] = (caller, input) =>
+        createOnce(caller, input, newWorktree(caller, input));
+
       const discardWorktree = Effect.fn("CliService.discardWorktree")(function* (caller: Caller, path: string) {
         yield* askedByUser(caller);
         yield* worktrees.discardWorktree(path).pipe(explained);
@@ -470,9 +477,9 @@ export class CliService extends Context.Service<
           .map(toThread);
       });
 
-      const startThread = Effect.fn("CliService.startThread")(function* (
+      const newThread = Effect.fn("CliService.startThread")(function* (
         caller: Caller,
-        { path, ...thread }: Parameters<CliService["Service"]["startThread"]>[1],
+        { path, ...thread }: Omit<Parameters<CliService["Service"]["startThread"]>[1], "key">,
       ) {
         const from = yield* askedByUser(caller);
         const workspace = yield* store.workspace;
@@ -489,6 +496,9 @@ export class CliService extends Context.Service<
         const cwd = worktree?.path ?? place.project.cwd;
         return { threadId: yield* start(caller, from, cwd, thread), path: cwd };
       });
+
+      const startThread: CliService["Service"]["startThread"] = (caller, input) =>
+        startOnce(caller, input, newThread(caller, input));
 
       const checkDelegations = Effect.fnUntraced(function* (threadId: string) {
         const count = (yield* sinceMessage(threadId)).filter(({ _tag }) => _tag === "DelegateStarted").length;
