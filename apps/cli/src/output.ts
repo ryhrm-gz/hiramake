@@ -3,6 +3,7 @@ import type {
   CliMessage,
   CliProject,
   CliStatus,
+  CliTerminal,
   CliThread,
   CliUsage,
   CliWorktree,
@@ -85,6 +86,22 @@ export const showConversation = (thread: CliThread, messages: ReadonlyArray<CliM
       return `--- ${sender} (${at})\n${text}`;
     }),
   ].join("\n\n");
+
+/** How the run command in a terminal is doing. A shell says nothing by still being there. */
+const runStatus = ({ run, status, exitCode }: CliTerminal): string | null => {
+  if (run === null) return null;
+  if (status === "running") return "running";
+  return exitCode === null ? "stopped" : `exited with ${exitCode}`;
+};
+
+export const showTerminal = (terminal: CliTerminal): string => {
+  const { name, run, text, hasEarlier } = terminal;
+  return [
+    fields({ terminal: name, command: run, status: runStatus(terminal) }),
+    ...(hasEarlier ? ["There is more above this. A higher --last shows it."] : []),
+    text === "" ? "Nothing is on it yet" : `---\n${text}`,
+  ].join("\n\n");
+};
 
 const windowNames: Readonly<Record<UsageWindowKind, string>> = { fiveHour: "5-hour", weekly: "weekly" };
 

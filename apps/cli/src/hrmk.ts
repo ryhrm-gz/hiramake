@@ -11,6 +11,7 @@ import {
   showProjects,
   showStatus,
   showStopped,
+  showTerminal,
   showThreads,
   showUsage,
   showWorktrees,
@@ -298,6 +299,22 @@ const threadRead = Command.make(
     ),
 ).pipe(Command.withDescription("Show recent messages in a thread"));
 
+const terminalRead = Command.make(
+  "read",
+  {
+    name: Argument.String("terminal").pipe(
+      Argument.withDescription("What the user's message has after @terminal:, such as terminal-1"),
+    ),
+    last: last("Number of lines to show", 200),
+    json,
+  },
+  ({ name, last, json }) =>
+    Effect.flatMap(
+      ask((server) => server.readTerminal({ params: { name }, query: { last } })),
+      (terminal) => print(terminal, json, showTerminal),
+    ),
+).pipe(Command.withDescription("Show the last lines of a terminal that the user pointed at in this thread"));
+
 const usage = Command.make(
   "usage",
   {
@@ -389,6 +406,11 @@ export const hrmk = Command.make("hrmk").pipe(
     Command.make("thread").pipe(
       Command.withDescription("Manage threads"),
       Command.withSubcommands([threadList, threadStart, threadDelegate, threadStop, threadSend, threadRead]),
+      Command.provide(Server.layer),
+    ),
+    Command.make("terminal").pipe(
+      Command.withDescription("Read the user's terminals"),
+      Command.withSubcommands([terminalRead]),
       Command.provide(Server.layer),
     ),
     mcp,

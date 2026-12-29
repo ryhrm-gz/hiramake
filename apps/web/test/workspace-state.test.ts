@@ -6,16 +6,21 @@ import {
   emptyWorkspace,
   formatForwardedReply,
   formatQuote,
+  formatTerminalPassage,
   type GitAction,
   orderedProjects,
   parseFileMentions,
   parseForwardedReply,
   parseModelMentions,
   parseQuotes,
+  parseTerminalMentions,
+  parseTerminalPassage,
   parseThreadMentions,
   shortenMentions,
   splitThreadMentions,
   type StoredEvent,
+  terminalNameOf,
+  unquotedText,
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { at, makeProject, makeThread, sampleProviderCatalog } from "../src/fixtures/workspace";
@@ -1196,6 +1201,29 @@ test("a thread is named by its id, and is no file", () => {
   expect(splitThreadMentions("see @thread:t-1.")).toEqual(["see ", { threadId: "t-1" }, "."]);
   expect(parseFileMentions("@thread:t-1 @src/a.ts")).toEqual(["src/a.ts"]);
   expect(shortenMentions("@thread:t-1 と @model:claude/opus")).toBe("Thread と @opus");
+});
+
+test("a terminal is named by its id or its run command's, and is no file", () => {
+  const text = "@terminal:terminal-1、次に @terminal:run-7f-2, x@terminal:terminal-3 @src/a.ts @terminal:terminal-1";
+  expect(parseTerminalMentions(text)).toEqual(["terminal-1", "run-7f-2"]);
+  expect(parseFileMentions("@terminal:terminal-1 @src/a.ts")).toEqual(["src/a.ts"]);
+  expect(shortenMentions("@terminal:terminal-1 と @thread:t-1")).toBe("Terminal と Thread");
+  expect(terminalNameOf({ terminalId: "terminal-1", run: null })).toBe("terminal-1");
+  expect(terminalNameOf({ terminalId: "run-ab12", run: { runId: "7f-2" } })).toBe("run-7f-2");
+});
+
+test("what was selected in a terminal is a quote that says which one, whatever is in it", () => {
+  // The last two are line ends to a regular expression, but not to a terminal
+  const selected = "\n   \n  1 fail\n\n> old\r\n@terminal:terminal-2\u2028@terminal:terminal-3\u2029@model:claude/opus\n\n";
+  const message = `${formatQuote(formatTerminalPassage("terminal-1", selected))}\n\nWhy?`;
+  const [quote, ...rest] = parseQuotes(message);
+  expect(parseTerminalPassage(quote!.text)).toEqual({
+    terminal: "terminal-1",
+    text: "  1 fail\n\n> old\n@terminal:terminal-2\n@terminal:terminal-3\n@model:claude/opus",
+  });
+  expect(rest).toEqual([{ quoted: false, text: "Why?" }]);
+  expect(unquotedText(message)).toBe("Why?");
+  expect(shortenMentions(message)).toStartWith(">   1 fail\n");
 });
 
 test("a forwarded reply is a quote that says which thread it is from", () => {

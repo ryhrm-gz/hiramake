@@ -257,6 +257,25 @@ export const parseSkill = (text: string): { readonly name: string; readonly rest
   return match === null ? null : { name: match[1]!, rest: text.slice(match[0].length) };
 };
 
+// Mentions
+
+/** The text with what `mention` finds in it as a part of its own, in order. */
+const splitMentions = <A>(
+  text: string,
+  mention: RegExp,
+  toPart: (match: RegExpExecArray) => A,
+): ReadonlyArray<string | A> => {
+  const parts: Array<string | A> = [];
+  let end = 0;
+  for (const match of text.matchAll(mention)) {
+    if (match.index > end) parts.push(text.slice(end, match.index));
+    parts.push(toPart(match));
+    end = match.index + match[0].length;
+  }
+  if (end < text.length) parts.push(text.slice(end));
+  return parts;
+};
+
 // Model mentions
 
 /** A model that a message names, for the agent to have it do a part of the work. */
@@ -273,17 +292,8 @@ const MODEL_MENTION = new RegExp(
 );
 
 /** A message's text with the models it names, in order. */
-export const splitModelMentions = (text: string): ReadonlyArray<string | ModelMention> => {
-  const parts: Array<string | ModelMention> = [];
-  let end = 0;
-  for (const match of text.matchAll(MODEL_MENTION)) {
-    if (match.index > end) parts.push(text.slice(end, match.index));
-    parts.push({ provider: match[1] as ProviderKind, model: match[2]! });
-    end = match.index + match[0].length;
-  }
-  if (end < text.length) parts.push(text.slice(end));
-  return parts;
-};
+export const splitModelMentions = (text: string): ReadonlyArray<string | ModelMention> =>
+  splitMentions(text, MODEL_MENTION, (match) => ({ provider: match[1] as ProviderKind, model: match[2]! }));
 
 /** Whether a message can name the model: its id has only what a mention can have. */
 export const isMentionable = (model: ModelMention): boolean => {
@@ -306,17 +316,8 @@ export const formatThreadMention = (threadId: string): string => `@thread:${thre
 const THREAD_MENTION = /(?<=^|\s)@thread:([\w-]*\w)/g;
 
 /** A message's text with the threads it names (`threadId`), in order. */
-export const splitThreadMentions = (text: string): ReadonlyArray<string | { readonly threadId: string }> => {
-  const parts: Array<string | { readonly threadId: string }> = [];
-  let end = 0;
-  for (const match of text.matchAll(THREAD_MENTION)) {
-    if (match.index > end) parts.push(text.slice(end, match.index));
-    parts.push({ threadId: match[1]! });
-    end = match.index + match[0].length;
-  }
-  if (end < text.length) parts.push(text.slice(end));
-  return parts;
-};
+export const splitThreadMentions = (text: string): ReadonlyArray<string | { readonly threadId: string }> =>
+  splitMentions(text, THREAD_MENTION, (match) => ({ threadId: match[1]! }));
 
 /** The ids of the threads a text names, also as the source of a quote, once each. */
 export const parseThreadMentions = (text: string): ReadonlyArray<string> => [
@@ -335,15 +336,66 @@ export const parseForwardedReply = (
   return threadId === undefined || reply === undefined ? null : { threadId, reply };
 };
 
+// Terminal mentions
+
 /**
- * The text where it is only shown in a line: a model by its id, and a thread without its own, which says nothing. The
- * source of a forwarded reply is left out.
+ * What a message calls a terminal: by its id, or a run command by its own, as each start of it has another terminal.
+ * Those are one of a kind in a worktree.
+ */
+export const terminalNameOf = ({
+  terminalId,
+  run,
+}: {
+  readonly terminalId: string;
+  readonly run: { readonly runId: string } | null;
+}): string => (run === null ? terminalId : `run-${run.runId}`);
+
+/** How a message names a terminal. The composer writes and reads the same form (`PromptText.swift`). */
+export const formatTerminalMention = (name: string): string => `@terminal:${name}`;
+
+/** What is written right after one, such as a comma, is not of it. */
+const TERMINAL_MENTION = /(?<=^|\s)@terminal:([\w-]*\w)/g;
+
+/** A message's text with the terminals it names (`terminal`), in order. */
+export const splitTerminalMentions = (text: string): ReadonlyArray<string | { readonly terminal: string }> =>
+  splitMentions(text, TERMINAL_MENTION, (match) => ({ terminal: match[1]! }));
+
+/** The names of the terminals in a text, also of those that a quote is from, once each. */
+export const parseTerminalMentions = (text: string): ReadonlyArray<string> => [
+  ...new Set(splitTerminalMentions(text).flatMap((part) => (typeof part === "string" ? [] : [part.terminal]))),
+];
+
+/** What was selected in a terminal, as the passage to quote: the terminal, then the text without the blank lines around it. */
+export const formatTerminalPassage = (terminal: string, text: string): string =>
+  `${formatTerminalMention(terminal)}\n${text.replace(/^(?:[^\S\n]*\n)+|\s+$/g, "")}`;
+
+/** The terminal that a quoted passage was selected in, and its text; null for any other passage. */
+export const parseTerminalPassage = (
+  passage: string,
+): { readonly terminal: string; readonly text: string } | null => {
+  const [, terminal, text] = /^@terminal:([\w-]*\w)\n([^]*)$/.exec(passage) ?? [];
+  return terminal === undefined || text === undefined ? null : { terminal, text };
+};
+
+const mentionLabels = commonT(DEFAULT_LANGUAGE);
+
+/**
+ * The text where it is only shown in a line: a model by its id, and a thread or a terminal without its own, which says
+ * nothing. The source of a forwarded reply, or of what was selected in a terminal, is left out.
  */
 export const shortenMentions = (
   text: string,
-  threadLabel: string = commonT(DEFAULT_LANGUAGE)("common.thread"),
+  labels: { readonly thread: string; readonly terminal: string } = {
+    thread: mentionLabels("common.thread"),
+    terminal: mentionLabels("common.toolTerminal"),
+  },
 ): string =>
-  splitModelMentions(text.replace(/^> @thread:[\w-]*\w\n/gm, "").replace(THREAD_MENTION, threadLabel))
+  splitModelMentions(
+    text
+      .replace(/^> @(?:thread|terminal):[\w-]*\w\n/gm, "")
+      .replace(THREAD_MENTION, labels.thread)
+      .replace(TERMINAL_MENTION, labels.terminal),
+  )
     .map((part) => (typeof part === "string" ? part : `@${part.model}`))
     .join("");
 
@@ -356,7 +408,9 @@ export const shortenMentions = (
  */
 export const parseFileMentions = (text: string): ReadonlyArray<string> => {
   const paths = new Set<string>();
-  for (const match of text.replace(MODEL_MENTION, "").replace(THREAD_MENTION, "").matchAll(/(?<=^|\s)@(?:"([^"\n]+)"|([^\s"]+))/g)) {
+  const others = [MODEL_MENTION, THREAD_MENTION, TERMINAL_MENTION];
+  const rest = others.reduce((left, mention) => left.replace(mention, ""), text);
+  for (const match of rest.matchAll(/(?<=^|\s)@(?:"([^"\n]+)"|([^\s"]+))/g)) {
     paths.add((match[1] ?? match[2])!);
   }
   return [...paths];
@@ -367,7 +421,8 @@ export const parseFileMentions = (text: string): ReadonlyArray<string> => {
 /** How a message quotes what it comments on: as in Markdown, with a blank line between it and what is around it. */
 export const formatQuote = (passage: string): string =>
   passage
-    .split(/\r\n|[\n\r]/)
+    // All that a regular expression takes for the end of a line, or what comes after it would not be in the quote.
+    .split(/\r\n|[\n\r\u2028\u2029]/)
     .map((line) => (line.trim() === "" ? ">" : `> ${line}`))
     .join("\n");
 
@@ -388,6 +443,12 @@ export const parseQuotes = (text: string): ReadonlyArray<{ readonly quoted: bool
   addText(text.length);
   return parts;
 };
+
+/** What the writer of a message says themself, without what they quote: an agent or a program may have written that. */
+export const unquotedText = (text: string): string =>
+  parseQuotes(text)
+    .flatMap(({ quoted, text }) => (quoted ? [] : [text]))
+    .join("\n");
 
 // Attachments
 

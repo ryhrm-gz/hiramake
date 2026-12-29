@@ -112,7 +112,7 @@ const QueuedRow = (
             ? gitOperationLabel(gitAction, language)
             : text === ""
               ? files
-              : shortenMentions(text, tr("common.thread")),
+              : shortenMentions(text, { thread: tr("common.thread"), terminal: tr("common.toolTerminal") }),
         ),
       fromThread !== undefined &&
         h.span.class("shrink-0 text-2xs text-tx-2").children(tr("queue.fromOtherAgent")),

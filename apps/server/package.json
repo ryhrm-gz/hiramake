@@ -11,6 +11,7 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.358",
     "@effect/platform-bun": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
+    "@xterm/headless": "6.0.0",
     "effect": "catalog:"
   }
 }

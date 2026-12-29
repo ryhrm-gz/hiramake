@@ -8,6 +8,7 @@ import {
   type ModelMention,
   normalizeCwd,
   orderedProjects,
+  parseTerminalMentions,
   type PendingApproval,
   placeAt,
   projectName,
@@ -15,6 +16,7 @@ import {
   type ProviderKind,
   ProviderKinds,
   type ThreadState,
+  unquotedText,
   type UsageStop,
   type WorkspaceState,
   type WorktreeState,
@@ -28,6 +30,7 @@ import {
   type CliProject,
   type CliRequest,
   type CliStatus,
+  type CliTerminal,
   type CliThread,
   type CliUsage,
   type CliWorktree,
@@ -40,6 +43,7 @@ import {
 import { Git } from "../git/Git";
 import { GitActionService } from "../git/GitActionService";
 import { serverMessages } from "../host/ServerLanguage";
+import { TerminalService } from "../host/TerminalService";
 import { ProjectService } from "../projects/ProjectService";
 import { WorktreeService } from "../projects/WorktreeService";
 import { findWritable, permissionModeOf, ProviderService, type SendError } from "../providers/ProviderService";
@@ -129,6 +133,12 @@ const reasonOf = (err: ServiceError): string => {
 };
 
 const isMessage = (event: AppEvent) => event._tag === "TurnStarted" || event._tag === "TurnSteered";
+
+/** Whether the user points at the terminal in a message that they wrote themself, outside of what it quotes. */
+const pointsAtTerminal = (event: AppEvent, name: string): boolean =>
+  isMessage(event) &&
+  [event.fromThread, event.fromApp, event.report, event.usage, event.gitAction].every((other) => other === undefined) &&
+  parseTerminalMentions(unquotedText(event.text)).includes(name);
 
 const failed = (message: string) => new CommandFailed({ message });
 const explained = Effect.mapError((err: ServiceError) => failed(reasonOf(err)));
@@ -306,6 +316,11 @@ export class CliService extends Context.Service<
       { thread: CliThread; messages: ReadonlyArray<CliMessage>; activity: CliActivity | null },
       CommandFailed
     >;
+    /**
+     * The last lines of a terminal in the folder of the caller's thread, which the user has pointed at in that thread.
+     * There may be anything on the others, such as a password.
+     */
+    readTerminal(caller: Caller, name: string, last: number): Effect.Effect<CliTerminal, CommandFailed>;
     /** Where the thread is once it has come to rest or waits for an answer, or after `seconds`. */
     waitThread(caller: Caller, threadId: string, seconds: number): Effect.Effect<CliProgress, CommandFailed>;
     /** `answers` are by the text of each question. */
@@ -333,6 +348,7 @@ export class CliService extends Context.Service<
       const providers = yield* ProviderService;
       const projects = yield* ProjectService;
       const worktrees = yield* WorktreeService;
+      const terminals = yield* TerminalService;
       const usageService = yield* UsageService;
       const usageStops = yield* UsageStops;
       const createOnce = yield* makeStartOnce<CreatedWorktree>();
@@ -776,6 +792,26 @@ export class CliService extends Context.Service<
         };
       });
 
+      const readTerminal = Effect.fn("CliService.readTerminal")(function* (caller: Caller, name: string, last: number) {
+        if (caller._tag !== "Thread") {
+          return yield* failed("Only the agent of a hiramake thread can read a terminal, once the user has pointed at it");
+        }
+        const thread = yield* findThread(yield* store.workspace, caller.threadId);
+        const events = yield* store.threadEvents(thread.threadId, 0);
+        if (!events.some(({ event }) => pointsAtTerminal(event, name))) {
+          return yield* failed(
+            `The user has not pointed at a terminal "${name}" in this thread, so you can't read it. Ask them to pick it with @ in a message if you need it`,
+          );
+        }
+        const { terminal, text, hasEarlier } = yield* terminals.read({ cwd: thread.cwd, name, lines: Math.max(1, last) }).pipe(
+          Effect.mapError(() =>
+            failed(`The terminal "${name}" is not open in this folder any more, so its output is gone. Tell the user if you need it`),
+          ),
+        );
+        const { run, status, exitCode } = terminal;
+        return { name, run: run?.name ?? null, status, exitCode, text, hasEarlier };
+      });
+
       const addProject = Effect.fn("CliService.addProject")(function* (caller: Caller, path: string) {
         yield* onlyForApps(caller);
         const known = placeAt(yield* store.workspace, path);
@@ -919,6 +955,7 @@ export class CliService extends Context.Service<
         sendMessage,
         runGitAction,
         readThread,
+        readTerminal,
         usage,
         setUsageStop,
         clearUsageStop,

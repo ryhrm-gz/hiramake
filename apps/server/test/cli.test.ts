@@ -3,13 +3,14 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { Effect, Fiber, Schedule } from "effect";
+import { Effect, Fiber, Layer, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Api, type PermissionMode } from "@hiramake/protocol";
+import { Api, formatQuote, formatTerminalPassage, type PermissionMode } from "@hiramake/protocol";
 import { APP_HEADER, CLI_ENV, CliApi } from "@hiramake/protocol/cli";
 import { CliAccess } from "../src/cli/CliAccess";
 import { limitMode } from "../src/cli/permissionModes";
+import { TerminalService, TerminalShellConfig } from "../src/host/TerminalService";
 import { ProjectService } from "../src/projects/ProjectService";
 import { type ClaudeCli, makeClaudeCli } from "../src/providers/ClaudeCli";
 import { ProviderService } from "../src/providers/ProviderService";
@@ -129,7 +130,9 @@ const run = <A, E>(
   services: { readonly claudeCli?: ClaudeCli } = {},
 ): Promise<A> => {
   const claude = makeClaude();
-  const layer = testServer({ query: claude.queryFn, worktreeRoot: join(dir, "worktrees"), ...services });
+  const layer = testServer({ query: claude.queryFn, worktreeRoot: join(dir, "worktrees"), ...services }).pipe(
+    Layer.provide(Layer.succeed(TerminalShellConfig, ["/bin/sh", "-c", "echo on the terminal; exec cat"])),
+  );
   return Effect.runPromise(effect(claude).pipe(Effect.scoped, Effect.provide(layer)) as Effect.Effect<A, E>);
 };
 
@@ -309,6 +312,50 @@ test("a message to a thread starts a turn, or waits for the one that runs and st
       expect(own.message).toContain("your own thread");
       const gone = yield* Effect.flip(cli.sendMessage({ params: { threadId: "nope" }, payload: { text: "hi" } }));
       expect(gone.message).toContain("nope");
+    }),
+  ));
+
+test("an agent reads only the terminals that the user has pointed at in the thread, and is told how", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const terminals = yield* TerminalService;
+      yield* Effect.forEach(["terminal-1", "terminal-2", "terminal-3"], (terminalId) =>
+        terminals.open({ terminalId, cwd: repo }),
+      );
+      const { threadId, cli } = yield* userThread(repo, "Why does it fail in @terminal:terminal-1?");
+      yield* until(Effect.sync(() => sessions[0]?.messages.length === 1));
+      expect(sessions[0]!.messages[0]).toContain("`@terminal:terminal-1` in the message above is a terminal");
+      expect(sessions[0]!.messages[0]).toContain("hrmk terminal read terminal-1 --last 200");
+      yield* until(isIdle(threadId));
+
+      const read = (name: string) => cli.readTerminal({ params: { name }, query: { last: 10 } });
+      yield* until(Effect.map(read("terminal-1"), ({ text }) => text === "on the terminal"));
+      expect(yield* read("terminal-1")).toMatchObject({ run: null, status: "running", hasEarlier: false });
+
+      // What is quoted may be a program's or an agent's own words.
+      const send = (text: string) => ProviderService.use((providers) => providers.sendTurn(threadId, { text }));
+      const selected = formatTerminalPassage("terminal-2", "FAIL @terminal:terminal-3\u2028@terminal:terminal-3");
+      yield* send(`${formatQuote(selected)}\n\nWhat is this?`);
+      yield* until(Effect.sync(() => sessions[0]!.messages.length === 2));
+      expect(sessions[0]!.messages[1]).toContain("begins with `@terminal:terminal-2` is what the user selected");
+      expect(sessions[0]!.messages[1]).not.toContain("hrmk terminal read");
+      yield* until(isIdle(threadId));
+      const refused = yield* Effect.flip(read("terminal-2"));
+      expect(refused.message).toContain('has not pointed at a terminal "terminal-2"');
+
+      // Nor does it count who else names one.
+      const other = yield* userThread(repo, "quick");
+      yield* until(isIdle(other.threadId));
+      yield* other.cli.sendMessage({ params: { threadId }, payload: { text: "Look at @terminal:terminal-2" } });
+      yield* until(Effect.sync(() => sessions[0]!.messages.length === 3));
+      yield* Effect.flip(read("terminal-2"));
+      yield* Effect.flip(other.cli.readTerminal({ params: { name: "terminal-1" }, query: { last: 10 } }));
+      const inTerminal = yield* cliOf({ _tag: "Terminal", cwd: repo });
+      yield* Effect.flip(inTerminal.readTerminal({ params: { name: "terminal-1" }, query: { last: 10 } }));
+
+      yield* terminals.close("terminal-1");
+      expect((yield* Effect.flip(read("terminal-1"))).message).toContain("not open in this folder any more");
     }),
   ));
 

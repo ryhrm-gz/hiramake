@@ -9,7 +9,7 @@
  */
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, HttpApiSecurity } from "effect/http-api";
-import { Decision, EffortLevel, GitAction, ModelMention, ProviderKind, ProviderUsage, UsageLine, UsageStop, WorktreeSetupStatus } from "./index";
+import { Decision, EffortLevel, GitAction, ModelMention, ProviderKind, ProviderUsage, TerminalStatus, UsageLine, UsageStop, WorktreeSetupStatus } from "./index";
 
 /** The variables `hrmk` finds the server with. */
 export const CLI_ENV = { url: "HRMK_URL", token: "HRMK_TOKEN" } as const;
@@ -247,6 +247,21 @@ export const CliUsage = Schema.Struct({
 });
 export type CliUsage = typeof CliUsage.Type;
 
+/** The end of what a terminal shows. */
+export const CliTerminal = Schema.Struct({
+  /** What messages call it (`terminalNameOf`). */
+  name: Schema.String,
+  /** The name of the run command in it, instead of a shell. */
+  run: Schema.NullOr(Schema.String),
+  status: TerminalStatus,
+  /** Null while it runs, and if it was stopped. */
+  exitCode: Schema.NullOr(Schema.Int),
+  text: Schema.String,
+  /** There are more lines above it. */
+  hasEarlier: Schema.Boolean,
+});
+export type CliTerminal = typeof CliTerminal.Type;
+
 class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
   HttpApiEndpoint.get("status", "/status", { success: CliStatus, error: CommandFailed }),
   HttpApiEndpoint.get("listProjects", "/projects", {
@@ -363,6 +378,13 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
       messages: Schema.Array(CliMessage),
       activity: Schema.NullOr(CliActivity),
     }),
+    error: CommandFailed,
+  }),
+  /** The last lines of a terminal in the thread's folder that the user has named in the thread. Only for its agent. */
+  HttpApiEndpoint.get("readTerminal", "/terminals/:name/output", {
+    params: { name: Schema.String },
+    query: { last: Schema.NumberFromString },
+    success: CliTerminal,
     error: CommandFailed,
   }),
   /**

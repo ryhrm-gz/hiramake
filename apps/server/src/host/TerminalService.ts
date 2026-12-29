@@ -11,6 +11,7 @@ import {
   TerminalClientMessage,
   TerminalCreationFailed,
   type TerminalInfo,
+  terminalNameOf,
   TerminalNotFound,
   TerminalServerMessage,
   type TerminalStatus,
@@ -22,6 +23,7 @@ import { serverMessages } from "./ServerLanguage";
 import { placeVariables, signalGroup, WorktreeShell } from "../projects/worktreeCommand";
 import { EventStore } from "../store/EventStore";
 import { TerminalHistory } from "./TerminalHistory";
+import { type TerminalText, terminalText } from "./terminalText";
 import { userShell } from "./userShell";
 
 /** Until the page says how large it is. */
@@ -93,6 +95,7 @@ interface TerminalSession {
   /** Once `status` tells that it has ended, or it was closed. */
   readonly ended: Promise<void>;
   readonly history: TerminalHistory;
+  size: { readonly cols: number; readonly rows: number };
   readonly subscribers: Set<Subscriber>;
 }
 
@@ -165,6 +168,12 @@ export class TerminalService extends Context.Service<
     close(terminalId: string): Effect.Effect<void, TerminalNotFound>;
     closeByCwd(cwd: string): Effect.Effect<void>;
     has(terminalId: string): Effect.Effect<boolean>;
+    /** The last lines on the terminal that messages call `name` (`terminalNameOf`) in the folder. */
+    read(input: {
+      readonly cwd: string;
+      readonly name: string;
+      readonly lines: number;
+    }): Effect.Effect<TerminalText & { readonly terminal: TerminalInfo }, TerminalNotFound>;
     /** The shells that run, those of the run commands included, by their process ids. */
     readonly shells: Effect.Effect<ReadonlyMap<number, TerminalShell>>;
     attach(terminalId: string, socket: Socket.Socket): Effect.Effect<void, TerminalNotFound>;
@@ -348,6 +357,7 @@ export class TerminalService extends Context.Service<
           proc,
           ended,
           history: new TerminalHistory(limits.maxScrollbackBytes),
+          size: INITIAL_SIZE,
           subscribers: new Set(),
         };
         sessions.set(terminalId, session);
@@ -443,6 +453,17 @@ export class TerminalService extends Context.Service<
 
       const has = (terminalId: string) => Effect.sync(() => sessions.has(terminalId));
 
+      const read: TerminalService["Service"]["read"] = Effect.fn("TerminalService.read")(function* (input) {
+        const cwd = normalizeCwd(input.cwd);
+        const session = [...sessions.values()].find((s) => s.cwd === cwd && terminalNameOf(s) === input.name);
+        if (session === undefined) return yield* new TerminalNotFound({ terminalId: input.name });
+        const terminal = toTerminalInfo(session);
+        const shown = yield* Effect.promise(() =>
+          terminalText(session.history.tail(Infinity), session.size, input.lines),
+        );
+        return { ...shown, terminal };
+      });
+
       const shells = Effect.sync(
         () =>
           new Map(
@@ -531,10 +552,8 @@ export class TerminalService extends Context.Service<
               } else if (msg._tag === "Input") {
                 attached.proc.terminal?.write(msg.data);
               } else {
-                attached.proc.terminal?.resize(
-                  clamp(msg.cols, MIN_COLS, MAX_COLS),
-                  clamp(msg.rows, MIN_ROWS, MAX_ROWS),
-                );
+                attached.size = { cols: clamp(msg.cols, MIN_COLS, MAX_COLS), rows: clamp(msg.rows, MIN_ROWS, MAX_ROWS) };
+                attached.proc.terminal?.resize(attached.size.cols, attached.size.rows);
               }
             }
           }
@@ -559,6 +578,7 @@ export class TerminalService extends Context.Service<
         close,
         closeByCwd,
         has,
+        read,
         shells,
         attach,
         closeAllSockets,
