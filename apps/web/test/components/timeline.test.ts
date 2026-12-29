@@ -4,7 +4,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Collapsible } from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
 import { ThreadTimeline, TimelineEvents, TimelineList } from "../../src/components/thread/Timeline";
-import { TimelineItemEvents, TimelineItemView } from "../../src/components/thread/TimelineItem";
+import { TimelineItemEvents, TimelineItemMessage, TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
 import { assistantMessage, thinking, toolCall, userMessage } from "../../src/fixtures/workspace";
 import { childProps, hasChild, nth, pressedFold } from "./lib/scene";
@@ -168,6 +168,41 @@ test("TimelineItemView draws a tool call's input and output only while its fold 
       .childEmit(Collapsible, pressedFold(false))
       .expect(Locator.testId("tool-bash-command"))
       .toBeAbsent();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("a reply's words fade in as they come, and those that are there stay as they are", () => {
+  const reply = (text: string, seconds: string, streaming = true) => ({
+    item: assistantMessage(text, { id: "reply", streaming, at: `2026-12-13T10:00:${seconds}Z` }),
+    provider: "claude" as const,
+    mentionable: [],
+    cwd: "/repo",
+  });
+  const writing = Locator.text("Responding");
+
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TimelineItemView, reply("Two files", "01.000"));
+    const fading = () => s.all(Locator.attr("class", /starting:opacity-0/)).map((word) => Locator.textOf(word));
+    // What was there when the reply was first shown is just there.
+    expect(fading()).toEqual([]);
+
+    s.props(reply("Two files changed", "02.000"));
+    expect(fading()).toEqual([" ", "changed"]);
+
+    // The piece before goes on without being told to again.
+    s.props(reply("Two files changed today", "02.100"));
+    expect(fading()).toEqual([" ", "today"]);
+    s.expect(Locator.text("changed")).toExist();
+
+    // It is over: the mark leaves with the last words, and then the text is as plain as any other.
+    s.props(reply("Two files changed today", "02.200", false))
+      .expect(writing)
+      .toExist()
+      .subscription("arrival", TimelineItemMessage.FinishedArrival())
+      .expect(writing)
+      .toBeAbsent()
+      .expect(Locator.text("Two files changed today"))
+      .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

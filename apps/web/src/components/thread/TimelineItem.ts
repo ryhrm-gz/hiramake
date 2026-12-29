@@ -1,5 +1,5 @@
-import { Schema } from "effect";
-import { UiSchema } from "effect/ui";
+import { DateTime, Effect, Schema, Stream } from "effect";
+import { Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button, Collapsible } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
@@ -48,6 +48,7 @@ import { ProviderLogo } from "../icon/ProviderLogo";
 import { SubagentLine } from "./SubagentLine";
 import { TerminalQuote } from "./TerminalQuote";
 import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
+import { arrive, ARRIVED_AFTER, ArrivingText } from "./lib/arrivingText";
 import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
 import { formatTokens } from "./lib/tokens";
@@ -104,8 +105,11 @@ const ContinuedIcon = defineIcon(playSvg, { size: 14 });
 /** The chevron at the end of a tool call's line: shown on hover, and turned down while its `group/fold` is open. */
 const foldChevronClass = `${foldChevronMotionClass} group-hover/fold:opacity-100 group-data-open/fold:opacity-100 group-data-open/fold:rotate-90`;
 
-const TimelineItemMessage = UiSchema.TaggedEnum({
+export const TimelineItemMessage = UiSchema.TaggedEnum({
   ToggledToolCall: { open: Schema.Boolean },
+  /** Some more of a reply came, or its end. */
+  ReceivedText: { length: Schema.Int, at: Schema.Number },
+  FinishedArrival: {},
   ClickedSubagent: { toolUseId: Schema.String },
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
@@ -155,14 +159,36 @@ export const TimelineItemView = Html.component({
     /** Whether the thread can go back to before the item, which is a message that began a turn. */
     rewindable: Schema.optional(Schema.Boolean),
   }),
-  model: Schema.Struct({ toolCallOpen: Schema.Boolean }),
+  model: Schema.Struct({
+    toolCallOpen: Schema.Boolean,
+    /** How the end of the reply comes in, from its second piece on until all of it is there. */
+    arriving: Schema.NullOr(ArrivingText),
+  }),
   message: TimelineItemMessage,
   events: TimelineItemEvents,
   reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
-  init: () => ({ toolCallOpen: false }),
+  init: () => ({ toolCallOpen: false, arriving: null }),
+  onPropsChange: ({ item }, { item: before }) =>
+    item !== before && item._tag === "AssistantMessage" && before._tag === "AssistantMessage" && before.streaming
+      ? TimelineItemMessage.ReceivedText({
+          length: Math.max(0, item.text.length - before.text.length),
+          at: DateTime.toEpochMillis(DateTime.makeUnsafe(item.at)),
+        })
+      : undefined,
+  subscriptions: ({ props: { item }, model }) => [
+    model.arriving !== null &&
+      item._tag === "AssistantMessage" &&
+      !item.streaming &&
+      Subscription.make(
+        "arrival",
+        Stream.fromEffect(Effect.as(Effect.sleep(ARRIVED_AFTER), TimelineItemMessage.FinishedArrival())),
+      ),
+  ],
   update: {
     ToggledToolCall: ($, { open }) => $.evolve({ toolCallOpen: open }),
+    ReceivedText: ($, piece) => $.evolve({ arriving: arrive($.model.arriving, piece) }),
+    FinishedArrival: ($) => $.evolve({ arriving: null }),
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineItemEvents.OpenedSubagent({ toolUseId })),
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedThread({ threadId })),
@@ -175,7 +201,7 @@ export const TimelineItemView = Html.component({
         : $.model;
     },
   },
-  view: (h, { toolCallOpen }) => TimelineEntry(h, h.props, toolCallOpen, h.reads.lang),
+  view: (h, model) => TimelineEntry(h, h.props, model, h.reads.lang),
 });
 
 const TimelineEntry = (
@@ -205,7 +231,7 @@ const TimelineEntry = (
     readonly threadId?: string | undefined;
     readonly rewindable?: boolean | undefined;
   },
-  toolCallOpen: boolean,
+  { toolCallOpen, arriving }: { readonly toolCallOpen: boolean; readonly arriving: ArrivingText | null },
   language?: Language,
 ) => {
   switch (item._tag) {
@@ -223,7 +249,7 @@ const TimelineEntry = (
     case "Thinking":
       return Thought(h, item, language);
     case "AssistantMessage":
-      return AssistantMessage(h, item, { provider, files, summary, threadId, language });
+      return AssistantMessage(h, item, { provider, files, summary, threadId, arriving, language });
     case "ToolCall":
       return isSubagentCall(item)
         ? SubagentLine(h, {
@@ -432,12 +458,15 @@ const AssistantMessage = (
     files,
     summary,
     threadId,
+    arriving,
     language,
   }: {
     readonly provider: ProviderKind;
     readonly files: ReadonlyArray<FileReference>;
     readonly summary: TurnSummaryItem | undefined;
     readonly threadId: string | undefined;
+    /** How its last words come in, for a moment longer than it is written. */
+    readonly arriving: ArrivingText | null;
     readonly language?: Language | undefined;
   },
 ) => {
@@ -448,11 +477,22 @@ const AssistantMessage = (
       .class("sr-only")
       .children(item.parentToolUseId !== null ? tr("thread.subagent") : providerLabel(provider)),
     item.text !== "" &&
-      renderReply(h, item.text, {
-        files,
-        onOpen: (reference) => TimelineItemMessage.ClickedFile({ reference }),
-      }).attr(COMMENTABLE, ""),
-    item.streaming && h.div.class("mt-1.5 flex").children(RunningMark(h, tr("thread.streamingOutput"))),
+      renderReply(
+        h,
+        item.text,
+        { files, onOpen: (reference) => TimelineItemMessage.ClickedFile({ reference }) },
+        arriving,
+      ).attr(COMMENTABLE, ""),
+    (item.streaming || arriving !== null) &&
+      h.div
+        .key("writing")
+        .attr("aria-hidden", item.streaming ? undefined : "true")
+        .class(
+          "mt-1.5 flex transition-opacity duration-250 motion-reduce:transition-none",
+          // Over the footer, which has its place by then.
+          !item.streaming && "absolute opacity-0",
+        )
+        .children(RunningMark(h, tr("thread.streamingOutput"))),
     !item.streaming &&
       item.text !== "" &&
       MessageFooter(h, {

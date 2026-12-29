@@ -156,6 +156,9 @@ const gitPrompt = [
   "## 報告\n作成したコミットと、プッシュした先を簡潔に報告する。",
 ].join("\n\n");
 
+/** How many ms the pieces of `replyFrames` are apart. */
+const REPLY_PACE = 80;
+
 /** A question, what the agent looks at first, and its answer, some characters at a time. */
 const replyFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
   const items = [
@@ -170,7 +173,12 @@ const replyFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
     items,
     ...Array.from({ length: Math.ceil(answer.length / step) }, (_, i) => [
       ...items,
-      assistantMessage(answer.slice(0, (i + 1) * step), { id: "reply-4", streaming: (i + 1) * step < answer.length }),
+      assistantMessage(answer.slice(0, (i + 1) * step), {
+        id: "reply-4",
+        streaming: (i + 1) * step < answer.length,
+        // Its pieces come in by when each was there.
+        at: new Date(Date.parse(at(5)) + i * REPLY_PACE).toISOString(),
+      }),
     ]),
   ];
 };
@@ -306,7 +314,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   /** An answer that is written out over some seconds, until it is longer than the timeline is high. */
   replying: {
     props: runningProps,
-    layer: Layer.mergeAll(threadCommandsLayer, git, liveThreadsReplayLayer(replyFrames(), "80 millis")),
+    layer: Layer.mergeAll(threadCommandsLayer, git, liveThreadsReplayLayer(replyFrames(), REPLY_PACE)),
   },
   /** Between two messages, on its way through a run of steps. */
   working: {

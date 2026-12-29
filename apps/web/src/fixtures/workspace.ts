@@ -605,6 +605,8 @@ export const replayFrames = (): ReadonlyArray<ReplayFrame> => {
   const doneTool = { ...runningTool, status: "completed" as const, output: " 142 pass\n 0 fail" };
   const ask = approval("Bash", { command: "bun test apps/desktop" }, { requestId: "req-replay" });
   const answer = "142 件すべて成功しました。失敗しているテストはありません。";
+  const reply = (text: string, seconds: number, streaming: boolean) =>
+    assistantMessage(text, { id: "assistant-replay", turnId: "turn-r", at: at(seconds), streaming });
   const frame = (status: "idle" | "running", items: ReadonlyArray<TimelineItem>, asking = false) => ({
     thread: makeThread({
       threadId,
@@ -627,14 +629,14 @@ export const replayFrames = (): ReadonlyArray<ReplayFrame> => {
       user,
       think,
       doneTool,
-      assistantMessage(answer.slice(0, 12), { turnId: "turn-r", streaming: true }),
+      reply(answer.slice(0, 12), 10, true),
     ]),
-    frame("running", [user, think, doneTool, assistantMessage(answer, { turnId: "turn-r", streaming: true })]),
+    frame("running", [user, think, doneTool, reply(answer, 11, true)]),
     frame("idle", [
       user,
       think,
       doneTool,
-      assistantMessage(answer, { turnId: "turn-r" }),
+      reply(answer, 12, false),
       turnSummary({ turnId: "turn-r" }),
     ]),
   ];
