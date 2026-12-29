@@ -442,6 +442,7 @@ export interface WebParams {
   readonly "history.deleteThread": never;
   readonly "history.deleteThreadNamed": { readonly title: string | number };
   readonly "history.empty": never;
+  readonly "history.failed": never;
   readonly "history.label": never;
   readonly "history.removedBranch": { readonly branch: string | number };
   readonly "history.removedTooltip": never;
@@ -969,6 +970,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "history.deleteThread": "Delete thread",
     "history.deleteThreadNamed": "Delete thread {title}",
     "history.empty": "No threads in this worktree yet",
+    "history.failed": "Failed",
     "history.label": "Thread history",
     "history.removedBranch": "Deleted worktree {branch}",
     "history.removedTooltip": "History of a deleted worktree (read-only)",
@@ -1515,6 +1517,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "history.deleteThread": "スレッドを削除",
     "history.deleteThreadNamed": "スレッド {title} を削除",
     "history.empty": "この Worktree にはまだスレッドがありません",
+    "history.failed": "失敗",
     "history.label": "スレッド履歴",
     "history.removedBranch": "削除済み Worktree {branch}",
     "history.removedTooltip": "削除された Worktree の履歴（読み取り専用）",

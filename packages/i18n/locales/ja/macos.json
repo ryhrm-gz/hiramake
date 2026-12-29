@@ -400,6 +400,9 @@
   "sidebar.unreadCount": {
     "other": "未読 {count} 件"
   },
+  "sidebar.failedCount": {
+    "other": "失敗 {count} 件"
+  },
   "sidebar.prLabel": "プルリクエスト #{number}",
   "sidebar.prDraft": "プルリクエスト #{number}（ドラフト）",
   "sidebar.prMerged": "プルリクエスト #{number}（マージ済み）",
@@ -420,6 +423,7 @@
   "tabs.accessibilityApprovals": "{title}、承認待ち {count}",
   "tabs.accessibilityRunning": "{title}、実行中",
   "tabs.accessibilityUnread": "{title}、未読",
+  "tabs.accessibilityFailed": "{title}、失敗",
   "toolbar.stopRun": "「{name}」を停止",
   "toolbar.startRun": "「{name}」を実行",
   "toolbar.runCommandsRunning": "実行コマンド（実行中）",

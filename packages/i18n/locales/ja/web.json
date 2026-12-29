@@ -253,6 +253,7 @@
   "history.removedBranch": "削除済み Worktree {branch}",
   "history.waitingApproval": "承認待ち {count}",
   "history.unread": "未読",
+  "history.failed": "失敗",
   "history.deleteThread": "スレッドを削除",
   "history.deleteThreadNamed": "スレッド {title} を削除",
   "pr.mergedIntoBase": "{baseBranch} にマージ済みです",

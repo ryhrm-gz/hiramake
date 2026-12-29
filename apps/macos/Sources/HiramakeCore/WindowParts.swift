@@ -16,6 +16,7 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public let creating: Bool
     public let approvalCount: Int
     public let unreadCount: Int
+    public let failedCount: Int
     public internal(set) var worktrees: [Worktree]
 
     /// Not `cwd` alone, which is the path of its first worktree too.
@@ -37,6 +38,8 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public let approvalCount: Int
     /// The threads whose last turn ended without the user having seen it.
     public let unreadCount: Int
+    /// Those of the unread whose turn failed.
+    public let failedCount: Int
     /// Whether the project has a setup to run in it.
     public let hasSetup: Bool
     public let setupStatus: SetupStatus?
@@ -172,6 +175,8 @@ public struct PaneState: Decodable, Equatable, Sendable {
     public let approvals: Int
     /// Its last turn ended without the user having seen it.
     public let unread: Bool
+    /// Its last turn failed.
+    public let failed: Bool
 
     public var id: String { key }
   }

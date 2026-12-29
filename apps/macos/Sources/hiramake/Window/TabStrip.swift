@@ -16,6 +16,8 @@ struct TabItem: Identifiable, Equatable {
   var isRunning = false
   var approvals = 0
   var isUnread = false
+  /// The turn that is unread failed.
+  var isFailed = false
   /// Where it is among those that can be dragged into another order; nil for the others, which come after them.
   var index: Int?
 
@@ -25,7 +27,8 @@ struct TabItem: Identifiable, Equatable {
     let s = language.strings.tabs
     if approvals > 0 { return s.accessibilityApprovals(count: "\(approvals)", title: title) }
     if isRunning { return s.accessibilityRunning(title: title) }
-    return isUnread ? s.accessibilityUnread(title: title) : title
+    if !isUnread { return title }
+    return isFailed ? s.accessibilityFailed(title: title) : s.accessibilityUnread(title: title)
   }
 
   /// How wide its tab is with the whole title and no more, also while it is selected.
@@ -398,7 +401,7 @@ private struct TabTitle: View {
   }
 }
 
-/// The thread waits for an approval, runs or is unread.
+/// The thread waits for an approval, runs, has failed or is unread.
 private struct TabMark: View {
   let item: TabItem
 
@@ -408,7 +411,7 @@ private struct TabMark: View {
     } else if item.isRunning {
       LoadingIcon()
     } else if item.isUnread {
-      StatusDot(color: Flexoki.ye)
+      StatusDot(color: item.isFailed ? Flexoki.re : Flexoki.ye)
     }
   }
 }

@@ -25,7 +25,7 @@ const summarizeTab = (
 ): PaneTabItem => {
   const tr = t(language);
   const key = tabKey(tab);
-  const quiet = { naming: false, tool: null, provider: null, running: false, approvals: 0, unread: false };
+  const quiet = { naming: false, tool: null, provider: null, running: false, approvals: 0, unread: false, failed: false };
   if (tab._tag === "Tool") return { ...quiet, key, title: toolTitle(layout, tab.tool, language), tool: tab.tool };
   if (tab._tag === "NewThread") return { ...quiet, key, title: tr("common.newThread") };
   const thread = workspace.threads.get(tab.threadId);
@@ -39,6 +39,7 @@ const summarizeTab = (
     running: isAtWork(thread),
     approvals: pendingApprovalCount(workspace, thread),
     unread: isThreadUnread(thread, watchedThreads),
+    failed: thread.failed,
   };
 };
 

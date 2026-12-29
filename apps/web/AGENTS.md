@@ -77,7 +77,7 @@ The user picks a thread in a notification or in the menu bar, and the app names 
 
 # Unread threads
 
-A thread is unread (`unread` in `ThreadState`) from when a turn completes or fails until the user has it before them, or sends another. One the user interrupted is not. The sidebar, the tabs and the history mark it with a yellow dot; what waits for an answer has a yellow question mark. Yellow is only for what asks something of the user.
+A thread is unread (`unread` in `ThreadState`) from when a turn completes or fails until the user has it before them, or sends another. One the user interrupted is not. The sidebar, the tabs and the history mark it with a yellow dot, or a red one if the turn failed (`failed`); what waits for an answer has a yellow question mark. Yellow is only for what asks something of the user.
 
 - The user has a thread before them (`watchedThreadsOf` in `App.ts`) while it is on screen, in whatever pane, and the app's window is in front, which the app tells (`services/WindowInFront.ts`). `App` then runs `MarkThreadRead`, and the server puts a `ThreadRead` into the log.
 - Until the server has said so, `isThreadUnread` leaves that thread out, or its mark would flash with each turn that ends.

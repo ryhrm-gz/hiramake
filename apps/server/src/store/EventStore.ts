@@ -100,6 +100,7 @@ const ThreadRow = Schema.Struct({
   ...Struct.omit(ThreadState.fields, ["status"]),
   stopped: Schema.BooleanFromBit,
   unread: Schema.BooleanFromBit,
+  failed: Schema.BooleanFromBit,
   queuedMessages: Schema.fromJsonString(Schema.Array(QueuedMessage)),
   pendingApprovals: Schema.fromJsonString(Schema.Array(PendingApproval)),
   delegates: Schema.fromJsonString(Schema.Array(Schema.String)),

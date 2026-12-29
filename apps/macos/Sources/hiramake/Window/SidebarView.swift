@@ -190,7 +190,7 @@ private struct ProjectRow: View, @MainActor Equatable {
             ApprovalsText(count: project.approvalCount, language: language)
           }
         } else if project.unreadCount > 0 {
-          UnreadDot(count: project.unreadCount, language: language)
+          UnreadDot(count: project.unreadCount, failedCount: project.failedCount, language: language)
         }
       }
       // Room for the buttons, which are not part of the row's own.
@@ -384,7 +384,7 @@ private struct WorktreeMark: View {
       // The note says how many.
       WaitingIcon().accessibilityHidden(true)
     } else if worktree.unreadCount > 0 {
-      UnreadDot(count: worktree.unreadCount, language: language)
+      UnreadDot(count: worktree.unreadCount, failedCount: worktree.failedCount, language: language)
     } else if worktree.runningCount > 0 || worktree.setupStatus == .running {
       LoadingIcon().accessibilityElement().accessibilityLabel(language.strings.common.running)
     } else if worktree.setupStatus == .failed {
@@ -574,13 +574,17 @@ private struct SidebarIconButtonStyle: ButtonStyle {
   }
 }
 
+/// Red once any of the unread has failed.
 private struct UnreadDot: View {
   let count: Int
+  let failedCount: Int
   let language: AppLanguage
 
   var body: some View {
-    let label = language.strings.sidebar.unreadCount(count: count)
-    StatusDot(color: Flexoki.ye).accessibilityElement().accessibilityLabel(label).help(label)
+    let s = language.strings.sidebar
+    let label = failedCount > 0 ? s.failedCount(count: failedCount) : s.unreadCount(count: count)
+    StatusDot(color: failedCount > 0 ? Flexoki.re : Flexoki.ye)
+      .accessibilityElement().accessibilityLabel(label).help(label)
   }
 }
 

@@ -40,6 +40,8 @@ const HistoryThreadItem = Schema.Struct({
   removedBranch: Schema.NullOr(Schema.String),
   approvalCount: Schema.Int,
   unread: Schema.Boolean,
+  /** Its last turn failed. */
+  failed: Schema.Boolean,
   running: Schema.Boolean,
   lastActiveAt: Schema.String,
 });
@@ -85,6 +87,7 @@ export const buildThreadHistoryProps = (
     removedBranch: archivedWorktreeOf(workspace, thread)?.branch ?? null,
     approvalCount: pendingApprovalCount(workspace, thread),
     unread: isThreadUnread(thread, watchedThreads),
+    failed: thread.failed,
     running: isAtWork(thread),
     lastActiveAt: thread.lastActiveAt,
   })),
@@ -213,7 +216,7 @@ const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean, now: st
 
 /**
  * `span`: how many approvals the thread waits for, that it runs, or how long ago it last did, after a dot while it is
- * unread. It makes way for the delete button on hover.
+ * unread, which is red if its turn failed. It makes way for the delete button on hover.
  */
 const HistoryRowStatus = (h: H, item: HistoryThreadItem, now: string, lang: Language | undefined) => {
   const tr = t(lang);
@@ -229,7 +232,9 @@ const HistoryRowStatus = (h: H, item: HistoryThreadItem, now: string, lang: Lang
           ? [LoadingIcon(h, { size: 12 }).class("text-cy"), tr("common.running")]
           : [
               item.unread &&
-                h.span.attrs({ role: "img", "aria-label": tr("history.unread") }).class("size-1.75 rounded-full bg-ye"),
+                h.span
+                  .attrs({ role: "img", "aria-label": tr(item.failed ? "history.failed" : "history.unread") })
+                  .class("size-1.75 rounded-full", item.failed ? "bg-re" : "bg-ye"),
               h.time.attr("datetime", item.lastActiveAt).children(agoLabel(item.lastActiveAt, now, lang)),
             ]),
     );

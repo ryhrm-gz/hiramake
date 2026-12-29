@@ -405,6 +405,10 @@
     "one": "{count} unread",
     "other": "{count} unread"
   },
+  "sidebar.failedCount": {
+    "one": "{count} failed",
+    "other": "{count} failed"
+  },
   "sidebar.prLabel": "Pull Request #{number}",
   "sidebar.prDraft": "Pull Request #{number} (Draft)",
   "sidebar.prMerged": "Pull Request #{number} (Merged)",
@@ -427,6 +431,7 @@
   "tabs.accessibilityApprovals": "{title}, {count} waiting for approval",
   "tabs.accessibilityRunning": "{title}, running",
   "tabs.accessibilityUnread": "{title}, unread",
+  "tabs.accessibilityFailed": "{title}, failed",
   "toolbar.stopRun": "Stop \"{name}\"",
   "toolbar.startRun": "Run \"{name}\"",
   "toolbar.runCommandsRunning": "Run Commands (Running)",

@@ -67,7 +67,7 @@ struct PaneTabs: View {
       TabItem(
         id: tab.key, title: tab.title, isNaming: tab.naming,
         icon: tab.tool.map { .page($0.kind.icon) } ?? tab.provider.map(TabItem.Icon.provider) ?? .page(.message),
-        isRunning: tab.running, approvals: tab.approvals, isUnread: tab.unread, index: index)
+        isRunning: tab.running, approvals: tab.approvals, isUnread: tab.unread, isFailed: tab.failed, index: index)
     }
   }
 }

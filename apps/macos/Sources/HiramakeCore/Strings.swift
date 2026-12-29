@@ -3305,6 +3305,17 @@ public struct Strings: Sendable {
       }
     }
 
+    public func failedCount(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) failed"
+        default: "\(count) failed"
+        }
+      case .ja: "失敗 \(count) 件"
+      }
+    }
+
     public var mainWorktree: String {
       switch _language {
       case .en: "Main Worktree"
@@ -3562,6 +3573,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "\(title), \(count) waiting for approval"
       case .ja: "\(title)、承認待ち \(count)"
+      }
+    }
+
+    public func accessibilityFailed(title: String) -> String {
+      switch _language {
+      case .en: "\(title), failed"
+      case .ja: "\(title)、失敗"
       }
     }
 

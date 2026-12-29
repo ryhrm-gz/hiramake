@@ -23,6 +23,7 @@ import { applyToTimeline } from "../src/state/Timeline";
 import {
   basenameOf,
   delegatesOf,
+  failedThreadCount,
   findWorktree,
   historyForWorktree,
   isAtWork,
@@ -302,6 +303,26 @@ test("a thread is unread from when a turn completes or fails until the user sees
   expect(unread(completed, ev(4, { _tag: "ThreadStopped", threadId: "t1" }))).toBe(true);
   expect(unread(completed, ev(4, { _tag: "ThreadRead", threadId: "t1" }))).toBe(false);
   expect(unread(completed, ev(4, { _tag: "TurnStarted", ...turn, text: "more" }))).toBe(false);
+});
+
+test("a thread has failed from when a turn does until the next one starts", () => {
+  const turn = { threadId: "t1", turnId: "turn-1" };
+  const state = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
+    ev(2, { _tag: "TurnStarted", ...turn, text: "go" }),
+  ]);
+  const failed = ev(3, { _tag: "TurnCompleted", ...turn, status: "error" });
+  const after = (...events: Parameters<typeof reduceAll>[0]) => {
+    const thread = reduceAll(events, state).threads.get("t1")!;
+    return [thread.failed, failedThreadCount([thread], []), failedThreadCount([thread], ["t1"])];
+  };
+  expect(after()).toEqual([false, 0, 0]);
+  expect(after(ev(3, { _tag: "TurnCompleted", ...turn, status: "completed" }))).toEqual([false, 0, 0]);
+  expect(after(failed)).toEqual([true, 1, 0]);
+  // Only what the user has not seen is marked.
+  expect(after(failed, ev(4, { _tag: "ThreadRead", threadId: "t1" }))).toEqual([true, 0, 0]);
+  expect(after(failed, ev(4, { _tag: "TurnStarted", ...turn, text: "more" }))).toEqual([false, 0, 0]);
+  expect(after(failed, ev(4, { _tag: "ThreadRewound", ...turn }))).toEqual([false, 0, 0]);
 });
 
 test("a rewound thread has no session to go on with, and nothing unread", () => {

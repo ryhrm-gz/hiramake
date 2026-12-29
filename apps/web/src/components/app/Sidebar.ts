@@ -6,6 +6,7 @@ import { type Language } from "@hiramake/i18n";
 import { orderedProjects, projectName } from "@hiramake/protocol";
 import { SidebarAction, type SidebarProjectItem, SidebarState } from "@hiramake/protocol/window";
 import {
+  failedThreadCount,
   isUnnamedWorktree,
   isWorktreeBeingNamed,
   projectDisambiguator,
@@ -50,6 +51,7 @@ export function buildSidebarState(options: {
             creating: model.creatingWorktrees.includes(project.cwd),
             approvalCount: projectPendingApprovalCount(projectThreads),
             unreadCount: unreadThreadCount(projectThreads, watchedThreads),
+            failedCount: failedThreadCount(projectThreads, watchedThreads),
             worktrees: worktreesForProject(workspace, project).map((entry) => {
               const threads = threadsForWorktree(workspace, entry);
               return {
@@ -61,6 +63,7 @@ export function buildSidebarState(options: {
                 runningCount: threads.filter((thread) => thread.status === "running").length,
                 approvalCount: projectPendingApprovalCount(threads),
                 unreadCount: unreadThreadCount(threads, watchedThreads),
+                failedCount: failedThreadCount(threads, watchedThreads),
                 hasSetup: entry.worktreeId !== null && project.commands.setup !== "",
                 setupStatus: entry.setup?.status ?? null,
                 deleting: model.removingWorktrees.includes(entry.path),

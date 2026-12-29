@@ -312,7 +312,7 @@ private func tellPane(
     let provider = tool == "null" && !key.hasPrefix("new-") ? #""claude""# : "null"
     return #"""
       { "key": "\#(key)", "title": "", "naming": false, "tool": \#(tool), "provider": \#(provider), "running": false,
-        "approvals": 0, "unread": false }
+        "approvals": 0, "unread": false, "failed": false }
       """#
   }.joined(separator: ",")
   let state = #"""

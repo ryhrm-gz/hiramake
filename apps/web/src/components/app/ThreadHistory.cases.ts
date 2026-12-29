@@ -13,6 +13,7 @@ const hoursAgo = (hours: number): string => DateTime.formatIso(DateTime.subtract
 const threads = [
   makeThread({ title: "履歴を日付でグルーピングする", status: "running", lastActiveAt: hoursAgo(30) }),
   makeThread({ title: "サイドバーの長いブランチ名を省略表示にして", unread: true, lastActiveAt: hoursAgo(0.2) }),
+  makeThread({ title: "起動にかかる時間を測って", unread: true, failed: true, lastActiveAt: hoursAgo(0.5) }),
   makeThread({ title: "README を整理して", provider: "antigravity", lastActiveAt: hoursAgo(24) }),
   makeThread({
     title: "WebGL のコンテキストが失われたときに、ターミナルが一瞬だけ真っ白になるちらつきを直して",

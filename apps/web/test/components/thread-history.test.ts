@@ -58,6 +58,10 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       .toHaveText(/Deleted worktree old/)
       .expect(HtmlLocator.role("img", { name: "Unread" }))
       .toExist();
+    const failed = { ...workspace, threads: new Map(workspace.threads).set(kept.threadId, { ...kept, failed: true }) };
+    s.props(buildThreadHistoryProps(failed, entry, { shownThreadId: null, canDelete: true, watchedThreads: [] }))
+      .expect(HtmlLocator.role("img", { name: "Failed" }))
+      .toExist();
     // Not while the user has the thread before them.
     s.props(
       buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-kept", canDelete: true, watchedThreads: ["t-kept"] }),

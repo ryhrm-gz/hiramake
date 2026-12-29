@@ -50,6 +50,7 @@ const initial = Effect.gen(function* () {
     queued_messages     TEXT NOT NULL, -- JSON
     stopped             INTEGER NOT NULL,
     unread              INTEGER NOT NULL,
+    failed              INTEGER NOT NULL,
     last_active_at      TEXT NOT NULL,
     created_seq         INTEGER NOT NULL,
     pending_approvals   TEXT NOT NULL, -- JSON

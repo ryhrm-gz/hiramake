@@ -1385,6 +1385,8 @@ export const ThreadState = Schema.Struct({
   stopped: Schema.Boolean,
   /** Its last turn completed or failed, and the user has not seen that yet. */
   unread: Schema.Boolean,
+  /** Its last turn failed. */
+  failed: Schema.Boolean,
   /** When it was started, was last written to, or last ended a turn, whichever came last. */
   lastActiveAt: Schema.String,
   createdSeq: Schema.Int,
@@ -1586,6 +1588,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         lastActiveAt: at,
         gitAction: event.gitAction ?? null,
         unread: false,
+        failed: false,
         title: thread.title ?? (event.gitAction !== undefined ? promptTitle(event) : messageTitle(event)),
         usageStop: usageStopAfter(thread, event, at),
       };
@@ -1650,6 +1653,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
           (event.status === "error" ||
             thread.usageStop?.reached != null ||
             (event.status === "completed" && thread.delegates.length === 0)),
+        failed: event.status === "error",
       };
     case "DelegateStarted":
       return { ...thread, delegates: [...without(thread.delegates, event.delegate.threadId), event.delegate.threadId] };
@@ -1659,7 +1663,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
       return { ...thread, unread: false };
     // The agent's session has more in it than the thread now, and so has what was told of its context.
     case "ThreadRewound":
-      return { ...thread, providerSessionId: null, context: null, unread: false, usageStop: null };
+      return { ...thread, providerSessionId: null, context: null, unread: false, failed: false, usageStop: null };
     case "ThreadRenamed":
       return { ...thread, title: event.title };
     // The server stops and resumes agent sessions on its own; the thread stays usable either way.
@@ -1843,6 +1847,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       queuedMessages: [],
       stopped: false,
       unread: false,
+      failed: false,
       lastActiveAt: at,
       createdSeq: seq,
       pendingApprovals: [],

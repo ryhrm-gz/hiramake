@@ -10,7 +10,7 @@ import { makePane, makePanes, makeSplit, newThreadTab, threadTab, toolTab } from
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
 import { makeProject, makeThread, makeWorkspace } from "../../src/fixtures/workspace";
 
-const quiet = { naming: false, tool: null, provider: null, running: false, approvals: 0, unread: false };
+const quiet = { naming: false, tool: null, provider: null, running: false, approvals: 0, unread: false, failed: false };
 
 test("buildPaneState sums up the threads, those that only start, the composers and the tools of a pane", () => {
   const path = "/Users/me/hiramake";

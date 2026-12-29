@@ -215,6 +215,10 @@ export const projectPendingApprovalCount = (threads: ReadonlyArray<ThreadState>)
 export const unreadThreadCount = (threads: ReadonlyArray<ThreadState>, watched: ReadonlyArray<string>): number =>
   threads.filter((thread) => isThreadUnread(thread, watched)).length;
 
+/** How many of the unread threads have failed. */
+export const failedThreadCount = (threads: ReadonlyArray<ThreadState>, watched: ReadonlyArray<string>): number =>
+  threads.filter((thread) => thread.failed && isThreadUnread(thread, watched)).length;
+
 /** The server hears only a moment later that the user saw a turn end, so a thread before them never counts. */
 export const isThreadUnread = (thread: ThreadState, watched: ReadonlyArray<string>): boolean =>
   thread.unread && !watched.includes(thread.threadId);

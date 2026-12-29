@@ -269,6 +269,7 @@
   "history.removedBranch": "Deleted worktree {branch}",
   "history.waitingApproval": "Approval {count}",
   "history.unread": "Unread",
+  "history.failed": "Failed",
   "history.deleteThread": "Delete thread",
   "history.deleteThreadNamed": "Delete thread {title}",
   "pr.mergedIntoBase": "Merged into {baseBranch}",
