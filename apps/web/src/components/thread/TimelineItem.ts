@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "effect/ui/kit";
+import { Button, Collapsible } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
 import {
   parseForwardedReply,
@@ -59,8 +59,10 @@ import {
   chipClass,
   chipNameClass,
   errorNoticeClass,
+  FOLD,
   foldChevronMotionClass,
-  foldContentClass,
+  foldLineClass,
+  foldPanelClass,
   messageFooterClass,
   quoteClass,
   shownOnEntryHoverClass,
@@ -99,8 +101,8 @@ const BackIcon = defineIcon(arrowBackSvg, { size: 14 });
 const StoppedIcon = defineIcon(clockPauseSvg, { size: 14 });
 const ContinuedIcon = defineIcon(playSvg, { size: 14 });
 
-/** The chevron that closes a tool call's `<summary>`: shown on hover, and turned down while its `group/fold` is open. */
-const foldChevronClass = `${foldChevronMotionClass} group-hover/fold:opacity-100 group-open/fold:opacity-100 group-open/fold:rotate-90`;
+/** The chevron at the end of a tool call's line: shown on hover, and turned down while its `group/fold` is open. */
+const foldChevronClass = `${foldChevronMotionClass} group-hover/fold:opacity-100 group-data-open/fold:opacity-100 group-data-open/fold:rotate-90`;
 
 const TimelineItemMessage = UiSchema.TaggedEnum({
   ToggledToolCall: { open: Schema.Boolean },
@@ -496,9 +498,9 @@ const toolIcon = (tag: ParsedToolInput["_tag"]): IconView => {
 
 /**
  * ```
- * details tool-call
- * ├─ summary  ToolCallSummary
- * └─ ToolCallBody (while open)
+ * div tool-call (Collapsible root)
+ * ├─ button (trigger)  ToolCallSummary
+ * └─ div (panel, while open)  ToolCallBody
  * ```
  */
 const ToolCallFold = (
@@ -509,12 +511,20 @@ const ToolCallFold = (
   language?: Language,
 ) => {
   const parsed = parsedToolCall(item);
-  return h.details
-    .attr("data-testid", "tool-call")
-    .class("group/fold px-2", foldContentClass)
-    .open(open)
-    .on("toggle", ({ open }) => TimelineItemMessage.ToggledToolCall({ open }))
-    .children(ToolCallSummary(h, item, parsed, cwd, language), open && ToolCallBody(h, item, parsed, cwd, language));
+  return Collapsible(h, {
+    props: { open },
+    onEmit: {
+      Toggled: ({ open }) => TimelineItemMessage.ToggledToolCall({ open }),
+      Settled: () => undefined,
+    },
+    view: (fold) =>
+      fold
+        .root(h.div.attrs({ "data-testid": "tool-call", [FOLD]: "" }).class("group/fold px-2"))
+        .children(
+          fold.trigger(h.button.class(foldLineClass)).children(ToolCallSummary(h, item, parsed, cwd, language)),
+          fold.panel(h.div.class(foldPanelClass))?.children(ToolCallBody(h, item, parsed, cwd, language)),
+        ),
+  });
 };
 
 /**
@@ -551,7 +561,7 @@ const ToolCallSummary = <M>(
   language?: Language,
 ) => {
   const subject = toolSubject(item, parsed, cwd, language);
-  return h.summary.class("flex items-center gap-2 min-h-5 cursor-pointer text-sm text-tx-2 hover:text-tx").children(
+  return [
     h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(toolIcon(parsed._tag)(h)),
     h.span.class("shrink-0 text-tx").children(toolVerb(parsed._tag, language).done),
     subject !== null &&
@@ -564,7 +574,7 @@ const ToolCallSummary = <M>(
       LineStats(h, { additions: parsed.totalAdditions, deletions: parsed.totalDeletions }),
     h.span.attr("aria-hidden", "true").class(foldChevronClass).children(ChevronIcon(h)),
     ToolCallStatus(h, item.status, language),
-  );
+  ];
 };
 
 /** A call that completed needs no mark, so its status is for screen readers only. */

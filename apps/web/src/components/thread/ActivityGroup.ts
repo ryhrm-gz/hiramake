@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import { Button } from "effect/ui/kit";
+import { Button, Collapsible } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
 import { ProviderKind } from "@hiramake/protocol";
 import { AppLocale, t } from "../../services/AppLanguage";
@@ -11,7 +11,7 @@ import { LoadingIcon } from "../icon/LoadingIcon";
 import { type ActivityItem, activityDuration, isWithheldThought, stepLine, summarizeActivity } from "./lib/activity";
 import { focusRingClass } from "../kit/lib/styles";
 import { afterReveal, LeavingText, slitPlaceClass } from "../kit/SlitText";
-import { foldChevronMotionClass, foldContentClass } from "./lib/styles";
+import { FOLD, foldChevronMotionClass, foldLineClass, foldPanelClass } from "./lib/styles";
 import { StepText } from "./StepText";
 import { TimelineItemView } from "./TimelineItem";
 import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
@@ -21,10 +21,10 @@ const ChevronIcon = defineIcon(chevronRightSvg, { size: 12 });
 const CollapseIcon = defineIcon(chevronUpSvg, { size: 14 });
 
 /** Shown on hover, and turned down while the group is open. */
-const chevronClass = `${foldChevronMotionClass} group-hover/activity:opacity-100 group-open/activity:opacity-100 group-open/activity:rotate-90`;
+const chevronClass = `${foldChevronMotionClass} group-hover/activity:opacity-100 group-data-open/activity:opacity-100 group-data-open/activity:rotate-90`;
 
 /** The line that opens the group, focused again when the button at the group's end closes it. */
-const ActivityLine = Html.ref("ActivityLine", "summary");
+const ActivityLine = Html.ref("ActivityLine", "button");
 
 export const ActivityGroupMessage = UiSchema.TaggedEnum({
   ToggledActivity: { open: Schema.Boolean },
@@ -43,9 +43,9 @@ const returnToLine = Command.asNoop(HtmlCommand.Focus.make({ ref: ActivityLine }
  * all once it is over. The steps are drawn only while it is open.
  *
  * ```
- * details activity
- * ├─ summary  CurrentStep | ActivityTotals, then the chevron
- * └─ div steps (while open)
+ * div activity (Collapsible root)
+ * ├─ button (trigger)  CurrentStep | ActivityTotals, then the chevron
+ * └─ div steps (panel, while open)
  *    ├─ TimelineItemView (one per item with something to show)
  *    └─ CollapseButton
  * ```
@@ -85,34 +85,41 @@ export const ActivityGroup = Html.component({
   view: (h, { open, leaving }) => {
     const lang = h.reads.lang;
     const { items, startedAt, active, provider, cwd } = h.props;
-    return h.details
-      .attr("data-testid", "activity")
-      .class("group/activity", foldContentClass)
-      .open(open)
-      .on("toggle", ({ open }) => ActivityGroupMessage.ToggledActivity({ open }))
-      .children(
-        h.summary
-          .ref(ActivityLine)
-          .class("flex items-center gap-2 min-h-5 px-2 cursor-pointer text-sm text-tx-2 hover:text-tx")
+    return Collapsible(h, {
+      props: { open },
+      onEmit: {
+        Toggled: ({ open }) => ActivityGroupMessage.ToggledActivity({ open }),
+        Settled: () => undefined,
+      },
+      view: (fold) =>
+        fold
+          .root(h.div.attrs({ "data-testid": "activity", [FOLD]: "" }).class("group/activity"))
           .children(
-            active && LoadingIcon(h, { size: 14 }).class("text-cy"),
-            active && !open
-              ? CurrentStep(h, items, cwd, lang)
-              : ActivityTotals(h, items, {
-                  duration: active ? null : activityDuration(items, startedAt),
-                  leaving: active ? null : leaving,
-                  language: lang,
-                }),
-            h.span.attr("aria-hidden", "true").class(chevronClass).children(ChevronIcon(h)),
+            fold
+              .trigger(h.button.ref(ActivityLine).class("px-2", foldLineClass))
+              .children(
+                active && LoadingIcon(h, { size: 14 }).class("text-cy"),
+                active && !open
+                  ? CurrentStep(h, items, cwd, lang)
+                  : ActivityTotals(h, items, {
+                      duration: active ? null : activityDuration(items, startedAt),
+                      leaving: active ? null : leaving,
+                      language: lang,
+                    }),
+                h.span.attr("aria-hidden", "true").class(chevronClass).children(ChevronIcon(h)),
+              ),
+            fold.panel(h.div.class(foldPanelClass))?.children(
+              h.div.class("flex flex-col gap-2 mt-2 ml-2 pl-1 border-l border-ui").children(
+                items
+                  .filter((item) => !isWithheldThought(item))
+                  .map((item) =>
+                    TimelineItemView(h, { key: item.id, props: { item, provider, cwd, mentionable: [] } }),
+                  ),
+                CollapseButton(h, lang),
+              ),
+            ),
           ),
-        open &&
-          h.div.class("flex flex-col gap-2 mt-2 ml-2 pl-1 border-l border-ui").children(
-            items
-              .filter((item) => !isWithheldThought(item))
-              .map((item) => TimelineItemView(h, { key: item.id, props: { item, provider, cwd, mentionable: [] } })),
-            CollapseButton(h, lang),
-          ),
-      );
+    });
   },
 });
 

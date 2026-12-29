@@ -9,7 +9,6 @@
   :root {
     /* The app sets its windows' appearance to the theme the user picked, which the page follows. */
     color-scheme: light dark;
-    interpolate-size: allow-keywords;
 
     /* The room the window's sidebar takes at the page's left, and how long it slides (`PageWindow.swift`). */
     --sidebar-width: 0px;

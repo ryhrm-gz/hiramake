@@ -1,5 +1,6 @@
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
+import { FOLD } from "./styles";
 
 /** How near its end a timeline that is scrolled down has to come for it to stay there again. */
 const NEAR_END = 32;
@@ -76,6 +77,12 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
     sliding = column.animate([{ translate: `0px ${from}px` }, { translate: "0px 0px" }], SLIDE);
   };
 
+  /** Whether a fold in the column opens or closes, which moves by itself. */
+  const isFolding = () =>
+    column
+      .getAnimations({ subtree: true })
+      .some((animation) => animation instanceof CSSTransition && animation.transitionProperty === "height");
+
   const goToEnd = () => {
     column.style.marginTop = "";
     if (distance() >= 1) scroller.scrollTop = scroller.scrollHeight;
@@ -98,7 +105,7 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
       const grew = column.offsetHeight !== columnHeight;
       // A pane that is resized is followed at once, or the column would lag behind its edge.
       const resized = scroller.clientWidth !== paneWidth || scroller.clientHeight !== paneHeight;
-      if (grew && !resized) slide(top - (column.offsetTop - scroller.scrollTop));
+      if (grew && !resized && !isFolding()) slide(top - (column.offsetTop - scroller.scrollTop));
     }
     remember();
   };
@@ -118,7 +125,7 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
   };
 
   const onClick = (event: MouseEvent) => {
-    if (event.target instanceof Element && event.target.closest("details") !== null) hold();
+    if (event.target instanceof Element && event.target.closest(`details, [${FOLD}]`) !== null) hold();
   };
 
   const onSelect = () => {

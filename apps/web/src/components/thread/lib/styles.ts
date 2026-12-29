@@ -98,13 +98,19 @@ export const arrivingCardClass =
 export const risingEntriesClass =
   "*:transition-[opacity,translate] *:duration-350 *:ease-smooth-out motion-reduce:*:transition-none *:starting:opacity-0 *:starting:translate-y-5";
 
-/**
- * The content of a `<details>` fold, which fades in as it opens. Give the fold a `group/` name of its own: a fold in an
- * open one would otherwise look open too.
- */
-export const foldContentClass =
-  "details-content:transition-[opacity,content-visibility] details-content:transition-discrete details-content:duration-250 details-content:ease-smooth-out motion-reduce:details-content:transition-none not-open:details-content:opacity-0";
+/** Marks a fold in the timeline, the root of a `Collapsible`, by which `KeepAtEnd` finds it. */
+export const FOLD = "data-fold";
 
-/** The chevron at the end of a fold's `<summary>`; the fold's own group shows and turns it. */
+/**
+ * The line that opens a fold in the timeline, the `Collapsible`'s trigger. Give the fold a `group/` name of its own: a
+ * fold in an open one would otherwise look open too.
+ */
+export const foldLineClass = `flex items-center gap-2 w-full min-h-5 rounded-lg text-start text-sm text-tx-2 cursor-pointer hover:text-tx ${focusRingClass}`;
+
+/** What it opens, the `Collapsible`'s panel, whose height moves what is below it, with the margins in it (`flow-root`). */
+export const foldPanelClass =
+  "flow-root h-(--collapsible-panel-height) overflow-y-clip transition-[height,opacity] duration-300 ease-smooth-out motion-reduce:transition-none data-starting-style:h-0 data-starting-style:opacity-0 data-ending-style:h-0 data-ending-style:opacity-0";
+
+/** The chevron at the end of a fold's line; the fold's own group shows and turns it. */
 export const foldChevronMotionClass =
   "shrink-0 inline-flex opacity-0 transition-[opacity,rotate] duration-[150ms,250ms] ease-smooth-out motion-reduce:transition-none";

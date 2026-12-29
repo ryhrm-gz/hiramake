@@ -2,7 +2,7 @@ import type { ProviderKind } from "@hiramake/protocol";
 import { PaneAction, type PaneState, type ToolKind } from "@hiramake/protocol/window";
 import { Effect } from "effect";
 import { Component, type Mount, type View } from "effect/ui";
-import { CheckboxEvents } from "effect/ui/kit";
+import { CheckboxEvents, Collapsible, CollapsibleEvents } from "effect/ui/kit";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Locator, Scene } from "effect/ui/testing";
 import { PaneViewNoDeps } from "../../../src/components/app/PaneView";
@@ -74,9 +74,10 @@ export const openedToolCall = (props: {
   readonly item: ToolCallItem;
   readonly provider: ProviderKind;
   readonly cwd: string;
-}) => Effect.map(HtmlScene.make(TimelineItemView, { ...props, mentionable: [] }), (s) => s.fire(toolCallFold, "toggle", { open: true }));
+}) => Effect.map(HtmlScene.make(TimelineItemView, { ...props, mentionable: [] }), (s) => s.childEmit(Collapsible, pressedFold(true)));
 
-export const toolCallFold = Locator.testId("tool-call");
+/** The user presses the line of a fold in the timeline, which is the only one in its scene. */
+export const pressedFold = (open: boolean) => CollapsibleEvents.Toggled({ open, reason: "trigger-press" });
 
 type SceneOfSelects = Parameters<typeof childProps>[0];
 

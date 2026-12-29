@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Collapsible } from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
 import { ThreadTimeline, TimelineEvents, TimelineList } from "../../src/components/thread/Timeline";
 import { TimelineItemEvents, TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
 import { assistantMessage, thinking, toolCall, userMessage } from "../../src/fixtures/workspace";
-import { childProps, hasChild, nth, toolCallFold } from "./lib/scene";
+import { childProps, hasChild, nth, pressedFold } from "./lib/scene";
 
 const list = { provider: "claude", cwd: "/repo", mentionable: [], activeTurnId: null, steps: {}, shown: true } as const;
 const latest = HtmlLocator.role("button", { name: "Scroll to latest" });
@@ -159,12 +160,12 @@ test("TimelineItemView draws a tool call's input and output only while its fold 
       .toBeAbsent()
       .expect(Locator.text("12 pass"))
       .toBeAbsent()
-      .fire(toolCallFold, "toggle", { open: true })
+      .childEmit(Collapsible, pressedFold(true))
       .expect(Locator.testId("tool-bash-command"))
       .toExist()
       .expect(Locator.text("12 pass"))
       .toExist()
-      .fire(toolCallFold, "toggle", { open: false })
+      .childEmit(Collapsible, pressedFold(false))
       .expect(Locator.testId("tool-bash-command"))
       .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);

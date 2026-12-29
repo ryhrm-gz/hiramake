@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { HtmlCommand } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Collapsible } from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
 import { ActivityGroup, ActivityGroupMessage } from "../../src/components/thread/ActivityGroup";
 import { StepText } from "../../src/components/thread/StepText";
@@ -9,7 +10,7 @@ import { TimelineList } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
 import { at, thinking, toolCall, userMessage } from "../../src/fixtures/workspace";
-import { childProps, hasChild } from "./lib/scene";
+import { childProps, hasChild, pressedFold } from "./lib/scene";
 
 const fold = Locator.testId("activity");
 const leaving = Locator.text("Running $ bun test");
@@ -33,7 +34,7 @@ test("an activity is a line until it is opened: the step it is on, then what was
       .expect(fold)
       .toHaveText("Ran 1 command1m 2s1 failed");
 
-    s.fire(fold, "toggle", { open: true });
+    s.childEmit(Collapsible, pressedFold(true));
     expect(hasChild(s, TimelineItemView, thought.id)).toBe(true);
     expect(hasChild(s, TimelineItemView, done.id)).toBe(true);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -43,7 +44,7 @@ test("an open activity stays open as it grows, and leaves out thoughts without t
   Effect.gen(function* () {
     const withheld = thinking("");
     const s = yield* HtmlScene.make(ActivityGroup, { ...props, items: [thought, withheld] });
-    s.fire(fold, "toggle", { open: true }).props({ ...props, items: [thought, withheld, command] });
+    s.childEmit(Collapsible, pressedFold(true)).props({ ...props, items: [thought, withheld, command] });
     expect(hasChild(s, TimelineItemView, command.id)).toBe(true);
     expect(hasChild(s, TimelineItemView, withheld.id)).toBe(false);
     s.expect(fold).toHaveText(/^Ran 1 command/);
@@ -53,7 +54,7 @@ test("an open activity stays open as it grows, and leaves out thoughts without t
 test("an open activity's line has no step for its totals to take the place of", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ActivityGroup, { ...props, items: [thought, command] });
-    s.fire(fold, "toggle", { open: true })
+    s.childEmit(Collapsible, pressedFold(true))
       .props({ ...props, items: [thought, done], active: false })
       .expect(leaving)
       .toBeAbsent();
@@ -63,7 +64,7 @@ test("an open activity's line has no step for its totals to take the place of", 
 test("the button at an activity's end closes it and goes back to its line", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ActivityGroup, { ...props, items: [thought, done], active: false });
-    s.fire(fold, "toggle", { open: true })
+    s.childEmit(Collapsible, pressedFold(true))
       .click(HtmlLocator.role("button", { name: "Collapse" }))
       .expectExact(HtmlCommand.Focus)
       .resolve(HtmlCommand.Focus, { found: true });
