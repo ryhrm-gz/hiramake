@@ -45,7 +45,11 @@ import {
   ShowToast,
   WorktreeRemovalResult,
 } from "../../services/Commands";
+import { FilePanelNoDeps } from "../files/FilePanel";
 import { FilesPanelNoDeps } from "../files/FilesPanel";
+import type { LineRange } from "../files/lib/fileReferences";
+import { filesTop } from "../files/lib/FilesPanelModel";
+import { splitPath } from "../files/lib/fileTree";
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel";
 import { type GitOperation, isGitAction } from "../git/lib/gitOperations";
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries";
@@ -123,6 +127,7 @@ import {
   closeTab,
   dropTab,
   effectivePanes,
+  filePathOf,
   focusedPane,
   focusPane,
   materialize,
@@ -196,6 +201,7 @@ const AppDef = Html.component({
         panels: Component.childMany(ThreadPanel, { keys: [], props: unreachable }),
         newThreads: Component.childMany(NewThreadPanel, { keys: [], props: unreachable }),
         files: Component.childMany(FilesPanelNoDeps, { keys: [], props: unreachable }),
+        openFiles: Component.childMany(FilePanelNoDeps, { keys: [], props: unreachable }),
         changes: Component.childMany(GitDiffPanelNoDeps, { keys: [], props: unreachable }),
         pullRequests: Component.childMany(PullRequestPanelNoDeps, { keys: [], props: unreachable }),
       };
@@ -217,6 +223,7 @@ const AppDef = Html.component({
     const threadKeys: Array<string> = [];
     const composers = new Map<string, WorktreeEntry>();
     const worktreePaths: Array<string> = [];
+    const openFiles = new Map<string, { readonly path: string; readonly tool: ToolTab; readonly file: string }>();
     for (const [path, layout] of Object.entries(panesByPath)) {
       const entry = findWorktree(workspace, path);
       if (entry === undefined) continue;
@@ -227,6 +234,9 @@ const AppDef = Html.component({
           if (thread !== undefined && isThreadVisible(workspace, thread)) threadKeys.push(tab.threadId);
         } else if (tab._tag === "NewThread") {
           composers.set(tab.id, entry);
+        } else {
+          const file = filePathOf(tab.tool);
+          if (file !== null) openFiles.set(openFileKey(entry.path, tab.tool), { path: entry.path, tool: tab.tool, file });
         }
       }
     }
@@ -284,9 +294,45 @@ const AppDef = Html.component({
           FailedGitAction: (_event, tabId) => AppMessage.FailedStartGitAction({ tabId }),
         },
       }),
-      files: Component.childMany(FilesPanelNoDeps, {
+      files: Component.childMany<typeof FilesPanelNoDeps, AppMessage>(FilesPanelNoDeps, {
         keys: worktreePaths,
-        props: (path) => ({ path, connected, active: isShown(path, "files") }),
+        props: (path) => {
+          const project = placeAt(workspace, path)?.project;
+          return {
+            path,
+            name: project === undefined ? basenameOf(path) : projectName(project),
+            location: $.model.filesLocations[path] ?? filesTop,
+            connected,
+            active: isShown(path, "files"),
+          };
+        },
+        onEmit: {
+          EnteredFolder: ({ folder }, path) => AppMessage.EnteredFolder({ path, folder }),
+          OpenedFile: ({ file }, path) => AppMessage.OpenedFile({ path, file, lines: null }),
+        },
+      }),
+      openFiles: Component.childMany<typeof FilePanelNoDeps, AppMessage>(FilePanelNoDeps, {
+        keys: Array.from(openFiles.keys()),
+        props: (key) => {
+          const { path, tool, file } = openFiles.get(key)!;
+          return {
+            path,
+            file,
+            connected,
+            active: isShown(path, tool),
+            composer: composerIn($.model, workspace, path),
+            target: $.model.fileTargets[path]?.[file] ?? null,
+          };
+        },
+        onEmit: {
+          Commented: ({ passage, comment, send }, key) =>
+            AppMessage.CommentedInTool({ path: openFiles.get(key)!.path, comment: { passage, comment, send } }),
+          OpenedFile: ({ file, lines }, key) => AppMessage.OpenedFile({ path: openFiles.get(key)!.path, file, lines }),
+          ShownInList: (_event, key) => {
+            const { path, file } = openFiles.get(key)!;
+            return AppMessage.ShownFileInList({ path, file });
+          },
+        },
       }),
       changes: Component.childMany<typeof GitDiffPanelNoDeps, AppMessage>(GitDiffPanelNoDeps, {
         keys: worktreePaths,
@@ -313,6 +359,9 @@ const AppDef = Html.component({
     };
   },
 });
+
+/** What the panel of an open file goes by, as two worktrees may have the same one open. */
+const openFileKey = (path: string, tool: ToolTab): string => `${path}//${tool}`;
 
 const panesIn = (model: AppModel, path: string): WorktreePanes => effectivePanes(model.panes, path);
 
@@ -652,7 +701,11 @@ const toolPanel = AppDef.fragment(
       case "run":
         return runPanel(h, model, workspace, path);
       default:
-        return terminalPanel(h, model, workspace, path, pane, tool);
+        return isTerminalTab(tool)
+          ? terminalPanel(h, model, workspace, path, pane, tool)
+          : h.children.openFiles(openFileKey(path, tool), {
+              fallback: () => PanelError(h, toolTitle(panesIn(model, path), tool, lang), lang),
+            });
     }
   },
 );
@@ -899,6 +952,28 @@ const showToolIn = (model: AppModel, path: string, tool: ToolTab, focus = true):
   ...toolShown(model, path, tool),
 });
 
+/** What changes to show the file in its tab, at `lines` of it if any are meant. */
+const showFile = (model: AppModel, path: string, file: string, lines: LineRange | null): Partial<AppModel> => {
+  const targets = model.fileTargets[path] ?? {};
+  return {
+    ...showToolIn(model, path, `file:${file}`),
+    ...(lines === null
+      ? {}
+      : {
+          fileTargets: {
+            ...model.fileTargets,
+            [path]: { ...targets, [file]: { ...lines, count: (targets[file]?.count ?? 0) + 1 } },
+          },
+        }),
+  };
+};
+
+/** What changes to have the list of the worktree's files show `folder`, with the user at `at` in it. */
+const enterFolder = (model: AppModel, path: string, folder: string, at: string | null): Partial<AppModel> => {
+  const { count } = model.filesLocations[path] ?? filesTop;
+  return { filesLocations: { ...model.filesLocations, [path]: { folder, at, count: count + 1 } } };
+};
+
 /** `showToolIn` for a terminal that is new. Its shell starts once the tab is there (`TerminalPanel`). */
 const showNewTerminal = (model: AppModel, path: string): Partial<AppModel> => ({
   ...showToolIn(model, path, `terminal-${model.nextTerminal}`),
@@ -924,8 +999,17 @@ const closingTab = (model: AppModel, workspace: WorkspaceResult, path: string, k
   if (terminal !== null && !isConnected(workspace)) return null;
   const after = closeTab(layout, key);
   const gitOperations = withoutComposer(model.gitOperations, key);
+  // A file that is opened again begins at its top.
+  const fileTargets = {
+    ...model.fileTargets,
+    [path]: withoutPath(model.fileTargets[path] ?? {}, key.replace(/^file:/, "")),
+  };
   if (after !== null) {
-    return { changes: { panes: setPanes(model.panes, path, after), gitOperations }, discards: false, terminal };
+    return {
+      changes: { panes: setPanes(model.panes, path, after), gitOperations, fileTargets },
+      discards: false,
+      terminal,
+    };
   }
   // Closing the worktree's last tab leaves a fresh composer, not the closed one's draft. A worktree that no message
   // was sent in goes with it.
@@ -934,6 +1018,7 @@ const closingTab = (model: AppModel, workspace: WorkspaceResult, path: string, k
       panes: setPanes(model.panes, path, freshPanes(`new-${model.nextTabId}`, pane.id)),
       nextTabId: model.nextTabId + 1,
       gitOperations,
+      fileTargets,
     },
     discards: isUnusedWorktree(workspace, path) && !model.removingWorktrees.includes(path),
     terminal,
@@ -1205,6 +1290,8 @@ export const AppNoDeps = AppDef.make({
         panes: (panes) => withoutPath(panes, path),
         lastTerminals: (map) => withoutPath(map, path),
         pickedRuns: (map) => withoutPath(map, path),
+        filesLocations: (map) => withoutPath(map, path),
+        fileTargets: (map) => withoutPath(map, path),
         gitOperations: (operations) => withoutPath(operations, path),
         ...(current === path || $.model.selectedWorktree === path ? selectWorktree(projectCwd) : {}),
         error: branchError === null ? null : t()("app.branchDeleteFailed", { error: branchError }),
@@ -1485,6 +1572,23 @@ export const AppNoDeps = AppDef.make({
       const changes = showThread($.model, workspaceResult, shown);
       if (changes === null) return $.model;
       const next = $.evolve(changes);
+      return next.run(saveOpenTabs(next.model));
+    },
+    OpenedFile: ($, { path, file, lines }) => {
+      const next = $.evolve(showFile($.model, path, file, lines));
+      return next.run(saveOpenTabs(next.model));
+    },
+    EnteredFolder: ($, { path, folder }) => {
+      const before = ($.model.filesLocations[path] ?? filesTop).folder;
+      // Out of a folder, the user is at it again.
+      const isAbove = before !== folder && (folder === "" || before.startsWith(`${folder}/`));
+      return $.evolve(enterFolder($.model, path, folder, isAbove ? before : null));
+    },
+    ShownFileInList: ($, { path, file }) => {
+      const next = $.evolve({
+        ...showToolIn($.model, path, "files"),
+        ...enterFolder($.model, path, splitPath(file).directory, file),
+      });
       return next.run(saveOpenTabs(next.model));
     },
     // It waits in the draft there for what the user has to say about it.

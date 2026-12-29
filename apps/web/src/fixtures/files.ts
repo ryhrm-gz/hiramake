@@ -2,9 +2,10 @@
  * A worktree's files and their content, and fake query Layers that answer from them.
  */
 import { Duration, Effect, Layer } from "effect";
-import { CommandError, CopyText } from "../services/Commands";
+import { CommandError } from "../services/Commands";
 import { WorktreeFileContent, WorktreeFileList } from "../services/FileQueries";
-import { RefreshWorktreeGit } from "../services/GitQueries";
+import { gitFailureLayer, gitLayer, gitLoadingLayer, makeGitStatus, modifiedFile, untrackedFile } from "./git";
+import { FIXTURE_CWD } from "./workspace";
 
 const gitTs = `import { Effect, Schema } from "effect"
 import { ChildProcess } from "effect/process"
@@ -29,6 +30,30 @@ export const currentBranch = Effect.fn("Git.currentBranch")(function*(cwd: strin
 })
 `;
 
+const gitTsLines = gitTs.split("\n");
+const unchanged = (from: number, to: number) => gitTsLines.slice(from - 1, to).map((line) => ` ${line}`);
+const added = (from: number, to: number) => gitTsLines.slice(from - 1, to).map((line) => `+${line}`);
+
+/** A change of `gitTs` with lines that are new, others in place of old ones, and one that is gone. */
+const gitTsPatch = [
+  "diff --git a/apps/server/src/Git.ts b/apps/server/src/Git.ts",
+  "--- a/apps/server/src/Git.ts",
+  "+++ b/apps/server/src/Git.ts",
+  "@@ -1,19 +1,21 @@",
+  ...unchanged(1, 3),
+  "-export const MAX_DIFF_BYTES = 128 * 1024",
+  ...added(4, 4),
+  ...unchanged(5, 10),
+  ...added(11, 13),
+  ...unchanged(14, 15),
+  '-  const result = yield* run(ChildProcess.make("git", args, { cwd }))',
+  ...added(16, 16),
+  ...unchanged(17, 19),
+  "-  // Nothing is checked out.",
+  ...unchanged(20, 21),
+  "",
+].join("\n");
+
 const packageJson = `{
   "name": "hiramake",
   "private": true,
@@ -51,13 +76,22 @@ const agentsMd = `# Backward compatibility
 
 - 名前や API を変えるときは、\`古い名前\` を残さず **すべての呼び出し元** を書き換える。
 - ガイドは https://effect.website を見る。
+- git の操作は [\`Git.ts\`](apps/server/src/Git.ts) にあり、ブランチは \`Git.ts:14-21\` で読む。
+`;
+
+const logoSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120">
+  <rect x="24" y="24" width="72" height="72" rx="16" fill="#3aa99f"/>
+  <circle cx="108" cy="60" r="28" fill="#d0a215"/>
+</svg>
 `;
 
 const sampleFileContents: Readonly<Record<string, string>> = {
   ".agents/skills/effect-ui/SKILL.md": agentsMd,
   ".gitignore": "node_modules\ndist\n",
   "AGENTS.md": agentsMd,
+  "apps/desktop/assets/icon.icns": "",
   "apps/desktop/assets/icon.png": "",
+  "apps/desktop/assets/logo.svg": logoSvg,
   "apps/desktop/src/renderer/components/app/App.ts": gitTs,
   "apps/desktop/src/renderer/components/app/a-component-with-quite-a-long-file-name.cases.ts": gitTs,
   "apps/desktop/src/renderer/styles/theme.css":
@@ -69,6 +103,10 @@ const sampleFileContents: Readonly<Record<string, string>> = {
   "package.json": packageJson,
   "packages/protocol/src/empty.ts": "",
 };
+
+/** A circle and a square on a transparent ground. */
+const pngPixels =
+  "iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAAAzUlEQVR42u3bsQ3CUBBEQTfhZtwsEhnduCM7QiJxQHT77+ZJbmAng3/bJkmSJEnq2fF5Xf9+VisYHUbY8CBChn+CON/7lfy1HP8XAUDR+N9vPEDl+CsgtB8/HWHE+MkIY8ZPRRg1fiICgE4AK4yfhgCgC8BK4ychAAAAYOT4KQgAAAAAAAAAAAAAAAAAAAAAAAAAAPg1FAAAAP4T9p8wAO+CvAsC4G2ot6FeR7sPcB/gQsaNmBsxV5KrAlTdCcul/AwIaxZgWE2SJElSx27CEzTjIvUfJgAAAABJRU5ErkJggg==";
 
 interface FilesFixture {
   /** Content by path; the paths are the files of every worktree. */
@@ -91,27 +129,34 @@ export const fileQueriesLayer = (fixture: FilesFixture = {}) => {
         : Effect.succeed({
             file,
             content,
-            binary: file.endsWith(".png"),
+            binary: /\.(png|icns)$/.test(file),
             truncated: fixture.truncated?.includes(file) ?? false,
-            image: null,
+            image: file.endsWith(".png") ? `data:image/png;base64,${pngPixels}` : null,
           }).pipe(Effect.delay(delay));
     }),
   );
 };
 
-const filesPanelCommands = Layer.mergeAll(
-  RefreshWorktreeGit.toLayer(() => Effect.sleep("400 millis")),
-  CopyText.toLayer(({ text }) => Effect.succeed({ text })),
-);
+const changedStatus = makeGitStatus(FIXTURE_CWD, {
+  files: [modifiedFile("apps/server/src/Git.ts", 5, 3), untrackedFile("mise.toml", 2)],
+});
 
-/** Everything `FilesPanel` needs. */
-export const filesLayer = (fixture: FilesFixture = {}) => Layer.mergeAll(fileQueriesLayer(fixture), filesPanelCommands);
+/** Everything `FilesPanel` and `FilePanel` need, with a few changed files. */
+export const filesLayer = (fixture: FilesFixture = {}) =>
+  Layer.mergeAll(
+    fileQueriesLayer(fixture),
+    gitLayer({
+      status: changedStatus,
+      patches: { "apps/server/src/Git.ts": gitTsPatch },
+      ...(fixture.latency === undefined ? {} : { latency: fixture.latency }),
+    }),
+  );
 
 /** File queries that never answer. */
 export const filesLoadingLayer = Layer.mergeAll(
   WorktreeFileList.toLayer(() => Effect.never),
   WorktreeFileContent.toLayer(() => Effect.never),
-  filesPanelCommands,
+  gitLoadingLayer,
 );
 
 /** File queries that fail with `message`. */
@@ -119,5 +164,5 @@ export const filesFailureLayer = (message: string) =>
   Layer.mergeAll(
     WorktreeFileList.toLayer(() => Effect.fail(new CommandError({ message }))),
     WorktreeFileContent.toLayer(() => Effect.fail(new CommandError({ message }))),
-    filesPanelCommands,
+    gitFailureLayer(message),
   );

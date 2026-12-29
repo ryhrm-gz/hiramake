@@ -516,7 +516,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     ),
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
-  const quiet = { naming: false, tool: null, provider: null, running: false, approvals: 0, unread: false, failed: false };
+  const quiet = { naming: false, tool: null, file: null, provider: null, running: false, approvals: 0, unread: false, failed: false };
   const threadShown = ShowPane({
     id: "pane-0",
     state: {

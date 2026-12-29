@@ -94,7 +94,11 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(frame.git["/wt/two"]?.standing == .conflicts && frame.runs["/wt/two"]?.names == ["dev"])
   let pane = try #require(frame.pane("pane-0")?.state)
   #expect(pane.tabs.prefix(3).map(\.provider) == [.claude, .antigravity, nil])
-  #expect(pane.tabs.compactMap(\.tool) == [.changes, .pullRequest, .files, .history, .run, .terminal(1), .terminal(12)])
+  let files = ["src/Git.ts", "package.json", "docs/図.png", "bun.lock", "mise.toml", "README.md"].map(ToolTab.file)
+  #expect(
+    pane.tabs.compactMap(\.tool)
+      == [.changes, .pullRequest, .files, .history, .run, .terminal(1), .terminal(12)] + files)
+  #expect(pane.tabs.compactMap(\.file) == FileKind.allCases)
   #expect(pane.activeKey == "t1" && pane.focused && pane.top && !pane.alone)
   #expect(frame.panePlaces["pane-0"]?.frame == CGRect(x: 260, y: 0, width: 773, height: 712))
   #expect(frame.gitButton?.main.value == "commitAndPush")
@@ -345,7 +349,7 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
   let pane = try #require(frame.pane("pane-0")?.state)
   #expect(pane.activeKey == "t2")
   // What is closed, opened or dropped is the page's to show.
-  #expect(pane.tabs.prefix(4).map(\.key) == ["t2", "new-1", "t1", "changes"] && pane.tabs.count == 10)
+  #expect(pane.tabs.prefix(4).map(\.key) == ["t2", "new-1", "t1", "changes"] && pane.tabs.count == 16)
 
   // A tab that is not open is the page's to open, and one that is gone stays gone.
   frame.perform(.selectTab(pane: "pane-0", key: "terminal-3"))
@@ -456,6 +460,11 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
   #expect(ToolTab(rawValue: "terminal-12") == .terminal(12) && ToolTab.terminal(12).rawValue == "terminal-12")
   #expect(["terminal-", "terminal-x", "tasks"].allSatisfy { ToolTab(rawValue: $0) == nil })
   #expect(ToolTab.terminal(3).kind == .terminal && ToolTab.pullRequest.kind == .pullRequest)
+}
+
+@Test func aFileGoesByItsPath() {
+  #expect(ToolTab(rawValue: "file:src/a:b.ts") == .file("src/a:b.ts"))
+  #expect(ToolTab.file("src/a:b.ts").rawValue == "file:src/a:b.ts" && ToolTab.file("a.ts").kind == nil)
 }
 
 /// Two panes side by side below the toolbar, and a third below the second.

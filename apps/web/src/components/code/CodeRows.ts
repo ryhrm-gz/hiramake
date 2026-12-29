@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { type CodeLine, columnsOf } from "../../parsers/CodeHighlighter";
 import { COMMENTABLE, LINE_NUMBER, LINE_SIGN } from "../comment/lib/commentable";
-import { virtualRows } from "../kit/VirtualRows";
+import { type RowScrolling, virtualRows } from "../kit/VirtualRows";
 import { tokenClass } from "./lib/tokenClass";
 
 const ROW_HEIGHT = 20;
@@ -19,18 +19,56 @@ export interface CodeRow {
   readonly signClass?: string | undefined;
   /** The parts of the code that differ from the line it was before. */
   readonly changedClass?: string | undefined;
+  /** The color of a bar at the row's left edge, or of a line over its start where something before it is gone. */
+  readonly markClass?: string | undefined;
   readonly code: CodeLine;
 }
 
+/** What the user can do with the lines beside selecting their text. */
+export interface LinePicking<M> {
+  /** What the button on a line's number is called. */
+  readonly label: (line: number) => string;
+  readonly isPicked: (line: number) => boolean;
+  /** On the number of a line. With `extend`, up to it from the one picked before. */
+  readonly onPick: (line: number, extend: boolean) => M;
+  /** On the code. */
+  readonly onPressCode: M;
+}
+
 /** The code of a line, each token in its color. */
-const CodeText = <M>(h: Html.H<M>, { code, changedClass }: CodeRow) =>
-  h.code.class("pl-3 pr-6 font-mono whitespace-pre").children(
+const CodeText = <M>(h: Html.H<M>, { code, changedClass }: CodeRow, onPress?: M) => {
+  const text = h.code.class("grow pl-3 pr-6 font-mono whitespace-pre").children(
     code.map(({ text, scope, changed }) => {
       const color = scope === null ? undefined : tokenClass(scope);
       const ground = changed === true ? changedClass : undefined;
       return color === undefined && ground === undefined ? text : h.span.class(color, ground).children(text);
     }),
   );
+  return onPress === undefined ? text : text.on("pointerdown", onPress);
+};
+
+const numberClass = "box-content pl-3 pr-1.5 text-right tabular-nums";
+
+/** `button` | `span`: the line's number, which picks the line where lines can be picked. */
+const LineNumber = <M>(h: Html.H<M>, row: CodeRow, digits: number, picking: LinePicking<M> | undefined) => {
+  const { number } = row;
+  const width = { width: `${digits}ch` };
+  if (number === null || picking === undefined) {
+    return h.span.class(numberClass, row.numberClass).style(width).children(number === null ? "" : String(number));
+  }
+  return h.button
+    .attrs({
+      type: "button",
+      // There are as many as lines, too many to go through with Tab.
+      tabindex: "-1",
+      "aria-label": picking.label(number),
+      "aria-pressed": picking.isPicked(number) ? "true" : "false",
+    })
+    .class(numberClass, "cursor-pointer hover:text-tx", row.numberClass)
+    .style(width)
+    .on("click", ({ shift }) => picking.onPick(number, shift))
+    .children(String(number));
+};
 
 /** How many columns the widest line takes, the largest number, and the longest sign: 0 where no line has one. */
 const measure = (rows: ReadonlyArray<CodeRow>) => {
@@ -48,11 +86,17 @@ const measure = (rows: ReadonlyArray<CodeRow>) => {
 /**
  * ```
  * div row
- * ├─ span gutter  line number, sign (each only where some line has one)
+ * ├─ span gutter  mark, LineNumber, sign (each only where some line has one)
  * └─ code
  * ```
  */
-const Row = <M>(h: Html.H<M>, row: CodeRow, index: number, { digits, signs }: ReturnType<typeof measure>) =>
+const Row = <M>(
+  h: Html.H<M>,
+  row: CodeRow,
+  index: number,
+  { digits, signs }: ReturnType<typeof measure>,
+  picking?: LinePicking<M>,
+) =>
   h.div
     .key(String(index))
     .attrs({ [LINE_SIGN]: row.sign, [LINE_NUMBER]: row.number === null ? undefined : String(row.number) })
@@ -60,20 +104,18 @@ const Row = <M>(h: Html.H<M>, row: CodeRow, index: number, { digits, signs }: Re
     .children(
       h.span
         .class("sticky left-0 shrink-0 flex select-none", row.rowClass)
-        .attr("aria-hidden", "true")
+        .attr("aria-hidden", picking === undefined ? "true" : undefined)
         .children(
-          digits > 0 &&
-            h.span
-              .class("box-content pl-3 pr-1.5 text-right tabular-nums", row.numberClass)
-              .style({ width: `${digits}ch` })
-              .children(row.number === null ? "" : String(row.number)),
+          row.markClass !== undefined &&
+            h.span.attrs({ "aria-hidden": "true", "data-line-mark": "" }).class("absolute left-0 top-0", row.markClass),
+          digits > 0 && LineNumber(h, row, digits, picking),
           signs > 0 &&
             h.span
               .class("box-content px-1.75 whitespace-pre", row.signClass)
               .style({ width: `${signs}ch` })
               .children(row.sign ?? ""),
         ),
-      CodeText(h, row),
+      CodeText(h, row, picking?.onPressCode),
     );
 
 const linesClass = "min-w-full font-mono text-xs leading-5 tab-4";
@@ -100,6 +142,8 @@ export const CodeRows = <M>(
     readonly rows: ReadonlyArray<CodeRow>;
     /** The file's path, where its lines can be commented on. */
     readonly commentable?: string | undefined;
+    readonly picking?: LinePicking<M> | undefined;
+    readonly scrolling?: RowScrolling<M> | undefined;
   },
 ) => {
   const { rows } = options;
@@ -114,6 +158,7 @@ export const CodeRows = <M>(
       .attrs({ "data-testid": options.testId, [COMMENTABLE]: options.commentable })
       .class(linesClass, "py-1")
       .style({ width: `calc(${widths.digits + widths.signs + widths.columns}ch + 72px)` }),
-    row: (index) => Row(h, rows[index]!, index, widths),
+    row: (index) => Row(h, rows[index]!, index, widths, options.picking),
+    scrolling: options.scrolling,
   });
 };

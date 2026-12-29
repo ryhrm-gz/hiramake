@@ -1,0 +1,99 @@
+import { FileContent, GitFileDiff } from "@hiramake/protocol";
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { VirtualListScrollTo } from "effect/ui/kit";
+import { type CodeLine, highlightLines, languageOf, splitLines } from "../../parsers/CodeHighlighter";
+import { AppLocale, t } from "../../services/AppLanguage";
+import { type CodeRow, CodeRows } from "../code/CodeRows";
+import { RowPlace } from "../kit/VirtualRows";
+import { type LineMark, lineMarks } from "./lib/fileChanges";
+import { LineRange } from "./lib/fileReferences";
+
+export const FileLinesMessage = UiSchema.TaggedEnum({
+  ClickedNumber: { line: Schema.Int, extend: Schema.Boolean },
+  PressedCode: {},
+  CameToRest: { place: RowPlace },
+});
+
+export const FileLinesEvents = UiSchema.TaggedEnum({
+  Picked: { line: Schema.Int, extend: Schema.Boolean },
+  PressedCode: {},
+  Scrolled: { place: RowPlace },
+});
+
+const highlighted = new WeakMap<FileContent, ReadonlyArray<CodeLine>>();
+
+/** The file's lines in color, worked out once however often some of them are picked. */
+const linesOf = (content: FileContent): ReadonlyArray<CodeLine> => {
+  let lines = highlighted.get(content);
+  if (lines === undefined) {
+    lines = highlightLines(splitLines(content.content), languageOf(content.file));
+    highlighted.set(content, lines);
+  }
+  return lines;
+};
+
+const markClasses: Readonly<Record<LineMark, string>> = {
+  added: "w-0.75 h-full bg-gr",
+  changed: "w-0.75 h-full bg-ye",
+  // Nothing of it is left but the place, above the line that came after it.
+  deleted: "w-2 h-0.5 bg-re",
+};
+
+/**
+ * The file's numbered lines, with a mark on those that have changed. A press on a number picks the line, and with Shift
+ * all up to it.
+ */
+export const FileLines = Html.component({
+  name: "FileLines",
+  props: Schema.Struct({
+    content: FileContent,
+    /** What has changed in the file; null while that is not read, or if nothing has. */
+    diff: Schema.NullOr(GitFileDiff),
+    /** Whether git doesn't know the file yet, so that all of it is new. */
+    untracked: Schema.Boolean,
+    picked: Schema.NullOr(LineRange),
+    scrollTo: Schema.NullOr(VirtualListScrollTo),
+  }),
+  model: Schema.Null,
+  message: FileLinesMessage,
+  events: FileLinesEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
+}).make({
+  init: () => null,
+  update: {
+    ClickedNumber: ($, { line, extend }) => $.emit(FileLinesEvents.Picked({ line, extend })),
+    PressedCode: ($) => ($.props.picked === null ? $.model : $.emit(FileLinesEvents.PressedCode())),
+    CameToRest: ($, { place }) => $.emit(FileLinesEvents.Scrolled({ place })),
+  },
+  view: (h) => {
+    const { content, diff, untracked, picked, scrollTo } = h.props;
+    const tr = t(h.reads.lang);
+    const marks = diff === null ? null : lineMarks(diff);
+    const isPicked = (line: number) => picked !== null && line >= picked.from && line <= picked.to;
+    return CodeRows(h, {
+      testId: "file-lines",
+      commentable: content.file,
+      rows: linesOf(content).map((code, index): CodeRow => {
+        const number = index + 1;
+        const mark = untracked ? "added" : marks?.get(number);
+        return {
+          rowClass: isPicked(number) ? "bg-cy-bg" : "bg-bg",
+          number,
+          sign: "",
+          numberClass: isPicked(number) ? "text-tx" : "text-tx-3",
+          markClass: mark === undefined ? undefined : markClasses[mark],
+          code,
+        };
+      }),
+      picking: {
+        label: (line) => tr("files.pickLine", { line }),
+        isPicked,
+        onPick: (line, extend) => FileLinesMessage.ClickedNumber({ line, extend }),
+        onPressCode: FileLinesMessage.PressedCode(),
+      },
+      scrolling: { to: scrollTo, onRest: (place) => FileLinesMessage.CameToRest({ place }) },
+    });
+  },
+});

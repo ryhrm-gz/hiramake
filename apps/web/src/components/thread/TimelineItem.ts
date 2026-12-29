@@ -34,7 +34,7 @@ import { AttachmentView } from "./AttachmentView";
 import { CopyMessageButton } from "./CopyMessageButton";
 import { DelegateLine, DelegateReportLine } from "./DelegateLine";
 import { GitActionMessage } from "./GitActionMessage";
-import { renderMarkdown } from "./MarkdownView";
+import { renderReply } from "./MarkdownView";
 import { MessageFooter } from "./MessageFooter";
 import { ForwardedQuote, MentionText, type Names } from "./MentionText";
 import { ToolCallOutput } from "./ToolCallOutput";
@@ -434,7 +434,7 @@ const AssistantMessage = (
       .attr("data-testid", "msg-role")
       .class("sr-only")
       .children(item.parentToolUseId !== null ? tr("thread.subagent") : providerLabel(provider)),
-    item.text !== "" && renderMarkdown(h, item.text).attr(COMMENTABLE, ""),
+    item.text !== "" && renderReply(h, item.text).attr(COMMENTABLE, ""),
     item.streaming && h.div.class("mt-1.5 flex").children(RunningMark(h, tr("thread.streamingOutput"))),
     !item.streaming &&
       item.text !== "" &&

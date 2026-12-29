@@ -1,169 +1,260 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
 import { AppLocale, t } from "../../services/AppLanguage";
-import { CopyText, failureMessage, ShowToast } from "../../services/Commands";
-import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries";
-import { RefreshWorktreeGit } from "../../services/GitQueries";
+import { failureMessage } from "../../services/Commands";
+import { WorktreeFileList } from "../../services/FileQueries";
+import { RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitStatus } from "../../services/GitQueries";
 import { CenterState, LoadingState, ReadFailure } from "../kit/CenterState";
-import { FileTree } from "./FileTree";
-import { FileView } from "./FileView";
-import { FilesPanelMessage, FilesPanelModel } from "./lib/FilesPanelModel";
-import { paneErrorClass, paneHeaderClass } from "./lib/styles";
-import { CopyPathButton, RefreshButton, TreeToggle } from "./PaneActions";
-import { PathLabel } from "./PathLabel";
+import { focusRingClass } from "../kit/lib/styles";
+import { searchField } from "../kit/SearchField";
+import { scrollToRow } from "../kit/VirtualRows";
+import { FileItem, FolderItem } from "./FileListRows";
+import { changedFiles } from "./lib/fileChanges";
+import { cursorIndex, type FilesRow, filesRows, shownFolder } from "./lib/filesRows";
+import { FilesLocation, FilesPanelEvents, FilesPanelMessage, FilesPanelModel, ListKey } from "./lib/FilesPanelModel";
+import { isFiltered } from "./lib/fileTree";
+import { paneHeaderClass } from "./lib/styles";
+import { RefreshButton } from "./PaneActions";
+import { TreeList } from "./TreeRows";
 
 const FilesPanelDef = Html.component({
   name: "FilesPanel",
   props: Schema.Struct({
     path: Schema.String,
+    /** What the worktree's own folder is called: the name of its project. */
+    name: Schema.String,
+    location: FilesLocation,
     connected: Schema.Boolean,
-    /** Whether the panel is on screen: it reads nothing while it is not. */
+    /** Whether the panel is on screen: it reads no files while it is not. */
     active: Schema.Boolean,
   }),
   model: FilesPanelModel,
   message: FilesPanelMessage,
+  events: FilesPanelEvents,
   reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     files: {
       query: WorktreeFileList,
       args: ({ props }) => (props.connected && props.active ? { path: props.path } : undefined),
     },
-    content: {
-      query: WorktreeFileContent,
-      dropPrevious: true,
-      args: ({ props, model }) =>
-        props.connected && props.active && model.selected !== null
-          ? { path: props.path, file: model.selected }
+    status: {
+      query: WorktreeGitStatus,
+      args: ({ props }) => (props.connected && props.active ? { path: props.path } : undefined),
+    },
+    branchChanges: {
+      query: WorktreeGitBranchChanges,
+      args: ({ props, queries }) =>
+        AsyncResult.isSuccess(queries.status) && queries.status.value.baseBranch !== null
+          ? { path: props.path }
           : undefined,
     },
   },
-  children: ($) => ({
-    // Bound even while the files are not read, so its filter and open folders survive tab and worktree switches.
-    tree: Component.child<typeof FileTree, FilesPanelMessage>(FileTree, {
-      key: "file-tree",
-      props: {
-        files: AsyncResult.isSuccess($.queries.files) ? $.queries.files.value : [],
-        selected: $.model.selected,
-      },
-      onEmit: { SelectedFile: ({ file }) => FilesPanelMessage.SelectedFile({ file }) },
-    }),
-  }),
 });
 
+const listTop = { index: 0, offset: 0 };
+
+/** What the list shows, as far as the files are read. */
+const rowsOf = (
+  files: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>,
+  folder: string,
+  { filter }: Pick<FilesPanelModel, "filter">,
+): ReadonlyArray<FilesRow> => (AsyncResult.isSuccess(files) ? filesRows(files.value, folder, filter) : []);
+
+/** What a press on the row does, or Enter. */
+const openRow = (row: FilesRow) =>
+  row._tag === "Folder"
+    ? FilesPanelEvents.EnteredFolder({ folder: row.path })
+    : FilesPanelEvents.OpenedFile({ file: row.path });
+
 /**
- * The worktree's files: a tree, and the content of the one picked in it.
+ * The worktree's files, a folder at a time, and a search through all of them. The one that is picked opens in a tab of
+ * its own (`FilePanel`), so the list stays where it is.
  *
  * ```
  * section panel
  * ├─ FilesHeader
- * ├─ div copy error
- * └─ LoadingState | ReadFailure | browser
+ * └─ LoadingState | ReadFailure | fileList
  * ```
  */
 export const FilesPanelNoDeps = FilesPanelDef.make({
-  init: () => ({ selected: null, treeOpen: true, copyError: null }),
+  init: ($) => ({ filter: "", cursor: $.props.location.at, place: listTop, scrollTo: null }),
+  onPropsChange: (props, previous) => {
+    if (props.location.count !== previous.location.count) return FilesPanelMessage.Moved({ at: props.location.at });
+    return previous.active && !props.active ? FilesPanelMessage.LeftScreen() : undefined;
+  },
   update: {
-    SelectedFile: ($, { file }) => $.evolve({ selected: file, copyError: null }),
-    ToggledTree: ($) => $.evolve({ treeOpen: (open) => !open }),
+    UpdatedFilter: ($, { filter }) => $.evolve({ filter, cursor: null, place: listTop, scrollTo: null }),
+    PressedKey: ($, { key }) => {
+      const { cursor, filter, scrollTo } = $.model;
+      if (key === "Escape") return $.evolve({ filter: "", cursor: null, place: listTop, scrollTo: null });
+      const rows = rowsOf($.queries.files, $.props.location.folder, $.model);
+      const at = cursorIndex(rows, cursor, filter);
+      if (key === "Enter") return rows[at] === undefined ? $.model : $.emit(openRow(rows[at]));
+      const index = Math.min(Math.max(at + (key === "ArrowDown" ? 1 : -1), 0), rows.length - 1);
+      const row = rows[index];
+      return row === undefined
+        ? $.model
+        : $.evolve({ cursor: row.path, scrollTo: scrollToRow(scrollTo, { index }, "nearest") });
+    },
+    ClickedFolder: ($, { folder }) => $.emit(FilesPanelEvents.EnteredFolder({ folder })),
+    ClickedFile: ($, { file }) => $.evolve({ cursor: file }).emit(FilesPanelEvents.OpenedFile({ file })),
     ClickedRefresh: ($) => $.run(RefreshWorktreeGit.make({ path: $.props.path })),
-    ClickedCopyPath: ($, { file }) =>
-      $.evolve({ copyError: null }).run(
-        CopyText.make({ text: file }).pipe(
-          Command.match({
-            onSuccess: ({ text }) => FilesPanelMessage.SucceededCopyPath({ file: text }),
-            onFailure: (err) => FilesPanelMessage.FailedCopyPath({ message: err.message }),
-          }),
-        ),
-      ),
-    SucceededCopyPath: ($, { file }) =>
-      $.run(ShowToast.make({ id: "copied-path", title: t()("app.copiedPath"), description: file })),
-    FailedCopyPath: ($, { message }) => $.evolve({ copyError: message }),
+    ScrolledList: ($, { place }) => $.evolve({ place }),
+    Moved: ($, { at }) => $.evolve({ filter: "", cursor: at, place: listTop, scrollTo: null }),
+    LeftScreen: ($) => $.evolve({ scrollTo: scrollToRow($.model.scrollTo, $.model.place, "start") }),
   },
   view: (h, model) => {
     const lang = h.reads.lang;
     const tr = t(lang);
     const { files } = h.queries;
+    const { connected, name, location } = h.props;
     return h.section
       .attr("aria-label", tr("common.toolFiles"))
       .class("flex-1 min-h-0 flex flex-col overflow-hidden")
       .children(
         FilesHeader(h, {
-          model,
-          connected: h.props.connected,
+          name,
+          folder: AsyncResult.isSuccess(files) ? shownFolder(files.value, location.folder) : location.folder,
+          connected,
           refreshing: h.isRunning(RefreshWorktreeGit) || (AsyncResult.isSuccess(files) && files.waiting),
           language: lang,
         }),
-        model.copyError !== null && h.div.attr("role", "alert").class(paneErrorClass).children(model.copyError),
         AsyncResult.match(files, {
           onInitial: () =>
-            h.props.connected
-              ? LoadingState(h, tr("files.loading"))
-              : CenterState(h, { text: tr("common.waitingForServer") }),
+            connected ? LoadingState(h, tr("files.loading")) : CenterState(h, { text: tr("common.waitingForServer") }),
           onFailure: ({ cause }) =>
             ReadFailure(h, {
               heading: tr("files.loadFailed"),
               text: failureMessage(cause),
-              connected: h.props.connected,
+              connected,
               onRetry: FilesPanelMessage.ClickedRefresh(),
               language: lang,
             }),
-          onSuccess: () => browser(h, model),
+          onSuccess: () => fileList(h, model),
         }),
       );
   },
 });
 
-/** `header`: the picked file's path, and the panel's actions. */
+/** `header`: the way to the folder that is shown, and the button that reads the files again. */
 const FilesHeader = (
   h: Html.H<FilesPanelMessage>,
   options: {
-    readonly model: FilesPanelModel;
+    readonly name: string;
+    readonly folder: string;
     readonly connected: boolean;
     readonly refreshing: boolean;
     readonly language: Language | undefined;
   },
-) => {
-  const { selected, treeOpen } = options.model;
-  const { language } = options;
-  return h.header.class(paneHeaderClass).children(
-    selected === null
-      ? h.span.class("min-w-0 truncate text-xs text-tx-2").children(t(language)("files.noneSelected"))
-      : PathLabel(h, selected),
-    h.div.class("shrink-0 flex items-center gap-0.5").children(
-      selected !== null && CopyPathButton(h, FilesPanelMessage.ClickedCopyPath({ file: selected }), language),
-      RefreshButton(h, {
-        disabled: !options.connected || options.refreshing,
-        refreshing: options.refreshing,
-        onPress: FilesPanelMessage.ClickedRefresh(),
-        language,
-      }),
-      TreeToggle(h, { open: treeOpen, onPress: FilesPanelMessage.ToggledTree(), language }),
-    ),
+) =>
+  h.header.class(paneHeaderClass).children(
+    Breadcrumbs(h, options),
+    RefreshButton(h, {
+      disabled: !options.connected || options.refreshing,
+      refreshing: options.refreshing,
+      onPress: FilesPanelMessage.ClickedRefresh(),
+      language: options.language,
+    }),
   );
+
+/** `nav`: a button for each folder down to the one that is shown. Without room for all, the last keeps its name. */
+const Breadcrumbs = (
+  h: Html.H<FilesPanelMessage>,
+  { name, folder, language }: { readonly name: string; readonly folder: string; readonly language: Language | undefined },
+) => {
+  const names = folder === "" ? [] : folder.split("/");
+  const crumbs = [
+    { name, path: "" },
+    ...names.map((name, index) => ({ name, path: names.slice(0, index + 1).join("/") })),
+  ];
+  return h.nav
+    .attr("aria-label", t(language)("files.locationLabel"))
+    .class("flex-1 min-w-0 flex items-center -ml-1.5 text-xs text-tx-2")
+    .children(
+      crumbs.flatMap(({ name, path }, index) => {
+        const isShown = index === crumbs.length - 1;
+        return [
+          index > 0 && h.span.key(`slash:${path}`).attr("aria-hidden", "true").class("shrink-0 text-tx-3").children("/"),
+          Button(h, { onPress: FilesPanelMessage.ClickedFolder({ folder: path }) })
+            .key(`crumb:${path}`)
+            .attr("aria-current", isShown ? "location" : undefined)
+            .class(
+              "px-1.5 py-0.75 rounded-lg truncate cursor-pointer hover:bg-ui hover:text-tx",
+              isShown ? "shrink-0 max-w-[60%] text-tx" : "min-w-6",
+              focusRingClass,
+            )
+            .children(name),
+        ];
+      }),
+    );
 };
+
+const isListKey = Schema.is(ListKey);
 
 /**
  * ```
- * div split
- * ├─ div content  FileView | CenterState (none picked)
- * └─ h.children.tree()
+ * div search
+ * TreeList | p (nothing in it)
+ * └─ FolderItem | FileItem
  * ```
  */
-const browser = FilesPanelDef.fragment((h, model: FilesPanelModel) => {
+const fileList = FilesPanelDef.fragment((h, model: FilesPanelModel) => {
   const lang = h.reads.lang;
-  return h.div
-    .class("flex-1 min-h-0 flex overflow-hidden")
-    .children(
-      h.div
-        .class("flex-1 min-w-0 flex flex-col overflow-hidden")
-        .children(
-          model.selected === null
-            ? CenterState(h, { text: t(lang)("files.selectPrompt") })
-            : FileView(h, h.queries.content, lang),
-        ),
-      model.treeOpen && h.children.tree(),
-    );
+  const tr = t(lang);
+  const { files, status, branchChanges } = h.queries;
+  const { folder } = h.props.location;
+  const { filter, cursor, scrollTo } = model;
+  const rows = rowsOf(files, folder, model);
+  const current = cursorIndex(rows, cursor, filter);
+  const changes = changedFiles(
+    AsyncResult.isSuccess(status) ? status.value : null,
+    AsyncResult.isSuccess(branchChanges) ? branchChanges.value : null,
+  );
+  return [
+    h.div
+      .key("search")
+      .class("shrink-0 p-2")
+      .children(
+        searchField(h, {
+          label: tr("files.searchLabel"),
+          placeholder: tr("files.searchLabel"),
+          value: filter,
+          onUpdate: (filter) => FilesPanelMessage.UpdatedFilter({ filter }),
+          onKey: (key) => (isListKey(key) ? FilesPanelMessage.PressedKey({ key }) : undefined),
+        }),
+      ),
+    rows.length === 0
+      ? h.p
+          .key("empty")
+          .class("my-1 mx-3 text-xs text-tx-2")
+          .children(isFiltered(filter) ? tr("diff.noMatchingFiles") : tr("files.noFiles"))
+      : TreeList(h, {
+          key: isFiltered(filter) ? `found:${filter}` : `folder:${folder}`,
+          label: tr("common.toolFiles"),
+          count: rows.length,
+          scrolling: {
+            // Where the user came from is in view at first.
+            to: scrollTo ?? (current < 0 ? null : scrollToRow(null, { index: current }, "nearest")),
+            onRest: (place) => FilesPanelMessage.ScrolledList({ place }),
+          },
+          row: (index) => {
+            const row = rows[index]!;
+            const options = { current: index === current, language: lang };
+            return row._tag === "Folder"
+              ? FolderItem(h, row, {
+                  ...options,
+                  changed: changes.folders.has(row.path),
+                  onPress: FilesPanelMessage.ClickedFolder({ folder: row.path }),
+                })
+              : FileItem(h, row, {
+                  ...options,
+                  change: changes.files.get(row.path),
+                  onPress: FilesPanelMessage.ClickedFile({ file: row.path }),
+                });
+          },
+        }),
+  ];
 });

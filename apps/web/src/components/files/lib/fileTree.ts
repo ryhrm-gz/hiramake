@@ -1,5 +1,5 @@
 /** A folder of the tree. `path` is the whole path, without a slash at its end. */
-interface TreeFolder<A> {
+export interface TreeFolder<A> {
   readonly path: string;
   readonly name: string;
   readonly folders: ReadonlyArray<TreeFolder<A>>;
@@ -60,6 +60,17 @@ export const buildTree = <A>(items: ReadonlyArray<A>, pathOf: (item: A) => strin
     files: folder.files.sort(byName),
   });
   return finish(root);
+};
+
+/** The folder at `path`, or the last one on the way to it that is there. */
+export const folderAt = <A>(root: TreeFolder<A>, path: string): TreeFolder<A> => {
+  let folder = root;
+  for (const name of path === "" ? [] : path.split("/")) {
+    const next = folder.folders.find((child) => child.name === name);
+    if (next === undefined) return folder;
+    folder = next;
+  }
+  return folder;
 };
 
 /** The rows to draw: folders before files, and only what is in open folders. */

@@ -13,7 +13,9 @@ import {
   pendingApprovalCount,
   threadTitle,
 } from "../../state/WorkspaceState";
-import { activeTabOf, panesOf, tabKey, toolTitle } from "./lib/panes";
+import { splitPath } from "../files/lib/fileTree";
+import { fileKind } from "../icon/FileIcon";
+import { activeTabOf, filePathOf, panesOf, tabKey, toolTitle } from "./lib/panes";
 import { FollowFocus, HoldPane, ShowPane } from "./lib/windowParts";
 
 const summarizeTab = (
@@ -25,8 +27,26 @@ const summarizeTab = (
 ): PaneTabItem => {
   const tr = t(language);
   const key = tabKey(tab);
-  const quiet = { naming: false, tool: null, provider: null, running: false, approvals: 0, unread: false, failed: false };
-  if (tab._tag === "Tool") return { ...quiet, key, title: toolTitle(layout, tab.tool, language), tool: tab.tool };
+  const quiet = {
+    naming: false,
+    tool: null,
+    file: null,
+    provider: null,
+    running: false,
+    approvals: 0,
+    unread: false,
+    failed: false,
+  };
+  if (tab._tag === "Tool") {
+    const file = filePathOf(tab.tool);
+    return {
+      ...quiet,
+      key,
+      title: toolTitle(layout, tab.tool, language),
+      tool: tab.tool,
+      file: file === null ? null : fileKind(splitPath(file).name),
+    };
+  }
   if (tab._tag === "NewThread") return { ...quiet, key, title: tr("common.newThread") };
   const thread = workspace.threads.get(tab.threadId);
   if (thread === undefined) return { ...quiet, key, title: tr("app.starting"), running: true };
@@ -35,6 +55,7 @@ const summarizeTab = (
     title: threadTitle(thread, language),
     naming: isThreadBeingNamed(workspace, thread),
     tool: null,
+    file: null,
     provider: thread.provider,
     running: isAtWork(thread),
     approvals: pendingApprovalCount(workspace, thread),

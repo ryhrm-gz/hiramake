@@ -1,9 +1,13 @@
 import { type Language } from "@hiramake/i18n";
-import type { PaneSide, ToolTab } from "@hiramake/protocol/window";
+import { FileTab, type PaneSide, type ToolTab } from "@hiramake/protocol/window";
+import { Schema } from "effect";
 import { currentLanguage, t } from "../../../services/AppLanguage";
 import type { OpenTabs, Pane, PaneNode, Tab, WorktreePanes } from "../../../state/OpenTabs";
+import { splitPath } from "../../files/lib/fileTree";
 
 type PanesByWorktree = OpenTabs["panes"];
+
+const isFileTab = Schema.is(FileTab);
 
 /** The tab of a thread, or of a composer that starts one. */
 export type ThreadTab = Exclude<Tab, { readonly _tag: "Tool" }>;
@@ -412,9 +416,9 @@ export const openFirstTabs = (
 };
 
 /**
- * `layout` with the tool's tab shown, opened if it isn't yet: among the tabs of a pane that shows a tool already, or
- * else in a pane of its own, with the id `newPaneId`, right of the one the user is in. With `focus` the user is in it
- * then.
+ * `layout` with the tool's tab shown, opened if it isn't yet: among the tabs of a pane that shows a tool already, for a
+ * file one that shows a file if there is any, or else in a pane of its own, with the id `newPaneId`, right of the one
+ * the user is in. With `focus` the user is in it then.
  */
 export const showTool = (
   layout: WorktreePanes,
@@ -426,7 +430,13 @@ export const showTool = (
   const panes = panesOf(layout.root);
   const here = focusedPane(layout);
   const showsTool = (pane: Pane) => activeTabOf(pane)?._tag === "Tool";
-  const pane = paneOfTab(layout, tool) ?? (showsTool(here) ? here : panes.find(showsTool));
+  const showsFile = (pane: Pane) => {
+    const active = activeTabOf(pane);
+    return active?._tag === "Tool" && isFileTab(active.tool);
+  };
+  const findPane = (shows: (pane: Pane) => boolean) => (shows(here) ? here : panes.find(shows));
+  // A file takes no other tool's place while one is shown, as the list of files that it was picked in.
+  const pane = paneOfTab(layout, tool) ?? (isFileTab(tool) ? findPane(showsFile) : undefined) ?? findPane(showsTool);
   const root =
     pane === undefined
       ? splitAt(layout.root, here.id, "right", { _tag: "Pane", id: newPaneId, tabs: [tab], active: tool })
@@ -467,12 +477,31 @@ export const openTools = (layout: WorktreePanes): ReadonlyArray<ToolTab> =>
     .flatMap((pane) => pane.tabs)
     .flatMap((tab) => (tab._tag === "Tool" ? [tab.tool] : []));
 
+/** The path in the worktree of the file that the tab shows, or null for any other tool. */
+export const filePathOf = (tool: ToolTab): string | null => (isFileTab(tool) ? tool.slice("file:".length) : null);
+
+/** The name of the file, and where another of the same name is open, as many of its folders as tell the two apart. */
+const fileTitle = (layout: WorktreePanes, file: string): string => {
+  const { name, directory } = splitPath(file);
+  const others = openTools(layout).flatMap((tool) => {
+    const other = splitPath(filePathOf(tool) ?? "");
+    return other.name === name && other.directory !== directory ? [`/${other.directory}`] : [];
+  });
+  if (others.length === 0 || directory === "") return name;
+  const folders = directory.split("/");
+  const ends = folders.map((_, index) => folders.slice(-index - 1).join("/"));
+  // The name comes first, as a tab without room for its title cuts off its end.
+  return `${name} – ${ends.find((end) => others.every((other) => !other.endsWith(`/${end}`))) ?? directory}`;
+};
+
 /**
  * What a tool's tab is called. The terminals are told apart by the order they were opened in, from the second on, so
  * a tab keeps its title wherever it is dragged.
  */
 export const toolTitle = (layout: WorktreePanes, tool: ToolTab, language: Language = currentLanguage()): string => {
   const tr = t(language);
+  const file = filePathOf(tool);
+  if (file !== null) return fileTitle(layout, file);
   switch (tool) {
     case "changes":
       return tr("common.toolChanges");

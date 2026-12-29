@@ -65,11 +65,20 @@ struct PaneTabs: View {
   private var tabItems: [TabItem] {
     pane.state.tabs.enumerated().map { index, tab in
       TabItem(
-        id: tab.key, title: tab.title, isNaming: tab.naming,
-        icon: tab.tool.map { .page($0.kind.icon) } ?? tab.provider.map(TabItem.Icon.provider) ?? .page(.message),
+        id: tab.key, title: tab.title, path: tab.tool?.path, isNaming: tab.naming, icon: icon(of: tab),
         isRunning: tab.running, approvals: tab.approvals, isUnread: tab.unread, isFailed: tab.failed, index: index)
     }
   }
+
+  private func icon(of tab: PaneState.Tab) -> TabItem.Icon {
+    if let provider = tab.provider { return .provider(provider) }
+    return .page(tab.file?.icon ?? tab.tool?.kind?.icon ?? .message)
+  }
+}
+
+extension ToolTab {
+  /// The file's, in the worktree.
+  fileprivate var path: String? { if case .file(let path) = self { path } else { nil } }
 }
 
 /// The "+" of a pane's tabs, which opens a menu of what to open among them.
@@ -109,6 +118,19 @@ extension ToolKind {
     case .history: .history
     case .run: .play
     case .terminal: .terminal
+    }
+  }
+}
+
+extension FileKind {
+  fileprivate var icon: PageIcon {
+    switch self {
+    case .code: .code
+    case .data: .braces
+    case .image: .photo
+    case .lock: .lock
+    case .settings: .settings
+    case .text: .file
     }
   }
 }

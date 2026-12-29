@@ -10,6 +10,8 @@ struct TabItem: Identifiable, Equatable {
 
   let id: String
   let title: String
+  /// The whole path of the file it shows, of which the title is the end.
+  var path: String?
   /// A model is making another title.
   var isNaming = false
   let icon: Icon
@@ -160,7 +162,7 @@ struct OnlyTab<Buttons: View>: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.accessibilityLabel(in: preferences.language))
         .accessibilityAddTraits(.isStaticText)
-        .help(item.title)
+        .help(item.path ?? item.title)
       buttons
     }
     .frame(height: 36)
@@ -373,7 +375,7 @@ private struct TabButton: View {
         .help(closeTabLabel)
       }
       .onHover { isHovered = $0 }
-      .help(item.title)
+      .help(item.path ?? item.title)
   }
 }
 

@@ -1,6 +1,11 @@
+import { insetFocusRingClass } from "../../kit/lib/styles";
+
 /** The tree beside a file's content or diff: a search field and the rows under it. A container, so rows can fit its width. */
 export const treePaneClass =
   "@container/tree w-[clamp(168px,40%,300px)] shrink-0 flex flex-col border-l border-ui overflow-hidden";
+
+/** A row of a list of files that can be pressed. */
+export const fileRowClass = `flex-1 min-w-0 h-full flex items-center gap-1.5 pr-2 rounded-lg text-left text-xs cursor-pointer ${insetFocusRingClass}`;
 
 /** The strip over a pane: what it shows, then its actions. */
 export const paneHeaderClass = "shrink-0 flex items-center justify-between gap-3 h-10 pl-3 pr-2 border-b border-ui";

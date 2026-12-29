@@ -93,6 +93,11 @@
   }
 }
 
+/* The ground of a picture, which shows where that is transparent. */
+@utility bg-checkers {
+  background: repeating-conic-gradient(var(--color-bg-2) 0 25%, var(--color-bg) 0 50%) 0 0 / 16px 16px;
+}
+
 /* The text of what is under way (`SlitText`): a name that a model is making, or the step an agent is on. A slit along "/",
    as in our icons, goes through it, and what it has just passed is lit for a moment. Another slit takes the text away and
    leaves the next one, or what came of it. With reduced motion the one only takes the other's place. `NameText.swift` has

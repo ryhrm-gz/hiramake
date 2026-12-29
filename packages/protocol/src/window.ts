@@ -122,19 +122,28 @@ export type WorktreeRunsState = typeof WorktreeRunsState.Type;
 export const TerminalTab = Schema.TemplateLiteral(["terminal-", Schema.Int]);
 export type TerminalTab = typeof TerminalTab.Type;
 
+/** The tab of one file: its path in the worktree, with `/` between its parts. There can be many. */
+export const FileTab = Schema.TemplateLiteral(["file:", Schema.String]);
+export type FileTab = typeof FileTab.Type;
+
 /**
  * What a tab shows of a worktree, where it is not a thread: its changes, pull request, files, past threads, the output
- * of the project's run commands (`run`), or a terminal. It is also the tab's key.
+ * of the project's run commands (`run`), a terminal, or one of its files. It is also the tab's key.
  */
 export const ToolTab = Schema.Union([
   Schema.Literals(["changes", "pullRequest", "files", "history", "run"]),
   TerminalTab,
+  FileTab,
 ]);
 export type ToolTab = typeof ToolTab.Type;
 
-/** What can be opened in a tab beside the threads. A terminal is a new one each time. */
+/** What the user can open in a tab with its "+", beside the threads. A terminal is a new one each time. */
 export const ToolKind = Schema.Literals(["changes", "pullRequest", "files", "history", "run", "terminal"]);
 export type ToolKind = typeof ToolKind.Type;
+
+/** What a file is by its name, by which its icon is picked. `text` is prose, and any that is not known. */
+export const FileKind = Schema.Literals(["code", "data", "image", "lock", "settings", "text"]);
+export type FileKind = typeof FileKind.Type;
 
 export const PaneTabItem = Schema.Struct({
   key: Schema.String,
@@ -143,6 +152,8 @@ export const PaneTabItem = Schema.Struct({
   naming: Schema.Boolean,
   /** What it shows of the worktree, by which the app picks its icon. Null for a thread, and a composer that starts one. */
   tool: Schema.NullOr(ToolTab),
+  /** What kind of file it shows, if it is the tab of one. */
+  file: Schema.NullOr(FileKind),
   /** The provider whose logo a thread's tab shows before its title. */
   provider: Schema.NullOr(ProviderKind),
   running: Schema.Boolean,

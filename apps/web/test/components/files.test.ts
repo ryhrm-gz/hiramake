@@ -1,92 +1,98 @@
 import { expect, test } from "bun:test";
-import type { FileContent } from "@hiramake/protocol";
 import { Effect } from "effect";
-import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { CommandError, CopyText, ShowToast } from "../../src/services/Commands";
 import { FilesPanelNoDeps } from "../../src/components/files/FilesPanel";
-import { FileTree, FileTreeEvents } from "../../src/components/files/FileTree";
-import { FileLines } from "../../src/components/files/FileView";
-import { childProps, hasChild } from "./lib/scene";
+import { FilesPanelEvents, filesTop } from "../../src/components/files/lib/FilesPanelModel";
+import { makeGitStatus, modifiedFile, untrackedFile } from "../../src/fixtures/git";
 
-test("FileTree opens folders, finds files by name, and reports the one picked", () => {
-  const files = ["README.md", "src/app/App.ts", "src/app/Sidebar.ts", "src/index.ts"];
-  const button = (name: RegExp) => HtmlLocator.role("button", { name });
+const path = "/Users/me/wt/feat";
+const files = ["README.md", "src/app/App.ts", "src/app/Sidebar.ts", "src/git/Git.ts", "src/index.ts"];
+const status = makeGitStatus(path, { files: [modifiedFile("src/git/Git.ts", 4, 1), untrackedFile("README.md", 3)] });
+
+const button = (name: string | RegExp) => HtmlLocator.role("button", { name });
+const search = HtmlLocator.role("searchbox", { name: "Search all files" });
+const { EnteredFolder, OpenedFile } = FilesPanelEvents;
+
+const panel = Effect.fnUntraced(function* (location = filesTop) {
+  const props = { path, name: "repo", location, connected: true, active: true };
+  const s = yield* HtmlScene.make(FilesPanelNoDeps, props);
+  s.loaded("files", files).loaded("status", status);
+  return { s, props };
+});
+
+test("FilesPanel shows a folder at a time, with what has changed, and the way back up", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(FileTree, { files, selected: "README.md" });
-    s.expect(button(/README\.md/))
-      .toHaveAttribute("aria-current", "true")
+    const { s, props } = yield* panel();
+    s.expect(button(/^src/))
+      .toHaveText(/Has changed files/)
+      .expect(button(/^README\.md/))
+      .toHaveText(/\+3/)
       .expect(button(/index\.ts/))
       .toBeAbsent()
       .click(button(/^src/))
-      .expect(button(/index\.ts/))
-      .toExist()
-      .expect(button(/App\.ts/))
-      .toBeAbsent()
-      .click(button(/^app/))
-      .click(button(/App\.ts/))
-      .emitted(FileTreeEvents.SelectedFile({ file: "src/app/App.ts" }))
-      .click(button(/^src/))
-      .expect(button(/App\.ts/))
-      .toBeAbsent();
+      .emitted(EnteredFolder({ folder: "src" }));
 
-    const filter = HtmlLocator.role("searchbox", { name: "Filter files" });
-    s.type(filter, "side")
-      .expect(button(/Sidebar\.ts/))
+    s.props({ ...props, location: { folder: "src", at: null, count: 1 } })
+      .expect(button(/^app/))
+      .toHaveText("app")
+      .expect(button(/^index\.ts/))
       .toExist()
-      .expect(button(/README\.md/))
-      .toBeAbsent()
-      .type(filter, "nonexistent")
-      .expect(Locator.text("No matching files"))
-      .toExist()
-      // A folder pressed under a filter, which has them all open, is as it was afterwards
-      .type(filter, "index")
-      .click(button(/^src/))
-      .type(filter, "")
-      .expect(button(/index\.ts/))
-      .toBeAbsent();
+      .expect(button("src"))
+      .toHaveAttribute("aria-current", "location")
+      .click(button("repo"))
+      .emitted(EnteredFolder({ folder: "" }));
+
+    // Out of the folder, the user is at it
+    s.props({ ...props, location: { folder: "", at: "src", count: 2 } })
+      .expect(button(/^src/))
+      .toHaveAttribute("aria-current", "true")
+      .click(button(/^README\.md/))
+      .emitted(OpenedFile({ file: "README.md" }));
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("FilesPanel lists a worktree's files and shows the picked one's content", () => {
-  const path = "/Users/me/wt/feat";
-  const content = (file: string, overrides: Partial<FileContent> = {}): FileContent => ({
-    file,
-    content: "",
-    binary: false,
-    truncated: false,
-    image: null,
-    ...overrides,
-  });
+test("FilesPanel searches all files, from the keyboard too", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(FilesPanelNoDeps, { path, connected: true, active: true });
-    s.loaded("files", ["README.md", "logo.png", "src/index.ts"])
-      .expect(Locator.text("Select a file to view its contents."))
-      .toExist()
-      .childEmit(FileTree, "file-tree", FileTreeEvents.SelectedFile({ file: "src/index.ts" }))
-      .loaded("content", content("src/index.ts", { content: "const a = 1\nconst b = 2\n", truncated: true }))
-      .expect(Locator.text("File is too large; showing only the first 512 KB."))
-      .toExist();
-    expect(childProps(s, FileLines)).toEqual({ file: "src/index.ts", content: "const a = 1\nconst b = 2\n" });
-    expect(childProps(s, FileTree).selected).toBe("src/index.ts");
+    const { s, props } = yield* panel({ folder: "src/app", at: null, count: 1 });
+    s.type(search, "ts")
+      .type(search, "gts")
+      .expect(button(/^Git\.ts/))
+      .toHaveAttribute("aria-current", "true")
+      .keydown(search, "Enter")
+      .emitted(OpenedFile({ file: "src/git/Git.ts" }));
 
-    s.childEmit(FileTree, "file-tree", FileTreeEvents.SelectedFile({ file: "logo.png" }))
-      .loaded("content", content("logo.png", { binary: true }))
-      .expect(Locator.text("Binary file contents cannot be displayed."))
-      .toExist()
-      .loadFailed("content", new CommandError({ message: "ファイルが見つかりません: logo.png" }))
-      .expect(HtmlLocator.role("alert"))
-      .toHaveText(/logo\.png/)
-      .click(HtmlLocator.role("button", { name: "Copy file path" }))
-      .expectExact(CopyText);
-    expect(s.pending[0]?.command.args).toEqual({ text: "logo.png" });
-    s.resolve(CopyText, { text: "logo.png" }).resolve(ShowToast, Component.noop);
+    s.type(search, "app")
+      .expect(button(/^App\.ts/))
+      .toHaveAttribute("aria-current", "true")
+      .keydown(search, "ArrowDown")
+      .expect(button(/^Sidebar\.ts/))
+      .toHaveAttribute("aria-current", "true")
+      // There is nothing further down, and Enter in an input method only takes its candidate
+      .keydown(search, "ArrowDown")
+      .keydown(search, "Enter", { composing: true })
+      .expectIgnored()
+      .keydown(search, "Enter")
+      .emitted(OpenedFile({ file: "src/app/Sidebar.ts" }));
 
-    s.click(HtmlLocator.role("button", { name: "File tree" }));
-    expect(hasChild(s, FileTree)).toBe(false);
+    s.type(search, "nonexistent").expect(Locator.text("No matching files")).toExist();
+    // Escape goes back to the folder, and so does another one
+    s.keydown(search, "Escape").expect(search).toHaveValue("").expect(button(/^Sidebar\.ts/)).toExist();
+    s.type(search, "git").props({ ...props, location: { folder: "src", at: null, count: 2 } });
+    s.expect(search).toHaveValue("").expect(button(/^index\.ts/)).toExist();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
 
-    // The tree stays bound while the panel is off screen, so its filter and open folders survive
-    s.props({ path, connected: true, active: false }).expectBound({ tree: { key: "file-tree" } });
+test("FilesPanel goes through a folder with the arrow keys", () => {
+  Effect.gen(function* () {
+    const { s } = yield* panel({ folder: "src", at: null, count: 1 });
+    s.keydown(search, "Enter")
+      .keydown(search, "ArrowDown")
+      .keydown(search, "ArrowDown")
+      .expect(button(/^git/))
+      .toHaveAttribute("aria-current", "true")
+      .keydown(search, "ArrowUp")
+      .keydown(search, "Enter")
+      .emitted(EnteredFolder({ folder: "src/app" }));
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -8,7 +8,10 @@ import { DragPaneEdge, PaneEdgeDrag } from "../../src/components/app/lib/DragPan
 import { autoTabId } from "../../src/components/app/lib/panes";
 import { PaneEdgeEvents, PaneEdgeNoDeps } from "../../src/components/app/PaneEdge";
 import { PaneViewNoDeps } from "../../src/components/app/PaneView";
+import { FilePanelNoDeps } from "../../src/components/files/FilePanel";
 import { FilesPanelNoDeps } from "../../src/components/files/FilesPanel";
+import { FilePanelEvents } from "../../src/components/files/lib/FilePanelModel";
+import { FilesPanelEvents } from "../../src/components/files/lib/FilesPanelModel";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { GitDiffPanelEvents } from "../../src/components/git/lib/GitDiffPanelModel";
 import { makePane, makePanes, makeSplit, threadBesideTools, threadTab, toolTab } from "../../src/fixtures/panes";
@@ -56,7 +59,13 @@ test("App opens what is picked from a pane's menu among its tabs, and only what 
       tabs: [{ key: auto }, { key: "files", title: "Files", tool: "files" }],
       alone: true,
     });
-    expect(childProps(s, FilesPanelNoDeps, path)).toEqual({ path, connected: true, active: true });
+    expect(childProps(s, FilesPanelNoDeps, path)).toEqual({
+      path,
+      name: "hiramake",
+      location: { folder: "", at: null, count: 0 },
+      connected: true,
+      active: true,
+    });
     expect(hasChild(s, GitDiffPanelNoDeps)).toBe(false);
 
     // What comes from a diff is written in the composer behind it
@@ -195,5 +204,78 @@ test("App writes a comment on a diff in the thread behind it, and shows that one
     s.childEmit(GitDiffPanelNoDeps, path, commented(true)).expectExact(SaveOpenTabs, AddPassageComment);
     s.resolve(SaveOpenTabs, Component.noop).resolve(AddPassageComment, Component.noop);
     expect(paneState(s, path).activeKey).toBe("t1");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App shows a file in a tab of its own, at the lines it is opened at", () => {
+  const key = (file: string) => `${path}//file:${file}`;
+  Effect.gen(function* () {
+    const { s, inPane } = yield* app(saved(threadBesideTools([threadTab("t1")], ["files"])));
+    const save = () => s.resolve(SaveOpenTabs, Component.noop);
+    s.childEmit(FilesPanelNoDeps, path, FilesPanelEvents.OpenedFile({ file: "src/a.ts" }));
+    save();
+    expect(paneState(s, path, "pane-1")).toMatchObject({
+      activeKey: "file:src/a.ts",
+      tabs: [{ key: "files" }, { key: "file:src/a.ts", title: "a.ts", tool: "file:src/a.ts", file: "code" }],
+    });
+    expect(childProps(s, FilePanelNoDeps, key("src/a.ts"))).toEqual({
+      path,
+      file: "src/a.ts",
+      connected: true,
+      active: true,
+      composer: "t1",
+      target: null,
+    });
+
+    // At the lines that it is opened at: again each time it is pressed
+    const reference = { file: "src/a.ts", lines: { from: 3, to: 5 } };
+    for (const count of [1, 2]) {
+      s.childEmit(FilePanelNoDeps, key("src/a.ts"), FilePanelEvents.OpenedFile(reference));
+      save();
+      expect(childProps(s, FilePanelNoDeps, key("src/a.ts")).target).toEqual({ from: 3, to: 5, count });
+    }
+    expect(tabKeys(s, path, "pane-1")).toEqual(["files", "file:src/a.ts"]);
+
+    // Another file of the same name is told apart by its folder
+    s.childEmit(FilePanelNoDeps, key("src/a.ts"), FilePanelEvents.OpenedFile({ file: "lib/a.ts", lines: null }));
+    save();
+    expect(paneState(s, path, "pane-1").tabs.map(({ title }) => title)).toEqual(["Files", "a.ts – src", "a.ts – lib"]);
+
+    // A file that is opened again after its tab was closed begins at its top
+    inPane(PaneAction.ClosedTab({ key: "file:src/a.ts" }), "pane-1");
+    s.expectBound({ panels: ["t1"], openFiles: [key("lib/a.ts")], ...worktreeChildren(path) });
+    inPane(PaneAction.SelectedTab({ key: "files" }), "pane-1");
+    s.childEmit(FilesPanelNoDeps, path, FilesPanelEvents.OpenedFile({ file: "src/a.ts" }));
+    save();
+    expect(childProps(s, FilePanelNoDeps, key("src/a.ts")).target).toBeNull();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App keeps the folder that the list of files shows, and shows an open file in it", () => {
+  Effect.gen(function* () {
+    const { s, inPane } = yield* app(saved(threadBesideTools([threadTab("t1")], ["files"])));
+    const location = () => childProps(s, FilesPanelNoDeps, path).location;
+    const enter = (folder: string) => s.childEmit(FilesPanelNoDeps, path, FilesPanelEvents.EnteredFolder({ folder }));
+    enter("src/app");
+    expect(location()).toEqual({ folder: "src/app", at: null, count: 1 });
+    // Out of a folder, the user is at it
+    enter("src");
+    expect(location()).toEqual({ folder: "src", at: "src/app", count: 2 });
+
+    s.childEmit(FilesPanelNoDeps, path, FilesPanelEvents.OpenedFile({ file: "lib/deep/b.ts" })).resolve(
+      SaveOpenTabs,
+      Component.noop,
+    );
+    s.childEmit(FilePanelNoDeps, `${path}//file:lib/deep/b.ts`, FilePanelEvents.ShownInList()).resolve(
+      SaveOpenTabs,
+      Component.noop,
+    );
+    expect(paneState(s, path, "pane-1").activeKey).toBe("files");
+    expect(location()).toEqual({ folder: "lib/deep", at: "lib/deep/b.ts", count: 3 });
+
+    // It is there again after another tab
+    inPane(PaneAction.SelectedTab({ key: "file:lib/deep/b.ts" }), "pane-1");
+    inPane(PaneAction.SelectedTab({ key: "files" }), "pane-1");
+    expect(location().folder).toBe("lib/deep");
   }).pipe(Effect.scoped, Effect.runSync);
 });

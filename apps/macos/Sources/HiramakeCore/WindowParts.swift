@@ -145,6 +145,8 @@ public enum ToolTab: RawRepresentable, Decodable, Hashable, Sendable {
   case run
   /// One terminal, by its number. There can be many.
   case terminal(Int)
+  /// One file, by its path in the worktree. There can be many.
+  case file(String)
 
   public init?(rawValue: String) {
     switch rawValue {
@@ -153,6 +155,7 @@ public enum ToolTab: RawRepresentable, Decodable, Hashable, Sendable {
     case "files": self = .files
     case "history": self = .history
     case "run": self = .run
+    case _ where rawValue.hasPrefix(Self.filePrefix): self = .file(String(rawValue.dropFirst(Self.filePrefix.count)))
     default:
       guard rawValue.hasPrefix(Self.terminalPrefix), let number = Int(rawValue.dropFirst(Self.terminalPrefix.count))
       else { return nil }
@@ -168,13 +171,15 @@ public enum ToolTab: RawRepresentable, Decodable, Hashable, Sendable {
     case .history: "history"
     case .run: "run"
     case .terminal(let number): "\(Self.terminalPrefix)\(number)"
+    case .file(let path): "\(Self.filePrefix)\(path)"
     }
   }
 
   private static let terminalPrefix = "terminal-"
+  private static let filePrefix = "file:"
 
-  /// What the "+" opens it with.
-  public var kind: ToolKind {
+  /// What the "+" opens it with. Nil for a file, which is opened from the list of them or from a message.
+  public var kind: ToolKind? {
     switch self {
     case .changes: .changes
     case .pullRequest: .pullRequest
@@ -182,6 +187,7 @@ public enum ToolTab: RawRepresentable, Decodable, Hashable, Sendable {
     case .history: .history
     case .run: .run
     case .terminal: .terminal
+    case .file: nil
     }
   }
 }
@@ -204,6 +210,9 @@ public enum ToolKind: String, CaseIterable, Sendable {
   }
 }
 
+/// What a file is by its name, by which its icon is picked. The page knows (`fileKind` in `FileIcon.ts`).
+public enum FileKind: String, Decodable, CaseIterable, Sendable { case code, data, image, lock, settings, text }
+
 /// One of the shown worktree's panes: some of its tabs, of which one is shown. The panes are side by side and one above
 /// the other, wherever the user has dragged a tab to.
 public struct PaneState: Decodable, Equatable, Sendable {
@@ -215,6 +224,8 @@ public struct PaneState: Decodable, Equatable, Sendable {
     public let naming: Bool
     /// What it shows of the worktree. Nil for a thread, and for a composer that starts one.
     public let tool: ToolTab?
+    /// What kind of file it shows, if it is the tab of one.
+    public let file: FileKind?
     /// The thread's. Nil for all else.
     public let provider: ProviderKind?
     public let running: Bool

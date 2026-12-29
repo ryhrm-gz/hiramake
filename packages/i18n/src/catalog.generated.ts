@@ -289,6 +289,8 @@ export interface WebParams {
   readonly "changeMark.renamed": never;
   readonly "changeMark.typechange": never;
   readonly "comment.button": never;
+  readonly "comment.onLine": { readonly line: string | number };
+  readonly "comment.onLines": { readonly from: string | number; readonly to: string | number };
   readonly "common.cancel": never;
   readonly "common.close": never;
   readonly "common.copy": never;
@@ -393,16 +395,18 @@ export interface WebParams {
   readonly "elicitation.yes": never;
   readonly "files.binaryHeading": never;
   readonly "files.binaryText": never;
+  readonly "files.changedInside": never;
   readonly "files.copyPath": never;
   readonly "files.emptyFile": never;
-  readonly "files.filterLabel": never;
-  readonly "files.filterPlaceholder": never;
   readonly "files.hideTree": never;
   readonly "files.loadFailed": never;
   readonly "files.loading": never;
+  readonly "files.locationLabel": never;
   readonly "files.noFiles": never;
-  readonly "files.noneSelected": never;
-  readonly "files.selectPrompt": never;
+  readonly "files.pickLine": { readonly line: string | number };
+  readonly "files.searchLabel": never;
+  readonly "files.showInList": never;
+  readonly "files.showSource": never;
   readonly "files.showTree": never;
   readonly "files.treeLabel": never;
   readonly "files.truncatedNotice": never;
@@ -792,6 +796,8 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "changeMark.renamed": "Renamed",
     "changeMark.typechange": "Type changed",
     "comment.button": "Comment",
+    "comment.onLine": "Comment on line {line}",
+    "comment.onLines": "Comment on lines {from}–{to}",
     "common.cancel": "Cancel",
     "common.close": "Close",
     "common.copy": "Copy",
@@ -914,16 +920,18 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "elicitation.yes": "Yes",
     "files.binaryHeading": "Binary file",
     "files.binaryText": "Binary file contents cannot be displayed.",
+    "files.changedInside": "Has changed files",
     "files.copyPath": "Copy file path",
     "files.emptyFile": "Empty file.",
-    "files.filterLabel": "Filter files",
-    "files.filterPlaceholder": "Filter files",
     "files.hideTree": "Hide file tree",
     "files.loadFailed": "Could not load files",
     "files.loading": "Loading files…",
+    "files.locationLabel": "Shown folder",
     "files.noFiles": "No files",
-    "files.noneSelected": "No file selected",
-    "files.selectPrompt": "Select a file to view its contents.",
+    "files.pickLine": "Select line {line}",
+    "files.searchLabel": "Search all files",
+    "files.showInList": "Open folder in the list",
+    "files.showSource": "Show source",
     "files.showTree": "Show file tree",
     "files.treeLabel": "File tree",
     "files.truncatedNotice": "File is too large; showing only the first 512 KB.",
@@ -1353,6 +1361,8 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "changeMark.renamed": "名前変更",
     "changeMark.typechange": "ファイル種別変更",
     "comment.button": "コメント",
+    "comment.onLine": "{line} 行目にコメント",
+    "comment.onLines": "{from}–{to} 行目にコメント",
     "common.cancel": "キャンセル",
     "common.close": "閉じる",
     "common.copy": "コピー",
@@ -1469,16 +1479,18 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "elicitation.yes": "はい",
     "files.binaryHeading": "バイナリファイル",
     "files.binaryText": "バイナリファイルの内容は表示できません。",
+    "files.changedInside": "変更したファイルあり",
     "files.copyPath": "ファイルパスをコピー",
     "files.emptyFile": "空のファイルです。",
-    "files.filterLabel": "ファイルを絞り込み",
-    "files.filterPlaceholder": "ファイルを絞り込み",
     "files.hideTree": "ファイルツリーを非表示",
     "files.loadFailed": "ファイルを読み込めませんでした",
     "files.loading": "ファイルを読み込み中…",
+    "files.locationLabel": "表示中のフォルダ",
     "files.noFiles": "ファイルがありません",
-    "files.noneSelected": "ファイルが選択されていません",
-    "files.selectPrompt": "ファイルを選択すると内容を表示します。",
+    "files.pickLine": "{line} 行目を選択",
+    "files.searchLabel": "すべてのファイルから探す",
+    "files.showInList": "一覧でフォルダを開く",
+    "files.showSource": "ソースを表示",
     "files.showTree": "ファイルツリーを表示",
     "files.treeLabel": "ファイルツリー",
     "files.truncatedNotice": "ファイルが大きいため、先頭の 512 KB のみ表示しています。",

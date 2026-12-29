@@ -28,6 +28,13 @@ export const passageFrom = (source: string, tree: TextTree): string => {
   return text.startsWith(from) ? text : `${from}\n${text}`;
 };
 
+/** As `passageFrom`, for whole `lines` of the code in `source`, of which the first has the number `first`. */
+export const passageOfLines = (source: string, lines: ReadonlyArray<string>, first: number): string =>
+  `${source.replace(/\s+/g, " ")}${rangeOf(first, first + lines.length - 1)}\n${lines.join("\n")}`;
+
+/** Such as `:12-14`. */
+const rangeOf = (first: number, last: number): string => (first === last ? `:${first}` : `:${first}-${last}`);
+
 /**
  * The text of what is rendered, with a line for each block of it, the marks of lists, the signs of a diff's lines, and
  * code as it is.
@@ -87,14 +94,13 @@ const codeOf = (row: TextTree): string =>
     .flatMap(({ childNodes }) => Array.from(childNodes, (child) => write(child, true)))
     .join("");
 
-/** Such as `:12-14`. A line that was deleted counts only among others like it, as its number is of another file. */
+/** The numbers of the lines. A line that was deleted counts only among others like it, as its number is of another file. */
 const lineRange = (tree: TextTree): string => {
   const lines = numberedLines(tree);
   const kept = lines.filter(({ sign }) => sign !== "-");
   const numbers = (kept.length > 0 ? kept : lines).map(({ number }) => number);
   if (numbers.length === 0) return "";
-  const [first, last] = [Math.min(...numbers), Math.max(...numbers)];
-  return first === last ? `:${first}` : `:${first}-${last}`;
+  return rangeOf(Math.min(...numbers), Math.max(...numbers));
 };
 
 const numberedLines = (node: TextTree): ReadonlyArray<{ readonly sign: string | null; readonly number: number }> => {

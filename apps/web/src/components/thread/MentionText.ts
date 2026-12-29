@@ -17,7 +17,7 @@ import { ProviderLogo } from "../icon/ProviderLogo";
 import { focusRingClass } from "../kit/lib/styles";
 import { mentionedName } from "./lib/modelMenu";
 import { chipClass, chipNameClass, quoteClass } from "./lib/styles";
-import { renderMarkdown } from "./MarkdownView";
+import { renderReply } from "./MarkdownView";
 import arrowForwardSvg from "../icon/svg/arrow-forward.svg" with { type: "text" };
 import messageSvg from "../icon/svg/message.svg" with { type: "text" };
 import terminalSvg from "../icon/svg/terminal.svg" with { type: "text" };
@@ -125,7 +125,7 @@ export const ForwardedQuote = <M>(
       ForwardSource(h, threadId, names),
       h.blockquote
         .class("w-full max-h-60 overflow-y-auto wrap-anywhere", quoteClass)
-        .children(renderMarkdown(h, reply)),
+        .children(renderReply(h, reply)),
     );
 
 /** `button`: which thread a reply is from, and opens it. A `span` once the thread is gone. */

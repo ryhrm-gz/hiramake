@@ -143,6 +143,30 @@ test("a tool that is shown from elsewhere goes to a pane of tools, or to a new o
   expect(tabsOf(showTool(mixed, "files", "pane-1", { focus: true }))).toEqual({ "pane-0": ["t1", "changes", "[files]"] });
 });
 
+test("a file is shown beside the list it was picked in, where another file is already", () => {
+  const files = makePanes(
+    makeSplit("row", [makePane("pane-0", [toolTab("files")]), makePane("pane-1", [toolTab("changes")])]),
+    { focused: "pane-0" },
+  );
+  const inFront = showTool(files, "file:a.ts", "pane-2", { focus: true });
+  expect(tabsOf(inFront)).toEqual({ "pane-0": ["files", "[file:a.ts]"], "pane-1": ["[changes]"] });
+
+  const beside = makePanes(
+    makeSplit("row", [makePane("pane-0", [toolTab("files")]), makePane("pane-1", [toolTab("file:a.ts")])]),
+    { focused: "pane-0" },
+  );
+  expect(tabsOf(showTool(beside, "file:b.ts", "pane-2", { focus: true }))).toEqual({
+    "pane-0": ["[files]"],
+    "pane-1": ["file:a.ts", "[file:b.ts]"],
+  });
+});
+
+test("the tab of a file goes by its name, with as many folders as tell it from another", () => {
+  const tabs = ["file:a/src/x.ts", "file:b/src/x.ts", "file:y.ts"] as const;
+  const layout = makePanes(makePane("pane-0", tabs.map(toolTab)));
+  expect(tabs.map((tool) => toolTitle(layout, tool, "en"))).toEqual(["x.ts – a/src", "x.ts – b/src", "y.ts"]);
+});
+
 test("what comes from elsewhere is written in the thread the user was last in", () => {
   const beside = threadBesideTools([threadTab("t1"), newThreadTab("new-1")], ["changes"], { focused: "pane-1" });
   expect(threadTabOf(beside)).toEqual(threadTab("t1"));
