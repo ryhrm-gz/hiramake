@@ -4,8 +4,8 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { SettleSuggestion } from "../../services/ProjectCommands";
+import { askActionsClass, askCardClass, AskHeader, askInsetClass } from "../kit/AskCard";
 import { buttonClass } from "../kit/lib/styles";
-import { projectCardClass, projectCardTitleClass } from "./lib/styles";
 import { TimelineProject } from "./lib/threadProject";
 
 const InstructionsSuggestionMessage = UiSchema.TaggedEnum({
@@ -20,7 +20,7 @@ const InstructionsSuggestionMessage = UiSchema.TaggedEnum({
  *
  * ```
  * section
- * ├─ h3
+ * ├─ AskHeader
  * ├─ p  the text
  * ├─ div  the buttons, or what the user decided
  * └─ p  (what went wrong)
@@ -65,23 +65,24 @@ export const InstructionsSuggestionNoDeps = Html.component({
     const button = (add: boolean, label: string) =>
       Button(h, { props: { disabled }, onPress: InstructionsSuggestionMessage.Clicked({ add }) })
         .key(add ? "add" : "decline")
-        .class(buttonClass(add ? "primary" : "secondary", "xs"))
+        .class(buttonClass(add ? "primary" : "quiet", "sm"))
         .children(label);
     return h.section
       .attr("aria-label", tr("project.suggestionTitle"))
-      .class(projectCardClass)
+      .class(askCardClass)
       .children(
-        h.h3.class(projectCardTitleClass).children(tr("project.suggestionTitle")),
-        h.p.class("text-sm leading-[1.55] whitespace-pre-wrap wrap-anywhere").children(text),
+        AskHeader(h, { title: tr("project.suggestionTitle"), waits: added === null && project !== undefined }),
+        h.p.class("text-sm leading-[1.55] whitespace-pre-wrap wrap-anywhere", askInsetClass).children(text),
         added === null &&
           h.div
-            .class("flex justify-end gap-1.5")
+            .class(askActionsClass, askInsetClass)
             .children(button(false, tr("project.decline")), button(true, tr("project.addSuggestion"))),
         added != null &&
           h.p
-            .class("text-end text-xs text-tx-2")
+            .class("text-end text-xs text-tx-2", askInsetClass)
             .children(added ? tr("project.suggestionAdded") : tr("project.declined")),
-        error !== null && h.p.attr("role", "alert").class("text-xs text-re-tx wrap-anywhere").children(error),
+        error !== null &&
+          h.p.attr("role", "alert").class("text-xs text-re-tx wrap-anywhere", askInsetClass).children(error),
       );
   },
 });

@@ -1,7 +1,3 @@
-/** A card in the lead's timeline that asks the user something. */
-export const projectCardClass = "rounded-2xl border border-ui bg-bg-2 py-3 px-4 flex flex-col gap-2";
-export const projectCardTitleClass = "text-xs font-medium text-tx-2";
-
 /** The label over a field of a form or of the settings. */
 export const fieldLabelClass = "text-xs font-medium text-tx-2";
 

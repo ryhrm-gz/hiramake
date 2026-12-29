@@ -8,11 +8,11 @@ import { DeclineProjectThread, StartProjectThreads } from "../../services/Projec
 import { ThreadsProposedItem } from "../../state/Timeline";
 import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
+import { askActionsClass, askCardClass, AskHeader, askInsetClass, askNoteClass } from "../kit/AskCard";
 import { buttonClass, focusRingClass } from "../kit/lib/styles";
 import { FOLD, foldPanelClass } from "../thread/lib/styles";
 import { renderMarkdown } from "../thread/MarkdownView";
 import { projectStatusLabel } from "./lib/projectStatus";
-import { projectCardClass, projectCardTitleClass } from "./lib/styles";
 import { type NamedProjectThread, TimelineProject } from "./lib/threadProject";
 import { ThreadStatusMark } from "./ThreadStatusMark";
 
@@ -45,13 +45,13 @@ const settled = Command.match({
  *
  * ```
  * section
- * ├─ header
- * │  ├─ h3
- * │  └─ button (start all, with more than one to start)
+ * ├─ AskHeader
  * ├─ ul
  * │  └─ ProposedRow (one per thread)
- * ├─ p  (what the lead does next)
- * └─ p  (what went wrong)
+ * ├─ p  (what went wrong)
+ * └─ div
+ *    ├─ p  (what the lead does next)
+ *    └─ button (start all, with more than one to start)
  * ```
  */
 export const ThreadProposalNoDeps = Html.component({
@@ -99,15 +99,9 @@ export const ThreadProposalNoDeps = Html.component({
     const startable = threads.map(({ itemId }) => itemId).filter((itemId) => stateOf(itemId)?.status === "proposed");
     return h.section
       .attr("aria-label", tr("project.proposalTitle"))
-      .class(projectCardClass)
+      .class(askCardClass)
       .children(
-        h.header.class("flex items-center gap-2 min-h-6").children(
-          h.h3.class(projectCardTitleClass).children(tr("project.proposalTitle")),
-          startable.length > 1 &&
-            Button(h, { props: { disabled }, onPress: ThreadProposalMessage.ClickedStart({ itemIds: startable }) })
-              .class("ml-auto shrink-0", buttonClass("primary", "xs"))
-              .children(tr("project.startAll")),
-        ),
+        AskHeader(h, { title: tr("project.proposalTitle"), waits: startable.length > 0 }),
         h.ul
           .class("flex flex-col")
           .children(
@@ -122,8 +116,17 @@ export const ThreadProposalNoDeps = Html.component({
               }),
             ),
           ),
-        note !== "" && h.p.class("text-xs text-tx-2 wrap-anywhere").children(tr("project.nextStep", { note })),
-        error !== null && h.p.attr("role", "alert").class("text-xs text-re-tx wrap-anywhere").children(error),
+        error !== null &&
+          h.p.attr("role", "alert").class("text-xs text-re-tx wrap-anywhere", askInsetClass).children(error),
+        (note !== "" || startable.length > 1) &&
+          h.div.class(startable.length > 1 ? askActionsClass : "mt-1", askInsetClass).children(
+            note !== "" &&
+              h.p.class("flex-1 min-w-0", askNoteClass).children(tr("project.nextStep", { note })),
+            startable.length > 1 &&
+              Button(h, { props: { disabled }, onPress: ThreadProposalMessage.ClickedStart({ itemIds: startable }) })
+                .class("shrink-0", buttonClass("primary", "sm"))
+                .children(tr("project.startAll")),
+          ),
       );
   },
 });
@@ -154,22 +157,25 @@ const ProposedRow = (h: H, thread: ProposedThread, row: RowState) =>
       Settled: () => undefined,
     },
     view: (fold) =>
-      fold.root(h.li.attr(FOLD, "").class("group/proposed border-t border-ui first:border-t-0")).children(
-        h.div.class("flex items-center gap-2 min-h-10").children(
+      fold.root(h.li.attr(FOLD, "").class("group/proposed")).children(
+        h.div.class("flex items-center gap-2 min-h-8", askInsetClass).children(
           fold
             .trigger(
-              h.button.class("flex-1 min-w-0 flex items-center gap-2 h-7 rounded-lg text-start cursor-pointer", focusRingClass),
+              h.button.class(
+                "flex-1 min-w-0 flex items-center gap-2 h-7 rounded-lg text-start cursor-pointer",
+                focusRingClass,
+              ),
             )
             .children(
+              h.span.attr("title", thread.title).class("min-w-0 truncate text-sm text-tx").children(thread.title),
+              row.state !== undefined &&
+                h.span.class("min-w-0 shrink-9999 truncate text-xs text-tx-2").children(row.state.repository),
               h.span
                 .attr("aria-hidden", "true")
                 .class(
                   "shrink-0 inline-flex text-tx-3 transition-[rotate] duration-250 ease-smooth-out motion-reduce:transition-none group-data-open/proposed:rotate-90",
                 )
                 .children(ChevronIcon(h)),
-              h.span.attr("title", thread.title).class("min-w-0 truncate text-sm text-tx").children(thread.title),
-              row.state !== undefined &&
-                h.span.class("min-w-0 shrink-9999 truncate text-xs text-tx-2").children(row.state.repository),
             ),
           row.state !== undefined && RowEnd(h, row.state, row),
         ),
@@ -177,7 +183,7 @@ const ProposedRow = (h: H, thread: ProposedThread, row: RowState) =>
           .panel(h.div.class(foldPanelClass))
           ?.children(
             h.div
-              .class("flex flex-col gap-2 pl-5 pb-3 text-sm")
+              .class("flex flex-col gap-2 pb-2 text-sm", askInsetClass)
               .children(
                 renderMarkdown(h, thread.text),
                 thread.doneWhen !== "" &&
@@ -203,12 +209,12 @@ const RowEnd = (
       Button(h, { props: { disabled }, onPress: ThreadProposalMessage.ClickedDecline({ itemId }) })
         .key("decline")
         .attr("aria-label", tr("project.declineNamed", { title }))
-        .class(buttonClass("secondary", "xs"))
+        .class(buttonClass("quiet", "sm"))
         .children(tr("project.decline")),
       Button(h, { props: { disabled }, onPress: ThreadProposalMessage.ClickedStart({ itemIds: [itemId] }) })
         .key("start")
         .attr("aria-label", tr("project.startNamed", { title }))
-        .class(buttonClass(alone ? "primary" : "secondary", "xs"))
+        .class(buttonClass(alone ? "primary" : "quiet", "sm"))
         .children(tr("project.start")),
     );
   }
@@ -221,7 +227,8 @@ const RowEnd = (
           .key("open")
           .attr("aria-label", tr("project.openThread", { title, status: label }))
           .class(
-            "inline-flex items-center gap-1.5 h-6 px-1.5 rounded-lg text-xs text-tx-2 cursor-pointer hover:text-tx",
+            // Its words end where the buttons of the other rows do.
+            "inline-flex items-center gap-1.5 h-6 px-1.5 -mr-1.5 rounded-lg text-xs text-tx-2 cursor-pointer hover:text-tx",
             focusRingClass,
           )
           .children(ThreadStatusMark(h, status), label),

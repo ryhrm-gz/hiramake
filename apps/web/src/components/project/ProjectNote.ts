@@ -6,7 +6,6 @@ import { t } from "../../services/AppLanguage";
 import type { ProjectNoteItem } from "../../state/Timeline";
 import { focusRingClass } from "../kit/lib/styles";
 import { renderMarkdown } from "../thread/MarkdownView";
-import { projectCardClass, projectCardTitleClass } from "./lib/styles";
 import type { NamedProjectThread } from "./lib/threadProject";
 
 const outcomeText = (title: string, outcome: ProjectOutcome | null, language?: Language): string => {
@@ -104,6 +103,9 @@ export const PatrolReport = <M>(h: Html.H<M>, text: string, language?: Language)
   const title = t(language)("project.patrolReport");
   return h.section
     .attr("aria-label", title)
-    .class(projectCardClass)
-    .children(h.h3.class(projectCardTitleClass).children(title), h.div.class("text-sm").children(renderMarkdown(h, text)));
+    .class("rounded-2xl border border-ui bg-bg-2 py-3 px-4 flex flex-col gap-2")
+    .children(
+      h.h3.class("text-xs font-medium text-tx-2").children(title),
+      h.div.class("text-sm").children(renderMarkdown(h, text)),
+    );
 };

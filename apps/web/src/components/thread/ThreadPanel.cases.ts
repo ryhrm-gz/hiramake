@@ -12,7 +12,7 @@ import { sampleImage, sampleLog } from "../../fixtures/attachments";
 import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands";
 import { gitLayer, makeGitStatus } from "../../fixtures/git";
 import { liveThreadsLayer, liveThreadsLoadingLayer, liveThreadsReplayLayer } from "../../fixtures/live";
-import { leadTimeline, sampleProject, sampleProjectWorkspace } from "../../fixtures/projects";
+import { leadTimeline, makeProjectThread, sampleProject, sampleProjectWorkspace } from "../../fixtures/projects";
 import { sampleOutputPreview } from "../../fixtures/toolOutputs";
 import {
   approval,
@@ -722,6 +722,16 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   },
   projectLead: { props: projectProps("lead"), layer: withItems(leadTimeline()) },
   projectPaused: { props: projectProps("lead", { paused: "user" }), layer: withItems(leadTimeline()) },
+  // Nothing proposed is started yet, so all of it can be at once.
+  projectProposed: {
+    props: projectProps("lead", {
+      threads: [
+        makeProjectThread({ itemId: "i-general" }),
+        makeProjectThread({ itemId: "i-docs", title: "README の画面の説明を直す" }),
+      ],
+    }),
+    layer: withItems(leadTimeline()),
+  },
   projectMember: {
     props: projectProps("t-general"),
     layer: withItems([
