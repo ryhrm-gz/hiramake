@@ -18,8 +18,10 @@ import { Schema, Struct } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 import { commonT, DEFAULT_LANGUAGE, type Language as I18nLanguage, LanguageCodes } from "@hiramake/i18n";
 
+import { Elicitation, ElicitationContent } from "./elicitation";
 import { applyPromptSettingsUpdate, defaultPromptSettings, PromptSettings, PromptSettingsPatch } from "./prompts";
 
+export * from "./elicitation";
 export * from "./prompts";
 export * from "./signedPath";
 
@@ -594,6 +596,8 @@ export const ApprovalRequested = Schema.TaggedStruct("ApprovalRequested", {
   input: Schema.Unknown,
   reason: Schema.optional(Schema.String),
   options: Schema.optional(Schema.Array(ApprovalOption)),
+  /** An MCP server asks this, and not the agent whether it may use a tool. `toolName` is then the MCP server's. */
+  elicitation: Schema.optional(Elicitation),
 });
 export const ApprovalResolved = Schema.TaggedStruct("ApprovalResolved", {
   threadId: Schema.String,
@@ -620,9 +624,22 @@ export const TurnFilesChanged = Schema.TaggedStruct("TurnFilesChanged", {
   additions: Schema.Int,
   deletions: Schema.Int,
 });
+export const UnavailableMcpServer = Schema.Struct({
+  name: Schema.String,
+  /** It only waits for the user to sign in. */
+  needsSignIn: Schema.Boolean,
+  error: Schema.NullOr(Schema.String),
+});
+export type UnavailableMcpServer = typeof UnavailableMcpServer.Type;
+
 export const ProviderError = Schema.TaggedStruct("ProviderError", {
   threadId: Schema.String,
   message: Schema.String,
+});
+/** The agent has to do without these MCP servers of the user's. A thread is told once of each. */
+export const McpServersUnavailable = Schema.TaggedStruct("McpServersUnavailable", {
+  threadId: Schema.String,
+  servers: Schema.NonEmptyArray(UnavailableMcpServer),
 });
 /**
  * The thread is back at before the turn `turnId`: that turn's first message and all that came after it in the thread are
@@ -1280,6 +1297,7 @@ export const AppEvent = Schema.Union([
   TurnCompleted,
   TurnFilesChanged,
   ProviderError,
+  McpServersUnavailable,
   ThreadRewound,
   ThreadStopped,
   ThreadResumed,
@@ -1325,6 +1343,7 @@ export const PendingApproval = Schema.Struct({
   inputJson: Schema.String,
   reason: Schema.NullOr(Schema.String),
   options: Schema.optional(Schema.Array(ApprovalOption)),
+  elicitation: Schema.optional(Elicitation),
   at: Schema.String,
 });
 export type PendingApproval = typeof PendingApproval.Type;
@@ -1601,6 +1620,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
               inputJson: formatJson(event.input),
               reason: event.reason ?? null,
               ...(event.options !== undefined && event.options.length > 0 ? { options: event.options } : {}),
+              ...(event.elicitation !== undefined ? { elicitation: event.elicitation } : {}),
               at,
             },
           ];
@@ -2466,6 +2486,8 @@ class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
       message: Schema.optional(Schema.String),
       optionId: Schema.optional(Schema.String),
       answers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+      /** What the user filled in for an `elicitation`. */
+      content: Schema.optional(ElicitationContent),
     }),
     success: HttpApiSchema.NoContent,
     error: [ThreadNotFound, ApprovalNotFound],

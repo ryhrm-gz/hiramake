@@ -109,6 +109,8 @@ const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["
     text: plain(text),
   });
   if (event._tag === "ApprovalRequested") {
+    const { elicitation } = event;
+    if (elicitation !== undefined) return notice("question", `${elicitation.server}: ${elicitation.message}`);
     const question = questionOf(event.input);
     return question === null ? notice("approval", requestText(event)) : notice("question", question);
   }

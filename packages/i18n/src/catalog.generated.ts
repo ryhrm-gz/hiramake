@@ -377,6 +377,20 @@ export interface WebParams {
   readonly "diff.viewSelectorLabel": never;
   readonly "diff.viewTurn": never;
   readonly "diff.viewUncommitted": never;
+  readonly "elicitation.email": never;
+  readonly "elicitation.integer": never;
+  readonly "elicitation.maxItems": { readonly count: string | number };
+  readonly "elicitation.maxLength": { readonly count: string | number };
+  readonly "elicitation.maximum": { readonly value: string | number };
+  readonly "elicitation.minItems": { readonly count: string | number };
+  readonly "elicitation.minLength": { readonly count: string | number };
+  readonly "elicitation.minimum": { readonly value: string | number };
+  readonly "elicitation.no": never;
+  readonly "elicitation.openPage": { readonly host: string | number };
+  readonly "elicitation.optional": never;
+  readonly "elicitation.title": { readonly server: string | number };
+  readonly "elicitation.uri": never;
+  readonly "elicitation.yes": never;
   readonly "files.binaryHeading": never;
   readonly "files.binaryText": never;
   readonly "files.copyPath": never;
@@ -574,6 +588,8 @@ export interface WebParams {
   readonly "thread.loadThreadsFailed": never;
   readonly "thread.loading": never;
   readonly "thread.loadingThreads": never;
+  readonly "thread.mcpFailed": { readonly name: string | number };
+  readonly "thread.mcpNeedsSignIn": { readonly names: string | number };
   readonly "thread.missingThreadTooltip": never;
   readonly "thread.noOtherThreads": never;
   readonly "thread.otherAgent": never;
@@ -879,6 +895,20 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "diff.viewSelectorLabel": "Changes to show",
     "diff.viewTurn": "This turn",
     "diff.viewUncommitted": "Uncommitted",
+    "elicitation.email": "Email address",
+    "elicitation.integer": "Whole number",
+    "elicitation.maxItems": "Select up to {count}",
+    "elicitation.maxLength": "Max. {count} characters",
+    "elicitation.maximum": "Max. {value}",
+    "elicitation.minItems": "Select at least {count}",
+    "elicitation.minLength": "Min. {count} characters",
+    "elicitation.minimum": "Min. {value}",
+    "elicitation.no": "No",
+    "elicitation.openPage": "Open {host}",
+    "elicitation.optional": "Optional",
+    "elicitation.title": "Request from the MCP server \"{server}\"",
+    "elicitation.uri": "URL",
+    "elicitation.yes": "Yes",
     "files.binaryHeading": "Binary file",
     "files.binaryText": "Binary file contents cannot be displayed.",
     "files.copyPath": "Copy file path",
@@ -1103,6 +1133,8 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.loadThreadsFailed": "Could not load threads.",
     "thread.loading": "Loading thread…",
     "thread.loadingThreads": "Loading threads…",
+    "thread.mcpFailed": "Could not connect to the MCP server \"{name}\"",
+    "thread.mcpNeedsSignIn": "MCP servers that need you to sign in: {names}. Run claude in a terminal and sign in from /mcp to use them from the next thread.",
     "thread.missingThreadTooltip": "This thread no longer exists",
     "thread.noOtherThreads": "No other threads.",
     "thread.otherAgent": "Agent from another thread",
@@ -1412,6 +1444,20 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "diff.viewSelectorLabel": "表示する変更",
     "diff.viewTurn": "このターン",
     "diff.viewUncommitted": "未コミット",
+    "elicitation.email": "メールアドレス",
+    "elicitation.integer": "整数",
+    "elicitation.maxItems": "{count} 個まで選択可",
+    "elicitation.maxLength": "{count} 文字以内",
+    "elicitation.maximum": "{value} 以下",
+    "elicitation.minItems": "{count} 個以上選択",
+    "elicitation.minLength": "{count} 文字以上",
+    "elicitation.minimum": "{value} 以上",
+    "elicitation.no": "いいえ",
+    "elicitation.openPage": "{host} を開く",
+    "elicitation.optional": "任意",
+    "elicitation.title": "MCP サーバー「{server}」からの確認",
+    "elicitation.uri": "URL",
+    "elicitation.yes": "はい",
     "files.binaryHeading": "バイナリファイル",
     "files.binaryText": "バイナリファイルの内容は表示できません。",
     "files.copyPath": "ファイルパスをコピー",
@@ -1627,6 +1673,8 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.loadThreadsFailed": "スレッドを読み込めませんでした。",
     "thread.loading": "スレッドを読み込み中…",
     "thread.loadingThreads": "スレッドを読み込み中…",
+    "thread.mcpFailed": "MCP サーバー「{name}」に接続できませんでした",
+    "thread.mcpNeedsSignIn": "サインインが必要なため使えない MCP サーバー: {names}。ターミナルで claude を起動し、/mcp からサインインすると、次のスレッドから使えます。",
     "thread.missingThreadTooltip": "このスレッドは存在しません",
     "thread.noOtherThreads": "ほかのスレッドはありません。",
     "thread.otherAgent": "別のスレッドのエージェント",
@@ -1735,6 +1783,7 @@ export interface ServerParams {
   readonly "adapter.claudeTimeout": never;
   readonly "adapter.claudeUsageFailed": { readonly error: string | number };
   readonly "adapter.claudeUsageTimeout": never;
+  readonly "adapter.elicitationUnsupported": { readonly server: string | number };
   readonly "adapter.requestRefused": never;
   readonly "adapter.setEffort": { readonly effort: string | number };
   readonly "adapter.setModel": { readonly model: string | number };
@@ -1806,6 +1855,7 @@ export interface ServerParams {
   readonly "mcp.approvalMessage": { readonly title: string | number; readonly tool: string | number };
   readonly "mcp.commandFailed": { readonly code: string | number; readonly name: string | number };
   readonly "mcp.commandTimedOut": { readonly name: string | number };
+  readonly "mcp.elicitationMessage": { readonly server: string | number; readonly title: string | number };
   readonly "mcp.notInstalled": { readonly name: string | number };
   readonly "mcp.settingsUnreadable": { readonly path: string | number };
   readonly "mcp.untitledThread": never;
@@ -1887,6 +1937,7 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "adapter.claudeTimeout": "Claude response timed out",
     "adapter.claudeUsageFailed": "Could not fetch Claude usage: {error}",
     "adapter.claudeUsageTimeout": "Timed out fetching Claude usage",
+    "adapter.elicitationUnsupported": "Canceled a request from the MCP server \"{server}\", as hiramake can't show its format",
     "adapter.requestRefused": "Request was refused",
     "adapter.setEffort": "set effort level \"{effort}\"",
     "adapter.setModel": "set model \"{model}\"",
@@ -1958,6 +2009,7 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "mcp.approvalMessage": "The hiramake thread \"{title}\" is asking for approval to use {tool}.",
     "mcp.commandFailed": "The {name} command failed with exit code {code}",
     "mcp.commandTimedOut": "The {name} command did not finish within 30 seconds",
+    "mcp.elicitationMessage": "In the hiramake thread \"{title}\", the MCP server \"{server}\" is asking for your confirmation.",
     "mcp.notInstalled": "{name} was not found",
     "mcp.settingsUnreadable": "Could not read the settings file: {path}",
     "mcp.untitledThread": "Untitled",
@@ -2047,6 +2099,7 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "adapter.claudeTimeout": "Claude の応答がタイムアウトしました",
     "adapter.claudeUsageFailed": "Claude の使用量を取得できませんでした: {error}",
     "adapter.claudeUsageTimeout": "Claude の使用量の取得がタイムアウトしました",
+    "adapter.elicitationUnsupported": "MCP サーバー「{server}」からの確認は hiramake で表示できない形式だったため、キャンセルしました",
     "adapter.requestRefused": "リクエストが拒否されました",
     "adapter.setEffort": "推論レベル「{effort}」の設定",
     "adapter.setModel": "モデル「{model}」の設定",
@@ -2118,6 +2171,7 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "mcp.approvalMessage": "hiramake のスレッド「{title}」が「{tool}」の実行許可を求めています。",
     "mcp.commandFailed": "{name} のコマンドが終了コード {code} で失敗しました",
     "mcp.commandTimedOut": "{name} のコマンドが 30 秒以内に完了しませんでした",
+    "mcp.elicitationMessage": "hiramake のスレッド「{title}」で、MCP サーバー「{server}」が確認を求めています。",
     "mcp.notInstalled": "{name} が見つかりません",
     "mcp.settingsUnreadable": "設定ファイルを読み取れませんでした: {path}",
     "mcp.untitledThread": "無題",

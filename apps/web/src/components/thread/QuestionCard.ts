@@ -7,13 +7,8 @@ import { checkbox } from "../kit/Check";
 import { approvalCardClass, type ApprovalCardState, CardHeader, DenyReasonInput } from "./ApprovalCard";
 import { ApprovalCardMessage } from "./lib/ApprovalCardModel";
 import { buildQuestionAnswers, emptyQuestionDraft, OTHER_OPTION, type QuestionAnswerDraft } from "./lib/questionDrafts";
-import { buttonClass, codeBlockClass, focusRingClass, inputClass } from "../kit/lib/styles";
-import { tagClass } from "./lib/styles";
-
-const questionOptionLabelClass = "flex items-center gap-2 cursor-pointer text-sm font-medium text-tx";
-
-/** A round button with a dot while picked, for the kit's `RadioGroup`. */
-const radioClass = `shrink-0 inline-grid place-items-center border border-ui-2 rounded-full bg-bg cursor-pointer size-3.75 data-checked:border-cy data-disabled:cursor-not-allowed data-disabled:opacity-45 ${focusRingClass}`;
+import { buttonClass, codeBlockClass, inputClass } from "../kit/lib/styles";
+import { fieldsetClass, legendClass, optionClass, optionLabelClass, radioClass, tagClass } from "./lib/styles";
 
 type H = Html.H<ApprovalCardMessage>;
 
@@ -104,10 +99,10 @@ const toggledOther = (q: QuestionState, checked: boolean) =>
 const QuestionFieldset = (h: H, q: QuestionState) =>
   h.fieldset
     .key(q.groupName)
-    .class("border border-ui rounded-xl py-2 px-2.5 flex flex-col gap-1.5 bg-bg")
+    .class(fieldsetClass)
     .children(
       h.legend
-        .class("px-1.5 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-tx")
+        .class(legendClass)
         .children(
           q.question.header !== null && h.span.class(tagClass()).children(q.question.header),
           h.span(q.question.question),
@@ -162,13 +157,10 @@ const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
     const isSelected = q.draft.selected.includes(opt.label) && (q.question.multiSelect || !q.draft.useOther);
     return h.div
       .key(`opt-${q.index}-${optIdx}`)
-      .class(
-        "flex flex-col gap-1 py-1.5 px-2 rounded-lg border",
-        isSelected ? "border-ui-2 bg-ui" : "border-ui bg-bg-2",
-      )
+      .class(optionClass(isSelected))
       .children(
         h.label
-          .class(questionOptionLabelClass)
+          .class(optionLabelClass)
           .children(control(opt.label, isSelected, `${q.groupName}:${optIdx}`), h.span(opt.label)),
         (opt.description !== null || opt.preview !== null) &&
           h.div
@@ -193,7 +185,7 @@ const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) => {
     )
     .children(
       h.label
-        .class(questionOptionLabelClass)
+        .class(optionLabelClass)
         .children(control(OTHER_OPTION, q.draft.useOther, `${q.groupName}:other`), h.span(tr("common.other"))),
       Input(h, {
         props: { value: q.draft.otherText, disabled: q.card.disabled },

@@ -254,6 +254,7 @@ test("what an agent says and does in a thread leaves the workspace as it was", (
       ev(6, { _tag: "ToolCompleted", ...turn, toolUseId: "tu-1", isError: false, output: "" }),
       ev(7, { _tag: "ProviderError", threadId: "t1", message: "oops" }),
       ev(8, { _tag: "SessionRebuilt", threadId: "t1" }),
+      ev(9, { _tag: "McpServersUnavailable", threadId: "t1", servers: [{ name: "db", needsSignIn: false, error: null }] }),
     ],
     before,
   );

@@ -1,11 +1,13 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Decision } from "@hiramake/protocol";
+import { Decision, ElicitationContent } from "@hiramake/protocol";
+import { ElicitationDrafts } from "./elicitationDrafts";
 import { QuestionAnswerDraft } from "./questionDrafts";
 
 export const ApprovalCardModel = Schema.Struct({
   denyReason: Schema.String,
   questionDrafts: Schema.Record(Schema.String, QuestionAnswerDraft),
+  elicitationDrafts: ElicitationDrafts,
   resolving: Schema.Boolean,
 });
 export type ApprovalCardModel = typeof ApprovalCardModel.Type;
@@ -35,6 +37,11 @@ export const ApprovalCardMessage = UiSchema.TaggedEnum({
   SubmittedQuestionAnswers: {
     answers: Schema.Record(Schema.String, Schema.String),
   },
+  UpdatedElicitationField: {
+    index: Schema.Int,
+    values: Schema.Array(Schema.String),
+  },
+  SubmittedElicitation: { content: ElicitationContent },
   SucceededApproval: {},
   FailedApproval: { message: Schema.String },
 });

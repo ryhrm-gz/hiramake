@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
-import { Checkbox } from "effect/ui/kit";
+import { Checkbox, RadioGroup, RadioGroupEvents } from "effect/ui/kit";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { CommandError, RespondToApproval } from "../../src/services/Commands";
 import { ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
 import { ApprovalCardEvents } from "../../src/components/thread/lib/ApprovalCardModel";
+import type { Elicitation } from "@hiramake/protocol";
 import { approval } from "../../src/fixtures/workspace";
 import { nth, toggled } from "./lib/scene";
 
@@ -204,5 +205,95 @@ test("ApprovalCard needs text for an answer of the user's own, and keeps the ans
       .toBeDisabled(false)
       .expect(other)
       .toHaveValue(" C ");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+const asked = (elicitation: Partial<Elicitation>, connected = true) => ({
+  threadId: "t1",
+  cwd: "/repo",
+  approval: approval(
+    "linear",
+    {},
+    { requestId: "req-1", elicitation: { server: "linear", message: "Go on?", fields: [], url: null, ...elicitation } },
+  ),
+  connected,
+});
+
+test("ApprovalCard sends what is filled in for an MCP server, once what it requires is there and valid", () => {
+  const options = [
+    { value: "app", label: "App" },
+    { value: "infra", label: "Infra" },
+  ];
+  const fields: Elicitation["fields"] = [
+    { name: "team", label: "Team", description: null, required: true, input: { _tag: "Choice", options, initial: null } },
+    {
+      name: "tags",
+      label: "Tags",
+      description: null,
+      required: false,
+      input: { _tag: "Choices", options, minItems: null, maxItems: null, initial: ["app"] },
+    },
+    {
+      name: "points",
+      label: "Points",
+      description: "How much work",
+      required: false,
+      input: { _tag: "Number", integer: true, minimum: 1, maximum: 8, initial: null },
+    },
+  ];
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ApprovalCardNoDeps, asked({ fields }));
+    const submit = HtmlLocator.role("button", { name: "Submit Answer" });
+    s.expect(Locator.testId("elicitation-card"))
+      .toHaveText(/Request from the MCP server "linear".*Go on\?.*How much work/s)
+      .expect(submit)
+      .toBeDisabled()
+      .childEmit(RadioGroup, "e-req-1-0", RadioGroupEvents.Picked({ value: "infra" }))
+      .expect(submit)
+      .toBeDisabled(false)
+      .type(HtmlLocator.label("Points"), "9")
+      .expect(submit)
+      .toBeDisabled()
+      .type(HtmlLocator.label("Points"), "8")
+      .childEmit(Checkbox, "e-req-1-1:1", toggled(true))
+      .click(submit)
+      .emitted(ApprovalCardEvents.ClearedError())
+      .expectExact(RespondToApproval);
+    expect(s.pending[0]?.command.args).toEqual({
+      threadId: "t1",
+      requestId: "req-1",
+      decision: "allow",
+      message: null,
+      content: { team: "infra", tags: ["app", "infra"], points: 8 },
+    });
+    s.resolve(RespondToApproval, Component.noop);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("ApprovalCard lets the user allow or deny what an MCP server asks without a form", () => {
+  Effect.gen(function* () {
+    for (const [name, decision] of [["Allow", "allow"], ["Deny", "deny"]] as const) {
+      const s = yield* HtmlScene.make(ApprovalCardNoDeps, asked({}));
+      s.click(HtmlLocator.role("button", { name })).emitted(ApprovalCardEvents.ClearedError());
+      expect(s.pending[0]?.command.args).toMatchObject({ decision, message: null });
+      s.resolve(RespondToApproval, Component.noop);
+    }
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("ApprovalCard shows the whole address of a page an MCP server wants opened, and opening it is the answer", () => {
+  const url = "https://pay.example/start?a=1";
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ApprovalCardNoDeps, asked({ url }));
+    const link = HtmlLocator.role("link", { name: "Open pay.example" });
+    s.expect(Locator.testId("elicitation-card"))
+      .toHaveText(/https:\/\/pay\.example\/start\?a=1/)
+      .expect(link)
+      .toHaveAttribute("href", url)
+      .click(link)
+      .emitted(ApprovalCardEvents.ClearedError());
+    expect(s.pending[0]?.command.args).toMatchObject({ decision: "allow" });
+    // It can't be opened again while the answer is on its way.
+    s.expect(link).toBeAbsent().resolve(RespondToApproval, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
 });

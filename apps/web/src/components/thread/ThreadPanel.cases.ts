@@ -1,4 +1,4 @@
-import { defaultSettings, formatForwardedReply, formatQuote, type UsageStop } from "@hiramake/protocol";
+import { defaultSettings, type Elicitation, formatForwardedReply, formatQuote, type UsageStop } from "@hiramake/protocol";
 import { Layer } from "effect";
 import { Case } from "effect/ui/testing";
 import { sampleImage, sampleLog } from "../../fixtures/attachments";
@@ -16,6 +16,7 @@ import {
   errorNotice,
   FIXTURE_CWD,
   makeThread,
+  mcpServersUnavailable,
   sampleProviderCatalog,
   sampleWorkspace,
   sessionRebuilt,
@@ -54,6 +55,74 @@ const usageStopped: UsageStop = {
   ...usageStop,
   // Always 2 hours and 14 minutes from now.
   reached: { ...usageReached, resetsAt: new Date(Date.now() + 134 * 60_000).toISOString(), at: at(5) },
+};
+
+/** One field of each kind. */
+const issueForm: Elicitation = {
+  server: "linear",
+  message: "課題を作成します。足りない項目を入力してください。",
+  fields: [
+    {
+      name: "team",
+      label: "チーム",
+      description: null,
+      required: true,
+      input: {
+        _tag: "Choice",
+        options: [
+          { value: "app", label: "アプリ" },
+          { value: "infra", label: "インフラ" },
+        ],
+        initial: "app",
+      },
+    },
+    {
+      name: "labels",
+      label: "ラベル",
+      description: "課題の種類",
+      required: false,
+      input: {
+        _tag: "Choices",
+        options: [
+          { value: "bug", label: "不具合" },
+          { value: "ux", label: "使い勝手" },
+          { value: "docs", label: "ドキュメント" },
+        ],
+        minItems: null,
+        maxItems: 2,
+        initial: ["bug"],
+      },
+    },
+    {
+      name: "reporter",
+      label: "報告者",
+      description: null,
+      required: true,
+      input: { _tag: "Text", format: "email", minLength: null, maxLength: null, initial: "hiramake" },
+    },
+    {
+      name: "estimate",
+      label: "見積もり",
+      description: "ポイント",
+      required: false,
+      input: { _tag: "Number", integer: true, minimum: 1, maximum: 8, initial: null },
+    },
+    {
+      name: "due",
+      label: "期限",
+      description: null,
+      required: false,
+      input: { _tag: "Text", format: "date", minLength: null, maxLength: null, initial: "2026-12-31" },
+    },
+    {
+      name: "notify",
+      label: "担当者に通知しますか？",
+      description: null,
+      required: true,
+      input: { _tag: "YesNo", initial: null },
+    },
+  ],
+  url: null,
 };
 
 const longMarkdown = [
@@ -465,6 +534,76 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       ...claudeProps,
     },
     layer: withItems([userMessage("設定画面を作って")]),
+  },
+  elicitationForm: {
+    props: {
+      thread: makeThread({
+        status: "running",
+        activeTurnId: "turn-1",
+        pendingApprovals: [approval("linear", {}, { elicitation: issueForm })],
+      }),
+      connected: true,
+      ...claudeProps,
+    },
+    layer: withItems([userMessage("この不具合を Linear に登録して")]),
+  },
+  elicitationConfirm: {
+    props: {
+      thread: makeThread({
+        status: "running",
+        activeTurnId: "turn-1",
+        pendingApprovals: [
+          approval(
+            "postgres",
+            {},
+            {
+              elicitation: {
+                server: "postgres",
+                message: "本番の users テーブルから 1,204 行を削除します。\n続けますか？",
+                fields: [],
+                url: null,
+              },
+            },
+          ),
+        ],
+      }),
+      connected: true,
+      ...claudeProps,
+    },
+    layer: withItems([userMessage("古いユーザーを消して")]),
+  },
+  elicitationPage: {
+    props: {
+      thread: makeThread({
+        status: "running",
+        activeTurnId: "turn-1",
+        pendingApprovals: [
+          approval(
+            "payments",
+            {},
+            {
+              elicitation: {
+                server: "payments",
+                message: "このアカウントへのアクセスを許可してください。",
+                fields: [],
+                url: "https://connect.example.com/oauth/authorize?client_id=hiramake&state=3f6c1a5e9b7d4c02",
+              },
+            },
+          ),
+        ],
+      }),
+      connected: true,
+      ...claudeProps,
+    },
+    layer: withItems([userMessage("先月の売上を集計して")]),
+  },
+  mcpServersUnavailable: {
+    props: { thread: makeThread(), connected: true, ...claudeProps },
+    layer: withItems([
+      userMessage("Linear の課題を一覧にして"),
+      mcpServersUnavailable(),
+      assistantMessage("Linear に接続できないため、一覧を取得できませんでした。"),
+    ]),
   },
   turnFailed: {
     props: { thread: makeThread(), connected: true, ...claudeProps },

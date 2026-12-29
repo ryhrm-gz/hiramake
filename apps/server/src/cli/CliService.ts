@@ -163,10 +163,33 @@ const shown = (text: string): string =>
     ? text
     : `${text.slice(0, MAX_SHOWN_CHARS).toWellFormed()}\n${serverMessages()("mcp.approvalCut", { count: text.length - MAX_SHOWN_CHARS })}`;
 
+/** A request for the user alone. `parts` are what they decide by. */
+const toApproval = (id: string, tool: string, parts: ReadonlyArray<string | null>): CliRequest => {
+  const tr = serverMessages();
+  return {
+    _tag: "Approval",
+    id,
+    tool,
+    prompt: {
+      message: parts.filter((part) => part !== null).join("\n\n"),
+      field: tr("mcp.approvalField"),
+      allow: tr("mcp.approvalAllow"),
+      deny: tr("mcp.approvalDeny"),
+    },
+  };
+};
+
 const toRequest = (
-  { title }: ThreadState,
-  { requestId: id, toolName: tool, inputJson, reason }: PendingApproval,
+  thread: ThreadState,
+  { requestId: id, toolName: tool, inputJson, reason, elicitation }: PendingApproval,
 ): CliRequest => {
+  const tr = serverMessages();
+  const title = thread.title ?? tr("mcp.untitledThread");
+  if (elicitation !== undefined) {
+    const { server, message, fields, url } = elicitation;
+    if (fields.length > 0 || url !== null) return { _tag: "Form", id };
+    return toApproval(id, tool, [tr("mcp.elicitationMessage", { title, server }), shown(message)]);
+  }
   const asked = decodeQuestions(inputJson);
   if (Option.isSome(asked)) {
     const questions = asked.value.questions.map(({ question, options = [], multiSelect = false }) => ({
@@ -176,20 +199,8 @@ const toRequest = (
     }));
     return { _tag: "Question", id, questions };
   }
-  const tr = serverMessages();
   const input = Option.match(decodeCommand(inputJson), { onNone: () => inputJson, onSome: ({ command }) => command });
-  const message = tr("mcp.approvalMessage", { title: title ?? tr("mcp.untitledThread"), tool });
-  return {
-    _tag: "Approval",
-    id,
-    tool,
-    prompt: {
-      message: [message, reason, shown(input)].filter((part) => part !== null).join("\n\n"),
-      field: tr("mcp.approvalField"),
-      allow: tr("mcp.approvalAllow"),
-      deny: tr("mcp.approvalDeny"),
-    },
-  };
+  return toApproval(id, tool, [tr("mcp.approvalMessage", { title, tool }), reason, shown(input)]);
 };
 
 /**
@@ -758,7 +769,7 @@ export class CliService extends Context.Service<
         const thread = yield* findThread(workspace, threadId);
         const request = yield* findRequest(thread, requestId);
         if (request._tag !== "Question") {
-          return yield* failed("This is a request for approval, which only the user can decide on. Call `wait_thread`, which asks them or gives you a link for them");
+          return yield* failed("This is something that only the user can decide on or fill in. Call `wait_thread`, which asks them or gives you a link for them");
         }
         yield* checkMode(workspace, caller, thread);
         const questions = request.questions.map(({ question }) => question);
@@ -778,7 +789,7 @@ export class CliService extends Context.Service<
       ) {
         yield* onlyForApps(caller);
         const request = yield* findRequest(yield* findThread(yield* store.workspace, threadId), requestId);
-        if (request._tag !== "Approval") return yield* failed("This is a question, not a request for approval");
+        if (request._tag !== "Approval") return yield* failed("This is a question or a form, not a request for approval");
         yield* respond(threadId, requestId, { decision });
       });
 

@@ -72,12 +72,14 @@ test("a tool that ends without a start still shows its output, and a failed turn
     log(
       { _tag: "ToolCompleted", ...turn, toolUseId: "tu-lost", isError: true, output: "boom" },
       { _tag: "ProviderError", threadId: "t1", message: "agent crashed" },
+      { _tag: "McpServersUnavailable", threadId: "t1", servers: [{ name: "db", needsSignIn: false, error: "gone" }] },
       { _tag: "TurnCompleted", ...turn, status: "error", error: "exit 1", durationMs: 1200 },
     ),
   );
   expect(items).toMatchObject([
     { _tag: "ToolCall", toolUseId: "tu-lost", name: "Tool", inputJson: "{}", status: "error", output: "boom" },
     { _tag: "ErrorNotice", message: "agent crashed" },
+    { _tag: "McpServersUnavailable", servers: [{ name: "db", needsSignIn: false, error: "gone" }] },
     { _tag: "TurnSummary", status: "error", error: "exit 1", costUsd: null, durationMs: 1200 },
   ]);
 });

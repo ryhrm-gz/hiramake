@@ -33,6 +33,18 @@ export const noticeCardClass = "rounded-2xl border border-ui bg-bg-2 text-tx-2 t
 /** What went wrong, in red among what is said. */
 export const errorNoticeClass = "rounded-xl border border-re-ui bg-re-bg text-re-tx text-sm";
 
+/** One question of a card that asks the user something. */
+export const fieldsetClass = "border border-ui rounded-xl py-2 px-2.5 flex flex-col gap-1.5 bg-bg";
+export const legendClass = "px-1.5 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-tx";
+
+/** An answer to choose, around its radio or checkbox. */
+export const optionClass = (isSelected: boolean): string =>
+  `flex flex-col gap-1 py-1.5 px-2 rounded-lg border ${isSelected ? "border-ui-2 bg-ui" : "border-ui bg-bg-2"}`;
+export const optionLabelClass = "flex items-center gap-2 cursor-pointer text-sm font-medium text-tx";
+
+/** A round button with a dot while picked, for the kit's `RadioGroup`. */
+export const radioClass = `shrink-0 inline-grid place-items-center border border-ui-2 rounded-full bg-bg cursor-pointer size-3.75 data-checked:border-cy data-disabled:cursor-not-allowed data-disabled:opacity-45 ${focusRingClass}`;
+
 const TAG_TONES = {
   neutral: "bg-ui border-ui-2 text-tx-2",
   warning: "bg-or-bg border-or-ui text-or-tx",

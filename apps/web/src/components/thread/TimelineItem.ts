@@ -11,6 +11,7 @@ import {
   type AssistantMessageItem,
   type ContextCompactedItem,
   type ErrorNoticeItem,
+  type McpServersUnavailableItem,
   type ThinkingItem,
   TimelineItem,
   type ToolCallItem,
@@ -214,6 +215,8 @@ const TimelineEntry = (
       return ErrorNotice(h, item);
     case "SessionRebuilt":
       return SessionRebuiltNotice(h, language);
+    case "McpServersUnavailable":
+      return McpServersUnavailableNotice(h, item, language);
     case "ContextCompacted":
       return CompactedDivider(h, item, language);
     case "Delegate":
@@ -572,6 +575,23 @@ const ErrorNotice = <M>(h: Html.H<M>, item: ErrorNoticeItem) =>
 /** `div`: the agent was given the conversation again, so it may have lost some of the details. */
 const SessionRebuiltNotice = <M>(h: Html.H<M>, language?: Language) =>
   h.div.class("px-2 text-sm text-tx-2").children(t(language)("thread.sessionRebuilt"));
+
+/** `div`: a line for those that wait for the user to sign in, and one for each that failed. */
+const McpServersUnavailableNotice = <M>(
+  h: Html.H<M>,
+  { servers }: McpServersUnavailableItem,
+  language?: Language,
+) => {
+  const tr = t(language);
+  const names = servers.filter(({ needsSignIn }) => needsSignIn).map(({ name }) => name);
+  const failed = servers.filter(({ needsSignIn }) => !needsSignIn);
+  return h.div.class("flex flex-col gap-1 px-2 text-sm text-tx-2 wrap-anywhere").children(
+    names.length > 0 && h.p(tr("thread.mcpNeedsSignIn", { names: names.join(", ") })),
+    failed.map(({ name, error }) =>
+      h.p.key(name).children([tr("thread.mcpFailed", { name }), error].filter((part) => part !== null).join(": ")),
+    ),
+  );
+};
 
 /** `div`: a line across the column, where the agent began to go by a summary. */
 const CompactedDivider = <M>(h: Html.H<M>, { beforeTokens, afterTokens }: ContextCompactedItem, language?: Language) =>

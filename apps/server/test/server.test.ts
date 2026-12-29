@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerStatus, OnElicitation, query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
 import { HttpServer } from "effect/http";
@@ -68,11 +68,16 @@ const makeFakeQuery = (hooks?: {
   /** What each turn asks to run, in place of `ls`. */
   readonly tool?: { readonly name: string; readonly input: unknown; readonly suggestions?: ReadonlyArray<unknown> };
   readonly onDecision?: (decision: unknown) => void;
+  /** Has a session's way to ask the user what an MCP server asks. */
+  readonly onSession?: (onElicitation: OnElicitation) => void;
+  /** What Claude Code tells of the MCP servers each time it is asked. */
+  readonly mcpServerStatus?: () => Promise<Array<McpServerStatus>>;
 }) => {
   const tool = hooks?.tool ?? { name: "Bash", input: { command: "ls" } };
   let callIndex = 0;
   return (({ prompt, options }: any) => {
     const currentCall = ++callIndex;
+    hooks?.onSession?.(options.onElicitation);
     hooks?.onCall?.({
       cwd: options.cwd,
       model: options.model,
@@ -184,6 +189,10 @@ const makeFakeQuery = (hooks?: {
       supportedCommands: async () => {
         if (hooks?.commands === undefined) throw new Error("no commands");
         return hooks.commands.supported.map((name) => ({ name, description: "", argumentHint: "" }));
+      },
+      mcpServerStatus: async () => {
+        if (hooks?.mcpServerStatus === undefined) throw new Error("no MCP servers");
+        return hooks.mcpServerStatus();
       },
       reloadSkills: async () => ({ skills: hooks?.commands?.skills ?? [] }),
       usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => {
@@ -458,6 +467,105 @@ test("interrupt denies pending approvals, interrupts query, and permits follow-u
   });
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: spyQuery }))));
+});
+
+test("what an MCP server asks is for the user to answer, and one that is over was not declined by them", async () => {
+  let onElicitation!: OnElicitation;
+  const program = Effect.gen(function* () {
+    const client = yield* HttpApiClient.make(Api);
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go" } });
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
+
+    /** Has the MCP server ask, and gives what the user is shown and what the MCP server hears in the end. */
+    const ask = Effect.fnUntraced(function* (requestedSchema: Record<string, unknown>, signal = new AbortController().signal) {
+      const from = feed.events.length;
+      const request = { serverName: "linear", message: "Which team?", requestedSchema, displayName: "Not linear" };
+      const result = onElicitation(request, { signal, requestId: "1" });
+      const shown = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", from));
+      return { shown, result: Effect.promise(() => result), requestId: shown.requestId };
+    });
+    const properties = { team: { type: "string", enum: ["app", "infra"] }, tags: { type: "array", items: { enum: ["x"] } } };
+
+    const form = yield* ask({ type: "object", properties, required: ["team"] });
+    expect(form.shown).toMatchObject({
+      toolName: "linear",
+      input: {},
+      elicitation: { server: "linear", message: "Which team?", fields: [{ name: "team" }, { name: "tags" }], url: null },
+    });
+    const { threads } = yield* (yield* EventStore).workspace;
+    expect(threads.get(threadId)!.pendingApprovals.at(-1)!.elicitation).toEqual(form.shown.elicitation);
+    const content = { team: "infra", tags: ["x"] };
+    yield* client.respondToApproval({
+      params: { threadId, requestId: form.requestId },
+      payload: { decision: "allow", content },
+    });
+    expect(yield* form.result).toEqual({ action: "accept", content });
+
+    const refused = yield* ask({});
+    yield* client.respondToApproval({ params: { threadId, requestId: refused.requestId }, payload: { decision: "deny" } });
+    expect(yield* refused.result).toEqual({ action: "decline" });
+
+    const aborted = new AbortController();
+    const withdrawn = yield* ask({}, aborted.signal);
+    aborted.abort();
+    expect(yield* withdrawn.result).toEqual({ action: "cancel" });
+
+    const unknown = { serverName: "linear", message: "", requestedSchema: { properties: { a: { type: "object" } } } };
+    const told = { signal: new AbortController().signal, requestId: "2" };
+    expect(yield* Effect.promise(() => onElicitation(unknown, told)!)).toEqual({ action: "cancel" });
+    expect(yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ProviderError"))).toMatchObject({
+      message: expect.stringContaining('"linear"'),
+    });
+
+    const left = yield* ask({});
+    yield* client.interrupt({ params: { threadId } });
+    expect(yield* left.result).toEqual({ action: "cancel" });
+  });
+
+  const fake = makeFakeQuery({ onSession: (ask) => void (onElicitation = ask) });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: fake }))));
+});
+
+test("a thread is told once of the MCP servers its agent has to do without, when they are done connecting", async () => {
+  const status = (name: string, status: McpServerStatus["status"], error?: string) => ({
+    name,
+    status,
+    ...(error === undefined ? {} : { error }),
+  });
+  const told: Array<Array<McpServerStatus>> = [
+    [status("files", "connected"), status("linear", "pending"), status("db", "failed", "spawn uvx ENOENT\n  at x")],
+    [status("files", "connected"), status("linear", "needs-auth"), status("db", "failed", "spawn uvx ENOENT\n  at x")],
+    // In the next session.
+    [status("files", "failed"), status("linear", "needs-auth"), status("db", "failed", "other words"), status("off", "disabled")],
+  ];
+  const program = Effect.gen(function* () {
+    const client = yield* HttpApiClient.make(Api);
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const next = (from: number) =>
+      Effect.promise(() => feed.waitFor((e) => e._tag === "McpServersUnavailable", from)).pipe(
+        Effect.map(({ servers }) => servers),
+      );
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go" } });
+    expect(yield* next(0)).toEqual([
+      { name: "linear", needsSignIn: true, error: null },
+      { name: "db", needsSignIn: false, error: "spawn uvx ENOENT" },
+    ]);
+    yield* allowNext({ client, threadId, feed });
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
+
+    const from = feed.events.length;
+    yield* stopThread(threadId);
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "again" } });
+    expect(yield* next(from)).toEqual([{ name: "files", needsSignIn: false, error: null }]);
+  });
+
+  const fake = makeFakeQuery({ mcpServerStatus: async () => told.shift() ?? [] });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: fake }))));
 });
 
 test("a thread that has ended a turn is read once, and one that has nothing new is left as it is", async () => {

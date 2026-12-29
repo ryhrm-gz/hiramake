@@ -225,6 +225,17 @@ test("an approval that the user does not give here waits in hiramake, and no age
   expect(isApproved()).toBe(false);
 });
 
+test("what the user has to fill in is not asked for here, but waits in hiramake", async () => {
+  progress = { ...approval, requests: [{ _tag: "Form", id: "f1" }] };
+  const forms: Array<unknown> = [];
+  await withApp({ onAsk: (params) => (forms.push(params), { action: "accept" }) }, async (call) => {
+    const { structuredContent } = await call("wait_thread", { thread: "t1" });
+    expect(structuredContent).toMatchObject({ state: "approval", questions: [], link: "hiramake://thread/t1" });
+    expect(structuredContent.next).toContain("only the user");
+  });
+  expect(forms).toEqual([]);
+});
+
 test("without a server it says so, as in a thread of hiramake, whose agent has hrmk itself", async () => {
   const gone = join(dir, "gone");
   mkdirSync(gone);

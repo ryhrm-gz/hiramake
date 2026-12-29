@@ -22,6 +22,7 @@ import type {
   AssistantMessageItem,
   DelegateItem,
   ErrorNoticeItem,
+  McpServersUnavailableItem,
   SessionRebuiltItem,
   ContextCompactedItem,
   ThinkingItem,
@@ -293,6 +294,20 @@ export const sessionRebuilt = (overrides: Partial<SessionRebuiltItem> = {}): Ses
   _tag: "SessionRebuilt",
   id: id("rebuilt"),
   at: at(4),
+  ...overrides,
+});
+
+export const mcpServersUnavailable = (
+  overrides: Partial<McpServersUnavailableItem> = {},
+): McpServersUnavailableItem => ({
+  _tag: "McpServersUnavailable",
+  id: id("mcp"),
+  servers: [
+    { name: "linear", needsSignIn: true, error: null },
+    { name: "sentry", needsSignIn: true, error: null },
+    { name: "postgres", needsSignIn: false, error: "spawn uvx ENOENT" },
+  ],
+  at: at(1),
   ...overrides,
 });
 

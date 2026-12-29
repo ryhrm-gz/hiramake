@@ -11,6 +11,7 @@ import { RespondToApproval } from "../../services/Commands";
 import { withTip } from "../kit/Tip";
 import { ApprovalCardEvents, ApprovalCardMessage, ApprovalCardModel } from "./lib/ApprovalCardModel";
 import { updateQuestionDraft } from "./lib/questionDrafts";
+import { ElicitationCard } from "./ElicitationCard";
 import { QuestionCard } from "./QuestionCard";
 import { renderToolInput } from "./ToolCallView";
 import { buttonClass, inputClass } from "../kit/lib/styles";
@@ -89,6 +90,7 @@ export const ApprovalCardNoDeps = Html.component({
   init: () => ({
     denyReason: "",
     questionDrafts: {},
+    elicitationDrafts: {},
     resolving: false,
   }),
   update: {
@@ -135,6 +137,14 @@ export const ApprovalCardNoDeps = Html.component({
         .emit(ApprovalCardEvents.ClearedError())
         .run(respond($.props, { decision: "allow", message: null, answers }));
     },
+    UpdatedElicitationField: ($, { index, values }) =>
+      $.evolve({ elicitationDrafts: (prev) => ({ ...prev, [String(index)]: values }) }),
+    SubmittedElicitation: ($, { content }) => {
+      if (!$.props.connected || $.model.resolving) return $.model;
+      return $.evolve({ resolving: true })
+        .emit(ApprovalCardEvents.ClearedError())
+        .run(respond($.props, { decision: "allow", message: null, content }));
+    },
     // The card goes once `/events` tells of it. Until then it can't be answered again.
     SucceededApproval: ($) => $.model,
     FailedApproval: ($, { message }) => $.evolve({ resolving: false }).emit(ApprovalCardEvents.Failed({ message })),
@@ -143,6 +153,7 @@ export const ApprovalCardNoDeps = Html.component({
     const lang = h.reads.lang;
     const { approval, connected, cwd } = h.props;
     const state: ApprovalCardState = { approval, model, disabled: model.resolving || !connected, language: lang };
+    if (approval.elicitation !== undefined) return ElicitationCard(h, state, approval.elicitation);
     const parsed = parseToolInput(approval.toolName, approval.inputJson);
     return parsed._tag === "AskQuestion"
       ? QuestionCard(h, state, parsed.questions)
@@ -215,8 +226,8 @@ const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
   });
 };
 
-/** Allow and Deny, for an approval that offers no options of its own. */
-const AllowDenyButtons = (h: H, { model, disabled, language }: ApprovalCardState) => {
+/** Allow and Deny, for what offers no options of its own. */
+export const AllowDenyButtons = (h: H, { model, disabled, language }: ApprovalCardState) => {
   const tr = t(language);
   return [
     Button(h, {

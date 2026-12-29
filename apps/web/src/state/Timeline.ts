@@ -1,7 +1,17 @@
 import { Schema } from "effect";
 import { type Language } from "@hiramake/i18n";
 import { currentLanguage, t } from "../services/AppLanguage";
-import { Attachment, Delegate, DelegateReport, formatJson, GitAction, OutputCut, type StoredEvent, UsageNote } from "@hiramake/protocol";
+import {
+  Attachment,
+  Delegate,
+  DelegateReport,
+  formatJson,
+  GitAction,
+  OutputCut,
+  type StoredEvent,
+  UnavailableMcpServer,
+  UsageNote,
+} from "@hiramake/protocol";
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
@@ -84,6 +94,14 @@ export const SessionRebuiltItem = Schema.TaggedStruct("SessionRebuilt", {
 });
 export type SessionRebuiltItem = typeof SessionRebuiltItem.Type;
 
+/** The agent has to do without these MCP servers of the user's. */
+export const McpServersUnavailableItem = Schema.TaggedStruct("McpServersUnavailable", {
+  id: Schema.String,
+  servers: Schema.Array(UnavailableMcpServer),
+  at: Schema.String,
+});
+export type McpServersUnavailableItem = typeof McpServersUnavailableItem.Type;
+
 /** The agent goes on with a summary of what was said before. */
 export const ContextCompactedItem = Schema.TaggedStruct("ContextCompacted", {
   id: Schema.String,
@@ -129,6 +147,7 @@ export const TimelineItem = Schema.Union([
   TurnSummaryItem,
   ErrorNoticeItem,
   SessionRebuiltItem,
+  McpServersUnavailableItem,
   ContextCompactedItem,
   DelegateItem,
   DelegateReportItem,
@@ -406,6 +425,9 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
       return true;
     case "SessionRebuilt":
       items.push({ _tag: "SessionRebuilt", id, at });
+      return true;
+    case "McpServersUnavailable":
+      items.push({ _tag: "McpServersUnavailable", id, servers: event.servers, at });
       return true;
     case "ContextCompacted":
       items.push({

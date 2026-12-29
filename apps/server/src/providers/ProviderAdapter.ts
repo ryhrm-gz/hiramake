@@ -7,6 +7,7 @@ import {
   type DelegateReport,
   type EffortLevel,
   EffortLevels,
+  type ElicitationContent,
   formatModelMention,
   formatThreadMention,
   type GitAction,
@@ -68,6 +69,8 @@ export interface ApprovalResponseInput {
   readonly message?: string | undefined;
   readonly optionId?: string | undefined;
   readonly answers?: Readonly<Record<string, string>> | undefined;
+  /** What the user filled in for an MCP server. */
+  readonly content?: ElicitationContent | undefined;
 }
 
 /** Answers a request for approval that waits in the session, and tells so in the log. False if there is none. */

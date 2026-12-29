@@ -150,6 +150,8 @@ export const CliRequest = Schema.Union([
       deny: Schema.String,
     }),
   }),
+  /** An MCP server of the user's wants them to fill in something, or to open a page. They can do so only in hiramake. */
+  Schema.TaggedStruct("Form", { id: Schema.String }),
 ]);
 export type CliRequest = typeof CliRequest.Type;
 

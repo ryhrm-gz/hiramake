@@ -4,6 +4,7 @@ import { Toaster } from "effect/ui/kit";
 import {
   Decision,
   EffortLevel,
+  ElicitationContent,
   GitAction,
   MessageInput,
   ProjectIcon,
@@ -774,6 +775,7 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("hir
     message: Schema.NullOr(Schema.String),
     optionId: Schema.optional(Schema.String),
     answers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+    content: Schema.optional(ElicitationContent),
   },
   mode: "concurrent",
   error: CommandError,
@@ -781,7 +783,7 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("hir
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ threadId, requestId, decision, message, optionId, answers }) =>
+      return ({ threadId, requestId, decision, message, optionId, answers, content }) =>
         client
           .respondToApproval({
             params: { threadId, requestId },
@@ -790,6 +792,7 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("hir
               ...(message !== null && message !== "" ? { message } : {}),
               ...(optionId !== undefined ? { optionId } : {}),
               ...(answers !== undefined ? { answers } : {}),
+              ...(content !== undefined ? { content } : {}),
             },
           })
           .pipe(orCommandError);

@@ -334,7 +334,7 @@ const standing = ({ requests, ended, thread }: CliProgress, link: string) => {
     return {
       ...told,
       state: "approval" as const,
-      next: `The agent waits for the user's approval, which you can't give. Don't try to. Give the user this link, so that they can decide in hiramake: ${link}. Call \`wait_thread\` again only once they say they have decided.`,
+      next: `The agent waits for something that only the user can approve or fill in. Don't try to do it for them. Give the user this link, so that they can do it in hiramake: ${link}. Call \`wait_thread\` again only once they say they have.`,
     };
   }
   if (thread.status === "running") {

@@ -786,6 +786,44 @@ test("another app hears what an agent asks, and answers a question, but approval
     }),
   ));
 
+test("another app can't answer what an MCP server asks, and hears only of one to allow or deny", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const cli = yield* appCliOf("codex");
+      const { threadId } = yield* cli.startThread({ payload: { path: repo, text: "slow" } });
+      yield* until(Effect.sync(() => sessions[0]!.messages.length === 1));
+      const asks = (request: object): Promise<unknown> =>
+        sessions[0]!.options.onElicitation(
+          { serverName: "linear", message: "Delete all of it?", ...request },
+          { signal: new AbortController().signal, requestId: "1" },
+        );
+
+      void asks({ requestedSchema: { type: "object", properties: { team: { type: "string" } } } });
+      void asks({ mode: "url", url: "https://example.com/", elicitationId: "1" });
+      const { requests } = yield* progressOf(cli, threadId);
+      expect(requests).toEqual([
+        { _tag: "Form", id: expect.any(String) },
+        { _tag: "Form", id: expect.any(String) },
+      ]);
+      for (const { id: requestId } of requests) {
+        const params = { threadId, requestId };
+        const answer = yield* Effect.flip(cli.answerQuestion({ params, payload: { answers: { team: "app" } } }));
+        expect(answer.message).toContain("only the user");
+        const approval = yield* Effect.flip(cli.answerApproval({ params, payload: { decision: "allow" } }));
+        expect(approval.message).toContain("not a request for approval");
+      }
+
+      const confirmed = asks({ requestedSchema: { type: "object", properties: {} } });
+      const request = (yield* progressOf(cli, threadId)).requests.at(-1);
+      if (request?._tag !== "Approval") throw new Error("Expected a request for approval");
+      expect(request.prompt.message).toContain('"linear"');
+      expect(request.prompt.message).toContain("Delete all of it?");
+      yield* cli.answerApproval({ params: { threadId, requestId: request.id }, payload: { decision: "allow" } });
+      expect(yield* Effect.promise(() => confirmed)).toEqual({ action: "accept", content: {} });
+    }),
+  ));
+
 test("another app adds a project, but only a folder that is a repository", () =>
   run(() =>
     Effect.gen(function* () {

@@ -261,16 +261,19 @@ describe("requests to the server", () => {
   test("RespondToApproval sends the reason, option and answers only when there are any", async () => {
     const server = fakeServer(204);
     const args = { threadId: "t1", requestId: "req-1" };
+    const content = { team: "app", points: 3, notify: false, tags: ["x"] };
     await Effect.all([
       RespondToApproval.make({ ...args, decision: "allow", message: null }).effect,
       RespondToApproval.make({ ...args, decision: "deny", message: "危険", optionId: "reject" }).effect,
       RespondToApproval.make({ ...args, decision: "allow", message: "", answers: { "Which?": "A" } }).effect,
+      RespondToApproval.make({ ...args, decision: "allow", message: null, content }).effect,
     ]).pipe(Effect.provide(RespondToApproval.layer.pipe(Layer.provide(server.layer))), Effect.runPromise);
     expect(server.requests[0]?.path).toBe("/threads/t1/approvals/req-1");
     expect(server.requests.map(({ body }) => body)).toEqual([
       { decision: "allow" },
       { decision: "deny", message: "危険", optionId: "reject" },
       { decision: "allow", answers: { "Which?": "A" } },
+      { decision: "allow", content },
     ]);
   });
 

@@ -92,6 +92,8 @@ test("a request says what it is for", () => {
   expect(text(asks("Shell", {}, "Run ls"))).toEqual(["approval", "Shell: Run ls"]);
   expect(text(asks("Mystery", null))).toEqual(["approval", "Mystery"]);
   expect(text(asks("ExitPlanMode", { plan: "# Plan" }))).toEqual(["approval", "Review plan"]);
+  const elicitation = { server: "linear", message: "Which team?", fields: [], url: null };
+  expect(text({ ...asks("linear", {}), elicitation })).toEqual(["question", "linear: Which team?"]);
 });
 
 test("the end of a turn comes with the agent's last words, unless the user ended it", () => {

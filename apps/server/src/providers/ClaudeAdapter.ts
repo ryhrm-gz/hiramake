@@ -1,5 +1,7 @@
 import type { UUID } from "node:crypto";
 import {
+  type ElicitationRequest,
+  type ElicitationResult,
   getSessionInfo,
   getSessionMessages,
   query as sdkQuery,
@@ -15,7 +17,19 @@ import {
   type SDKTaskUpdatedMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { type Cause, Context, Deferred, Effect, FiberMap, Layer, Queue, Schema, Stream } from "effect";
+import {
+  Array as Arr,
+  type Cause,
+  Context,
+  Deferred,
+  Effect,
+  FiberMap,
+  Layer,
+  Queue,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect";
 import { serverMessages } from "../host/ServerLanguage";
 import {
   ApprovalNotFound,
@@ -31,6 +45,7 @@ import {
   type ProviderModel,
   type ProviderPermissionMode,
   type ProviderSkill,
+  type UnavailableMcpServer,
 } from "@hiramake/protocol";
 import { MCP_SERVER_NAME, SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
 import { CO_AUTHOR, HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
@@ -54,11 +69,19 @@ import {
 import { claudeContextUsage } from "./claudeContext";
 import { writeClaudeShellScript } from "./claudeShell";
 import { claudeUsageWindows } from "./claudeUsage";
+import { toElicitation } from "./elicitation";
 import { sessionHistory } from "./sessionHistory";
 
 class ClaudeStreamError extends Schema.TaggedError<ClaudeStreamError>()("ClaudeStreamError", {
   message: Schema.String,
 }) {}
+
+/** How a request ended: by the user, or because what asked for it is over. */
+interface ApprovalAnswer extends ApprovalResponseInput {
+  readonly withdrawn?: true;
+}
+
+type ApprovalRequest = Omit<Extract<AppEvent, { readonly _tag: "ApprovalRequested" }>, "_tag" | "threadId" | "requestId">;
 
 interface Subagent {
   /** The call it was started with, which all that it says and does is told under. */
@@ -93,7 +116,9 @@ interface Session {
   closed: boolean;
   /** What the next message tells a new session of the conversation, when the one to resume was gone. */
   history: string | null;
-  readonly approvals: Map<string, Deferred.Deferred<ApprovalResponseInput>>;
+  readonly approvals: Map<string, Deferred.Deferred<ApprovalAnswer>>;
+  /** What the thread was told is wrong with which MCP servers (`mcpProblem`). Null until the log was asked. */
+  toldMcpServers: Map<string, string> | null;
 }
 
 /** What Claude Code tells of a subagent's start and end, and of whether it is in the background. */
@@ -115,6 +140,14 @@ const permissionModes: ReadonlyArray<ProviderPermissionMode> = Object.entries(CL
 /** Claude refuses one it does not have. */
 const toClaudeMode = (mode: PermissionMode) => mode as ClaudePermissionMode;
 const isSameContext = Schema.toEquivalence(Schema.NullOr(ContextUsage));
+
+/** How long the MCP servers have to connect before those that did not are left for the next turn to tell of. */
+const MCP_CONNECT_SECONDS = 30;
+
+/** What is wrong with it, by which the thread is told only once. The words of an error may differ each time. */
+const mcpProblem = ({ needsSignIn }: UnavailableMcpServer): string => (needsSignIn ? "sign-in" : "failed");
+
+const firstLine = (text: string | undefined): string | null => text?.trim().split("\n")[0]?.slice(0, 300) || null;
 
 /** Asks the SDK for a change, and fails with the reason it gives. */
 const request = (call: () => Promise<unknown>): Effect.Effect<unknown, string> =>
@@ -174,10 +207,22 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           return s ? Effect.succeed(s) : Effect.fail(new ThreadNotFound({ threadId }));
         };
 
-        const denyAll = (s: Session, message: string) =>
-          Effect.forEach([...s.approvals.keys()], (id) => settleApproval(store, s, id, { decision: "deny", message }), {
-            discard: true,
-          });
+        const withdraw = (s: Session, requestId: string, message: string) =>
+          settleApproval(store, s, requestId, { decision: "deny", message, withdrawn: true });
+
+        const withdrawAll = (s: Session, message: string) =>
+          Effect.forEach([...s.approvals.keys()], (id) => withdraw(s, id, message), { discard: true });
+
+        /** Shows the user a request, and waits for what they say to it or until it is of no use any more. */
+        const askUser = Effect.fnUntraced(function* (s: Session, signal: AbortSignal, request: ApprovalRequest) {
+          if (signal.aborted) return { decision: "deny", message: "Aborted", withdrawn: true } satisfies ApprovalAnswer;
+          const requestId = crypto.randomUUID();
+          const deferred = yield* Deferred.make<ApprovalAnswer>();
+          s.approvals.set(requestId, deferred);
+          signal.addEventListener("abort", () => runFork(withdraw(s, requestId, "Aborted")), { once: true });
+          yield* emit({ _tag: "ApprovalRequested", threadId: s.threadId, requestId, ...request });
+          return yield* Deferred.await(deferred);
+        });
 
         /** Called by the SDK only when the permission flow falls through to "ask the user". */
         const requestApproval = Effect.fnUntraced(function* (
@@ -188,25 +233,13 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           reason: string | undefined,
           suggestions: ReadonlyArray<PermissionUpdate> | undefined,
         ) {
-          const requestId = crypto.randomUUID();
-          const deferred = yield* Deferred.make<ApprovalResponseInput>();
-          s.approvals.set(requestId, deferred);
-          signal.addEventListener(
-            "abort",
-            () => runFork(settleApproval(store, s, requestId, { decision: "deny", message: "Aborted" })),
-            { once: true },
-          );
           const options = buildClaudeApprovalOptions(suggestions, toolName);
-          yield* emit({
-            _tag: "ApprovalRequested",
-            threadId: s.threadId,
-            requestId,
+          const answer = yield* askUser(s, signal, {
             toolName,
             input,
             reason,
             ...(options !== undefined ? { options } : {}),
           });
-          const answer = yield* Deferred.await(deferred);
           if (answer.decision === "allow") {
             const result: PermissionResult = {
               behavior: "allow",
@@ -225,6 +258,33 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           } satisfies PermissionResult;
         });
 
+        /**
+         * Called by the SDK when an MCP server asks the user something, whatever the permission mode. Without an answer to
+         * it Claude Code would tell the MCP server that the user declined.
+         */
+        const elicit = Effect.fnUntraced(function* (
+          s: Session,
+          request: ElicitationRequest,
+          signal: AbortSignal,
+        ): Effect.fn.Return<ElicitationResult> {
+          const elicitation = toElicitation(request);
+          if (elicitation === null) {
+            const message = serverMessages()("adapter.elicitationUnsupported", { server: request.serverName });
+            yield* emit({ _tag: "ProviderError", threadId: s.threadId, message });
+            return { action: "cancel" };
+          }
+          const { decision, content = {}, withdrawn } = yield* askUser(s, signal, {
+            toolName: elicitation.server,
+            input: {},
+            elicitation,
+          });
+          // Only the user declines.
+          if (decision === "deny") return { action: withdrawn === true ? "cancel" : "decline" };
+          if (elicitation.url !== null) return { action: "accept" };
+          const values = Object.entries(content).map(([name, value]) => [name, Arr.isArray(value) ? [...value] : value]);
+          return { action: "accept", content: Object.fromEntries(values) };
+        });
+
         const finishTurn = Effect.fnUntraced(function* (
           s: Session,
           status: "completed" | "interrupted" | "error",
@@ -235,7 +295,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           s.turnId = null;
           s.unread.clear();
           s.interruptRequested = false;
-          yield* denyAll(s, "Turn ended");
+          yield* withdrawAll(s, "Turn ended");
           yield* emit({ _tag: "TurnCompleted", threadId: s.threadId, turnId, status, ...extra });
         });
 
@@ -357,6 +417,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                   providerSessionId: msg.session_id,
                   permissionMode: msg.permissionMode,
                 });
+                yield* FiberMap.run(fibers, `${threadId}:mcp`)(checkMcpServers(s));
                 // An interrupt leaves what is unread, with which Claude has now gone on.
                 if (s.interruptRequested && s.unread.size > 0) runFork(interruptQuery(s));
               }
@@ -501,6 +562,49 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             ),
           );
 
+        /** What the thread was told of MCP servers in earlier sessions. */
+        const toldMcpServers = (threadId: string) =>
+          Effect.map(
+            store.threadEvents(threadId, 0),
+            (events) =>
+              new Map(
+                events.flatMap(({ event }) =>
+                  event._tag === "McpServersUnavailable"
+                    ? event.servers.map((server) => [server.name, mcpProblem(server)] as const)
+                    : [],
+                ),
+              ),
+          );
+
+        /** Tells the thread of the MCP servers that its agent has to do without, but not again of the same. */
+        const checkMcpServers = (s: Session) =>
+          Effect.gen(function* () {
+            // Claude Code goes on while it connects to them.
+            const statuses = yield* Effect.tryPromise(() => s.query.mcpServerStatus()).pipe(
+              Effect.repeat({
+                until: (servers) => servers.every(({ status }) => status !== "pending"),
+                schedule: Schedule.spaced("1 second"),
+                times: MCP_CONNECT_SECONDS,
+              }),
+            );
+            if (s.closed) return;
+            for (const { name, status } of statuses) {
+              if (status === "connected") s.toldMcpServers?.delete(name);
+            }
+            const unavailable = statuses.flatMap(({ name, status, error }): ReadonlyArray<UnavailableMcpServer> =>
+              status === "failed" || status === "needs-auth"
+                ? [{ name, needsSignIn: status === "needs-auth", error: firstLine(error) }]
+                : [],
+            );
+            if (unavailable.length === 0) return;
+            const told = (s.toldMcpServers ??= yield* toldMcpServers(s.threadId));
+            const servers = unavailable.filter((server) => told.get(server.name) !== mcpProblem(server));
+            if (!Arr.isArrayNonEmpty(servers)) return;
+            yield* emit({ _tag: "McpServersUnavailable", threadId: s.threadId, servers });
+            for (const server of servers) told.set(server.name, mcpProblem(server));
+            // Nothing depends on it, and an older Claude Code can't tell.
+          }).pipe(Effect.ignore);
+
         const close = (s: Session) => {
           s.closed = true;
           Queue.endUnsafe(s.contextReads);
@@ -578,6 +682,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               forwardSubagentText: true,
               canUseTool: (toolName, toolInput, { signal, decisionReason, suggestions }) =>
                 runPromise(requestApproval(s, toolName, toolInput, signal, decisionReason, suggestions)),
+              onElicitation: (request, { signal }) => runPromise(elicit(s, request, signal)),
             },
           });
           const s: Session = {
@@ -597,6 +702,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             closed: false,
             history,
             approvals: new Map(),
+            toldMcpServers: null,
           };
           sessions.set(threadId, s);
           yield* FiberMap.run(fibers, threadId)(consume(s, onUnexpectedExit));
@@ -642,7 +748,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           const s = yield* get(threadId);
           if (!s.turnId) return;
           s.interruptRequested = true;
-          yield* denyAll(s, "Interrupted by user");
+          yield* withdrawAll(s, "Interrupted by user");
           yield* interruptQuery(s);
         });
 
@@ -658,7 +764,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
 
         const stopSession = Effect.fn("ClaudeAdapter.stopSession")(function* (threadId: string) {
           const s = yield* get(threadId);
-          yield* denyAll(s, "Session stopped");
+          yield* withdrawAll(s, "Session stopped");
           yield* finishTurn(s, "interrupted");
           close(s);
           yield* FiberMap.remove(fibers, threadId);
