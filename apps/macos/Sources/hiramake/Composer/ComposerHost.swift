@@ -107,7 +107,7 @@ private struct ShownComposer: View {
     let provider = composer.state.provider
     UsageLine(
       provider: provider, usage: model.usage.usage[provider], display: model.preferences.usageDisplay,
-      hasBars: rect.width >= 480
+      lines: composer.state.usageLines, hasBars: rect.width >= 480
     )
     .id(composer.id)
     .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { model.usageWidth = $0 }

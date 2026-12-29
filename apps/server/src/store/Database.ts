@@ -55,7 +55,8 @@ const initial = Effect.gen(function* () {
     pending_approvals   TEXT NOT NULL, -- JSON
     delegated_by        TEXT,
     delegates           TEXT NOT NULL, -- JSON
-    context             TEXT -- JSON
+    context             TEXT, -- JSON
+    usage_stop          TEXT -- JSON
   ) STRICT`;
 
   // The files themselves are in AttachmentStore's folder. thread_id is null until a message that names the file is

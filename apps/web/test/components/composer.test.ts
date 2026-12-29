@@ -77,6 +77,7 @@ const props = {
   model: "claude-opus-5-5",
   effort: "high",
   context: null,
+  usageLines: [],
   connected: true,
   agentSettings: defaultSettings.agents.claude,
   providerCatalog: claudeCatalog,

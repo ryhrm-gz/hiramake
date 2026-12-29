@@ -114,6 +114,13 @@ const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["
   }
   // The agent it works for hears of it, and the user of that one once nothing is under way for it any more.
   if (thread.delegatedBy !== null) return null;
+  // Also when the server had to end its turn, which the user did not do.
+  const reached = thread.usageStop?.reached;
+  if (reached != null) {
+    const tr = serverMessages();
+    const window = tr(reached.window === "fiveHour" ? "usage.fiveHour" : "usage.weekly");
+    return notice("completed", tr("notification.usageStopped", { window, percent: reached.remaining }));
+  }
   switch (event.status) {
     case "completed":
       if (thread.delegates.length > 0) return null;

@@ -66,6 +66,8 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   public let modelFixed: Bool
   /// Nil for a new thread, and until the agent has told.
   public let context: ContextUsage?
+  /// Where the thread is to stop before the user's plan is used up.
+  public let usageLines: [UsageStopLine]
   public let connected: Bool
   /// The message is on its way, and can't be changed.
   public let sending: Bool

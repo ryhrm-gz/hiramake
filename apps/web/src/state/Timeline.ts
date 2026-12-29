@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { type Language } from "@hiramake/i18n";
 import { currentLanguage, t } from "../services/AppLanguage";
-import { Attachment, Delegate, DelegateReport, formatJson, GitAction, OutputCut, type StoredEvent } from "@hiramake/protocol";
+import { Attachment, Delegate, DelegateReport, formatJson, GitAction, OutputCut, type StoredEvent, UsageNote } from "@hiramake/protocol";
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
@@ -110,6 +110,15 @@ export const DelegateReportItem = Schema.TaggedStruct("DelegateReport", {
 });
 export type DelegateReportItem = typeof DelegateReportItem.Type;
 
+/** The server told the agent to stop on account of the user's plan, or to go on after that. */
+export const UsageNoteItem = Schema.TaggedStruct("UsageNote", {
+  id: Schema.String,
+  turnId: Schema.String,
+  note: UsageNote,
+  at: Schema.String,
+});
+export type UsageNoteItem = typeof UsageNoteItem.Type;
+
 export const TimelineItem = Schema.Union([
   UserMessageItem,
   ThinkingItem,
@@ -121,6 +130,7 @@ export const TimelineItem = Schema.Union([
   ContextCompactedItem,
   DelegateItem,
   DelegateReportItem,
+  UsageNoteItem,
 ]);
 export type TimelineItem = typeof TimelineItem.Type;
 
@@ -266,6 +276,10 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
     case "TurnSteered":
       if (event.report !== undefined) {
         items.push({ _tag: "DelegateReport", id, turnId: event.turnId, report: event.report, at });
+        return true;
+      }
+      if (event.usage !== undefined) {
+        items.push({ _tag: "UsageNote", id, turnId: event.turnId, note: event.usage, at });
         return true;
       }
       items.push({

@@ -213,6 +213,7 @@ export const NewThreadPanelNoDeps = Html.component({
               mentionable: mentionableModels(h.props.agentsSettings, h.props.providerCatalog),
               threads: threadsNamedIn(model.draft.text, h.props.threads ?? []),
               context: null,
+              usageLines: [],
               connected,
               sending: model.starting,
               turnStartedAt: null,

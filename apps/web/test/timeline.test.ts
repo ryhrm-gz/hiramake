@@ -178,6 +178,21 @@ test("a compacted conversation is told in the timeline, and what the context has
   expect(items[1]).toMatchObject({ beforeTokens: 167_000, afterTokens: 24_000 });
 });
 
+test("what the server says of the user's plan is a line of its own, not a message of the user's", () => {
+  const usage = { _tag: "Reached", window: "fiveHour", remaining: 10, resetsAt: null } as const;
+  const items = applyToTimeline(
+    [],
+    log(
+      { _tag: "TurnStarted", ...turn, text: "go" },
+      { _tag: "TurnSteered", ...turn, text: "", usage },
+      { _tag: "TurnCompleted", ...turn, status: "completed" },
+      { _tag: "TurnStarted", ...turn, turnId: "turn-2", text: "", usage: { _tag: "Continued" } },
+    ),
+  );
+  expect(items.map(({ _tag }) => _tag)).toEqual(["UserMessage", "UsageNote", "TurnSummary", "UsageNote"]);
+  expect(items[1]).toMatchObject({ note: usage });
+});
+
 test("tokens are told in thousands and millions", () => {
   expect([0, 950, 1000, 23_600, 999_600, 1_048_576, 1_260_000].map(formatTokens)).toEqual([
     "0",

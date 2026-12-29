@@ -105,6 +105,21 @@ test("the end of a turn comes with the agent's last words, unless the user ended
   expect(notices(says("Done"), ends("completed"), prompt, ends("completed")).at(-1)).toMatchObject({ text: "" });
 });
 
+test("a thread that stopped before the plan was used up says so, also if its turn had to be ended", () => {
+  const reached = { window: "weekly", remaining: 20, resetsAt: null } as const;
+  const stop: AppEvent = {
+    _tag: "UsageStopChanged",
+    threadId: "t",
+    stop: { lines: [{ window: "weekly", remaining: 20 }], resume: false, reached: null },
+  };
+  const told: AppEvent = { _tag: "TurnSteered", ...turn, text: "", usage: { _tag: "Reached", ...reached } };
+  for (const status of ["completed", "interrupted"] as const) {
+    expect(heard(project, started("t"), prompt, stop, told, says("Half done"), ends(status))).toEqual([
+      { _tag: "ThreadNotice", ...inProject, kind: "completed", text: "Paused at 20% left on weekly limit" },
+    ]);
+  }
+});
+
 test("a long text is cut without half a character at its end", () => {
   const [notice] = heard(project, started("t"), prompt, says(`a${"😀".repeat(300)}`), ends("completed"));
   const text = notice?._tag === "ThreadNotice" ? notice.text : "";

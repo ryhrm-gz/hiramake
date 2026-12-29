@@ -112,6 +112,9 @@ test("a command that can't be meant asks the server for nothing", async () => {
     hrmk(["thread", "read", "t1", "--last", "0"]),
     hrmk(["thread", "start", "--prompt", "a", "--provider", "codex"]),
     hrmk(["worktree", "remove", "x"]),
+    hrmk(["usage", "stop-at"]),
+    hrmk(["usage", "stop-at", "0"]),
+    hrmk(["usage", "stop-at", "--weekly", "100"]),
   ]);
   expect(results.map(({ code }) => code)).toEqual(results.map(() => 1));
   expect(results.every(({ err }) => err !== "")).toBe(true);
@@ -207,4 +210,51 @@ test("the work of a thread is stopped, and it says if there was none", async () 
   answer = { body: { stopped: false } };
   expect((await hrmk(["thread", "stop", "t2"])).out).toBe("It was not at work, so there was nothing to stop.");
   expect((await hrmk(["thread", "stop", "t2", "--json"])).out).toBe('{\n  "stopped": false\n}');
+});
+
+test("what is left of the plan is shown, and where the thread stops is set for one limit or both", async () => {
+  const stop = { lines: [{ window: "fiveHour", remaining: 10 }], resume: true, reached: null };
+  answer = {
+    body: {
+      agents: [
+        {
+          provider: "claude",
+          windows: [
+            { kind: "fiveHour", models: null, usedPercent: 60, resetsAt: "2026-12-24T10:50:00.000Z" },
+            { kind: "weekly", models: "Opus", usedPercent: 5, resetsAt: null },
+          ],
+          error: null,
+        },
+      ],
+      stop,
+    },
+  };
+  const { out } = await hrmk(["usage"]);
+  expect(out).toBe(
+    [
+      "agent: claude",
+      "5-hour: 40% left, starts over at 2026-12-24T10:50:00.000Z",
+      "weekly (Opus): 95% left",
+      "",
+      "this thread stops at: 10% left of 5-hour",
+      "It goes on by itself once that limit starts over.",
+    ].join("\n"),
+  );
+  await hrmk(["usage", "--provider", "antigravity"]);
+  await hrmk(["usage", "stop-at", "10", "--resume"]);
+  await hrmk(["usage", "stop-at", "--weekly", "20"]);
+  await hrmk(["usage", "stop-at", "10", "--weekly", "20"]);
+  await hrmk(["usage", "clear"]);
+  const [five, week] = [
+    { window: "fiveHour", remaining: 10 },
+    { window: "weekly", remaining: 20 },
+  ];
+  expect(asked.map(({ what, body }) => [what, body])).toEqual([
+    ["GET /cli/usage", null],
+    ["GET /cli/usage?provider=antigravity", null],
+    ["PUT /cli/usage/stop", { lines: [five], resume: true }],
+    ["PUT /cli/usage/stop", { lines: [week], resume: false }],
+    ["PUT /cli/usage/stop", { lines: [five, week], resume: false }],
+    ["DELETE /cli/usage/stop", null],
+  ]);
 });

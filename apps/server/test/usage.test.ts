@@ -203,6 +203,11 @@ test("an agent is asked again only when its usage may have changed", async () =>
       error = null;
       expect(yield* readsAfter("1 minute")).toBe(5);
       expect((yield* usage.read("claude")).error).toBeNull();
+      // What waits for it to change gets it anew without a turn that ended, but once a minute at most.
+      expect(yield* readsAfter("1 minute")).toBe(5);
+      yield* usage.read("claude", { watched: true });
+      yield* usage.read("claude", { watched: true });
+      expect(reads).toBe(6);
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise);
 });

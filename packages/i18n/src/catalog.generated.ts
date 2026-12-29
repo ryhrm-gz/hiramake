@@ -617,6 +617,30 @@ export interface WebParams {
   readonly "tool.todoPending": never;
   readonly "tool.todoProgress": { readonly done: string | number; readonly total: string | number };
   readonly "tool.todoSkipped": never;
+  readonly "usageStop.cancelResume": never;
+  readonly "usageStop.clear": never;
+  readonly "usageStop.continueNow": never;
+  readonly "usageStop.continuedLine": never;
+  readonly "usageStop.days": { readonly days: string | number };
+  readonly "usageStop.daysHours": { readonly days: string | number; readonly hours: string | number };
+  readonly "usageStop.fiveHour": never;
+  readonly "usageStop.hours": { readonly hours: string | number };
+  readonly "usageStop.hoursMinutes": { readonly hours: string | number; readonly minutes: string | number };
+  readonly "usageStop.label": never;
+  readonly "usageStop.left": { readonly percent: string | number };
+  readonly "usageStop.minutes": { readonly minutes: string | number };
+  readonly "usageStop.reachedLine": { readonly percent: string | number; readonly window: string | number };
+  readonly "usageStop.resetLine": { readonly window: string | number };
+  readonly "usageStop.resetsIn": { readonly duration: string | number };
+  readonly "usageStop.resume": never;
+  readonly "usageStop.resumesIn": { readonly duration: string | number };
+  readonly "usageStop.resumesLater": never;
+  readonly "usageStop.stopNow": never;
+  readonly "usageStop.stopped": { readonly percent: string | number; readonly window: string | number };
+  readonly "usageStop.watching": { readonly percent: string | number; readonly window: string | number };
+  readonly "usageStop.weekly": never;
+  readonly "usageStop.wrappingUp": never;
+  readonly "usageStop.wrappingUpDetail": { readonly minutes: string | number };
 }
 
 export type WebListKey = never;
@@ -1141,7 +1165,31 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "tool.todoInProgress": "In progress",
     "tool.todoPending": "Pending",
     "tool.todoProgress": "{done}/{total} done",
-    "tool.todoSkipped": "Skipped"
+    "tool.todoSkipped": "Skipped",
+    "usageStop.cancelResume": "Cancel Resume",
+    "usageStop.clear": "Clear",
+    "usageStop.continueNow": "Continue Now",
+    "usageStop.continuedLine": "Resumed manually",
+    "usageStop.days": "{days}d",
+    "usageStop.daysHours": "{days}d {hours}h",
+    "usageStop.fiveHour": "5-hour",
+    "usageStop.hours": "{hours}h",
+    "usageStop.hoursMinutes": "{hours}h {minutes}m",
+    "usageStop.label": "Usage limit pause",
+    "usageStop.left": "{percent}% to go",
+    "usageStop.minutes": "{minutes}m",
+    "usageStop.reachedLine": "Reached {percent}% left on {window} limit — asked agent to wrap up",
+    "usageStop.resetLine": "Resumed automatically after {window} limit reset",
+    "usageStop.resetsIn": "Resets in {duration}",
+    "usageStop.resume": "Resume on Reset",
+    "usageStop.resumesIn": "Resumes in {duration}",
+    "usageStop.resumesLater": "Resumes on reset",
+    "usageStop.stopNow": "Stop Now",
+    "usageStop.stopped": "Paused at {percent}% left ({window})",
+    "usageStop.watching": "Pause at {percent}% left ({window})",
+    "usageStop.weekly": "weekly",
+    "usageStop.wrappingUp": "Wrapping up…",
+    "usageStop.wrappingUpDetail": "Force-stops after {minutes}m"
   },
   "ja": {
     "activity.artifactDone": "ビューを作成",
@@ -1633,7 +1681,31 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "tool.todoInProgress": "進行中",
     "tool.todoPending": "未着手",
     "tool.todoProgress": "{done}/{total} 完了",
-    "tool.todoSkipped": "スキップ"
+    "tool.todoSkipped": "スキップ",
+    "usageStop.cancelResume": "自動再開を解除",
+    "usageStop.clear": "解除",
+    "usageStop.continueNow": "今すぐ続ける",
+    "usageStop.continuedLine": "中断を解除して再開しました",
+    "usageStop.days": "{days}日",
+    "usageStop.daysHours": "{days}日{hours}時間",
+    "usageStop.fiveHour": "5時間枠",
+    "usageStop.hours": "{hours}時間",
+    "usageStop.hoursMinutes": "{hours}時間{minutes}分",
+    "usageStop.label": "使用量による中断",
+    "usageStop.left": "中断まであと {percent}%",
+    "usageStop.minutes": "{minutes}分",
+    "usageStop.reachedLine": "{window}が残り {percent}% に達したため、区切りをつけるよう伝えました",
+    "usageStop.resetLine": "{window}がリセットされたため、自動で再開しました",
+    "usageStop.resetsIn": "{duration}後にリセット",
+    "usageStop.resume": "リセット後に再開",
+    "usageStop.resumesIn": "{duration}後に自動再開",
+    "usageStop.resumesLater": "リセット後に自動再開",
+    "usageStop.stopNow": "今すぐ停止",
+    "usageStop.stopped": "{window} 残り {percent}% で中断中",
+    "usageStop.watching": "{window} 残り {percent}% で中断",
+    "usageStop.weekly": "週間枠",
+    "usageStop.wrappingUp": "区切りをつけています…",
+    "usageStop.wrappingUpDetail": "{minutes}分で強制停止"
   }
 };
 
@@ -1726,6 +1798,7 @@ export interface ServerParams {
   readonly "github.unreachable": never;
   readonly "notification.checksPassed": { readonly count: number };
   readonly "notification.reviewPlan": never;
+  readonly "notification.usageStopped": { readonly percent: string | number; readonly window: string | number };
   readonly "project.addExisting": never;
   readonly "project.confirmInitGitDetail": { readonly outerNote: string | number };
   readonly "project.confirmInitGitOuterNote": { readonly outerRepository: string | number };
@@ -1763,6 +1836,8 @@ export interface ServerParams {
   readonly "usage.agyReadFailed": { readonly detail: string | number };
   readonly "usage.claudeFormatChanged": never;
   readonly "usage.exitCode": { readonly code: string | number };
+  readonly "usage.fiveHour": never;
+  readonly "usage.weekly": never;
   readonly "worktree.alreadyRemoving": never;
   readonly "worktree.commandFailed": { readonly code: string | number };
   readonly "worktree.commandOmitted": { readonly buffer: string | number; readonly omitted: string | number };
@@ -1868,6 +1943,7 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
       "other": "{count} checks passed"
     },
     "notification.reviewPlan": "Review plan",
+    "notification.usageStopped": "Paused at {percent}% left on {window} limit",
     "project.addExisting": "Add Existing Folder…",
     "project.confirmInitGitDetail": "A Git repository is required to add a project. One empty commit will be created; existing files in the folder will remain untouched and uncommitted.{outerNote}",
     "project.confirmInitGitOuterNote": "\nThis folder is inside another Git repository ({outerRepository}). Continuing will create an independent repository inside it.",
@@ -1914,6 +1990,8 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "usage.agyReadFailed": "Could not fetch Antigravity usage: {detail}",
     "usage.claudeFormatChanged": "Cannot read Claude usage because the data format changed",
     "usage.exitCode": "exit code {code}",
+    "usage.fiveHour": "5-hour",
+    "usage.weekly": "weekly",
     "worktree.alreadyRemoving": "Removal is already in progress",
     "worktree.commandFailed": "Command failed with exit code {code}",
     "worktree.commandOmitted": "… (first {omitted} characters omitted)\n{buffer}",
@@ -2014,6 +2092,7 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
       "other": "{count} 件のチェックが成功しました"
     },
     "notification.reviewPlan": "プランの確認",
+    "notification.usageStopped": "{window}が残り {percent}% に達したため中断しました",
     "project.addExisting": "既存のフォルダを追加…",
     "project.confirmInitGitDetail": "プロジェクトとして追加するには Git リポジトリが必要です。空のコミットを 1 つ作成しますが、フォルダ内のファイルは変更されず、未コミットのまま残ります。{outerNote}",
     "project.confirmInitGitOuterNote": "\nこのフォルダは別の Git リポジトリ（{outerRepository}）の中にあります。このまま進めると、その中に独立したリポジトリが作成されます。",
@@ -2057,6 +2136,8 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "usage.agyReadFailed": "Antigravity の使用量を取得できませんでした: {detail}",
     "usage.claudeFormatChanged": "Claude の使用量データの形式が変わったため、読み取れません",
     "usage.exitCode": "終了コード {code}",
+    "usage.fiveHour": "5時間枠",
+    "usage.weekly": "週間枠",
     "worktree.alreadyRemoving": "すでに削除処理中です",
     "worktree.commandFailed": "コマンドが終了コード {code} で失敗しました",
     "worktree.commandOmitted": "… (先頭 {omitted} 文字を省略)\n{buffer}",

@@ -3,7 +3,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
-import { parseForwardedReply, parseQuotes, parseSkill, ProviderKind } from "@hiramake/protocol";
+import { parseForwardedReply, parseQuotes, parseSkill, ProviderKind, type UsageNote } from "@hiramake/protocol";
 import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
 import { AppLocale, t } from "../../services/AppLanguage";
@@ -17,6 +17,7 @@ import {
   toolCallStatusLabel,
   TurnSummaryItem,
   turnStatusLabel,
+  type UsageNoteItem,
   type UserMessageItem,
 } from "../../state/Timeline";
 import { providerLabel } from "../../state/WorkspaceState";
@@ -40,6 +41,7 @@ import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } fr
 import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
 import { formatTokens } from "./lib/tokens";
+import { usageWindowName } from "./lib/usageStop";
 import { clockTime } from "../kit/lib/clockTime";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
@@ -68,6 +70,8 @@ import photoSvg from "../icon/svg/photo.svg" with { type: "text" };
 import listCheckSvg from "../icon/svg/list-check.svg" with { type: "text" };
 import terminalSvg from "../icon/svg/terminal.svg" with { type: "text" };
 import toolSvg from "../icon/svg/tool.svg" with { type: "text" };
+import clockPauseSvg from "../icon/svg/clock-pause.svg" with { type: "text" };
+import playSvg from "../icon/svg/play.svg" with { type: "text" };
 
 const ChevronIcon = defineIcon(chevronRightSvg, { size: 12 });
 const ThoughtIcon = defineIcon(bulbSvg, { size: 14 });
@@ -82,6 +86,8 @@ const QuestionIcon = defineIcon(questionSvg, { size: 14 });
 const ArtifactIcon = defineIcon(photoSvg, { size: 14 });
 const ToolIcon = defineIcon(toolSvg, { size: 14 });
 const BackIcon = defineIcon(arrowBackSvg, { size: 14 });
+const StoppedIcon = defineIcon(clockPauseSvg, { size: 14 });
+const ContinuedIcon = defineIcon(playSvg, { size: 14 });
 
 /** The chevron that closes a tool call's `<summary>`: shown on hover, and turned down while its `group/fold` is open. */
 const foldChevronClass = `${foldChevronMotionClass} group-hover/fold:opacity-100 group-open/fold:opacity-100 group-open/fold:rotate-90`;
@@ -221,6 +227,8 @@ const TimelineEntry = (
         onPress: TimelineItemMessage.ClickedDelegate({ threadId: item.report.threadId }),
         language,
       });
+    case "UsageNote":
+      return UsageNoteDivider(h, item, language);
   }
 };
 
@@ -573,5 +581,28 @@ const CompactedDivider = <M>(h: Html.H<M>, { beforeTokens, afterTokens }: Contex
       h.span.class("tabular-nums").children(`${formatTokens(beforeTokens)} → ${formatTokens(afterTokens)}`),
     h.div.attr("aria-hidden", "true").class(dividerLineClass),
   );
+
+/** `div`: a line across the column, where the agent was told to stop on account of the user's plan, or to go on. */
+const UsageNoteDivider = <M>(h: Html.H<M>, { note }: UsageNoteItem, language?: Language) =>
+  h.div
+    .attr("data-testid", "usage-note")
+    .class("flex items-center gap-2.5 px-2 py-1 text-xs", note._tag === "Reached" ? "text-or-tx" : "text-tx-2")
+    .children(
+      (note._tag === "Reached" ? StoppedIcon : ContinuedIcon)(h).class("shrink-0"),
+      h.span(usageNoteText(note, language)),
+      h.div.attr("aria-hidden", "true").class(dividerLineClass),
+    );
+
+const usageNoteText = (note: UsageNote, language?: Language): string => {
+  const tr = t(language);
+  switch (note._tag) {
+    case "Reached":
+      return tr("usageStop.reachedLine", { window: usageWindowName(note.window, language), percent: note.remaining });
+    case "Reset":
+      return tr("usageStop.resetLine", { window: usageWindowName(note.window, language) });
+    case "Continued":
+      return tr("usageStop.continuedLine");
+  }
+};
 
 const dividerLineClass = "flex-1 h-px bg-ui-2";

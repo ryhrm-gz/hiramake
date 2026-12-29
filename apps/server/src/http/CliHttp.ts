@@ -45,6 +45,9 @@ const CliHandlers = HttpApiBuilder.group(
       stopThread: ({ params }) => CurrentCaller.use((caller) => cli.stopThread(caller, params.threadId)),
       sendMessage: ({ params, payload }) =>
         CurrentCaller.use((caller) => cli.sendMessage(caller, params.threadId, payload.text)),
+      usage: ({ query }) => CurrentCaller.use((caller) => cli.usage(caller, query.provider)),
+      setUsageStop: ({ payload }) => CurrentCaller.use((caller) => cli.setUsageStop(caller, payload)),
+      clearUsageStop: () => CurrentCaller.use(cli.clearUsageStop),
       readThread: ({ params, query }) => cli.readThread(params.threadId, query.last),
     });
   }),

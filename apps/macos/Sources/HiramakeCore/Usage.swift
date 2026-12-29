@@ -75,6 +75,19 @@ public struct UsageWindow: Decodable, Equatable, Sendable {
   }
 }
 
+/// Where a thread is to stop before a window is used up, as the page tells it with the composer
+/// (`packages/protocol/src/index.ts`).
+public struct UsageStopLine: Decodable, Equatable, Sendable {
+  public let window: UsageWindow.Kind
+  /// The percentage that is left there.
+  public let remaining: Int
+
+  init(window: UsageWindow.Kind, remaining: Int) {
+    self.window = window
+    self.remaining = remaining
+  }
+}
+
 public struct ProviderUsage: Decodable, Equatable, Sendable {
   public let windows: [UsageWindow]
   /// Why it could not be read just now. `windows` are then those that were read last.

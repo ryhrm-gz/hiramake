@@ -726,6 +726,46 @@ export class InterruptThread extends Command.Service<InterruptThread>()("hiramak
   );
 }
 
+/** Has the thread no longer stop before the user's plan is used up. */
+export class ClearUsageStop extends Command.Service<ClearUsageStop>()("hiramake/web/ClearUsageStop", {
+  args: { threadId: Schema.String },
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ threadId }) => client.clearUsageStop({ params: { threadId } }).pipe(orCommandError);
+    }),
+  );
+}
+
+/** Whether a thread that was stopped goes on by itself once the window that stopped it starts over. */
+export class SetUsageResume extends Command.Service<SetUsageResume>()("hiramake/web/SetUsageResume", {
+  args: { threadId: Schema.String, resume: Schema.Boolean },
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ threadId, resume }) =>
+        client.setUsageResume({ params: { threadId }, payload: { resume } }).pipe(orCommandError);
+    }),
+  );
+}
+
+/** Has a thread that was stopped go on now, and no longer stop. */
+export class ContinueStoppedThread extends Command.Service<ContinueStoppedThread>()(
+  "hiramake/web/ContinueStoppedThread",
+  { args: { threadId: Schema.String }, error: CommandError },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ threadId }) => client.continueStoppedThread({ params: { threadId } }).pipe(orCommandError);
+    }),
+  );
+}
+
 export class RespondToApproval extends Command.Service<RespondToApproval>()("hiramake/web/RespondToApproval", {
   args: {
     threadId: Schema.String,

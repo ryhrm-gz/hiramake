@@ -465,5 +465,29 @@
   "tool.questionsCount": {
     "one": "{count} question",
     "other": "{count} questions"
-  }
+  },
+  "usageStop.label": "Usage limit pause",
+  "usageStop.fiveHour": "5-hour",
+  "usageStop.weekly": "weekly",
+  "usageStop.watching": "Pause at {percent}% left ({window})",
+  "usageStop.left": "{percent}% to go",
+  "usageStop.clear": "Clear",
+  "usageStop.wrappingUp": "Wrapping up…",
+  "usageStop.wrappingUpDetail": "Force-stops after {minutes}m",
+  "usageStop.stopNow": "Stop Now",
+  "usageStop.stopped": "Paused at {percent}% left ({window})",
+  "usageStop.resetsIn": "Resets in {duration}",
+  "usageStop.resumesIn": "Resumes in {duration}",
+  "usageStop.resumesLater": "Resumes on reset",
+  "usageStop.resume": "Resume on Reset",
+  "usageStop.cancelResume": "Cancel Resume",
+  "usageStop.continueNow": "Continue Now",
+  "usageStop.reachedLine": "Reached {percent}% left on {window} limit — asked agent to wrap up",
+  "usageStop.resetLine": "Resumed automatically after {window} limit reset",
+  "usageStop.continuedLine": "Resumed manually",
+  "usageStop.daysHours": "{days}d {hours}h",
+  "usageStop.days": "{days}d",
+  "usageStop.hoursMinutes": "{hours}h {minutes}m",
+  "usageStop.hours": "{hours}h",
+  "usageStop.minutes": "{minutes}m"
 }

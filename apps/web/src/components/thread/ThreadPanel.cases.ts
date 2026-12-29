@@ -1,4 +1,4 @@
-import { defaultSettings, formatForwardedReply, formatQuote } from "@hiramake/protocol";
+import { defaultSettings, formatForwardedReply, formatQuote, type UsageStop } from "@hiramake/protocol";
 import { Layer } from "effect";
 import { Case } from "effect/ui/testing";
 import { sampleImage, sampleLog } from "../../fixtures/attachments";
@@ -24,6 +24,7 @@ import {
   toolCall,
   turnSummary,
   typicalTurn,
+  usageNote,
   userMessage,
 } from "../../fixtures/workspace";
 import type { TimelineItem } from "../../state/Timeline";
@@ -45,6 +46,14 @@ const runningProps = {
   thread: makeThread({ status: "running", activeTurnId: "turn-1" }),
   connected: true,
   ...claudeProps,
+};
+
+const usageStop: UsageStop = { lines: [{ window: "fiveHour", remaining: 10 }], resume: false, reached: null };
+const usageReached = { _tag: "Reached", window: "fiveHour", remaining: 10, resetsAt: null } as const;
+const usageStopped: UsageStop = {
+  ...usageStop,
+  // Always 2 hours and 14 minutes from now.
+  reached: { ...usageReached, resetsAt: new Date(Date.now() + 134 * 60_000).toISOString(), at: at(5) },
 };
 
 const longMarkdown = [
@@ -476,6 +485,31 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       userMessage("続きをお願い"),
       contextCompacted(),
       assistantMessage("続けます。"),
+    ]),
+  },
+  usageStopWatching: {
+    props: { ...runningProps, thread: { ...runningProps.thread, usageStop } },
+    layer: withItems(typicalTurn()),
+  },
+  usageStopWrappingUp: {
+    props: { ...runningProps, thread: { ...runningProps.thread, usageStop: usageStopped } },
+    layer: withItems([...typicalTurn(), usageNote(usageReached)]),
+  },
+  usageStopped: {
+    props: { thread: makeThread({ usageStop: usageStopped }), connected: true, ...claudeProps },
+    layer: withItems([
+      ...typicalTurn(),
+      usageNote(usageReached),
+      assistantMessage("一覧の描画までできています。続きは `Sidebar.ts` の並べ替えからです。"),
+    ]),
+  },
+  usageStopResumes: {
+    props: { thread: makeThread({ usageStop: { ...usageStopped, resume: true } }), connected: true, ...claudeProps },
+    layer: withItems([
+      ...typicalTurn(),
+      usageNote(usageReached),
+      usageNote({ _tag: "Reset", window: "fiveHour" }),
+      usageNote({ _tag: "Continued" }),
     ]),
   },
   sendFailed: {

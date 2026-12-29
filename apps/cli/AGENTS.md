@@ -20,4 +20,5 @@ The command that agents (in a thread) and the user (in a terminal of the app) st
 - `thread stop` is for an agent's own delegates only. Whoever stops a delegate, no report comes, so the agent hears of it with its next message (`stoppedDelegates`).
 - An agent never gets around its permission mode through another thread (`permissionModes.ts`).
 - Help, errors, guides and output are all in English.
+- `usage stop-at` is for the caller's own thread, as is `usage clear`. The agent only sets the lines (`usageStop` of the thread); the server watches for them, tells the agent to finish up and ends its turn if that takes too long (`UsageStops`). Once a line is reached, only the user can have the thread go on.
 - With a new command, or another way for one to work, change the guide that tells of it.

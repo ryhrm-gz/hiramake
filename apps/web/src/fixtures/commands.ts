@@ -20,7 +20,10 @@ import {
   CreateWorktree,
   DeleteThread,
   DiscardWorktree,
+  ClearUsageStop,
+  ContinueStoppedThread,
   InterruptThread,
+  SetUsageResume,
   RewindThread,
   MarkThreadRead,
   OpenInEditor,
@@ -50,7 +53,7 @@ import { ShownWorktree } from "../services/ShownWorktree";
 import { PullRequestsToOpen } from "../services/PullRequestsToOpen";
 import { ThreadsToOpen } from "../services/ThreadsToOpen";
 import { WindowInFront } from "../services/WindowInFront";
-import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
+import { LiveUsage, ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
 import { AddPassageComment } from "../services/PassageComments";
 import { ForwardTargets } from "../services/ThreadQueries";
 import { artifactsLayer } from "./artifacts";
@@ -71,6 +74,17 @@ const rewindLayer = Layer.mergeAll(
   AddPassageComment.layer,
 );
 
+/** A third is left of the 5 hours, and more than half of the week. */
+const usageLayer = LiveUsage.toLayer(() =>
+  Effect.succeed({
+    windows: [
+      { kind: "fiveHour", models: null, usedPercent: 66, resetsAt: null },
+      { kind: "weekly", models: null, usedPercent: 41, resetsAt: null },
+    ],
+    error: null,
+  }),
+);
+
 const forwardTargetsLayer = ForwardTargets.toLayer(() => Effect.succeed(forwardTargets));
 
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
@@ -80,6 +94,10 @@ export const threadCommandsLayer = Layer.mergeAll(
   SendQueuedMessage.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   RemoveQueuedMessage.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   InterruptThread.toLayer(() => Effect.void.pipe(Effect.delay("700 millis"))),
+  ClearUsageStop.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
+  SetUsageResume.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
+  ContinueStoppedThread.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
+  usageLayer,
   RespondToApproval.toLayer(() => Effect.void.pipe(Effect.delay("700 millis"))),
   rewindLayer,
   SetModel.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
@@ -98,6 +116,10 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   SendQueuedMessage.toLayer(() => Effect.never),
   RemoveQueuedMessage.toLayer(() => Effect.never),
   InterruptThread.toLayer(() => Effect.never),
+  ClearUsageStop.toLayer(() => Effect.never),
+  SetUsageResume.toLayer(() => Effect.never),
+  ContinueStoppedThread.toLayer(() => Effect.never),
+  usageLayer,
   RespondToApproval.toLayer(() => Effect.never),
   rewindLayer,
   SetModel.toLayer(() => Effect.never),
@@ -117,6 +139,10 @@ export const threadCommandsFailingLayer = (message: string) =>
     SendQueuedMessage.toLayer(() => Effect.fail(new CommandError({ message }))),
     RemoveQueuedMessage.toLayer(() => Effect.fail(new CommandError({ message }))),
     InterruptThread.toLayer(() => Effect.fail(new CommandError({ message }))),
+    ClearUsageStop.toLayer(() => Effect.fail(new CommandError({ message }))),
+    SetUsageResume.toLayer(() => Effect.fail(new CommandError({ message }))),
+    ContinueStoppedThread.toLayer(() => Effect.fail(new CommandError({ message }))),
+    usageLayer,
     RespondToApproval.toLayer(() => Effect.fail(new CommandError({ message }))),
     ConfirmRewindThread.toLayer(() => Effect.succeed(true)),
     RewindThread.toLayer(() => Effect.fail(new CommandError({ message }))),

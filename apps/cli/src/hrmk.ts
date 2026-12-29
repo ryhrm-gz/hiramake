@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { Console, Effect, FileSystem, Option, Stdio, Stream } from "effect";
+import { Array, Console, Effect, FileSystem, Option, Stdio, Stream } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { EffortLevels, formatModelMention, parseModelMentions, ProviderKinds } from "@hiramake/protocol";
 import { guides, overview, topics } from "./guides";
@@ -11,6 +11,7 @@ import {
   showStatus,
   showStopped,
   showThreads,
+  showUsage,
   showWorktrees,
 } from "./output";
 import { ask, HrmkError, Server } from "./Server";
@@ -107,7 +108,7 @@ const instructions = Command.make(
   "instructions",
   { topic: Argument.Literals("topic", topics).pipe(Argument.optional) },
   ({ topic }) => Console.log((Option.isSome(topic) ? guides[topic.value] : overview).trimEnd()),
-).pipe(Command.withDescription("Show usage guides for agents (worktree, thread)"));
+).pipe(Command.withDescription("Show usage guides for agents (worktree, thread, usage)"));
 
 const status = Command.make("status", { json }, ({ json }) =>
   Effect.flatMap(
@@ -296,6 +297,64 @@ const threadRead = Command.make(
     ),
 ).pipe(Command.withDescription("Show recent messages in a thread"));
 
+const usage = Command.make(
+  "usage",
+  {
+    provider: Flag.Literals("provider", ProviderKinds).pipe(
+      Flag.withDescription("Agent provider (defaults to the current thread's, or to all in a terminal)"),
+      Flag.optional,
+    ),
+    json,
+  },
+  ({ provider, json }) =>
+    Effect.flatMap(
+      ask((server) => server.usage({ query: { provider: Option.getOrUndefined(provider) } })),
+      (usage) => print(usage, json, showUsage),
+    ),
+).pipe(Command.withDescription("Show what is left of the user's plan, and where this thread is to stop"));
+
+const percentLeft = (percent: number) => percent >= 1 && percent <= 99;
+const notPercentLeft = (percent: number) => `Must be from 1 to 99 (got ${percent})`;
+
+const usageStopAt = Command.make(
+  "stop-at",
+  {
+    fiveHour: Argument.Int("percent").pipe(
+      Argument.withDescription("Percentage of the 5-hour limit that is to be left"),
+      Argument.filter(percentLeft, notPercentLeft),
+      Argument.optional,
+    ),
+    weekly: Flag.Int("weekly").pipe(
+      Flag.withDescription("Percentage of the weekly limit that is to be left"),
+      Flag.filter(percentLeft, notPercentLeft),
+      Flag.optional,
+    ),
+    resume: Flag.Boolean("resume").pipe(
+      Flag.withDescription("Go on once the limit that stopped the thread starts over"),
+      Flag.withDefault(false),
+    ),
+    json,
+  },
+  Effect.fnUntraced(function* ({ fiveHour, weekly, resume, json }) {
+    const lines = [
+      ...Option.toArray(fiveHour).map((remaining) => ({ window: "fiveHour" as const, remaining })),
+      ...Option.toArray(weekly).map((remaining) => ({ window: "weekly" as const, remaining })),
+    ];
+    if (!Array.isReadonlyArrayNonEmpty(lines)) {
+      return yield* new HrmkError({ message: "Specify a percentage of the 5-hour limit, --weekly, or both" });
+    }
+    const usage = yield* ask((server) => server.setUsageStop({ payload: { lines, resume } }));
+    yield* print(usage, json, showUsage);
+  }),
+).pipe(Command.withDescription("Have this thread stop once only so much of the user's plan is left"));
+
+const usageClear = Command.make("clear", { json }, ({ json }) =>
+  Effect.flatMap(
+    ask((server) => server.clearUsageStop()),
+    (usage) => print(usage, json, showUsage),
+  ),
+).pipe(Command.withDescription("Have this thread no longer stop for what is left of the user's plan"));
+
 export const hrmk = Command.make("hrmk").pipe(
   Command.withDescription("Manage hiramake projects, worktrees, and threads"),
   Command.withSubcommands([
@@ -316,5 +375,6 @@ export const hrmk = Command.make("hrmk").pipe(
       Command.withSubcommands([threadList, threadStart, threadDelegate, threadStop, threadSend, threadRead]),
       Command.provide(Server.layer),
     ),
+    usage.pipe(Command.withSubcommands([usageStopAt, usageClear]), Command.provide(Server.layer)),
   ]),
 );

@@ -3578,6 +3578,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public func stopsAt(percent: String) -> String {
+      switch _language {
+      case .en: "Pause at \(percent)% left"
+      case .ja: "残り \(percent)% で中断"
+      }
+    }
+
     public var unavailable: String {
       switch _language {
       case .en: "Usage unavailable"

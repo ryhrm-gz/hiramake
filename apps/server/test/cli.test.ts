@@ -40,6 +40,7 @@ interface Session {
  */
 const makeClaude = () => {
   const sessions: Array<Session> = [];
+  const plan = { usedPercent: 60 };
   const queryFn = (({ prompt, options }: any) => {
     const messages: Array<string> = [];
     sessions.push({ options, messages });
@@ -75,13 +76,17 @@ const makeClaude = () => {
       // As Claude ends a turn that is stopped.
       interrupt: async () => say(result),
       setPermissionMode: async () => {},
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => ({
+        subscription_type: "max",
+        rate_limits: { five_hour: { utilization: plan.usedPercent, resets_at: null } },
+      }),
       close: () => {
         closed = true;
         wake();
       },
     });
   }) as unknown as typeof query;
-  return { sessions, queryFn };
+  return { sessions, queryFn, plan };
 };
 
 /** `hrmk`, as `caller` has it. */
@@ -594,5 +599,56 @@ test("in a terminal a project is found by name or folder, and one of two of the 
       expect((yield* worktreesOf("other twin")).worktrees[0]).toMatchObject({ path: two, project: "other twin" });
       const elsewhere = yield* Effect.flip(cli.startThread({ payload: { path: "/tmp", text: "hi" } }));
       expect(elsewhere.message).toContain("/tmp");
+    }),
+  ));
+
+test("an agent has its own thread stop before the plan is used up, only as the user asked, and not after", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const { threadId, cli } = yield* userThread(repo, "slow work, and stop at 10%");
+      const terminal = yield* cliOf({ _tag: "Terminal", cwd: repo });
+      const at = (remaining: number, window: "fiveHour" | "weekly" = "fiveHour") => ({
+        payload: { lines: [{ window, remaining }] as const, resume: false },
+      });
+      const windows = [{ kind: "fiveHour", models: null, usedPercent: 60, resetsAt: null }];
+      expect(yield* cli.usage({ query: {} })).toEqual({
+        agents: [{ provider: "claude", windows, error: null }],
+        stop: null,
+      } as any);
+      expect((yield* terminal.usage({ query: {} })).agents.map(({ provider }) => provider)).toEqual([
+        "claude",
+        "antigravity",
+      ]);
+
+      expect((yield* Effect.flip(cli.setUsageStop(at(40)))).message).toContain("Only 40%");
+      expect((yield* Effect.flip(cli.setUsageStop(at(10, "weekly")))).message).toContain("weekly limit is not known");
+      expect((yield* Effect.flip(terminal.setUsageStop(at(10)))).message).toContain("Only the agent of a thread");
+      expect((yield* cli.setUsageStop(at(10))).stop).toEqual({ ...at(10).payload, reached: null });
+      expect((yield* cli.clearUsageStop()).stop).toBeNull();
+      yield* cli.setUsageStop(at(10));
+
+      // As `UsageStops` tells it.
+      yield* (yield* ProviderService).steerTurn(threadId, {
+        text: "",
+        usage: { _tag: "Reached", window: "fiveHour", remaining: 10, resetsAt: null },
+      });
+      yield* until(Effect.sync(() => sessions[0]!.messages.length === 2));
+      expect(sessions[0]!.messages[1]).toStartWith("<usage_stop>");
+      expect((yield* Effect.flip(cli.clearUsageStop())).message).toContain("only they can change that");
+      expect((yield* Effect.flip(cli.setUsageStop(at(5)))).message).toContain("only they can change that");
+      const { messages } = yield* cli.readThread({ params: { threadId }, query: { last: 5 } } as any);
+      expect(messages.map(({ text }) => text)).toEqual(["slow work, and stop at 10%", "Did: <usage_stop>"]);
+
+      // What another agent sends waits until the user has the thread go on.
+      const service = yield* ProviderService;
+      yield* until(isIdle(threadId));
+      const other = yield* userThread(repo);
+      yield* other.cli.sendMessage({ params: { threadId }, payload: { text: "Any news?" } });
+      const thread = Effect.map(EventStore.use(({ workspace }) => workspace), ({ threads }) => threads.get(threadId)!);
+      expect(yield* thread).toMatchObject({ status: "idle", queuedMessages: [{ text: "Any news?" }] });
+      yield* service.steerTurn(threadId, { text: "", usage: { _tag: "Continued" } });
+      yield* until(Effect.map(thread, ({ queuedMessages }) => queuedMessages.length === 0));
+      expect((yield* thread).usageStop).toBeNull();
     }),
   ));

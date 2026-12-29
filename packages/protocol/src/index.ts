@@ -141,6 +141,73 @@ export const ProviderUsage = Schema.Struct({
 });
 export type ProviderUsage = typeof ProviderUsage.Type;
 
+/** The point at which a thread is to stop: once only `remaining` percent of what the window allows are left. */
+export const UsageLine = Schema.Struct({
+  window: UsageWindowKind,
+  remaining: Schema.Int.check(
+    Schema.makeFilter((percent) => (percent >= 1 && percent <= 99) || "Expected a percentage from 1 to 99"),
+  ),
+});
+export type UsageLine = typeof UsageLine.Type;
+
+/** That the user wants a thread to stop before their plan is used up, and how far that is. */
+export const UsageStop = Schema.Struct({
+  /** One for each window at most. The first that is reached stops the thread. */
+  lines: Schema.Array(UsageLine),
+  /** The thread goes on by itself once the window that stopped it starts over. */
+  resume: Schema.Boolean,
+  /**
+   * The line that was reached. The agent then has `USAGE_STOP_GRACE_MINUTES` to leave its work in order, and the thread
+   * is stopped once no turn runs in it. Null until then.
+   */
+  reached: Schema.NullOr(
+    Schema.Struct({
+      ...UsageLine.fields,
+      /** When the window starts over, if the agent tells. */
+      resetsAt: Schema.NullOr(Schema.String),
+      at: Schema.String,
+    }),
+  ),
+});
+export type UsageStop = typeof UsageStop.Type;
+
+/** How long an agent has to leave its work in order before the server ends its turn. */
+export const USAGE_STOP_GRACE_MINUTES = 3;
+
+/** Why the server wrote to an agent in the user's place, on account of the thread's `UsageStop`. */
+export const UsageNote = Schema.Union([
+  /** The agent is to leave its work in order and end its turn. */
+  Schema.TaggedStruct("Reached", { ...UsageLine.fields, resetsAt: Schema.NullOr(Schema.String) }),
+  /** The window started over, and the agent is to go on. */
+  Schema.TaggedStruct("Reset", { window: UsageWindowKind }),
+  /** The user has the agent go on all the same. */
+  Schema.TaggedStruct("Continued", {}),
+]);
+export type UsageNote = typeof UsageNote.Type;
+
+/**
+ * What is used of a window by the model of a thread. A plan can have limits for some models only, which it names by a
+ * part of their names (`Opus`, `Claude and GPT`); of those that count for the model, it is the one with the least left.
+ * Without one that is known to count, it is so of all. Undefined if the plan has no such window.
+ */
+export const usageWindowFor = (
+  windows: ReadonlyArray<UsageWindow>,
+  kind: UsageWindowKind,
+  model: string | null,
+): UsageWindow | undefined => {
+  const ofKind = windows.filter((window) => window.kind === kind);
+  const name = model?.toLowerCase() ?? "";
+  const counting = ofKind.filter(
+    ({ models }) =>
+      models === null ||
+      models
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .some((word) => word !== "" && word !== "and" && name.includes(word)),
+  );
+  return (counting.length > 0 ? counting : ofKind).toSorted((a, b) => b.usedPercent - a.usedPercent)[0];
+};
+
 export const Decision = Schema.Literals(["allow", "deny"]);
 export type Decision = typeof Decision.Type;
 
@@ -417,6 +484,8 @@ export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   fromThread: Schema.optional(FromThread),
   /** The text is what this delegate reports. */
   report: Schema.optional(DelegateReport),
+  /** There is no text: the server tells the agent this. */
+  usage: Schema.optional(UsageNote),
 });
 /** The user sent a message while the turn ran, and the agent takes it in as it goes on. */
 export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
@@ -427,6 +496,13 @@ export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
   gitAction: Schema.optional(GitAction),
   fromThread: Schema.optional(FromThread),
   report: Schema.optional(DelegateReport),
+  usage: Schema.optional(UsageNote),
+});
+
+/** The thread is to stop at other lines than before, or at none, or is to go on by itself or not. */
+export const UsageStopChanged = Schema.TaggedStruct("UsageStopChanged", {
+  threadId: Schema.String,
+  stop: Schema.NullOr(UsageStop),
 });
 
 /** A message that waits for the running turn to be over, and then starts one of its own. */
@@ -1173,6 +1249,7 @@ export const AppEvent = Schema.Union([
   SessionReady,
   TurnStarted,
   TurnSteered,
+  UsageStopChanged,
   MessageQueued,
   MessageUnqueued,
   ThinkingDelta,
@@ -1285,6 +1362,8 @@ export const ThreadState = Schema.Struct({
   delegates: Schema.Array(Schema.String),
   /** Null until the agent has told. */
   context: Schema.NullOr(ContextUsage),
+  /** Null unless the user wants it to stop before their plan is used up. */
+  usageStop: Schema.NullOr(UsageStop),
 });
 export type ThreadState = typeof ThreadState.Type;
 
@@ -1411,6 +1490,30 @@ const promptTitle = ({ text }: typeof TurnStarted.Type): string => text.split("\
 
 const without = (ids: ReadonlyArray<string>, id: string): ReadonlyArray<string> => ids.filter((other) => other !== id);
 
+/** The stop of a thread after a message to its agent, which starts a turn or is given to the running one. */
+const usageStopAfter = (
+  { usageStop }: ThreadState,
+  { _tag, usage, fromThread, report }: typeof TurnStarted.Type | typeof TurnSteered.Type,
+  at: string,
+): UsageStop | null => {
+  if (usageStop === null) return null;
+  switch (usage?._tag) {
+    case "Reached": {
+      const { window, remaining, resetsAt } = usage;
+      return { ...usageStop, reached: { window, remaining, resetsAt, at } };
+    }
+    case "Reset":
+      return { ...usageStop, reached: null };
+    case "Continued":
+      return null;
+    case undefined: {
+      // Whoever writes to a thread that was stopped wants it to go on, but an agent does not decide that.
+      const byUser = _tag === "TurnStarted" && fromThread === undefined && report === undefined;
+      return byUser && usageStop.reached !== null ? null : usageStop;
+    }
+  }
+};
+
 /** What was said and done in a thread leaves it as it is. */
 const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState => {
   const { event, seq, at } = stored;
@@ -1451,9 +1554,17 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         gitAction: event.gitAction ?? null,
         unread: false,
         title: thread.title ?? (event.gitAction !== undefined ? promptTitle(event) : messageTitle(event)),
+        usageStop: usageStopAfter(thread, event, at),
       };
     case "TurnSteered":
-      return { ...thread, lastActiveAt: at, gitAction: event.gitAction ?? thread.gitAction };
+      return {
+        ...thread,
+        lastActiveAt: at,
+        gitAction: event.gitAction ?? thread.gitAction,
+        usageStop: usageStopAfter(thread, event, at),
+      };
+    case "UsageStopChanged":
+      return { ...thread, usageStop: event.stop };
     case "MessageQueued":
       return {
         ...thread,
@@ -1498,11 +1609,13 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         gitAction: null,
         pendingApprovals: [],
         lastActiveAt: at,
-        // One that was interrupted is no news to the user, who did it. Nor is what an agent does for another, or that
-        // it only waits for one.
+        // One that was interrupted is no news to the user, who did it, unless it was to stop at a line of the user's
+        // plan. Nor is what an agent does for another, or that it only waits for one.
         unread:
           thread.delegatedBy === null &&
-          (event.status === "error" || (event.status === "completed" && thread.delegates.length === 0)),
+          (event.status === "error" ||
+            thread.usageStop?.reached != null ||
+            (event.status === "completed" && thread.delegates.length === 0)),
       };
     case "DelegateStarted":
       return { ...thread, delegates: [...without(thread.delegates, event.delegate.threadId), event.delegate.threadId] };
@@ -1512,7 +1625,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
       return { ...thread, unread: false };
     // The agent's session has more in it than the thread now, and so has what was told of its context.
     case "ThreadRewound":
-      return { ...thread, providerSessionId: null, context: null, unread: false };
+      return { ...thread, providerSessionId: null, context: null, unread: false, usageStop: null };
     case "ThreadRenamed":
       return { ...thread, title: event.title };
     // The server stops and resumes agent sessions on its own; the thread stays usable either way.
@@ -1702,6 +1815,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       delegatedBy: event.delegatedBy ?? null,
       delegates: [],
       context: null,
+      usageStop: null,
     };
     const threads = new Map(state.threads);
     threads.set(event.threadId, nextThread);
@@ -2313,6 +2427,23 @@ class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
     params: ThreadParams,
     success: HttpApiSchema.NoContent,
     error: ThreadNotFound,
+  }),
+  /** Has the thread no longer stop before the user's plan is used up. One that was stopped stays so. */
+  HttpApiEndpoint.delete("clearUsageStop", "/threads/:threadId/usage-stop", {
+    params: ThreadParams,
+    success: HttpApiSchema.NoContent,
+  }),
+  /** Whether the thread goes on by itself once the window that stopped it starts over. */
+  HttpApiEndpoint.put("setUsageResume", "/threads/:threadId/usage-stop/resume", {
+    params: ThreadParams,
+    payload: Schema.Struct({ resume: Schema.Boolean }),
+    success: HttpApiSchema.NoContent,
+  }),
+  /** Has the agent go on with what it was stopped in, and the thread no longer stop. */
+  HttpApiEndpoint.post("continueStoppedThread", "/threads/:threadId/usage-stop/continue", {
+    params: ThreadParams,
+    success: HttpApiSchema.NoContent,
+    error: SendErrors,
   }),
   HttpApiEndpoint.post("respondToApproval", "/threads/:threadId/approvals/:requestId", {
     params: { threadId: Schema.String, requestId: Schema.String },

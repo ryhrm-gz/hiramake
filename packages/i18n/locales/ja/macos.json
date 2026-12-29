@@ -412,6 +412,7 @@
   "usage.unavailableShort": "取得できません",
   "usage.providerUsage": "{provider} の使用量",
   "usage.listSeparator": "、",
+  "usage.stopsAt": "残り {percent}% で中断",
   "usage.staleError": "最新の使用量を取得できませんでした。{error}",
   "prompts.custom": "カスタム",
   "prompts.choiceLabel": "プロンプトの言語",

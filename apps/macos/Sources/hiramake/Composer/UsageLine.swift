@@ -10,6 +10,8 @@ struct UsageLine: View {
   let provider: ProviderKind
   let usage: ProviderUsage?
   let display: UsageDisplay
+  /// Where the thread is to stop.
+  let lines: [UsageStopLine]
   /// Without them only the numbers are there, as there is little room.
   let hasBars: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -17,7 +19,8 @@ struct UsageLine: View {
   var body: some View {
     ZStack {
       if let usage, !usage.isEmpty {
-        UsageButton(provider: provider, usage: usage, display: display, hasBars: hasBars).transition(.opacity)
+        UsageButton(provider: provider, usage: usage, display: display, lines: lines, hasBars: hasBars)
+          .transition(.opacity)
       }
     }
     .frame(height: Self.height)
@@ -30,6 +33,7 @@ private struct UsageButton: View {
   let provider: ProviderKind
   let usage: ProviderUsage
   let display: UsageDisplay
+  let lines: [UsageStopLine]
   let hasBars: Bool
   @State private var isHovered = false
   @State private var isOpen = false
@@ -48,7 +52,7 @@ private struct UsageButton: View {
           ForEach(usage.tightest, id: \.kind) { window in
             HStack(spacing: 5) {
               Text(window.kind.label(in: language))
-              if hasBars { UsageBar(window: window, display: display).frame(width: 32) }
+              if hasBars { UsageBar(window: window, display: display, line: lines.of(window)).frame(width: 32) }
               Text("\(display.percent(of: window))%").monospacedDigit()
                 .foregroundStyle(window.level.textColor ?? Flexoki.tx2)
             }
@@ -69,20 +73,29 @@ private struct UsageButton: View {
     .onHover { isHovered = $0 }
     .help(providerUsageLabel)
     .instantPopover(isPresented: $isOpen, edge: .maxY) {
-      UsageDetails(provider: provider, usage: usage, display: display, language: language)
+      UsageDetails(provider: provider, usage: usage, display: display, lines: lines, language: language)
     }
     .accessibilityLabel(providerUsageLabel)
     .accessibilityValue(
       usage.windows.isEmpty
         ? s.unavailableShort
-        : usage.tightest.map { "\($0.kind.label(in: language)) \(display.text(of: $0, in: language))" }.joined(
-          separator: s.listSeparator))
+        : usage.tightest.map { window in
+          let told = "\(window.kind.label(in: language)) \(display.text(of: window, in: language))"
+          guard let line = lines.of(window) else { return told }
+          return told + s.listSeparator + s.stopsAt(percent: "\(line.remaining)")
+        }.joined(separator: s.listSeparator))
   }
+}
+
+extension [UsageStopLine] {
+  fileprivate func of(_ window: UsageWindow) -> UsageStopLine? { first { $0.window == window.kind } }
 }
 
 private struct UsageBar: View {
   let window: UsageWindow
   let display: UsageDisplay
+  /// Marked on the bar, a little taller than it.
+  let line: UsageStopLine?
 
   var body: some View {
     Capsule()
@@ -94,6 +107,12 @@ private struct UsageBar: View {
           let percent = display.percent(of: window)
           let width = percent == 0 ? 0 : max(3, bar.size.width * Double(percent) / 100)
           Capsule().fill(window.level.barColor).frame(width: width)
+          if let line {
+            Capsule()
+              .fill(Flexoki.tx)
+              .frame(width: 1.5, height: 9)
+              .position(x: bar.size.width * Double(display.percent(of: line)) / 100, y: bar.size.height / 2)
+          }
         }
       }
   }
@@ -123,6 +142,7 @@ private struct UsageDetails: View {
   let provider: ProviderKind
   let usage: ProviderUsage
   let display: UsageDisplay
+  let lines: [UsageStopLine]
   let language: AppLanguage
 
   var body: some View {
@@ -136,7 +156,9 @@ private struct UsageDetails: View {
       .accessibilityAddTraits(.isHeader)
       ForEach(usage.groups, id: \.first?.models) { windows in
         // The time left goes on while it is open.
-        TimelineView(.everyMinute) { UsageGroup(windows: windows, display: display, language: language, now: $0.date) }
+        TimelineView(.everyMinute) {
+          UsageGroup(windows: windows, display: display, lines: lines, language: language, now: $0.date)
+        }
       }
       if let error = usage.error {
         Text(usage.windows.isEmpty ? error : s.staleError(error: error))
@@ -157,6 +179,7 @@ private struct UsageDetails: View {
 private struct UsageGroup: View {
   let windows: [UsageWindow]
   let display: UsageDisplay
+  let lines: [UsageStopLine]
   let language: AppLanguage
   let now: Date
 
@@ -174,10 +197,15 @@ private struct UsageGroup: View {
               .foregroundStyle(window.level.textColor ?? Flexoki.tx)
           }
           .font(.system(size: 12))
-          UsageBar(window: window, display: display)
-          if let reset = window.resetText(now: now, in: language) {
-            Text(reset).font(.system(size: 11)).monospacedDigit().foregroundStyle(Flexoki.tx2)
+          UsageBar(window: window, display: display, line: lines.of(window))
+          HStack(spacing: 8) {
+            if let reset = window.resetText(now: now, in: language) { Text(reset) }
+            Spacer(minLength: 0)
+            if let line = lines.of(window) { Text(language.strings.usage.stopsAt(percent: "\(line.remaining)")) }
           }
+          .font(.system(size: 11))
+          .monospacedDigit()
+          .foregroundStyle(Flexoki.tx2)
         }
         .accessibilityElement(children: .combine)
       }

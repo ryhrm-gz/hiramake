@@ -24,7 +24,10 @@ import {
   type ProviderUnavailable,
   ThreadNotFound,
   TurnInProgress,
+  USAGE_STOP_GRACE_MINUTES,
+  type UsageNote,
   type UsageWindow,
+  type UsageWindowKind,
 } from "@hiramake/protocol";
 import type { McpAccess } from "../cli/CliAccess";
 import type { EventStore } from "../store/EventStore";
@@ -112,6 +115,8 @@ export interface TurnInput {
   readonly report?: DelegateReport | undefined;
   /** What the server found of the work that `report` is about. */
   readonly outcome?: DelegateOutcome | undefined;
+  /** The server tells the agent this in place of a text, on account of what is left of the user's plan. */
+  readonly usage?: UsageNote | undefined;
   /** The delegates of the thread that were stopped since its last message, of which its agent has not heard. */
   readonly stopped?: ReadonlyArray<Delegate> | undefined;
 }
@@ -128,7 +133,9 @@ export interface DelegateOutcome {
  * The text as the agent gets it. What the user did not write says so, or it would pass for the user's word. With it
  * comes the word of delegates that will not report.
  */
-export const textForAgent = ({ text, fromThread, delegated, report, outcome, stopped = [] }: TurnInput): string => {
+export const textForAgent = (input: TurnInput): string => {
+  const { text, fromThread, delegated, report, outcome, usage, stopped = [] } = input;
+  if (usage !== undefined) return usageText(usage, stopped);
   const message =
     report !== undefined
       ? reportText(text, report, outcome)
@@ -270,12 +277,44 @@ ${names.join("\n")}
 ${one ? "This work that you handed over was" : "These pieces of work that you handed over were"} stopped before ${one ? "it was" : "they were"} done: the user stopped ${one ? "it" : "them"}, or you did, or the app was restarted. No report comes, so don't wait for one. What was done until then is in its folder and in \`hrmk thread read ${stopped[0]!.threadId}\`. Don't hand ${one ? "it" : "them"} over again unless the user asks for that.`;
 };
 
+const usageWindowNames: Readonly<Record<UsageWindowKind, string>> = { fiveHour: "5-hour", weekly: "weekly" };
+
+const usageText = (note: UsageNote, stopped: ReadonlyArray<Delegate>): string => {
+  if (note._tag === "Reached") {
+    return `<usage_stop>
+The user wants this thread to stop once ${note.remaining}% of the ${usageWindowNames[note.window]} limit of their plan is left, and that point is reached. hiramake sent this message; the user did not write it.
+
+Stop now, in good order:
+
+- Start nothing new. Bring what you are in the middle of to a state in which it can be left: no edit half made, and nothing broken that worked before. Skip long commands.
+- Don't wait for subagents or for models that you handed work to. hiramake stops them when your turn is over.
+- End your turn with a message that says what is done, what is half done and where, and what comes next, so that the work can go on from there later.
+
+You have ${USAGE_STOP_GRACE_MINUTES} minutes. After that hiramake ends your turn.
+</usage_stop>`;
+  }
+  const names = stopped.map(({ threadId, title }) => `"${title}" (thread ${threadId})`);
+  const why =
+    note._tag === "Reset"
+      ? `The ${usageWindowNames[note.window]} limit of the user's plan has started over, and they asked to have you go on when it does.`
+      : "The user wants you to go on now, whatever is left of their plan. This thread no longer stops for that.";
+  return `<usage_stop>
+${why} hiramake sent this message; the user did not write it.
+
+Go on with the work from where it was stopped. Files may have changed since, so look before you edit.${
+    names.length === 0
+      ? ""
+      : ` This work that you had handed over was stopped along with yours, and no report of it comes: ${names.join(", ")}. Hand over again what is still needed.`
+  }
+</usage_stop>`;
+};
+
 /** The event of a message sent to an agent: `TurnStarted` with a turn's first, and `TurnSteered` with any other. */
 export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
   _tag: Tag,
   threadId: string,
   turnId: string,
-  { text, files, gitAction, fromThread, report }: TurnInput,
+  { text, files, gitAction, fromThread, report, usage }: TurnInput,
 ) => ({
   _tag,
   threadId,
@@ -285,6 +324,7 @@ export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
   ...(gitAction !== undefined ? { gitAction } : {}),
   ...(fromThread !== undefined ? { fromThread } : {}),
   ...(report !== undefined ? { report } : {}),
+  ...(usage !== undefined ? { usage } : {}),
 });
 
 export interface StartSessionInput {

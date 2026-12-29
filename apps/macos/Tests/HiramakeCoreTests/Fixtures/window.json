@@ -378,6 +378,12 @@
             "memory": 6000
           }
         },
+        "usageLines": [
+          {
+            "window": "fiveHour",
+            "remaining": 10
+          }
+        ],
         "connected": true,
         "sending": false,
         "turnStartedAt": "2026-12-24T09:00:00.000Z",

@@ -91,5 +91,8 @@
   "gitPrompt.createPrTitle": "Create PR",
   "gitPrompt.resolveTitle": "Resolve Conflicts",
   "gitPrompt.fixChecksTitle": "Fix CI Failures",
-  "gitPrompt.addressReviewTitle": "Address Review"
+  "gitPrompt.addressReviewTitle": "Address Review",
+  "usage.fiveHour": "5-hour",
+  "usage.weekly": "weekly",
+  "notification.usageStopped": "Paused at {percent}% left on {window} limit"
 }

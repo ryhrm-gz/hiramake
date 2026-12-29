@@ -112,6 +112,14 @@ public enum UsageDisplay: String, CaseIterable, Identifiable, Sendable {
     }
   }
 
+  /// Where the line is on a bar that shows `percent(of:)`.
+  public func percent(of line: UsageStopLine) -> Int {
+    switch self {
+    case .used: 100 - line.remaining
+    case .remaining: line.remaining
+    }
+  }
+
   /// The percentage where there is room to say which one it is.
   public func text(of window: UsageWindow, in language: AppLanguage) -> String {
     switch self {

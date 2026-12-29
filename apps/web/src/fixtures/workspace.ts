@@ -13,6 +13,7 @@ import {
   type ProjectState,
   type ProviderCatalogEntry,
   type ThreadState,
+  type UsageNote,
   type WorkspaceState,
   type WorktreeState,
 } from "@hiramake/protocol";
@@ -27,6 +28,7 @@ import type {
   TimelineItem,
   ToolCallItem,
   TurnSummaryItem,
+  UsageNoteItem,
   UserMessageItem,
 } from "../state/Timeline";
 
@@ -202,6 +204,7 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   delegatedBy: null,
   delegates: [],
   context: null,
+  usageStop: null,
   ...overrides,
 });
 
@@ -300,6 +303,14 @@ export const contextCompacted = (overrides: Partial<ContextCompactedItem> = {}):
   afterTokens: 24_000,
   at: at(5),
   ...overrides,
+});
+
+export const usageNote = (note: UsageNote): UsageNoteItem => ({
+  _tag: "UsageNote",
+  id: id("usage"),
+  turnId: "turn-1",
+  note,
+  at: at(5),
 });
 
 export const approval = (

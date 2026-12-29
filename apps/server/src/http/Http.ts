@@ -34,6 +34,7 @@ import { OngoingNaming } from "../providers/OngoingNaming";
 import { ProviderService } from "../providers/ProviderService";
 import { searchThreads } from "../providers/threadSearch";
 import { UsageService } from "../providers/UsageService";
+import { UsageStops } from "../providers/UsageStops";
 import { TerminalService } from "../host/TerminalService";
 import { WorktreeService } from "../projects/WorktreeService";
 import { WorktreeSetupService } from "../projects/WorktreeSetupService";
@@ -77,6 +78,7 @@ const ThreadsHandlers = HttpApiBuilder.group(
     const threads = yield* ProviderService;
     const store = yield* EventStore;
     const turns = yield* TurnCheckpoints;
+    const usageStops = yield* UsageStops;
     return handlers.handleAll({
       getThreadEvents: ({ params, query }) =>
         store.threadEvents(params.threadId, query.after).pipe(Effect.map((events) => ({ events }))),
@@ -90,6 +92,9 @@ const ThreadsHandlers = HttpApiBuilder.group(
       sendQueuedMessage: ({ params }) => threads.sendQueuedMessage(params.threadId, params.messageId),
       removeQueuedMessage: ({ params }) => threads.removeQueuedMessage(params.threadId, params.messageId),
       interrupt: ({ params }) => threads.interrupt(params.threadId),
+      clearUsageStop: ({ params }) => usageStops.clear(params.threadId),
+      setUsageResume: ({ params, payload }) => usageStops.setResume(params.threadId, payload.resume),
+      continueStoppedThread: ({ params }) => usageStops.continueNow(params.threadId),
       respondToApproval: ({ params, payload }) => threads.respondToApproval(params.threadId, params.requestId, payload),
       markThreadRead: ({ params: { threadId } }) =>
         store.appendFrom(({ threads }) =>

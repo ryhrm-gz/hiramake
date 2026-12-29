@@ -10,7 +10,9 @@ import {
   projectName,
   type ProjectState,
   type ProviderKind,
+  ProviderKinds,
   type ThreadState,
+  type UsageStop,
   type WorkspaceState,
   type WorktreeState,
 } from "@hiramake/protocol";
@@ -20,6 +22,7 @@ import {
   type CliProject,
   type CliStatus,
   type CliThread,
+  type CliUsage,
   type CliWorktree,
   CommandFailed,
   type CreatedWorktree,
@@ -28,6 +31,8 @@ import {
 import { Git } from "../git/Git";
 import { WorktreeService } from "../projects/WorktreeService";
 import { findWritable, permissionModeOf, ProviderService, type SendError } from "../providers/ProviderService";
+import { UsageService } from "../providers/UsageService";
+import { leftAt, UsageStops } from "../providers/UsageStops";
 import { EventStore } from "../store/EventStore";
 import { isFreer } from "./permissionModes";
 
@@ -162,6 +167,11 @@ export class CliService extends Context.Service<
     /** Ends the turn of a thread, and for an agent only that of one that works for it. False if none ran. */
     stopThread(caller: Caller, threadId: string): Effect.Effect<{ stopped: boolean }, CommandFailed>;
     sendMessage(caller: Caller, threadId: string, text: string): Effect.Effect<{ thread: CliThread }, CommandFailed>;
+    /** What is used of the user's plan with `provider`, or with the caller's agent; in a terminal, with every agent. */
+    usage(caller: Caller, provider?: ProviderKind): Effect.Effect<CliUsage, CommandFailed>;
+    /** Has the caller's own thread stop before the user's plan is used up, in place of any stop it had. */
+    setUsageStop(caller: Caller, stop: Pick<UsageStop, "lines" | "resume">): Effect.Effect<CliUsage, CommandFailed>;
+    clearUsageStop(caller: Caller): Effect.Effect<CliUsage, CommandFailed>;
     readThread(
       threadId: string,
       last: number,
@@ -175,6 +185,8 @@ export class CliService extends Context.Service<
       const git = yield* Git;
       const providers = yield* ProviderService;
       const worktrees = yield* WorktreeService;
+      const usageService = yield* UsageService;
+      const usageStops = yield* UsageStops;
 
       const findThread = (workspace: WorkspaceState, threadId: string) => {
         const thread = workspace.threads.get(threadId);
@@ -212,11 +224,13 @@ export class CliService extends Context.Service<
 
       /**
        * What the thread's agent works on: the last message to it, and what came after that. A delegate's report only has it
-       * go on.
+       * go on, and so does what the server says of the user's plan.
        */
       const sinceMessage = (threadId: string) =>
         Effect.map(store.threadEvents(threadId, 0), (events) => {
-          const start = events.findLastIndex(({ event }) => isMessage(event) && event.report === undefined);
+          const start = events.findLastIndex(
+            ({ event }) => isMessage(event) && event.report === undefined && event.usage === undefined,
+          );
           return events.slice(Math.max(start, 0)).map(({ event }) => event);
         });
 
@@ -424,12 +438,68 @@ export class CliService extends Context.Service<
         return { thread: toThread(yield* findThread(yield* store.workspace, threadId)) };
       });
 
+      const usage = Effect.fn("CliService.usage")(function* (caller: Caller, provider?: ProviderKind) {
+        const thread = caller._tag === "Terminal" ? null : yield* findThread(yield* store.workspace, caller.threadId);
+        const asked = provider !== undefined ? [provider] : thread !== null ? [thread.provider] : ProviderKinds;
+        const agents = yield* Effect.forEach(
+          asked,
+          (provider) => Effect.map(usageService.read(provider), (read) => ({ provider, ...read })),
+          { concurrency: "unbounded" },
+        );
+        return { agents, stop: thread?.usageStop ?? null };
+      });
+
+      /** The caller's thread, whose stop the user asked to change. */
+      const ownStop = Effect.fnUntraced(function* (caller: Caller) {
+        const thread = yield* askedByUser(caller);
+        if (thread === null) return yield* failed("Only the agent of a thread can do this, for its own thread");
+        const last = (yield* store.threadEvents(thread.threadId, 0)).findLast(({ event }) => isMessage(event))?.event;
+        if (last !== undefined && isMessage(last) && last.usage?._tag === "Reached") {
+          return yield* failed(
+            "The point at which the user wants this thread to stop is reached, and only they can change that now. Finish up and end your turn",
+          );
+        }
+        return thread;
+      });
+
+      const setUsageStop = Effect.fn("CliService.setUsageStop")(function* (
+        caller: Caller,
+        stop: Pick<UsageStop, "lines" | "resume">,
+      ) {
+        const { threadId, provider, model } = yield* ownStop(caller);
+        if (new Set(stop.lines.map(({ window }) => window)).size < stop.lines.length) {
+          return yield* failed("Give one percentage for each window");
+        }
+        const { windows, error } = yield* usageService.read(provider, { watched: true });
+        for (const line of stop.lines) {
+          const name = line.window === "fiveHour" ? "5-hour" : "weekly";
+          const left = leftAt(line, model, windows);
+          if (left === undefined) {
+            const why = error ?? "The user may pay by use, or their plan has no such limit";
+            return yield* failed(`What is left of the ${name} limit is not known, so nothing can stop at it. ${why}`);
+          }
+          if (left.remaining <= line.remaining) {
+            return yield* failed(
+              `Only ${left.remaining}% of the ${name} limit is left, so ${line.remaining}% is reached already. Tell the user and ask how to go on`,
+            );
+          }
+        }
+        yield* usageStops.set(threadId, stop);
+        return yield* usage(caller);
+      });
+
+      const clearUsageStop = Effect.fn("CliService.clearUsageStop")(function* (caller: Caller) {
+        yield* usageStops.clear((yield* ownStop(caller)).threadId);
+        return yield* usage(caller);
+      });
+
       const readThread = Effect.fn("CliService.readThread")(function* (threadId: string, last: number) {
         const thread = yield* findThread(yield* store.workspace, threadId);
         const messages = (yield* store.threadEvents(threadId, 0)).flatMap(({ at, event }): Array<CliMessage> => {
           switch (event._tag) {
             case "TurnStarted":
             case "TurnSteered":
+              if (event.usage !== undefined) return [];
               return [
                 { from: "user", fromThread: event.fromThread ?? event.report?.threadId ?? null, text: event.text, at },
               ];
@@ -456,6 +526,9 @@ export class CliService extends Context.Service<
         stopThread,
         sendMessage,
         readThread,
+        usage,
+        setUsageStop,
+        clearUsageStop,
       });
     }),
   );

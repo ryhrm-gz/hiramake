@@ -27,6 +27,7 @@ import {
   TurnNotFound,
   type PermissionMode,
   type ProviderKind,
+  type UsageNote,
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { CliAccess } from "../cli/CliAccess";
@@ -42,13 +43,14 @@ import type { DelegateOutcome, ProviderAdapter, TextGenerationFailed, TurnInput 
 
 /**
  * A message to an agent, with the git action whose prompt it is, if it is one, and the thread whose agent sent it or the
- * delegate that it is the report of.
+ * delegate that it is the report of. With `usage` there is no text: the server tells the agent that.
  */
 interface OutgoingMessage extends MessageInput {
   readonly gitAction?: GitAction | undefined;
   readonly fromThread?: string | undefined;
   readonly report?: DelegateReport | undefined;
   readonly outcome?: DelegateOutcome | undefined;
+  readonly usage?: UsageNote | undefined;
 }
 
 export type SendError = ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound;
@@ -284,9 +286,9 @@ export class ProviderService extends Context.Service<
 
       yield* attachments.removeAbandoned;
 
-      const openFiles = ({ text, attachmentIds, gitAction, fromThread, report, outcome }: OutgoingMessage) =>
+      const openFiles = ({ text, attachmentIds, gitAction, fromThread, report, outcome, usage }: OutgoingMessage) =>
         Effect.forEach(attachmentIds ?? [], attachments.open).pipe(
-          Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread, report, outcome })),
+          Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread, report, outcome, usage })),
         );
 
       /**
@@ -503,7 +505,9 @@ export class ProviderService extends Context.Service<
       ) {
         const turn = yield* openMessage(threadId, message);
         const thread = yield* findWritable(yield* store.workspace, threadId);
-        if (thread.activeTurnId === null) {
+        // Another agent does not get a thread to go on that stopped before the user's plan was used up.
+        const held = message.fromThread !== undefined && thread.usageStop?.reached != null;
+        if (thread.activeTurnId === null && !held) {
           yield* startTurn(threadId, turn);
           return;
         }
@@ -663,6 +667,8 @@ export class ProviderService extends Context.Service<
         const thread = (yield* store.workspace).threads.get(threadId);
         const next = thread?.queuedMessages[0];
         if (next === undefined || thread?.activeTurnId !== null) return;
+        // It is to stop here, and goes on with the queue once it goes on.
+        if (thread.usageStop?.reached != null) return;
         yield* sendQueued(threadId, next).pipe(
           Effect.catch((err) => {
             const reason = err._tag === "ProviderUnavailable" ? err.message : err._tag;

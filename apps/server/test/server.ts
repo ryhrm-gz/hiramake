@@ -24,6 +24,7 @@ import { AgentCliService } from "../src/providers/AgentCliService";
 import { OngoingNaming } from "../src/providers/OngoingNaming";
 import { ProviderService } from "../src/providers/ProviderService";
 import { UsageService } from "../src/providers/UsageService";
+import { UsageStops } from "../src/providers/UsageStops";
 import { AcpError, type AcpTransportFactory } from "../src/providers/AcpClient";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
@@ -69,6 +70,7 @@ export const testServices = (options: TestServices = {}) =>
     Layer.provide(GitHub.layer.pipe(Layer.provide(Layer.succeed(GitHubCommand, options.gh ?? "hiramake-test-no-gh")))),
     (services) => Layer.provideMerge(CliService.layer, services),
     (services) => Layer.provideMerge(ResourceMonitor.layer({ appPid: process.pid }), services),
+    Layer.provideMerge(UsageStops.layer),
     Layer.provideMerge(
       Layer.mergeAll(
         ProviderService.layer,

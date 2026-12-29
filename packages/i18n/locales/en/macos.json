@@ -419,6 +419,7 @@
   "usage.unavailableShort": "Unavailable",
   "usage.providerUsage": "{provider} Usage",
   "usage.listSeparator": ", ",
+  "usage.stopsAt": "Pause at {percent}% left",
   "usage.staleError": "Could not fetch latest usage. {error}",
   "prompts.custom": "Custom",
   "prompts.choiceLabel": "Prompt language",

@@ -90,5 +90,8 @@
   "gitPrompt.createPrTitle": "PR を作成",
   "gitPrompt.resolveTitle": "競合を解決",
   "gitPrompt.fixChecksTitle": "CI の失敗を修正",
-  "gitPrompt.addressReviewTitle": "レビューに対応"
+  "gitPrompt.addressReviewTitle": "レビューに対応",
+  "usage.fiveHour": "5時間枠",
+  "usage.weekly": "週間枠",
+  "notification.usageStopped": "{window}が残り {percent}% に達したため中断しました"
 }

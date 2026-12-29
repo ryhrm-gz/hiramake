@@ -75,6 +75,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
       model: thread.model,
       effort: thread.effort,
       context: thread.context,
+      usageLines: [],
       connected: true,
       ...claudeProps,
     });

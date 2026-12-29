@@ -66,6 +66,8 @@ In the line below the composer, at its end, is what is used of the 5 hours and t
 - `UsageStore` (`HiramakeCore/Usage.swift`) asks `GET /providers/:provider/usage` only for the agents of the composers that are shown, when they change, when the window comes to the front, each minute while it is there, and when the number of running threads changes while it is there. It may ask as often as it likes: `UsageService` (`apps/server/src/providers`) decides when an agent is asked again, backs off while reads keep failing, and keeps the last values when that fails.
 - Claude's come from the Agent SDK without a prompt, reusing an open session when one is running and otherwise starting a probe, by a function the SDK calls experimental, so what it returns is read with a schema (`claudeUsage.ts`). Antigravity's come from `agy usage --json` (`antigravityUsage.ts`). Never take the token of `agy` to ask Google directly: its terms forbid that.
 - By `Preferences.usageDisplay` the numbers and the bars tell what is used or what is left. The line has only the number; the popover and VoiceOver say 「残り」 with what is left.
+- Where the thread is to stop before the plan is used up (`ComposerState.usageLines`) is a mark on the bar of that window, and in words in the popover and for VoiceOver.
+- While a thread is watched for that, `UsageService` reads anew as soon as an agent may be asked again (`watched`), also while the turn runs.
 - It has a color only from 75% used (`or`) and 90% (`re`), whichever of the two is shown.
 - The messages are in Swift too, held to the protocol by `Fixtures/usage.json` in the same way as the settings.
 

@@ -1,4 +1,4 @@
-import type { StoredEvent } from "@hiramake/protocol";
+import type { StoredEvent, UsageNote } from "@hiramake/protocol";
 
 /** About 15,000 tokens or more: plenty to go on with, and no strain on an agent's context. */
 const MAX_HISTORY_CHARS = 60_000;
@@ -7,11 +7,17 @@ const MAX_TOOL_INPUT_CHARS = 300;
 /** `toWellFormed` for a character cut in half, which would not be valid text for the agent. */
 const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max).toWellFormed()}…` : text);
 
+const usageEntry = ({ _tag }: UsageNote): string =>
+  _tag === "Reached"
+    ? "(hiramake asked you to stop, as little was left of the user's plan)"
+    : "(hiramake had you go on after that stop)";
+
 const historyEntry = ({ event }: StoredEvent): string | null => {
   switch (event._tag) {
     case "TurnStarted":
     case "TurnSteered": {
       if (event.report !== undefined) return `Report on "${event.report.title}": ${event.text}`;
+      if (event.usage !== undefined) return usageEntry(event.usage);
       const files = (event.attachments ?? []).map(({ name }) => name);
       return [`User: ${event.text}`, ...(files.length > 0 ? [`(attached: ${files.join(", ")})`] : [])].join("\n");
     }

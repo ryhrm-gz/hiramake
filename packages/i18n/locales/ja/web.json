@@ -439,5 +439,29 @@
   "tool.todoProgress": "{done}/{total} 完了",
   "tool.questionsCount": {
     "other": "{count} 件の質問"
-  }
+  },
+  "usageStop.label": "使用量による中断",
+  "usageStop.fiveHour": "5時間枠",
+  "usageStop.weekly": "週間枠",
+  "usageStop.watching": "{window} 残り {percent}% で中断",
+  "usageStop.left": "中断まであと {percent}%",
+  "usageStop.clear": "解除",
+  "usageStop.wrappingUp": "区切りをつけています…",
+  "usageStop.wrappingUpDetail": "{minutes}分で強制停止",
+  "usageStop.stopNow": "今すぐ停止",
+  "usageStop.stopped": "{window} 残り {percent}% で中断中",
+  "usageStop.resetsIn": "{duration}後にリセット",
+  "usageStop.resumesIn": "{duration}後に自動再開",
+  "usageStop.resumesLater": "リセット後に自動再開",
+  "usageStop.resume": "リセット後に再開",
+  "usageStop.cancelResume": "自動再開を解除",
+  "usageStop.continueNow": "今すぐ続ける",
+  "usageStop.reachedLine": "{window}が残り {percent}% に達したため、区切りをつけるよう伝えました",
+  "usageStop.resetLine": "{window}がリセットされたため、自動で再開しました",
+  "usageStop.continuedLine": "中断を解除して再開しました",
+  "usageStop.daysHours": "{days}日{hours}時間",
+  "usageStop.days": "{days}日",
+  "usageStop.hoursMinutes": "{hours}時間{minutes}分",
+  "usageStop.hours": "{hours}時間",
+  "usageStop.minutes": "{minutes}分"
 }

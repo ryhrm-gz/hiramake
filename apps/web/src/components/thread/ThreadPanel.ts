@@ -3,12 +3,14 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
-import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@hiramake/protocol";
+import { AgentSettings, ProviderCatalogEntry, ThreadState, type UsageLine } from "@hiramake/protocol";
 import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import {
+  ClearUsageStop,
   ConfirmRewindThread,
+  ContinueStoppedThread,
   InterruptThread,
   RemoveQueuedMessage,
   RespondToApproval,
@@ -18,8 +20,10 @@ import {
   SendTurn,
   SetEffort,
   SetModel,
+  SetUsageResume,
 } from "../../services/Commands";
-import { effortLabel, modelDisplayName, providerLabel, threadTitle } from "../../state/WorkspaceState";
+import { effortLabel, isAtWork, modelDisplayName, providerLabel, threadTitle } from "../../state/WorkspaceState";
+import { LiveUsage } from "../../services/ProviderQueries";
 import { FullToolOutput } from "../../services/ToolOutputs";
 import { ArtifactUrl } from "../../services/Artifacts";
 import { AttachmentUrl } from "../../services/Attachments";
@@ -38,6 +42,7 @@ import { QueuedMessagesNoDeps } from "./QueuedMessages";
 import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
 import { ThreadPlan } from "./ThreadPlan";
 import { ThreadTimeline } from "./Timeline";
+import { UsageStopCardNoDeps } from "./UsageStopCard";
 import { noticeCardClass, THREAD_PANE, threadColumnClass, threadPaneClass } from "./lib/styles";
 
 type H = Html.H<ThreadPanelMessage>;
@@ -95,6 +100,7 @@ const ThreadPanelDef = Html.component({
           model: $.props.thread.model,
           effort: $.props.thread.effort,
           context: $.props.thread.context,
+          usageLines: $.props.thread.usageStop?.lines ?? noLines,
           connected: $.props.connected,
           agentSettings: $.props.agentSettings,
           providerCatalog: $.props.providerCatalog,
@@ -127,6 +133,9 @@ const ThreadPanelDef = Html.component({
   }),
 });
 
+/** The same each time, so that the composer is not drawn again for it. */
+const noLines: ReadonlyArray<UsageLine> = [];
+
 interface Threads {
   readonly thread: ThreadState;
   readonly delegates?: ReadonlyArray<ThreadState> | undefined;
@@ -158,6 +167,7 @@ const stopDelegate = (threadId: string) =>
  * ├─ div  ErrorAlert (while there is an error)
  * ├─ ThreadPlan
  * ├─ DelegateWait (while the agent only waits for delegates)
+ * ├─ UsageStopCard (while the thread is to stop before the plan is used up)
  * ├─ h.children.composer() | ArchivedNotice
  * └─ ThreadFooter | ArchivedFooter
  * ```
@@ -309,6 +319,21 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
           onStop: ThreadPanelMessage.ClickedStopDelegate({ threadId: null }),
           language: lang,
         }),
+      own &&
+        h.props.archived !== true &&
+        thread.usageStop !== null &&
+        UsageStopCardNoDeps(h, {
+          key: "usage-stop",
+          props: {
+            threadId: thread.threadId,
+            provider: thread.provider,
+            model: thread.model,
+            stop: thread.usageStop,
+            atWork: isAtWork(thread),
+            connected: h.props.connected,
+          },
+          onEmit: showErrors,
+        }),
       own && (h.props.archived === true ? ArchivedNotice(h, lang) : h.children.composer()),
       own &&
         h.div
@@ -446,6 +471,10 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       SendQueuedMessage.layer,
       RemoveQueuedMessage.layer,
       InterruptThread.layer,
+      ClearUsageStop.layer,
+      SetUsageResume.layer,
+      ContinueStoppedThread.layer,
+      LiveUsage.layer,
       RespondToApproval.layer,
       ConfirmRewindThread.layer,
       RewindThread.layer,

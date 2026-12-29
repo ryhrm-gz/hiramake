@@ -7,7 +7,7 @@
  */
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSecurity } from "effect/http-api";
-import { EffortLevel, ModelMention, ProviderKind, WorktreeSetupStatus } from "./index";
+import { EffortLevel, ModelMention, ProviderKind, ProviderUsage, UsageLine, UsageStop, WorktreeSetupStatus } from "./index";
 
 /** The variables `hrmk` finds the server with. */
 export const CLI_ENV = { url: "HRMK_URL", token: "HRMK_TOKEN" } as const;
@@ -125,6 +125,14 @@ export const Delegated = Schema.Struct({
 });
 export type Delegated = typeof Delegated.Type;
 
+export const CliUsage = Schema.Struct({
+  /** What is used of the user's plan with each agent that was asked about. */
+  agents: Schema.Array(Schema.Struct({ provider: ProviderKind, ...ProviderUsage.fields })),
+  /** Where the caller's thread is to stop; null in a terminal. */
+  stop: Schema.NullOr(UsageStop),
+});
+export type CliUsage = typeof CliUsage.Type;
+
 class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
   HttpApiEndpoint.get("status", "/status", { success: CliStatus, error: CommandFailed }),
   HttpApiEndpoint.get("listProjects", "/projects", {
@@ -197,6 +205,19 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
     success: Schema.Struct({ thread: CliThread }),
     error: CommandFailed,
   }),
+  /** What is used of the user's plan with `provider`, or with the caller's agent; in a terminal, with every agent. */
+  HttpApiEndpoint.get("usage", "/usage", {
+    query: { provider: Schema.optional(ProviderKind) },
+    success: CliUsage,
+    error: CommandFailed,
+  }),
+  /** Has the caller's own thread stop at these lines, in place of any it had. */
+  HttpApiEndpoint.put("setUsageStop", "/usage/stop", {
+    payload: Schema.Struct({ lines: Schema.NonEmptyArray(UsageLine), resume: Schema.Boolean }),
+    success: CliUsage,
+    error: CommandFailed,
+  }),
+  HttpApiEndpoint.delete("clearUsageStop", "/usage/stop", { success: CliUsage, error: CommandFailed }),
   /** The last messages of the thread, oldest first, without what its tools and subagents did. */
   HttpApiEndpoint.get("readThread", "/threads/:threadId/messages", {
     params: { threadId: Schema.String },

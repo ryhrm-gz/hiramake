@@ -18,6 +18,7 @@ import {
   ToolOutput,
   ToolOutputNotFound,
   toSnapshot,
+  UsageStop,
   type WorkspaceState,
   WorktreeSetupState,
   WorktreeState,
@@ -103,6 +104,7 @@ const ThreadRow = Schema.Struct({
   pendingApprovals: Schema.fromJsonString(Schema.Array(PendingApproval)),
   delegates: Schema.fromJsonString(Schema.Array(Schema.String)),
   context: Schema.NullOr(Schema.fromJsonString(ContextUsage)),
+  usageStop: Schema.NullOr(Schema.fromJsonString(UsageStop)),
 });
 
 const SettingsRow = Schema.Struct({

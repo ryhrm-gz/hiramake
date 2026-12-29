@@ -1,8 +1,10 @@
+import type { UsageStop, UsageWindow, UsageWindowKind } from "@hiramake/protocol";
 import type {
   CliMessage,
   CliProject,
   CliStatus,
   CliThread,
+  CliUsage,
   CliWorktree,
   CreatedWorktree,
   Delegated,
@@ -81,4 +83,32 @@ export const showConversation = (thread: CliThread, messages: ReadonlyArray<CliM
       const sender = fromThread === null ? from : `agent of thread ${fromThread}`;
       return `--- ${sender} (${at})\n${text}`;
     }),
+  ].join("\n\n");
+
+const windowNames: Readonly<Record<UsageWindowKind, string>> = { fiveHour: "5-hour", weekly: "weekly" };
+
+const showWindow = ({ kind, models, usedPercent, resetsAt }: UsageWindow): string => {
+  const name = models === null ? windowNames[kind] : `${windowNames[kind]} (${models})`;
+  return `${name}: ${100 - usedPercent}% left${resetsAt === null ? "" : `, starts over at ${resetsAt}`}`;
+};
+
+const showStop = ({ lines, resume, reached }: UsageStop): string =>
+  [
+    `this thread stops at: ${lines.map(({ window, remaining }) => `${remaining}% left of ${windowNames[window]}`).join(", or ")}`,
+    resume ? "It goes on by itself once that limit starts over." : null,
+    reached === null ? null : `reached: ${reached.remaining}% left of ${windowNames[reached.window]}, at ${reached.at}`,
+  ]
+    .filter((line) => line !== null)
+    .join("\n");
+
+export const showUsage = ({ agents, stop }: CliUsage): string =>
+  [
+    ...agents.map(({ provider, windows, error }) =>
+      [
+        `agent: ${provider}`,
+        ...windows.map(showWindow),
+        ...(error !== null ? [`could not be read just now: ${error}`] : windows.length === 0 ? ["no limits known"] : []),
+      ].join("\n"),
+    ),
+    ...(stop === null ? [] : [showStop(stop)]),
   ].join("\n\n");

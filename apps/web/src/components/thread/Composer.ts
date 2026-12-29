@@ -10,6 +10,7 @@ import {
   isEffortLevel,
   ProviderCatalogEntry,
   ProviderKind,
+  UsageLine,
 } from "@hiramake/protocol";
 import { ComposerAction, ComposerAgent, ComposerDraft, type ComposerState, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale } from "../../services/AppLanguage";
@@ -68,6 +69,8 @@ const ThreadComposerProps = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(EffortLevel),
   context: Schema.NullOr(ContextUsage),
+  /** Where the thread is to stop before the user's plan is used up. */
+  usageLines: Schema.Array(UsageLine),
   connected: Schema.Boolean,
   agentSettings: AgentSettings,
   providerCatalog: Schema.NullOr(ProviderCatalogEntry),
@@ -169,7 +172,7 @@ export const ThreadComposerNoDeps = Html.component({
     FailedAction: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
   },
   view: (h, { draft }) => {
-    const { threadId, cwd, provider, turnStartedAt, context, connected, mentionable, threads = [] } = h.props;
+    const { threadId, cwd, provider, turnStartedAt, context, usageLines, connected, mentionable, threads = [] } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
       SelectionComment(h, {
         props: { area: TIMELINE_ID, composer: threadId },
@@ -184,6 +187,7 @@ export const ThreadComposerNoDeps = Html.component({
         mentionable,
         threads: threadsNamedIn(draft.text, threads),
         context,
+        usageLines,
         connected,
         sending: h.isRunning(SendTurn) || h.isRunning(SendFollowUp),
         turnStartedAt,

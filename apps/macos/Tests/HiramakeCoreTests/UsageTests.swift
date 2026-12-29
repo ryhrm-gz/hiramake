@@ -36,6 +36,13 @@ import Testing
   #expect(levels == [.normal, .normal, .high, .high, .critical, .critical])
 }
 
+@Test func aLineIsOnTheBarWhereTheThreadStops() {
+  let line = UsageStopLine(window: .fiveHour, remaining: 10)
+  let window = UsageWindow(kind: .fiveHour, usedPercent: 90)
+  for display in UsageDisplay.allCases { #expect(display.percent(of: line) == display.percent(of: window)) }
+  #expect(UsageDisplay.used.percent(of: line) == 90)
+}
+
 @Test func aLimitIsToldByWhatIsUsedOrLeft() {
   let windows = [0, 22, 100].map { UsageWindow(kind: .weekly, usedPercent: $0) }
   #expect(windows.map { UsageDisplay.used.text(of: $0, in: .en) } == ["0%", "22%", "100%"])

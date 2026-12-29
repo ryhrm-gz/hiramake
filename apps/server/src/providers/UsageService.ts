@@ -27,7 +27,10 @@ const retryWait = (failures: number) => Math.min(MIN_AGE * 2 ** (failures - 1), 
 /** What is used of the user's plan with each agent, read again only when it may have changed. */
 export class UsageService extends Context.Service<
   UsageService,
-  { read(provider: ProviderKind): Effect.Effect<ProviderUsage> }
+  {
+    /** `watched`: something waits for it to change, so it is no older than an agent may be asked for it. */
+    read(provider: ProviderKind, options?: { readonly watched?: boolean | undefined }): Effect.Effect<ProviderUsage>;
+  }
 >()("hiramake/server/providers/UsageService") {
   static readonly layer = Layer.effect(
     UsageService,
@@ -55,11 +58,11 @@ export class UsageService extends Context.Service<
         Effect.forkScoped({ startImmediately: true }),
       );
 
-      const isCurrent = (provider: ProviderKind, { failures, at }: Reading, now: number) => {
+      const isCurrent = (provider: ProviderKind, { failures, at }: Reading, now: number, watched: boolean) => {
         const age = now - at;
         if (failures > 0) return age < retryWait(failures);
         if (age < MIN_AGE) return true;
-        return age < MAX_AGE && (lastTurnEnds.get(provider) ?? 0) < at;
+        return !watched && age < MAX_AGE && (lastTurnEnds.get(provider) ?? 0) < at;
       };
 
       const ask = (provider: ProviderKind, before: ProviderUsage): Effect.Effect<ProviderUsage> => {
@@ -88,10 +91,10 @@ export class UsageService extends Context.Service<
         );
       };
 
-      const read = Effect.fn("UsageService.read")(function* (provider: ProviderKind) {
+      const read = Effect.fn("UsageService.read")(function* (provider: ProviderKind, watched: boolean) {
         const now = yield* Clock.currentTimeMillis;
         const last = readings.get(provider);
-        if (last !== undefined && isCurrent(provider, last, now)) return last.usage;
+        if (last !== undefined && isCurrent(provider, last, now, watched)) return last.usage;
         const usage = yield* ask(provider, last?.usage ?? nothing);
         const at = yield* Clock.currentTimeMillis;
         const failures = usage.error === null ? 0 : (last?.failures ?? 0) + 1;
@@ -99,7 +102,10 @@ export class UsageService extends Context.Service<
         return usage;
       });
 
-      return UsageService.of({ read: (provider) => Semaphore.withPermits(locks[provider], 1)(read(provider)) });
+      return UsageService.of({
+        read: (provider, { watched = false } = {}) =>
+          Semaphore.withPermits(locks[provider], 1)(read(provider, watched)),
+      });
     }),
   );
 }

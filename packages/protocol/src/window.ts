@@ -8,7 +8,7 @@
  */
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Attachment, ContextUsage, FoundThread, ProjectIcon, ProviderKind, RunName, WorktreeSetupStatus } from "./index";
+import { Attachment, ContextUsage, FoundThread, ProjectIcon, ProviderKind, RunName, UsageLine, WorktreeSetupStatus } from "./index";
 
 /** The project's folder itself (`isRoot`), which is its main worktree, or another worktree of it. */
 const SidebarWorktreeItem = Schema.Struct({
@@ -273,6 +273,8 @@ export const ComposerState = Schema.Struct({
   modelFixed: Schema.Boolean,
   /** What the thread takes of the agent's context; null for a new thread, and until the agent has told. */
   context: Schema.NullOr(ContextUsage),
+  /** Where the thread is to stop before the user's plan is used up, which the app marks on what is left of that. */
+  usageLines: Schema.Array(UsageLine),
   connected: Schema.Boolean,
   /** The message is on its way, and can't be changed. */
   sending: Schema.Boolean,

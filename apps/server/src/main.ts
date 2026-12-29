@@ -33,6 +33,7 @@ import { OngoingNaming } from "./providers/OngoingNaming";
 import { ProviderService } from "./providers/ProviderService";
 import { ThreadNamingLive } from "./providers/ThreadNaming";
 import { UsageService } from "./providers/UsageService";
+import { UsageStops } from "./providers/UsageStops";
 import * as RequestGuard from "./http/RequestGuard";
 import { AntigravityAdapter } from "./providers/AntigravityAdapter";
 import { ClaudeAdapter } from "./providers/ClaudeAdapter";
@@ -89,6 +90,7 @@ const ServicesLive = Layer.mergeAll(
   Layer.provideMerge(Layer.mergeAll(MainWorktreeSync.layer, OngoingNaming.layer)),
   Layer.provide(GitHub.layer),
   Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer, HostService.layer)),
+  Layer.provideMerge(UsageStops.layer),
   Layer.provideMerge(
     Layer.mergeAll(
       ProviderService.layer,
