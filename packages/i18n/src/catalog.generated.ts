@@ -223,18 +223,34 @@ export interface WebParams {
   readonly "activity.failedCount": { readonly count: number };
   readonly "activity.fetchDone": never;
   readonly "activity.fetchRunning": never;
+  readonly "activity.finishDone": never;
+  readonly "activity.finishRunning": never;
+  readonly "activity.messageThreadDone": never;
+  readonly "activity.messageThreadRunning": never;
+  readonly "activity.projectStatusDone": never;
+  readonly "activity.projectStatusRunning": never;
+  readonly "activity.proposeDone": never;
+  readonly "activity.proposeRunning": never;
   readonly "activity.questionDone": never;
   readonly "activity.questionRunning": never;
   readonly "activity.readDone": never;
+  readonly "activity.readMemoDone": never;
+  readonly "activity.readMemoRunning": never;
   readonly "activity.readRunning": never;
+  readonly "activity.readThreadDone": never;
+  readonly "activity.readThreadRunning": never;
   readonly "activity.respondingDone": never;
   readonly "activity.respondingRunning": never;
   readonly "activity.runDone": never;
   readonly "activity.runRunning": never;
   readonly "activity.searchDone": never;
   readonly "activity.searchRunning": never;
+  readonly "activity.startThreadsDone": never;
+  readonly "activity.startThreadsRunning": never;
   readonly "activity.subagentDone": never;
   readonly "activity.subagentRunning": never;
+  readonly "activity.suggestDone": never;
+  readonly "activity.suggestRunning": never;
   readonly "activity.summaryCommands": { readonly count: number };
   readonly "activity.summaryEdited": { readonly count: number };
   readonly "activity.summaryOthers": { readonly count: number };
@@ -248,9 +264,13 @@ export interface WebParams {
   readonly "activity.todoRunning": never;
   readonly "activity.toolDone": never;
   readonly "activity.toolRunning": never;
+  readonly "activity.waitDone": never;
+  readonly "activity.waitRunning": never;
   readonly "activity.webSearchDone": never;
   readonly "activity.webSearchRunning": never;
   readonly "activity.writeDone": never;
+  readonly "activity.writeMemoDone": never;
+  readonly "activity.writeMemoRunning": never;
   readonly "activity.writeRunning": never;
   readonly "apiError.approvalNotFound": never;
   readonly "apiError.attachmentNotFound": never;
@@ -261,10 +281,12 @@ export interface WebParams {
   readonly "apiError.gitActionUnavailable": never;
   readonly "apiError.gitHubFailed": { readonly message: string | number };
   readonly "apiError.invalidGitFilePath": { readonly file: string | number };
+  readonly "apiError.memoNotFound": never;
   readonly "apiError.mergeConflicts": { readonly baseBranch: string | number };
   readonly "apiError.notAGitRepository": { readonly cwd: string | number };
   readonly "apiError.nothingToMerge": never;
   readonly "apiError.nothingToPush": never;
+  readonly "apiError.projectNotFound": never;
   readonly "apiError.pullRequestNotFound": { readonly number: string | number };
   readonly "apiError.pushRejected": never;
   readonly "apiError.queuedMessageNotFound": never;
@@ -357,6 +379,10 @@ export interface WebParams {
   readonly "common.waitingForServer": never;
   readonly "confirm.autoMergePrDetail": { readonly baseBranch: string | number; readonly method: string | number; readonly title: string | number };
   readonly "confirm.autoMergePrTitle": { readonly number: string | number };
+  readonly "confirm.deleteMemoDetail": never;
+  readonly "confirm.deleteMemoTitle": { readonly title: string | number };
+  readonly "confirm.deleteProjectDetail": never;
+  readonly "confirm.deleteProjectTitle": { readonly name: string | number };
   readonly "confirm.deleteThreadDetail": never;
   readonly "confirm.deleteThreadRunningDetail": never;
   readonly "confirm.deleteThreadTitle": { readonly title: string | number };
@@ -557,6 +583,115 @@ export interface WebParams {
   readonly "pr.summaryNone": never;
   readonly "pr.summaryPassed": { readonly count: string | number };
   readonly "pr.summaryPending": { readonly count: string | number };
+  readonly "project.addRepository": never;
+  readonly "project.addSuggestion": never;
+  readonly "project.autoFix": never;
+  readonly "project.autoFixAuto": never;
+  readonly "project.autoFixHint": never;
+  readonly "project.autoFixManual": never;
+  readonly "project.backToMemos": never;
+  readonly "project.complete": never;
+  readonly "project.completeNamed": { readonly title: string | number };
+  readonly "project.create": never;
+  readonly "project.createButton": never;
+  readonly "project.createHint": never;
+  readonly "project.creating": never;
+  readonly "project.decline": never;
+  readonly "project.declineNamed": { readonly title: string | number };
+  readonly "project.declined": never;
+  readonly "project.delete": never;
+  readonly "project.deleteMemo": never;
+  readonly "project.doneWhen": never;
+  readonly "project.editMemo": never;
+  readonly "project.effort": never;
+  readonly "project.fromLead": never;
+  readonly "project.goal": never;
+  readonly "project.goalHint": never;
+  readonly "project.goalOptional": never;
+  readonly "project.instructions": never;
+  readonly "project.instructionsHint": never;
+  readonly "project.leadHint": never;
+  readonly "project.leadModel": never;
+  readonly "project.leadModelHint": never;
+  readonly "project.maxRunning": never;
+  readonly "project.maxRunningHint": never;
+  readonly "project.memoForm": never;
+  readonly "project.memoLoadFailed": never;
+  readonly "project.memoOutdated": never;
+  readonly "project.memoText": never;
+  readonly "project.memoTextPlaceholder": never;
+  readonly "project.memoTitle": never;
+  readonly "project.memoVersion": never;
+  readonly "project.memosHint": never;
+  readonly "project.merged": { readonly title: string | number };
+  readonly "project.name": never;
+  readonly "project.newMemo": never;
+  readonly "project.newThreads": never;
+  readonly "project.newThreadsHint": never;
+  readonly "project.newThreadsPropose": never;
+  readonly "project.newThreadsStart": never;
+  readonly "project.nextStep": { readonly note: string | number };
+  readonly "project.noMemos": never;
+  readonly "project.noThreads": never;
+  readonly "project.noteDecision": never;
+  readonly "project.noteFailed": never;
+  readonly "project.noteMerged": never;
+  readonly "project.noteNotStarted": never;
+  readonly "project.noteReported": never;
+  readonly "project.noteStopped": never;
+  readonly "project.noteStuck": never;
+  readonly "project.openThread": { readonly status: string | number; readonly title: string | number };
+  readonly "project.patrol": never;
+  readonly "project.patrolDaily": never;
+  readonly "project.patrolFourHours": never;
+  readonly "project.patrolHint": never;
+  readonly "project.patrolOff": never;
+  readonly "project.patrolReport": never;
+  readonly "project.pause": never;
+  readonly "project.paused": never;
+  readonly "project.pausedByUsage": never;
+  readonly "project.pausedByUser": never;
+  readonly "project.proposalTitle": never;
+  readonly "project.reopen": never;
+  readonly "project.reopenNamed": { readonly title: string | number };
+  readonly "project.repositories": never;
+  readonly "project.requestFromLead": never;
+  readonly "project.restoreVersion": never;
+  readonly "project.resultDecision": { readonly title: string | number };
+  readonly "project.resultDone": { readonly title: string | number };
+  readonly "project.resultFailed": { readonly title: string | number };
+  readonly "project.resultOverdue": { readonly title: string | number };
+  readonly "project.resultReview": { readonly title: string | number };
+  readonly "project.resultStopped": { readonly title: string | number };
+  readonly "project.resultStuck": { readonly title: string | number };
+  readonly "project.resume": never;
+  readonly "project.resumed": never;
+  readonly "project.save": never;
+  readonly "project.standingChangesRequested": never;
+  readonly "project.standingConflicts": never;
+  readonly "project.standingMergeable": never;
+  readonly "project.start": never;
+  readonly "project.startAll": never;
+  readonly "project.startNamed": { readonly title: string | number };
+  readonly "project.stopWaiting": never;
+  readonly "project.suggestionAdded": never;
+  readonly "project.suggestionTitle": never;
+  readonly "project.threadCount": { readonly count: number };
+  readonly "project.threadModel": never;
+  readonly "project.threadModelHint": never;
+  readonly "project.timer": never;
+  readonly "project.timerNamed": { readonly note: string | number };
+  readonly "project.usageByThread": never;
+  readonly "project.usageHeading": never;
+  readonly "project.usageLimit": never;
+  readonly "project.usageLimitHint": never;
+  readonly "project.usageLimitNone": never;
+  readonly "project.usageRemaining": never;
+  readonly "project.usageRemainingHint": never;
+  readonly "project.waitingResults": { readonly count: number };
+  readonly "project.waitingTimer": never;
+  readonly "project.waitingTimerIn": { readonly duration: string | number };
+  readonly "project.workHeading": never;
   readonly "question.decline": never;
   readonly "question.declineReasonPlaceholder": never;
   readonly "question.multiSelect": never;
@@ -722,18 +857,34 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     },
     "activity.fetchDone": "Fetched",
     "activity.fetchRunning": "Fetching",
+    "activity.finishDone": "Reported result",
+    "activity.finishRunning": "Reporting result",
+    "activity.messageThreadDone": "Messaged thread",
+    "activity.messageThreadRunning": "Messaging thread",
+    "activity.projectStatusDone": "Checked status",
+    "activity.projectStatusRunning": "Checking status",
+    "activity.proposeDone": "Proposed threads",
+    "activity.proposeRunning": "Proposing threads",
     "activity.questionDone": "Asked",
     "activity.questionRunning": "Asking",
     "activity.readDone": "Read",
+    "activity.readMemoDone": "Read shared notes",
+    "activity.readMemoRunning": "Reading shared notes",
     "activity.readRunning": "Reading",
+    "activity.readThreadDone": "Read thread",
+    "activity.readThreadRunning": "Reading thread",
     "activity.respondingDone": "Responded",
     "activity.respondingRunning": "Responding",
     "activity.runDone": "Ran",
     "activity.runRunning": "Running",
     "activity.searchDone": "Searched",
     "activity.searchRunning": "Searching",
+    "activity.startThreadsDone": "Started threads",
+    "activity.startThreadsRunning": "Starting threads",
     "activity.subagentDone": "Subagent",
     "activity.subagentRunning": "Running subagent",
+    "activity.suggestDone": "Suggested instruction",
+    "activity.suggestRunning": "Suggesting instruction",
     "activity.summaryCommands": {
       "one": "Ran {count} command",
       "other": "Ran {count} commands"
@@ -765,9 +916,13 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "activity.todoRunning": "Updating to-do",
     "activity.toolDone": "Tool",
     "activity.toolRunning": "Running tool",
+    "activity.waitDone": "Set timer",
+    "activity.waitRunning": "Setting timer",
     "activity.webSearchDone": "Searched web",
     "activity.webSearchRunning": "Searching web",
     "activity.writeDone": "Wrote",
+    "activity.writeMemoDone": "Wrote shared note",
+    "activity.writeMemoRunning": "Writing shared note",
     "activity.writeRunning": "Writing",
     "apiError.approvalNotFound": "Approval request has already been handled",
     "apiError.attachmentNotFound": "Attachment not found. Remove it and attach it again",
@@ -778,10 +933,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "apiError.gitActionUnavailable": "This Git action is not available in the current worktree state",
     "apiError.gitHubFailed": "GitHub operation failed: {message}",
     "apiError.invalidGitFilePath": "Invalid Git file path: {file}",
+    "apiError.memoNotFound": "Shared note not found",
     "apiError.mergeConflicts": "Cannot merge due to conflicts with {baseBranch}. Choose \"Resolve Conflicts\" from the Git button menu to merge {baseBranch} and resolve them",
     "apiError.notAGitRepository": "Not a Git repository — run `git init` first ({cwd})",
     "apiError.nothingToMerge": "No commits to merge",
     "apiError.nothingToPush": "No commits to push",
+    "apiError.projectNotFound": "Project not found",
     "apiError.pullRequestNotFound": "PR #{number} is already merged or closed, or does not belong to this worktree",
     "apiError.pushRejected": "The remote branch has commits you haven't pulled yet. Pull them before pushing",
     "apiError.queuedMessageNotFound": "This message has already been sent or removed",
@@ -874,6 +1031,10 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.waitingForServer": "Waiting for server connection…",
     "confirm.autoMergePrDetail": "{title}\nGitHub will merge into {baseBranch} once required checks and reviews pass ({method}).",
     "confirm.autoMergePrTitle": "Enable auto-merge for PR #{number}?",
+    "confirm.deleteMemoDetail": "This note and all earlier versions will be permanently deleted.",
+    "confirm.deleteMemoTitle": "Delete shared note \"{title}\"?",
+    "confirm.deleteProjectDetail": "Messages with the lead and all shared notes will be permanently deleted. Your threads and their worktrees will remain under \"Repositories\".",
+    "confirm.deleteProjectTitle": "Delete project \"{name}\"?",
     "confirm.deleteThreadDetail": "History and attachments will be permanently deleted.",
     "confirm.deleteThreadRunningDetail": "The running turn will be interrupted. History and attachments will be permanently deleted.",
     "confirm.deleteThreadTitle": "Delete thread \"{title}\"?",
@@ -1113,6 +1274,121 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "pr.summaryNone": "No checks have run",
     "pr.summaryPassed": "{count} passed",
     "pr.summaryPending": "{count} running",
+    "project.addRepository": "Add…",
+    "project.addSuggestion": "Add",
+    "project.autoFix": "Conflicts, CI, and reviews",
+    "project.autoFixAuto": "Automatic",
+    "project.autoFixHint": "Let the assigned thread fix them automatically",
+    "project.autoFixManual": "Manual",
+    "project.backToMemos": "Back to list",
+    "project.complete": "Mark as done",
+    "project.completeNamed": "Mark \"{title}\" as done",
+    "project.create": "New project",
+    "project.createButton": "Create",
+    "project.createHint": "The lead splits work into threads and keeps things moving. You always decide what gets merged.",
+    "project.creating": "Creating…",
+    "project.decline": "Skip",
+    "project.declineNamed": "Skip \"{title}\"",
+    "project.declined": "Skipped",
+    "project.delete": "Delete project…",
+    "project.deleteMemo": "Delete",
+    "project.doneWhen": "Done when",
+    "project.editMemo": "Edit",
+    "project.effort": "Reasoning effort",
+    "project.fromLead": "From the lead",
+    "project.goal": "Goal",
+    "project.goalHint": "Shared with the lead and all threads.",
+    "project.goalOptional": "Goal (optional)",
+    "project.instructions": "Instructions",
+    "project.instructionsHint": "Rules that every agent follows. Changes take effect on the next message.",
+    "project.leadHint": "The agent you talk to. It splits work into threads and reviews results without writing code.",
+    "project.leadModel": "Lead model",
+    "project.leadModelHint": "Can't be changed while the lead is working.",
+    "project.maxRunning": "Concurrent threads",
+    "project.maxRunningHint": "Additional threads are queued",
+    "project.memoForm": "Edit shared note",
+    "project.memoLoadFailed": "Could not load shared note",
+    "project.memoOutdated": "This note was updated while you were editing. Save again to overwrite it — the other change will stay in version history.",
+    "project.memoText": "Text",
+    "project.memoTextPlaceholder": "Write in Markdown…",
+    "project.memoTitle": "Title",
+    "project.memoVersion": "Version",
+    "project.memosHint": "Shared with all agents in this project",
+    "project.merged": "\"{title}\" was merged",
+    "project.name": "Name",
+    "project.newMemo": "New note",
+    "project.newThreads": "New threads",
+    "project.newThreadsHint": "When the lead creates threads",
+    "project.newThreadsPropose": "Ask me first",
+    "project.newThreadsStart": "Start right away",
+    "project.nextStep": "Next: {note}",
+    "project.noMemos": "No shared notes yet. Agents save decisions and findings here.",
+    "project.noThreads": "No threads yet. Tell the lead what you want done, and they'll show up here.",
+    "project.noteDecision": "Needs a decision",
+    "project.noteFailed": "Failed",
+    "project.noteMerged": "Merged",
+    "project.noteNotStarted": "Could not start",
+    "project.noteReported": "Reported",
+    "project.noteStopped": "Interrupted",
+    "project.noteStuck": "Auto-fix failed",
+    "project.openThread": "Open \"{title}\" ({status})",
+    "project.patrol": "Check-ins",
+    "project.patrolDaily": "Daily",
+    "project.patrolFourHours": "Every 4 hours",
+    "project.patrolHint": "Checks periodically and tells you when you're needed",
+    "project.patrolOff": "Off",
+    "project.patrolReport": "Check-in report",
+    "project.pause": "Pause",
+    "project.paused": "Paused",
+    "project.pausedByUsage": "Paused because the usage limit was reached",
+    "project.pausedByUser": "Paused. Nothing will run automatically until you resume.",
+    "project.proposalTitle": "Proposed threads",
+    "project.reopen": "Move back to review",
+    "project.reopenNamed": "Move \"{title}\" back to review",
+    "project.repositories": "Repositories",
+    "project.requestFromLead": "Request from the lead",
+    "project.restoreVersion": "Restore this version",
+    "project.resultDecision": "\"{title}\" is waiting for a decision",
+    "project.resultDone": "\"{title}\" is done",
+    "project.resultFailed": "\"{title}\" failed",
+    "project.resultOverdue": "\"{title}\" is still working",
+    "project.resultReview": "\"{title}\" is ready for review",
+    "project.resultStopped": "\"{title}\" was interrupted",
+    "project.resultStuck": "\"{title}\" could not be fixed automatically",
+    "project.resume": "Resume",
+    "project.resumed": "Project resumed",
+    "project.save": "Save",
+    "project.standingChangesRequested": "Changes requested",
+    "project.standingConflicts": "Conflicts",
+    "project.standingMergeable": "Ready to merge",
+    "project.start": "Start",
+    "project.startAll": "Start all",
+    "project.startNamed": "Start \"{title}\"",
+    "project.stopWaiting": "Stop waiting",
+    "project.suggestionAdded": "Added to instructions",
+    "project.suggestionTitle": "Suggested instruction",
+    "project.threadCount": {
+      "one": "{count} thread",
+      "other": "{count} threads"
+    },
+    "project.threadModel": "Model for new threads",
+    "project.threadModelHint": "Existing threads keep their current model.",
+    "project.timer": "Scheduled time reached",
+    "project.timerNamed": "Scheduled time reached: {note}",
+    "project.usageByThread": "Usage by thread",
+    "project.usageHeading": "Usage",
+    "project.usageLimit": "Pause on limit",
+    "project.usageLimitHint": "Pauses the whole project when reached",
+    "project.usageLimitNone": "None",
+    "project.usageRemaining": "Keep in reserve",
+    "project.usageRemainingHint": "Pauses before your remaining plan drops below this",
+    "project.waitingResults": {
+      "one": "Waiting for {count} thread to finish",
+      "other": "Waiting for {count} threads to finish"
+    },
+    "project.waitingTimer": "Waiting for scheduled time",
+    "project.waitingTimerIn": "Continues in {duration}",
+    "project.workHeading": "Workflow",
     "question.decline": "Decline",
     "question.declineReasonPlaceholder": "Reason for declining (optional)…",
     "question.multiSelect": "Multi-select",
@@ -1303,18 +1579,34 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     },
     "activity.fetchDone": "取得",
     "activity.fetchRunning": "取得中",
+    "activity.finishDone": "結果を報告",
+    "activity.finishRunning": "結果を報告中",
+    "activity.messageThreadDone": "スレッドに連絡",
+    "activity.messageThreadRunning": "スレッドに連絡中",
+    "activity.projectStatusDone": "状況を確認",
+    "activity.projectStatusRunning": "状況を確認中",
+    "activity.proposeDone": "スレッドを提案",
+    "activity.proposeRunning": "スレッドを提案中",
     "activity.questionDone": "質問",
     "activity.questionRunning": "質問中",
     "activity.readDone": "読み取り",
+    "activity.readMemoDone": "共有メモを読み取り",
+    "activity.readMemoRunning": "共有メモを読み取り中",
     "activity.readRunning": "読み取り中",
+    "activity.readThreadDone": "スレッドを確認",
+    "activity.readThreadRunning": "スレッドを確認中",
     "activity.respondingDone": "応答",
     "activity.respondingRunning": "応答中",
     "activity.runDone": "実行",
     "activity.runRunning": "実行中",
     "activity.searchDone": "検索",
     "activity.searchRunning": "検索中",
+    "activity.startThreadsDone": "スレッドを開始",
+    "activity.startThreadsRunning": "スレッドを開始中",
     "activity.subagentDone": "サブエージェント",
     "activity.subagentRunning": "サブエージェントを実行中",
+    "activity.suggestDone": "指示への追加を提案",
+    "activity.suggestRunning": "指示への追加を提案中",
     "activity.summaryCommands": {
       "other": "コマンドを {count} 回実行"
     },
@@ -1340,9 +1632,13 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "activity.todoRunning": "ToDo を更新中",
     "activity.toolDone": "ツール",
     "activity.toolRunning": "ツールを実行中",
+    "activity.waitDone": "タイマーを設定",
+    "activity.waitRunning": "タイマーを設定中",
     "activity.webSearchDone": "Web 検索",
     "activity.webSearchRunning": "Web 検索中",
     "activity.writeDone": "書き込み",
+    "activity.writeMemoDone": "共有メモに書き込み",
+    "activity.writeMemoRunning": "共有メモに書き込み中",
     "activity.writeRunning": "書き込み中",
     "apiError.approvalNotFound": "承認リクエストはすでに処理されています",
     "apiError.attachmentNotFound": "添付ファイルが見つかりません。削除してから添付し直してください",
@@ -1353,10 +1649,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "apiError.gitActionUnavailable": "現在の Worktree の状態では、この Git 操作を実行できません",
     "apiError.gitHubFailed": "GitHub の操作に失敗しました: {message}",
     "apiError.invalidGitFilePath": "無効な Git ファイルパスです: {file}",
+    "apiError.memoNotFound": "共有メモが見つかりません",
     "apiError.mergeConflicts": "{baseBranch} と競合するためマージできません。Git ボタンのメニューから「競合を解決」を選ぶと、{baseBranch} を取り込んで解決できます",
     "apiError.notAGitRepository": "Git リポジトリではありません — 先に `git init` を実行してください ({cwd})",
     "apiError.nothingToMerge": "マージするコミットがありません",
     "apiError.nothingToPush": "プッシュするコミットがありません",
+    "apiError.projectNotFound": "プロジェクトが見つかりません",
     "apiError.pullRequestNotFound": "PR #{number} はすでにマージ・クローズされたか、この Worktree の PR ではありません",
     "apiError.pushRejected": "リモートブランチに未取得のコミットがあります。プルしてからプッシュしてください",
     "apiError.queuedMessageNotFound": "このメッセージはすでに送信または削除されています",
@@ -1449,6 +1747,10 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.waitingForServer": "サーバー接続を待機中…",
     "confirm.autoMergePrDetail": "{title}\n必須チェックとレビューが完了すると、GitHub が {baseBranch} に自動マージします（{method}）。",
     "confirm.autoMergePrTitle": "PR #{number} の自動マージを有効にしますか？",
+    "confirm.deleteMemoDetail": "以前の版も含めて削除され、元に戻せません。",
+    "confirm.deleteMemoTitle": "共有メモ「{title}」を削除しますか？",
+    "confirm.deleteProjectDetail": "リードとのやりとりと共有メモが削除され、元に戻せません。スレッドと Worktree は残り、「リポジトリ」に移動します。",
+    "confirm.deleteProjectTitle": "プロジェクト「{name}」を削除しますか？",
     "confirm.deleteThreadDetail": "履歴と添付ファイルが削除され、元に戻せません。",
     "confirm.deleteThreadRunningDetail": "実行中の処理は中断されます。履歴と添付ファイルが削除され、元に戻せません。",
     "confirm.deleteThreadTitle": "スレッド「{title}」を削除しますか？",
@@ -1675,6 +1977,119 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "pr.summaryNone": "実行されたチェックはありません",
     "pr.summaryPassed": "{count} 件成功",
     "pr.summaryPending": "{count} 件実行中",
+    "project.addRepository": "追加…",
+    "project.addSuggestion": "追加",
+    "project.autoFix": "競合・CI・レビューへの対応",
+    "project.autoFixAuto": "自動",
+    "project.autoFixHint": "自動にすると、担当スレッドが修正します",
+    "project.autoFixManual": "手動",
+    "project.backToMemos": "一覧に戻る",
+    "project.complete": "完了にする",
+    "project.completeNamed": "「{title}」を完了にする",
+    "project.create": "新しいプロジェクト",
+    "project.createButton": "作成",
+    "project.createHint": "リードが仕事をスレッドに分けて進めます。変更をマージするかどうかは、いつでもあなたが決めます。",
+    "project.creating": "作成中…",
+    "project.decline": "見送る",
+    "project.declineNamed": "「{title}」を見送る",
+    "project.declined": "見送りました",
+    "project.delete": "プロジェクトを削除…",
+    "project.deleteMemo": "削除",
+    "project.doneWhen": "完了条件",
+    "project.editMemo": "編集",
+    "project.effort": "推論レベル",
+    "project.fromLead": "リードから",
+    "project.goal": "目標",
+    "project.goalHint": "リードとすべてのスレッドに共有されます。",
+    "project.goalOptional": "目標（任意）",
+    "project.instructions": "指示",
+    "project.instructionsHint": "すべてのエージェントが守る決まりです。変更すると、次のメッセージで伝わります。",
+    "project.leadHint": "あなたと話し、仕事を分けて結果を確かめるエージェントです。コードは書きません。",
+    "project.leadModel": "リードのモデル",
+    "project.leadModelHint": "リードの作業中は変更できません。",
+    "project.maxRunning": "同時に動かす数",
+    "project.maxRunningHint": "超えた分は順番を待ちます",
+    "project.memoForm": "共有メモを編集",
+    "project.memoLoadFailed": "共有メモを読み込めませんでした",
+    "project.memoOutdated": "編集中に別の変更が保存されました。もう一度保存すると上書きします（保存された内容は以前の版に残ります）。",
+    "project.memoText": "本文",
+    "project.memoTextPlaceholder": "Markdown で書けます",
+    "project.memoTitle": "タイトル",
+    "project.memoVersion": "表示する版",
+    "project.memosHint": "すべてのエージェントと共有するメモ",
+    "project.merged": "「{title}」がマージされました",
+    "project.name": "名前",
+    "project.newMemo": "新しいメモ",
+    "project.newThreads": "新しいスレッド",
+    "project.newThreadsHint": "確認してから始めるか、すぐ始めるか",
+    "project.newThreadsPropose": "先に確認する",
+    "project.newThreadsStart": "すぐ始める",
+    "project.nextStep": "終わったら: {note}",
+    "project.noMemos": "共有メモはまだありません。エージェントは、決まったことや調べたことをここに残します。",
+    "project.noThreads": "スレッドはまだありません。リードにやりたいことを伝えると、ここに並びます。",
+    "project.noteDecision": "判断待ち",
+    "project.noteFailed": "失敗",
+    "project.noteMerged": "マージ済み",
+    "project.noteNotStarted": "開始失敗",
+    "project.noteReported": "報告済み",
+    "project.noteStopped": "中断",
+    "project.noteStuck": "自動修正失敗",
+    "project.openThread": "「{title}」を開く（{status}）",
+    "project.patrol": "巡回",
+    "project.patrolDaily": "毎日",
+    "project.patrolFourHours": "4 時間ごと",
+    "project.patrolHint": "定期的に状況を確認し、対応が必要なときだけ知らせます",
+    "project.patrolOff": "オフ",
+    "project.patrolReport": "巡回の報告",
+    "project.pause": "一時停止",
+    "project.paused": "一時停止中",
+    "project.pausedByUsage": "使用量の上限に達したため、一時停止しています",
+    "project.pausedByUser": "一時停止中です。再開するまで自動で進みません",
+    "project.proposalTitle": "スレッドの提案",
+    "project.reopen": "確認待ちに戻す",
+    "project.reopenNamed": "「{title}」を確認待ちに戻す",
+    "project.repositories": "対象のリポジトリ",
+    "project.requestFromLead": "リードからの依頼",
+    "project.restoreVersion": "この版に戻す",
+    "project.resultDecision": "「{title}」が判断を待っています",
+    "project.resultDone": "「{title}」が完了しました",
+    "project.resultFailed": "「{title}」が失敗しました",
+    "project.resultOverdue": "「{title}」はまだ作業中です",
+    "project.resultReview": "「{title}」が確認待ちになりました",
+    "project.resultStopped": "「{title}」が中断されました",
+    "project.resultStuck": "「{title}」は自動で直せませんでした",
+    "project.resume": "再開",
+    "project.resumed": "プロジェクトを再開しました",
+    "project.save": "保存",
+    "project.standingChangesRequested": "要修正",
+    "project.standingConflicts": "競合",
+    "project.standingMergeable": "マージ可",
+    "project.start": "始める",
+    "project.startAll": "すべて始める",
+    "project.startNamed": "「{title}」を始める",
+    "project.stopWaiting": "待つのをやめる",
+    "project.suggestionAdded": "指示に追加しました",
+    "project.suggestionTitle": "指示への追加提案",
+    "project.threadCount": {
+      "other": "{count} 件のスレッド"
+    },
+    "project.threadModel": "新しいスレッドのモデル",
+    "project.threadModelHint": "開始済みのスレッドには影響しません。",
+    "project.timer": "予定の時刻になりました",
+    "project.timerNamed": "予定の時刻になりました: {note}",
+    "project.usageByThread": "スレッドごとの使用量",
+    "project.usageHeading": "使用量",
+    "project.usageLimit": "上限で一時停止",
+    "project.usageLimitHint": "達すると、プロジェクト全体を一時停止します",
+    "project.usageLimitNone": "なし",
+    "project.usageRemaining": "残しておく量",
+    "project.usageRemainingHint": "プランの残りがこれを下回る前に一時停止します",
+    "project.waitingResults": {
+      "other": "{count} 件のスレッドが終わるのを待っています"
+    },
+    "project.waitingTimer": "予定の時刻を待っています",
+    "project.waitingTimerIn": "{duration}後に続けます",
+    "project.workHeading": "進め方",
     "question.decline": "スキップ",
     "question.declineReasonPlaceholder": "スキップする理由（任意）…",
     "question.multiSelect": "複数選択可",

@@ -1,0 +1,116 @@
+import { Schema } from "effect";
+import {
+  awaitedThreads,
+  ProjectRole,
+  ProjectState,
+  ProjectThreadStatus,
+  projectOf,
+  projectThreadStatus,
+  repositoryName,
+  type ThreadState,
+  type WorkspaceState,
+} from "@hiramake/protocol";
+import type { TimelineItem } from "../../../state/Timeline";
+
+/** A thread of a project, as the lead's timeline shows it. */
+export const NamedProjectThread = Schema.Struct({
+  itemId: Schema.String,
+  title: Schema.String,
+  /** The name of the repository. */
+  repository: Schema.String,
+  /** Null for one that the user declined. */
+  status: Schema.NullOr(ProjectThreadStatus),
+  /** Null until it is started, and once it is deleted. */
+  threadId: Schema.NullOr(Schema.String),
+});
+export type NamedProjectThread = typeof NamedProjectThread.Type;
+
+/** What the timeline of a thread, or an item in it, shows of the project that the thread is of. */
+export const TimelineProject = Schema.Struct({
+  projectId: Schema.String,
+  leadId: Schema.String,
+  connected: Schema.Boolean,
+  threads: Schema.Array(NamedProjectThread),
+  suggestions: Schema.Array(Schema.Struct({ suggestionId: Schema.String, added: Schema.NullOr(Schema.Boolean) })),
+});
+export type TimelineProject = typeof TimelineProject.Type;
+
+/** What the panel of a thread shows of the project that the thread is of. */
+export const ThreadProjectView = Schema.Struct({
+  role: ProjectRole,
+  timeline: TimelineProject,
+  paused: ProjectState.fields.paused,
+  /** The project stops before the user's plan is used up. */
+  limited: Schema.Boolean,
+  /** How many threads the lead waits for. */
+  awaited: Schema.Int,
+  /** When it goes on by itself, if it wants to. */
+  timerAt: Schema.NullOr(Schema.String),
+});
+export type ThreadProjectView = typeof ThreadProjectView.Type;
+
+/** The repository's name, also of one that was taken off the list. */
+export const repositoryNameOf = ({ repositories }: WorkspaceState, repositoryId: string): string => {
+  const repository = repositories.get(repositoryId);
+  return repository === undefined ? "" : repositoryName(repository);
+};
+
+/** Null for a thread of no project, and once its project is deleted. */
+export const threadProjectOf = (
+  workspace: WorkspaceState,
+  thread: ThreadState,
+  connected: boolean,
+): ThreadProjectView | null => {
+  const project = projectOf(workspace, thread);
+  if (project === undefined || thread.project === null) return null;
+  const { role } = thread.project;
+  const { projectId, leadId, paused } = project;
+  const ofLead = role === "lead";
+  return {
+    role,
+    timeline: {
+      projectId,
+      leadId,
+      connected,
+      threads: ofLead
+        ? project.threads.map((item) => ({
+            itemId: item.itemId,
+            title: item.title,
+            repository: repositoryNameOf(workspace, item.repositoryId),
+            status: projectThreadStatus(workspace, project, item),
+            threadId: item.threadId !== null && workspace.threads.has(item.threadId) ? item.threadId : null,
+          }))
+        : [],
+      suggestions: ofLead ? project.suggestions.map(({ suggestionId, added }) => ({ suggestionId, added })) : [],
+    },
+    paused: ofLead ? paused : null,
+    limited: project.settings.usageLine !== null,
+    awaited: ofLead ? awaitedThreads(project).length : 0,
+    timerAt: ofLead ? (project.timers.map(({ at }) => at).toSorted()[0] ?? null) : null,
+  };
+};
+
+/** Only what the item names, or a thread that goes to work would have every item drawn again. */
+export const projectPartOf = (project: TimelineProject, item: TimelineItem): TimelineProject | undefined => {
+  const withThreads = (itemIds: ReadonlyArray<string>): TimelineProject => ({
+    ...project,
+    threads: project.threads.filter(({ itemId }) => itemIds.includes(itemId)),
+    suggestions: [],
+  });
+  switch (item._tag) {
+    case "UserMessage":
+      return item.fromThread === project.leadId ? withThreads([]) : undefined;
+    case "ThreadsProposed":
+      return withThreads(item.threads.map(({ itemId }) => itemId));
+    case "ProjectNote":
+      return "items" in item.message ? withThreads(item.message.items.map(({ itemId }) => itemId)) : undefined;
+    case "InstructionsSuggested":
+      return {
+        ...project,
+        threads: [],
+        suggestions: project.suggestions.filter(({ suggestionId }) => suggestionId === item.suggestionId),
+      };
+    default:
+      return undefined;
+  }
+};

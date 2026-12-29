@@ -18,6 +18,8 @@
   "composer.placeholderRunning": "追加の指示を入力…",
   "composer.placeholderStart": "作業内容を入力…",
   "composer.placeholderReply": "{provider} に依頼…",
+  "composer.placeholderLead": "リードに伝える…",
+  "composer.placeholderMember": "このスレッドに直接伝える…",
   "composer.attachments": "添付ファイル",
   "composer.uploading": "アップロード中",
   "composer.removeAttachment": "{name} を削除",
@@ -200,36 +202,118 @@
   "settings.categoryWorktree": "Worktree",
   "settings.categoryRepositories": "リポジトリ",
   "settings.searchGeneral": [
-    "外観", "テーマ", "ライト", "ダーク", "システム", "言語", "英語", "日本語", "Language",
-    "使用量の表示", "使用済み", "残り", "動作", "送信キー", "Enter", "改行",
-    "応答中", "割り込み送信", "割り込み", "ステア", "追加指示", "キュー", "Tab"
+    "外観",
+    "テーマ",
+    "ライト",
+    "ダーク",
+    "システム",
+    "言語",
+    "英語",
+    "日本語",
+    "Language",
+    "使用量の表示",
+    "使用済み",
+    "残り",
+    "動作",
+    "送信キー",
+    "Enter",
+    "改行",
+    "応答中",
+    "割り込み送信",
+    "割り込み",
+    "ステア",
+    "追加指示",
+    "キュー",
+    "Tab"
   ],
   "settings.searchNotifications": [
-    "スレッド", "プルリクエスト", "PR", "CI", "サウンド", "音"
+    "スレッド",
+    "プルリクエスト",
+    "PR",
+    "CI",
+    "サウンド",
+    "音"
   ],
   "settings.searchShortcuts": [
-    "キーボード", "キー"
+    "キーボード",
+    "キー"
   ],
   "settings.searchAgents": [
-    "Claude", "Antigravity", "権限モード", "デフォルトモデル", "推論レベル", "Effort",
-    "モデル", "自動命名モデル", "命名モデル", "名前", "タブ名", "Worktree 名", "スレッド", "タイトル", "ブランチ名",
-    "CLI", "バージョン", "アップデート", "更新"
+    "Claude",
+    "Antigravity",
+    "権限モード",
+    "デフォルトモデル",
+    "推論レベル",
+    "Effort",
+    "モデル",
+    "自動命名モデル",
+    "命名モデル",
+    "名前",
+    "タブ名",
+    "Worktree 名",
+    "スレッド",
+    "タイトル",
+    "ブランチ名",
+    "CLI",
+    "バージョン",
+    "アップデート",
+    "更新"
   ],
   "settings.searchPrompts": [
-    "プロンプト", "指示", "英語", "日本語", "カスタム", "タブ名", "Worktree 名", "プルリクエスト", "レビュー", "競合", "プッシュ"
+    "プロンプト",
+    "指示",
+    "英語",
+    "日本語",
+    "カスタム",
+    "タブ名",
+    "Worktree 名",
+    "プルリクエスト",
+    "レビュー",
+    "競合",
+    "プッシュ"
   ],
   "settings.searchMcp": [
-    "Claude Code", "Codex", "Cursor", "Claude Desktop", "外部", "ほかのアプリ", "他のアプリ", "接続", "連携", "権限モード"
+    "Claude Code",
+    "Codex",
+    "Cursor",
+    "Claude Desktop",
+    "外部",
+    "ほかのアプリ",
+    "他のアプリ",
+    "接続",
+    "連携",
+    "権限モード"
   ],
   "settings.searchGit": [
-    "コミット", "Co-Author", "Co-Authored-By", "共同作成者", "ブランチ名", "プレフィックス",
-    "prefix", "メイン Worktree", "ワークツリー", "リモート", "プル", "pull", "取り込む"
+    "コミット",
+    "Co-Author",
+    "Co-Authored-By",
+    "共同作成者",
+    "ブランチ名",
+    "プレフィックス",
+    "prefix",
+    "メイン Worktree",
+    "ワークツリー",
+    "リモート",
+    "プル",
+    "pull",
+    "取り込む"
   ],
   "settings.searchWorktree": [
-    "ワークツリー", "フォルダ", "削除", "スレッド", "ローカルブランチ"
+    "ワークツリー",
+    "フォルダ",
+    "削除",
+    "スレッド",
+    "ローカルブランチ"
   ],
   "settings.searchRepositories": [
-    "セットアップコマンド", "実行コマンド", "クリーンアップコマンド", "スクリプト", "Run", "Setup", "Teardown"
+    "セットアップコマンド",
+    "実行コマンド",
+    "クリーンアップコマンド",
+    "スクリプト",
+    "Run",
+    "Setup",
+    "Teardown"
   ],
   "settings.searchPrompt": "設定を検索",
   "settings.noMatchingSettings": "一致する設定がありません",
@@ -364,6 +448,17 @@
   "shortcuts.closeWindow": "ウィンドウを閉じる",
   "shortcuts.tipFormat": "{title}（{shortcut}）",
   "sidebar.repositories": "リポジトリ",
+  "sidebar.projects": "プロジェクト",
+  "sidebar.newProject": "新しいプロジェクト",
+  "sidebar.renameProject": "名前を変更",
+  "sidebar.projectName": "プロジェクト名",
+  "sidebar.pauseProject": "一時停止",
+  "sidebar.resumeProject": "再開",
+  "sidebar.projectPaused": "一時停止中",
+  "sidebar.needsYouCount": "要対応 {count}",
+  "sidebar.deleteProject": "プロジェクトを削除…",
+  "sidebar.showProjectThreads": "「{name}」のスレッドを表示",
+  "sidebar.hideProjectThreads": "「{name}」のスレッドを隠す",
   "sidebar.settings": "設定",
   "sidebar.resources": "リソース",
   "sidebar.addRepository": "リポジトリを追加",
@@ -517,5 +612,7 @@
   "prompts.sameAsBuiltIn": "組み込みのプロンプトと同じです",
   "prompts.addedLine": "追加",
   "prompts.removedLine": "削除",
-  "prompts.unchangedLines": {"other": "変更のない {count} 行"}
+  "prompts.unchangedLines": {
+    "other": "変更のない {count} 行"
+  }
 }

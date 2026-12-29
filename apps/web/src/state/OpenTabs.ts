@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { ToolTab } from "@hiramake/protocol/window";
 
-/** A tab in a worktree: an open thread, a composer that starts one, or something of the worktree itself. */
+/** A tab in a worktree or a project: an open thread, a composer that starts one, or something of the place itself. */
 export const Tab = Schema.Union([
   Schema.TaggedStruct("Thread", { threadId: Schema.String }),
   Schema.TaggedStruct("NewThread", { id: Schema.String }),

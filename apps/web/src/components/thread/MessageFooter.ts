@@ -38,6 +38,8 @@ export const MessageFooter = Html.component({
     at: Schema.String,
     /** The thread it is in. Without one, the message can't be forwarded. */
     threadId: Schema.optional(Schema.String),
+    /** That is the thread of a project's lead. */
+    ofLead: Schema.optional(Schema.Boolean),
     /** The turn that the message ended. */
     summary: Schema.optional(TurnSummaryItem),
   }),
@@ -55,7 +57,7 @@ export const MessageFooter = Html.component({
   },
   view: (h) => {
     const lang = h.reads.lang;
-    const { at, threadId, summary } = h.props;
+    const { at, threadId, ofLead, summary } = h.props;
     return h.div
       .attr("data-testid", "message-footer")
       .class("-ml-1.75", messageFooterClass)
@@ -64,7 +66,7 @@ export const MessageFooter = Html.component({
         threadId !== undefined &&
           ForwardMenu(h, {
             key: "forward",
-            props: { from: threadId },
+            props: { from: threadId, ofLead },
             onEmit: { Picked: ({ to }) => MessageFooterMessage.PickedTarget({ to }) },
           }),
         h.time.attr("datetime", at).children(clockTime(new Date(at), lang)),

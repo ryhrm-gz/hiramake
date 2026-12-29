@@ -8,6 +8,8 @@ import {
   formatJson,
   GitAction,
   OutputCut,
+  ProjectMessage,
+  ProjectThreadsProposed,
   type StoredEvent,
   UnavailableMcpServer,
   UsageNote,
@@ -28,6 +30,8 @@ export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   delegated: Schema.optional(Schema.Boolean),
   /** It was sent while its turn ran, which another message had begun. */
   steered: Schema.optional(Schema.Boolean),
+  /** The lead of the project wrote it, who has the thread do this. */
+  request: Schema.optional(Schema.Struct({ doneWhen: Schema.String })),
   at: Schema.String,
 });
 export type UserMessageItem = typeof UserMessageItem.Type;
@@ -139,6 +143,44 @@ export const UsageNoteItem = Schema.TaggedStruct("UsageNote", {
 });
 export type UsageNoteItem = typeof UsageNoteItem.Type;
 
+/** The lead of a project wants these threads, which wait for the user unless the project starts them at once. */
+export const ThreadsProposedItem = Schema.TaggedStruct("ThreadsProposed", {
+  id: Schema.String,
+  turnId: Schema.String,
+  /** What the lead wants to do once they are done. */
+  note: Schema.String,
+  threads: ProjectThreadsProposed.fields.items,
+  at: Schema.String,
+});
+export type ThreadsProposedItem = typeof ThreadsProposedItem.Type;
+
+/** The lead would like to have this in the project's instructions, which is up to the user. */
+export const InstructionsSuggestedItem = Schema.TaggedStruct("InstructionsSuggested", {
+  id: Schema.String,
+  turnId: Schema.String,
+  suggestionId: Schema.String,
+  text: Schema.String,
+  at: Schema.String,
+});
+export type InstructionsSuggestedItem = typeof InstructionsSuggestedItem.Type;
+
+/** Why the server had an agent of a project go on. */
+export const ProjectNoteItem = Schema.TaggedStruct("ProjectNote", {
+  id: Schema.String,
+  turnId: Schema.String,
+  message: ProjectMessage,
+  at: Schema.String,
+});
+export type ProjectNoteItem = typeof ProjectNoteItem.Type;
+
+/** What there was to tell when the server had a look at the project by itself. */
+export const PatrolReportItem = Schema.TaggedStruct("PatrolReport", {
+  id: Schema.String,
+  text: Schema.String,
+  at: Schema.String,
+});
+export type PatrolReportItem = typeof PatrolReportItem.Type;
+
 export const TimelineItem = Schema.Union([
   UserMessageItem,
   ThinkingItem,
@@ -152,6 +194,10 @@ export const TimelineItem = Schema.Union([
   DelegateItem,
   DelegateReportItem,
   UsageNoteItem,
+  ThreadsProposedItem,
+  InstructionsSuggestedItem,
+  ProjectNoteItem,
+  PatrolReportItem,
 ]);
 export type TimelineItem = typeof TimelineItem.Type;
 
@@ -303,6 +349,12 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         items.push({ _tag: "UsageNote", id, turnId: event.turnId, note: event.usage, at });
         return true;
       }
+      // The greeting it leads to says enough.
+      if (event.project?._tag === "Welcome") return false;
+      if (event.project !== undefined && event.project._tag !== "Request") {
+        items.push({ _tag: "ProjectNote", id, turnId: event.turnId, message: event.project, at });
+        return true;
+      }
       items.push({
         _tag: "UserMessage",
         id,
@@ -313,6 +365,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         ...(event.fromThread !== undefined ? { fromThread: event.fromThread } : {}),
         ...(event.fromApp !== undefined ? { fromApp: event.fromApp } : {}),
         ...(event._tag === "TurnSteered" ? { steered: true } : {}),
+        ...(event.project !== undefined ? { request: { doneWhen: event.project.doneWhen } } : {}),
         at,
       });
       return true;
@@ -420,6 +473,20 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
       items[index] = { ...existing, status: event.status, at };
       return true;
     }
+    case "ProjectThreadsProposed": {
+      const { turnId, note, items: threads } = event;
+      items.push({ _tag: "ThreadsProposed", id, turnId, note, threads, at });
+      return true;
+    }
+    case "InstructionsSuggested": {
+      const { turnId, suggestionId, text } = event;
+      items.push({ _tag: "InstructionsSuggested", id, turnId, suggestionId, text, at });
+      return true;
+    }
+    case "ProjectPatrolled":
+      if (event.report === null) return false;
+      items.push({ _tag: "PatrolReport", id, text: event.report, at });
+      return true;
     case "ProviderError":
       items.push({ _tag: "ErrorNotice", id, message: event.message, at });
       return true;

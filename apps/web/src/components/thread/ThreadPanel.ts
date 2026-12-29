@@ -3,7 +3,7 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
-import { AgentSettings, ProviderCatalogEntry, ThreadState, type UsageLine } from "@hiramake/protocol";
+import { AgentSettings, isAtWork, ProviderCatalogEntry, ThreadState, type UsageLine, type UsageStop } from "@hiramake/protocol";
 import { ComposerAgent, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { HiramakeClient } from "../../services/HiramakeClient";
@@ -22,7 +22,14 @@ import {
   SetModel,
   SetUsageResume,
 } from "../../services/Commands";
-import { effortLabel, isAtWork, modelDisplayName, providerLabel, threadTitle } from "../../state/WorkspaceState";
+import { effortLabel, modelDisplayName, providerLabel, threadTitle } from "../../state/WorkspaceState";
+import {
+  ClearProjectWaits,
+  DeclineProjectThread,
+  ResumeProject,
+  SettleSuggestion,
+  StartProjectThreads,
+} from "../../services/ProjectCommands";
 import { LiveUsage } from "../../services/ProviderQueries";
 import { FullToolOutput } from "../../services/ToolOutputs";
 import { ArtifactUrl } from "../../services/Artifacts";
@@ -45,6 +52,8 @@ import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
 import { ThreadPlan } from "./ThreadPlan";
 import { ThreadTimeline } from "./Timeline";
 import { UsageStopCardNoDeps } from "./UsageStopCard";
+import { hasProjectCard, ProjectCardNoDeps } from "../project/ProjectCards";
+import { ThreadProjectView } from "../project/lib/threadProject";
 import { SlideThreads } from "./lib/SlideThreads";
 import { noticeCardClass, THREAD_PANE, threadColumnClass, threadPaneClass } from "./lib/styles";
 
@@ -88,6 +97,8 @@ const ThreadPanelDef = Html.component({
     terminals: Schema.optional(Schema.Array(TerminalName)),
     /** The threads that work or have worked for this one's agent (`delegatesOf`). */
     delegates: Schema.optional(Schema.Array(ThreadState)),
+    /** Null for a thread of no project. */
+    project: Schema.optional(Schema.NullOr(ThreadProjectView)),
   }),
   model: ThreadPanelModel,
   message: ThreadPanelMessage,
@@ -115,6 +126,7 @@ const ThreadPanelDef = Html.component({
           mentionable: $.props.mentionable,
           threads: $.props.threads,
           terminals: $.props.terminals,
+          role: $.props.project?.role ?? null,
         },
         onEmit: { ...showErrors, Commented: () => ThreadPanelMessage.ReturnedToThread() },
       }),
@@ -177,7 +189,8 @@ const stopDelegate = (threadId: string) =>
  * │  ├─ div  ErrorAlert (while there is an error)
  * │  ├─ ThreadPlan
  * │  ├─ DelegateWait (while the agent only waits for delegates)
- * │  └─ UsageStopCard (while the thread is to stop before the plan is used up)
+ * │  ├─ UsageStopCard (while the thread is to stop before the plan is used up)
+ * │  └─ ProjectCard (of a lead, while its project is paused or it waits for something)
  * ├─ h.children.composer() | ArchivedNotice
  * └─ ThreadFooter | ArchivedFooter
  * ```
@@ -241,7 +254,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
   view: (h, model) => {
     const lang = h.reads.lang;
     const tr = t(lang);
-    const { thread, mentionable, threads, terminals } = h.props;
+    const { thread, mentionable, threads, terminals, project = null } = h.props;
     const { subagent } = model;
     const delegate = h.props.delegates?.find(({ threadId }) => threadId === model.delegate);
     const own = delegate === undefined && subagent === null;
@@ -275,6 +288,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
                     h.props.connected &&
                     !h.isRunning(ConfirmRewindThread) &&
                     !h.isRunning(RewindThread),
+                  project: project?.timeline,
                 },
                 onEmit: timelineEvents,
               }),
@@ -353,6 +367,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
           own &&
             h.props.archived !== true &&
             thread.usageStop !== null &&
+            !isToldByProject(project, thread.usageStop) &&
             UsageStopCardNoDeps(h, {
               key: "usage-stop",
               props: {
@@ -365,6 +380,12 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
               },
               onEmit: showErrors,
             }),
+          own &&
+            project !== null &&
+            hasProjectCard(project) &&
+            // What it works on now is above.
+            (project.paused !== null || thread.status === "idle") &&
+            ProjectCardNoDeps(h, { key: "project", props: project, onEmit: showErrors }),
         ),
       subagent !== null
         ? SubagentNotice(h, lang)
@@ -382,11 +403,20 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
           .children(
             h.props.archived === true
               ? ArchivedFooter(h, thread, h.props.providerCatalog, lang)
-              : ThreadFooter(h, { ...h.props, composer: thread.threadId, path: thread.cwd }),
+              : ThreadFooter(h, {
+                  ...h.props,
+                  composer: thread.threadId,
+                  // The lead has no folder of the user's.
+                  path: project?.role === "lead" ? null : thread.cwd,
+                }),
           ),
     );
   },
 });
+
+/** The line is that of the thread's project, whose lead has a card of the project itself once it is reached. */
+const isToldByProject = (project: ThreadProjectView | null, { reached }: UsageStop): boolean =>
+  project !== null && project.limited && (project.role === "lead" || reached === null);
 
 const timelineEvents = {
   OpenedSubagent: ({ toolUseId }: { readonly toolUseId: string }) => ThreadPanelMessage.OpenedSubagent({ toolUseId }),
@@ -526,6 +556,11 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       ArtifactUrl.layer,
       AttachmentUrl.layer,
       ForwardTargets.layer,
+      StartProjectThreads.layer,
+      DeclineProjectThread.layer,
+      SettleSuggestion.layer,
+      ClearProjectWaits.layer,
+      ResumeProject.layer,
     ).pipe(Layer.provide(HiramakeClient.layer)),
   ),
 );

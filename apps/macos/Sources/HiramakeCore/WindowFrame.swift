@@ -200,12 +200,14 @@ public final class WindowFrame {
       pane.flatMap { pane in pane.state.tab(after: offset).map { .selectTab(pane: pane.id, key: $0) } }
     }
     return switch command {
-    case .newTab: pane.map { .newThread(pane: $0.id) }
+    // A project has no thread but its lead's.
+    case .newTab: pane.flatMap { $0.state.project ? nil : .newThread(pane: $0.id) }
     case .replaceThread: pane.flatMap { $0.state.canReplaceThread ? .replaceThread(pane: $0.id) : nil }
-    // The worktree's only tab stays, and the window closes instead.
+    // For one that stays, the window closes instead.
     case .closeTab:
       pane.flatMap { pane in
-        pane.state.hasOnlyTab ? nil : pane.state.activeKey.map { .closeTab(pane: pane.id, key: $0) }
+        pane.state.tabs.first { $0.key == pane.state.activeKey }
+          .flatMap { pane.state.canClose($0) ? .closeTab(pane: pane.id, key: $0.key) : nil }
       }
     case .nextTab: select(1)
     case .previousTab: select(-1)
@@ -227,6 +229,12 @@ public final class WindowFrame {
       guard let index = sidebar?.repositories.firstIndex(where: { $0.cwd == cwd }) else { break }
       // The page tells which one a blank name stands for.
       if !name.allSatisfy(\.isWhitespace) { sidebar?.repositories[index].name = name }
+    case .toggleProject(let id, let open):
+      guard let index = sidebar?.projects.firstIndex(where: { $0.projectId == id }) else { break }
+      sidebar?.projects[index].collapsed = !open
+    case .renameProject(let id, let name):
+      guard let index = sidebar?.projects.firstIndex(where: { $0.projectId == id }) else { break }
+      sidebar?.projects[index].name = name
     case .selectWorktree(let path):
       sidebar?.activePath = path
     case .pickRepositoryIcon(let cwd, let icon):

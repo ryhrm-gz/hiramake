@@ -28,6 +28,7 @@ test("buildPaneState sums up the threads, those that only start, the composers a
 
   expect(stateOf(first, true)).toEqual({
     path,
+    project: false,
     activeKey: "new-1",
     tabs: [
       { ...quiet, key: "t1", title: "Task", provider: "antigravity", running: true },
@@ -40,6 +41,7 @@ test("buildPaneState sums up the threads, those that only start, the composers a
   });
   expect(stateOf(second, false)).toEqual({
     path,
+    project: false,
     activeKey: "changes",
     tabs: [
       { ...quiet, key: "terminal-2", title: "Terminal", tool: "terminal-2" },
@@ -58,6 +60,7 @@ test("buildPaneState sums up the threads, those that only start, the composers a
 test("PaneView has the app show its tabs, tells where it is, and passes on what the user does in it", () => {
   const state: PaneState = {
     path: "/Users/me/hiramake",
+    project: false,
     activeKey: "t1",
     tabs: [{ ...quiet, key: "t1", title: "Task", provider: "claude" }],
     focused: false,

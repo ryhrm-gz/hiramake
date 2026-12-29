@@ -7,12 +7,14 @@ import { branchFile, gitLayer, makeGitStatus, modifiedFile, stagedFile, untracke
 import {
   fakeServerLayer,
   liveReplayLayer,
+  liveThreadsLayer,
   liveWorkspaceConnectingLayer,
   liveWorkspaceLayer,
   liveWorkspaceReconnectingLayer,
   sampleThreadsLayer,
 } from "../../fixtures/live";
 import { makePane, makePanes, makeSplit, newThreadTab, threadBesideTools, threadTab, toolTab } from "../../fixtures/panes";
+import { leadTimeline, PROJECT_FOLDER, sampleProject, sampleProjectWorkspace } from "../../fixtures/projects";
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../../fixtures/terminal";
 import {
   FEAT_WORKTREE,
@@ -81,6 +83,17 @@ const platform = Layer.mergeAll(
 const withWorkspace = (layer: Layer.Layer<any, never, any>) => Layer.mergeAll(layer, sampleThreadsLayer, platform);
 const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()));
 
+/** The same with a project whose threads stand in every way they can. */
+const withProject = Layer.mergeAll(
+  liveWorkspaceLayer(
+    sampleProjectWorkspace(
+      sampleProject({ suggestions: [{ suggestionId: "s1", text: "設定の行は、必ず共通の部品で書く。", added: null }] }),
+    ),
+  ),
+  liveThreadsLayer((threadId) => (threadId === "lead" ? leadTimeline() : [])),
+  platform,
+);
+
 const model = (overrides: Partial<AppModel>): AppModel => ({ ...initialModel(), ...overrides });
 
 /** A worktree with one pane of threads, the first of which is shown. */
@@ -88,13 +101,13 @@ const onThreads = (...threadIds: ReadonlyArray<string>) => makePanes(makePane("p
 
 /** The repository's folder, on its main thread. */
 const mainThread: Partial<AppModel> = {
-  selectedWorktree: FIXTURE_CWD,
+  selectedPath: FIXTURE_CWD,
   panes: { [FIXTURE_CWD]: onThreads("t-main") },
 };
 
 /** The same with tools in a pane right of the thread. */
 const besideMainThread = (...tools: Parameters<typeof threadBesideTools>[1]): Partial<AppModel> => ({
-  selectedWorktree: FIXTURE_CWD,
+  selectedPath: FIXTURE_CWD,
   nextPaneId: 2,
   panes: { [FIXTURE_CWD]: threadBesideTools([threadTab("t-main")], tools) },
 });
@@ -113,13 +126,13 @@ export const AppCases = Case.make(AppNoDeps, {
   },
   approvalWaiting: {
     props,
-    model: model({ selectedWorktree: FEAT_WORKTREE, panes: { [FEAT_WORKTREE]: onThreads("t-feat") } }),
+    model: model({ selectedPath: FEAT_WORKTREE, panes: { [FEAT_WORKTREE]: onThreads("t-feat") } }),
     layer: sample,
   },
   /** A worktree as it is created: its branch has no name yet, and closing its only tab removes it. */
   newWorktree: {
     props,
-    model: model({ selectedWorktree: NEW_WORKTREE }),
+    model: model({ selectedPath: NEW_WORKTREE }),
     layer: withWorkspace(
       liveWorkspaceLayer(
         sampleWorkspace({
@@ -134,7 +147,7 @@ export const AppCases = Case.make(AppNoDeps, {
   manyTabs: {
     props,
     model: model({
-      selectedWorktree: FIXTURE_CWD,
+      selectedPath: FIXTURE_CWD,
       nextTabId: 2,
       panes: {
         [FIXTURE_CWD]: makePanes(
@@ -151,7 +164,7 @@ export const AppCases = Case.make(AppNoDeps, {
   mixedTabs: {
     props,
     model: model({
-      selectedWorktree: FIXTURE_CWD,
+      selectedPath: FIXTURE_CWD,
       panes: {
         [FIXTURE_CWD]: makePanes(makePane("pane-0", [threadTab("t-main"), toolTab("changes"), toolTab("files")])),
       },
@@ -162,7 +175,7 @@ export const AppCases = Case.make(AppNoDeps, {
   splitThreads: {
     props,
     model: model({
-      selectedWorktree: FIXTURE_CWD,
+      selectedPath: FIXTURE_CWD,
       nextPaneId: 3,
       panes: {
         [FIXTURE_CWD]: makePanes(
@@ -181,7 +194,7 @@ export const AppCases = Case.make(AppNoDeps, {
   history: {
     props,
     model: model({
-      selectedWorktree: FIXTURE_CWD,
+      selectedPath: FIXTURE_CWD,
       nextPaneId: 2,
       panes: { [FIXTURE_CWD]: threadBesideTools([newThreadTab("new-1")], ["history"]) },
       nextTabId: 2,
@@ -192,7 +205,7 @@ export const AppCases = Case.make(AppNoDeps, {
   archivedThread: {
     props,
     model: model({
-      selectedWorktree: FIXTURE_CWD,
+      selectedPath: FIXTURE_CWD,
       nextPaneId: 2,
       panes: { [FIXTURE_CWD]: threadBesideTools([threadTab("t-fix")], ["history"]) },
     }),
@@ -213,6 +226,9 @@ export const AppCases = Case.make(AppNoDeps, {
       ),
     ),
   },
+  /** A project with its lead, and its threads beside it. */
+  project: { props, model: model({ selectedPath: PROJECT_FOLDER }), layer: withProject },
+  newProject: { props, model: model({ ...mainThread, creatingProject: true }), layer: sample },
   reconnecting: {
     props,
     model: model(mainThread),

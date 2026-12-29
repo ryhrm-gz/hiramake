@@ -35,7 +35,7 @@ import { AttachmentView } from "./AttachmentView";
 import { CopyMessageButton } from "./CopyMessageButton";
 import { DelegateLine, DelegateReportLine } from "./DelegateLine";
 import { GitActionMessage } from "./GitActionMessage";
-import { renderReply } from "./MarkdownView";
+import { renderMarkdown, renderReply } from "./MarkdownView";
 import { MessageFooter } from "./MessageFooter";
 import { ForwardedQuote, MentionText, type Names } from "./MentionText";
 import { ToolCallOutput } from "./ToolCallOutput";
@@ -46,6 +46,10 @@ import { LineStats } from "../git/ChangeMark";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { SubagentLine } from "./SubagentLine";
+import { InstructionsSuggestionNoDeps } from "../project/InstructionsSuggestion";
+import { PatrolReport, ProjectNote } from "../project/ProjectNote";
+import { ThreadProposalNoDeps } from "../project/ThreadProposal";
+import { TimelineProject } from "../project/lib/threadProject";
 import { TerminalQuote } from "./TerminalQuote";
 import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
 import { arrive, ARRIVED_AFTER, ArrivingText } from "./lib/arrivingText";
@@ -54,7 +58,7 @@ import { mentionedName } from "./lib/modelMenu";
 import { formatTokens } from "./lib/tokens";
 import { usageWindowName } from "./lib/usageStop";
 import { clockTime } from "../kit/lib/clockTime";
-import { iconButtonClass } from "../kit/lib/styles";
+import { focusRingClass, iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import {
   chipClass,
@@ -85,6 +89,7 @@ import terminalSvg from "../icon/svg/terminal.svg" with { type: "text" };
 import toolSvg from "../icon/svg/tool.svg" with { type: "text" };
 import clockPauseSvg from "../icon/svg/clock-pause.svg" with { type: "text" };
 import playSvg from "../icon/svg/play.svg" with { type: "text" };
+import stackSvg from "../icon/svg/stack.svg" with { type: "text" };
 
 const ChevronIcon = defineIcon(chevronRightSvg, { size: 12 });
 const ThoughtIcon = defineIcon(bulbSvg, { size: 14 });
@@ -98,6 +103,7 @@ const TodoIcon = defineIcon(listCheckSvg, { size: 14 });
 const QuestionIcon = defineIcon(questionSvg, { size: 14 });
 const ArtifactIcon = defineIcon(photoSvg, { size: 14 });
 const ToolIcon = defineIcon(toolSvg, { size: 14 });
+const ProjectToolIcon = defineIcon(stackSvg, { size: 14 });
 const BackIcon = defineIcon(arrowBackSvg, { size: 14 });
 const StoppedIcon = defineIcon(clockPauseSvg, { size: 14 });
 const ContinuedIcon = defineIcon(playSvg, { size: 14 });
@@ -156,8 +162,12 @@ export const TimelineItemView = Html.component({
     files: Schema.optional(Schema.Array(FileReference)),
     /** The thread that the item is in. Without one, a reply can't be forwarded. */
     threadId: Schema.optional(Schema.String),
+    /** That is the thread of a project's lead. */
+    ofLead: Schema.optional(Schema.Boolean),
     /** Whether the thread can go back to before the item, which is a message that began a turn. */
     rewindable: Schema.optional(Schema.Boolean),
+    /** What the item names of the project that the thread is of. */
+    project: Schema.optional(TimelineProject),
   }),
   model: Schema.Struct({
     toolCallOpen: Schema.Boolean,
@@ -217,7 +227,9 @@ const TimelineEntry = (
     terminals = [],
     files = [],
     threadId,
+    ofLead,
     rewindable,
+    project,
   }: {
     readonly item: TimelineItem;
     readonly provider: ProviderKind;
@@ -229,7 +241,9 @@ const TimelineEntry = (
     readonly terminals?: ReadonlyArray<TerminalName> | undefined;
     readonly files?: ReadonlyArray<FileReference> | undefined;
     readonly threadId?: string | undefined;
+    readonly ofLead?: boolean | undefined;
     readonly rewindable?: boolean | undefined;
+    readonly project?: TimelineProject | undefined;
   },
   { toolCallOpen, arriving }: { readonly toolCallOpen: boolean; readonly arriving: ArrivingText | null },
   language?: Language,
@@ -244,12 +258,14 @@ const TimelineEntry = (
             terminals,
             onOpenThread: (threadId) => TimelineItemMessage.ClickedThread({ threadId }),
             onRewind: rewindable === true ? TimelineItemMessage.ClickedRewind() : undefined,
+            onOpenLead:
+              project === undefined ? undefined : TimelineItemMessage.ClickedThread({ threadId: project.leadId }),
             language,
           });
     case "Thinking":
       return Thought(h, item, language);
     case "AssistantMessage":
-      return AssistantMessage(h, item, { provider, files, summary, threadId, arriving, language });
+      return AssistantMessage(h, item, { provider, files, summary, threadId, ofLead, arriving, language });
     case "ToolCall":
       return isSubagentCall(item)
         ? SubagentLine(h, {
@@ -282,6 +298,23 @@ const TimelineEntry = (
       });
     case "UsageNote":
       return UsageNoteDivider(h, item, language);
+    case "ThreadsProposed":
+      return ThreadProposalNoDeps(h, {
+        props: { note: item.note, threads: item.threads, project },
+        onEmit: { OpenedThread: ({ threadId }) => TimelineItemMessage.ClickedThread({ threadId }) },
+      });
+    case "InstructionsSuggested":
+      return InstructionsSuggestionNoDeps(h, {
+        props: { suggestionId: item.suggestionId, text: item.text, project },
+      });
+    case "ProjectNote":
+      return ProjectNote(h, item.message, {
+        threads: project?.threads ?? [],
+        onOpenThread: (threadId) => TimelineItemMessage.ClickedThread({ threadId }),
+        language,
+      });
+    case "PatrolReport":
+      return PatrolReport(h, item.text, language);
   }
 };
 
@@ -292,15 +325,23 @@ const RunningMark = <M>(h: Html.H<M>, label: string) =>
     .children(LoadingIcon(h, { size: 12 }).class("text-cy"), label);
 
 /** Who sent a message for the user; null if they did themselves. */
-const senderLabel = ({ fromThread, fromApp, delegated }: UserMessageItem, language?: Language): string | null => {
+const senderLabel = (
+  { fromThread, fromApp, delegated, request }: UserMessageItem,
+  fromLead: boolean,
+  language?: Language,
+): string | null => {
   const tr = t(language);
+  if (request !== undefined) return tr("project.requestFromLead");
+  if (fromLead) return tr("project.fromLead");
   if (delegated === true) return tr("thread.delegatedRequest");
   if (fromApp !== undefined) return tr("thread.fromApp", { app: fromApp });
   return fromThread !== undefined ? tr("thread.otherAgent") : null;
 };
 
 /**
- * The user's message and its files, in a card at the right. One that an agent sent says so.
+ * The user's message and its files, in a card at the right. One that an agent sent says so. That of a project's lead
+ * (`onOpenLead`) is Markdown, a press on whom it is from goes there, and what it asks for ends with what tells that it
+ * is done.
  *
  * ```
  * article
@@ -312,16 +353,26 @@ const UserMessage = <M>(
   h: Html.H<M>,
   item: UserMessageItem,
   provider: ProviderKind,
-  { onRewind, ...names }: Names<M> & { readonly onRewind?: M | undefined },
+  {
+    onRewind,
+    onOpenLead,
+    ...names
+  }: Names<M> & { readonly onRewind?: M | undefined; readonly onOpenLead?: M | undefined },
 ) => {
   const tr = t(names.language);
-  const sender = senderLabel(item, names.language);
+  const sender = senderLabel(item, onOpenLead !== undefined, names.language);
   return h.article.class("group/entry flex flex-col items-end", userEntryClass).children(
     h.div.class("max-w-full", userCardClass).children(
       h.span
         .attr("data-testid", "msg-role")
         .class(sender !== null ? "block mb-1 text-xs text-tx-2" : "sr-only")
-        .children(sender ?? tr("thread.you")),
+        .children(
+          onOpenLead !== undefined
+            ? Button(h, { onPress: onOpenLead })
+                .class("rounded-lg cursor-pointer hover:text-tx", focusRingClass)
+                .children(sender)
+            : (sender ?? tr("thread.you")),
+        ),
       item.attachments.length > 0 &&
         h.ul
           .attr("aria-label", tr("thread.attachmentsLabel"))
@@ -334,7 +385,16 @@ const UserMessage = <M>(
                 .children(AttachmentView(h, attachment)),
             ),
           ),
-      item.text !== "" && UserText(h, item.text, provider, names),
+      item.text !== "" &&
+        (onOpenLead === undefined ? UserText(h, item.text, provider, names) : renderMarkdown(h, item.text)),
+      item.request !== undefined &&
+        item.request.doneWhen !== "" &&
+        h.div
+          .class("mt-2 pt-2 border-t border-ui text-sm")
+          .children(
+            h.span.class("block mb-1 text-xs text-tx-2").children(tr("project.doneWhen")),
+            renderMarkdown(h, item.request.doneWhen),
+          ),
     ),
     UserMessageFooter(h, item, onRewind, names.language),
   );
@@ -458,6 +518,7 @@ const AssistantMessage = (
     files,
     summary,
     threadId,
+    ofLead,
     arriving,
     language,
   }: {
@@ -465,6 +526,7 @@ const AssistantMessage = (
     readonly files: ReadonlyArray<FileReference>;
     readonly summary: TurnSummaryItem | undefined;
     readonly threadId: string | undefined;
+    readonly ofLead: boolean | undefined;
     /** How its last words come in, for a moment longer than it is written. */
     readonly arriving: ArrivingText | null;
     readonly language?: Language | undefined;
@@ -497,7 +559,7 @@ const AssistantMessage = (
       item.text !== "" &&
       MessageFooter(h, {
         key: "footer",
-        props: { text: item.text, at: item.at, threadId, summary },
+        props: { text: item.text, at: item.at, threadId, ofLead, summary },
         onEmit: { Forwarded: (reply) => TimelineItemMessage.Forwarded(reply) },
       }),
   );
@@ -531,6 +593,8 @@ const toolIcon = (tag: ParsedToolInput["_tag"]): IconView => {
       return QuestionIcon;
     case "Artifact":
       return ArtifactIcon;
+    case "Project":
+      return ProjectToolIcon;
     case "Raw":
       return ToolIcon;
   }
@@ -603,7 +667,7 @@ const ToolCallSummary = <M>(
   const subject = toolSubject(item, parsed, cwd, language);
   return [
     h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(toolIcon(parsed._tag)(h)),
-    h.span.class("shrink-0 text-tx").children(toolVerb(parsed._tag, language).done),
+    h.span.class("shrink-0 text-tx").children(toolVerb(parsed, language).done),
     subject !== null &&
       h.span
         .attr("data-testid", "tool-summary-preview")

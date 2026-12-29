@@ -11,7 +11,8 @@ export const ThreadFooter = <M>(
   props: {
     /** The tab of the composer it is below. */
     readonly composer: string;
-    readonly path: string;
+    /** Null where there is none that is the user's. */
+    readonly path: string | null;
     readonly branch?: string | null | undefined;
     readonly branchNaming?: boolean | undefined;
     readonly homeDir?: string | null | undefined;
@@ -21,18 +22,19 @@ export const ThreadFooter = <M>(
   h.footer.class("@container shrink-0").children(
     h.div.class(threadFooterRowClass).children(
       // Goes where there is no room for more than its icon.
-      h.div.class("min-w-0 @max-3xs:hidden").children(
-        WorktreeBranchNoDeps(h, {
-          key: "branch",
-          props: {
-            path: props.path,
-            branch: props.branch ?? null,
-            naming: props.branchNaming ?? false,
-            homeDir: props.homeDir ?? null,
-            connected: props.connected,
-          },
-        }),
-      ),
+      props.path !== null &&
+        h.div.class("min-w-0 @max-3xs:hidden").children(
+          WorktreeBranchNoDeps(h, {
+            key: "branch",
+            props: {
+              path: props.path,
+              branch: props.branch ?? null,
+              naming: props.branchNaming ?? false,
+              homeDir: props.homeDir ?? null,
+              connected: props.connected,
+            },
+          }),
+        ),
       h.div.class("ml-auto shrink-0").style({ width: usageWidthCss(props.composer) }),
     ),
   );

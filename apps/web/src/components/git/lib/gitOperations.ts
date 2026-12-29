@@ -65,6 +65,37 @@ export const gitOperationLabel = (operation: GitOperation, language: Language = 
   }
 };
 
+/** What is said while it is under way. */
+export const runningOperationLabel = (operation: GitOperation, language: Language = currentLanguage()): string => {
+  const tr = t(language);
+  switch (operation) {
+    case "commit":
+      return tr("gitOp.runningCommit");
+    case "commitAndPush":
+      return tr("gitOp.runningCommitAndPush");
+    case "push":
+      return tr("gitOp.runningPush");
+    case "createPullRequest":
+      return tr("gitOp.runningCreatePullRequest");
+    case "openPullRequest":
+      return tr("gitOp.runningOpenPullRequest");
+    case "fixChecks":
+      return tr("gitOp.runningFixChecks");
+    case "addressReview":
+      return tr("gitOp.runningAddressReview");
+    case "mergePullRequest":
+      return tr("gitOp.runningMergePullRequest");
+    case "mergeFromBase":
+      return tr("gitOp.runningMergeFromBase");
+    case "mergeIntoBase":
+      return tr("gitOp.runningMergeIntoBase");
+    case "resolveConflicts":
+      return tr("gitOp.runningResolveConflicts");
+    case "removeWorktree":
+      return tr("gitOp.runningRemoveWorktree");
+  }
+};
+
 export const conflictedFiles = (status: GitStatus): number =>
   status.files.filter((file) => file.unstaged === "conflicted").length;
 

@@ -624,6 +624,20 @@ public struct Strings: Sendable {
       }
     }
 
+    public var placeholderLead: String {
+      switch _language {
+      case .en: "Message the lead…"
+      case .ja: "リードに伝える…"
+      }
+    }
+
+    public var placeholderMember: String {
+      switch _language {
+      case .en: "Message this thread directly…"
+      case .ja: "このスレッドに直接伝える…"
+      }
+    }
+
     public func placeholderReply(provider: String) -> String {
       switch _language {
       case .en: "Ask \(provider)…"
@@ -3407,6 +3421,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public var deleteProject: String {
+      switch _language {
+      case .en: "Delete Project…"
+      case .ja: "プロジェクトを削除…"
+      }
+    }
+
     public var deleting: String {
       switch _language {
       case .en: "Deleting…"
@@ -3439,6 +3460,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public func hideProjectThreads(name: String) -> String {
+      switch _language {
+      case .en: "Hide threads in \(name)"
+      case .ja: "「\(name)」のスレッドを隠す"
+      }
+    }
+
     public var mainWorktree: String {
       switch _language {
       case .en: "Main Worktree"
@@ -3457,6 +3485,20 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "The pull request can be merged"
       case .ja: "プルリクエストをマージできます"
+      }
+    }
+
+    public func needsYouCount(count: String) -> String {
+      switch _language {
+      case .en: "Needs you \(count)"
+      case .ja: "要対応 \(count)"
+      }
+    }
+
+    public var newProject: String {
+      switch _language {
+      case .en: "New Project"
+      case .ja: "新しいプロジェクト"
       }
     }
 
@@ -3481,6 +3523,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public var pauseProject: String {
+      switch _language {
+      case .en: "Pause"
+      case .ja: "一時停止"
+      }
+    }
+
     public func prDraft(number: String) -> String {
       switch _language {
       case .en: "Pull Request #\(number) (Draft)"
@@ -3499,6 +3548,27 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Pull Request #\(number) (Merged)"
       case .ja: "プルリクエスト #\(number)（マージ済み）"
+      }
+    }
+
+    public var projectName: String {
+      switch _language {
+      case .en: "Project Name"
+      case .ja: "プロジェクト名"
+      }
+    }
+
+    public var projectPaused: String {
+      switch _language {
+      case .en: "Paused"
+      case .ja: "一時停止中"
+      }
+    }
+
+    public var projects: String {
+      switch _language {
+      case .en: "Projects"
+      case .ja: "プロジェクト"
       }
     }
 
@@ -3565,6 +3635,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public var renameProject: String {
+      switch _language {
+      case .en: "Rename"
+      case .ja: "名前を変更"
+      }
+    }
+
     public var repositories: String {
       switch _language {
       case .en: "Repositories"
@@ -3590,6 +3667,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Resources"
       case .ja: "リソース"
+      }
+    }
+
+    public var resumeProject: String {
+      switch _language {
+      case .en: "Resume"
+      case .ja: "再開"
       }
     }
 
@@ -3632,6 +3716,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Setup failed"
       case .ja: "セットアップ失敗"
+      }
+    }
+
+    public func showProjectThreads(name: String) -> String {
+      switch _language {
+      case .en: "Show threads in \(name)"
+      case .ja: "「\(name)」のスレッドを表示"
       }
     }
 

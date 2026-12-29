@@ -24,6 +24,26 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public var id: String { "repository:\(cwd)" }
   }
 
+  /// Its row opens the thread of its lead. Under it are the worktrees of its other threads.
+  public struct Project: Decodable, Equatable, Identifiable, Sendable {
+    public let projectId: String
+    /// The folder of its lead, by which it is picked as a worktree is by its own.
+    public let path: String
+    public internal(set) var name: String
+    public internal(set) var collapsed: Bool
+    /// The user has it paused, or it is for the plan's usage.
+    public let paused: Bool
+    public let deleting: Bool
+    /// These are of the lead, and of all the threads while they are folded away.
+    public let runningCount: Int
+    public let approvalCount: Int
+    public let unreadCount: Int
+    public let failedCount: Int
+    public internal(set) var worktrees: [Worktree]
+
+    public var id: String { "project:\(projectId)" }
+  }
+
   /// The repository's folder itself (`isRoot`), which is its main worktree, or another worktree of it.
   public struct Worktree: Decodable, Equatable, Identifiable, Sendable {
     public enum SetupStatus: String, Decodable, CaseIterable, Sendable { case running, completed, failed }
@@ -71,11 +91,14 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public let hasSetup: Bool
     public let setupStatus: SetupStatus?
     public let deleting: Bool
+    /// How the thread stands that has it in a project. Nil for a worktree of the user's own.
+    public let projectStatus: ProjectThreadStatus?
 
     public var id: String { path }
   }
 
   public let connected: Bool
+  public internal(set) var projects: [Project]
   public internal(set) var repositories: [Repository]
   public internal(set) var activePath: String?
   /// Why the last thing asked of the app could not be done, until the user has read it.
@@ -83,12 +106,42 @@ public struct SidebarState: Decodable, Equatable, Sendable {
   public let addingRepository: Bool
   public let removingRepository: Bool
   public let confirmingRemoval: Bool
+  /// The page has the form for a new project, and no worktree.
+  public let creatingProject: Bool
 
   /// How wide the user can make the sidebar.
   public static let maxWidth = 320.0
 
-  /// The threads at work, in all the repositories.
-  public var runningCount: Int { repositories.flatMap(\.worktrees).map(\.runningCount).reduce(0, +) }
+  /// The threads at work, in all the projects and repositories.
+  public var runningCount: Int {
+    // A project that is folded counts its threads with its lead.
+    let threads = (projects.filter { !$0.collapsed }.flatMap(\.worktrees) + repositories.flatMap(\.worktrees))
+    return (projects.map(\.runningCount) + threads.map(\.runningCount)).reduce(0, +)
+  }
+}
+
+/// How a thread of a project stands. First what waits for the user.
+public enum ProjectThreadStatus: String, Decodable, CaseIterable, Sendable {
+  /// It asks something, or can't go on by itself.
+  case needsYou
+  /// It is done, and the user has to look at it.
+  case review
+  case working
+  /// For other threads to be done.
+  case waiting
+  case proposed, completed
+
+  public func label(in language: AppLanguage) -> String {
+    let s = language.strings.common
+    return switch self {
+    case .needsYou: s.projectNeedsYou
+    case .review: s.projectReview
+    case .working: s.projectWorking
+    case .waiting: s.projectWaiting
+    case .proposed: s.projectProposed
+    case .completed: s.projectCompleted
+    }
+  }
 }
 
 /// What git says of a worktree in the sidebar.
@@ -138,11 +191,12 @@ public struct WorktreeRunsState: Decodable, Equatable, Sendable {
   public let names: [String]
 }
 
-/// Something of a worktree that a tab shows, beside its threads.
+/// Something of a worktree or of a project that a tab shows, beside its threads.
 public enum ToolTab: RawRepresentable, Decodable, Hashable, Sendable {
   case changes, pullRequest, files, history
   /// The output of the repository's run commands.
   case run
+  case projectThreads, projectMemos, projectSettings
   /// One terminal, by its number. There can be many.
   case terminal(Int)
   /// One file, by its path in the worktree. There can be many.
@@ -155,6 +209,9 @@ public enum ToolTab: RawRepresentable, Decodable, Hashable, Sendable {
     case "files": self = .files
     case "history": self = .history
     case "run": self = .run
+    case "projectThreads": self = .projectThreads
+    case "projectMemos": self = .projectMemos
+    case "projectSettings": self = .projectSettings
     case _ where rawValue.hasPrefix(Self.filePrefix): self = .file(String(rawValue.dropFirst(Self.filePrefix.count)))
     default:
       guard rawValue.hasPrefix(Self.terminalPrefix), let number = Int(rawValue.dropFirst(Self.terminalPrefix.count))
@@ -170,6 +227,9 @@ public enum ToolTab: RawRepresentable, Decodable, Hashable, Sendable {
     case .files: "files"
     case .history: "history"
     case .run: "run"
+    case .projectThreads: "projectThreads"
+    case .projectMemos: "projectMemos"
+    case .projectSettings: "projectSettings"
     case .terminal(let number): "\(Self.terminalPrefix)\(number)"
     case .file(let path): "\(Self.filePrefix)\(path)"
     }
@@ -186,16 +246,22 @@ public enum ToolTab: RawRepresentable, Decodable, Hashable, Sendable {
     case .files: .files
     case .history: .history
     case .run: .run
+    case .projectThreads: .projectThreads
+    case .projectMemos: .projectMemos
+    case .projectSettings: .projectSettings
     case .terminal: .terminal
     case .file: nil
     }
   }
 }
 
-/// What the "+" of a pane's tabs opens of the worktree. There is one tab of each but for the terminals, which each get a
-/// new one.
+/// What the "+" of a pane's tabs opens of the worktree, or of the project. There is one tab of each but for the
+/// terminals, which each get a new one.
 public enum ToolKind: String, CaseIterable, Sendable {
-  case changes, pullRequest, files, history, run, terminal
+  case changes, pullRequest, files, history, run, terminal, projectThreads, projectMemos, projectSettings
+
+  public static let ofProject: [ToolKind] = [.projectThreads, .projectMemos, .projectSettings]
+  public static let ofWorktree = allCases.filter { !ofProject.contains($0) }
 
   public func title(in language: AppLanguage) -> String {
     let s = language.strings.common
@@ -206,6 +272,9 @@ public enum ToolKind: String, CaseIterable, Sendable {
     case .history: s.toolHistory
     case .run: s.toolRun
     case .terminal: s.toolTerminal
+    case .projectThreads: s.toolProjectThreads
+    case .projectMemos: s.toolProjectMemos
+    case .projectSettings: s.toolProjectSettings
     }
   }
 }
@@ -238,7 +307,10 @@ public struct PaneState: Decodable, Equatable, Sendable {
     public var id: String { key }
   }
 
+  /// The worktree's folder, or the project's.
   public let path: String
+  /// It is of a project: its thread can't be closed, there is no other, and what else can be opened is the project's.
+  public let project: Bool
   public internal(set) var activeKey: String?
   public internal(set) var tabs: [Tab]
   /// The user is in this one: where they last pressed, typed or picked a tab.
@@ -261,10 +333,16 @@ public struct PaneState: Decodable, Equatable, Sendable {
     return true
   }
 
+  /// What the "+" opens, beside a new thread.
+  public var toolKinds: [ToolKind] { project ? ToolKind.ofProject : ToolKind.ofWorktree }
+
+  /// The worktree's only tab stays, and so does the thread of a project's lead.
+  public func canClose(_ tab: Tab) -> Bool { !hasOnlyTab && !(project && tab.provider != nil) }
+
   /// Whether a thread is shown, and not a composer that starts one or something of the worktree. One that runs stays,
   /// as it would go on unseen.
   public var canReplaceThread: Bool {
-    tabs.contains { $0.key == activeKey && $0.provider != nil && !$0.running }
+    !project && tabs.contains { $0.key == activeKey && $0.provider != nil && !$0.running }
   }
 
   /// The key of the tab that is as many after the shown one. The first comes after the last.
@@ -371,6 +449,13 @@ public enum WindowAction: Equatable, Sendable {
   case removeRepository(cwd: String)
   /// Nil is the folder.
   case pickRepositoryIcon(cwd: String, icon: String?)
+  case createProject
+  case toggleProject(projectId: String, open: Bool)
+  case renameProject(projectId: String, name: String)
+  case pauseProject(projectId: String)
+  case resumeProject(projectId: String)
+  case deleteProject(projectId: String)
+  /// Or a project, by the folder of its lead.
   case selectWorktree(path: String)
   case removeWorktree(path: String)
   case openInEditor(path: String)
@@ -441,6 +526,12 @@ public enum WindowAction: Equatable, Sendable {
     case .removeRepository(let cwd): (.sidebar, action("ClickedRemoveRepository", ["cwd": cwd]))
     case .pickRepositoryIcon(let cwd, let icon):
       (.sidebar, action("PickedRepositoryIcon", ["cwd": cwd, "icon": icon ?? NSNull()]))
+    case .createProject: (.sidebar, action("ClickedCreateProject"))
+    case .toggleProject(let id, let open): (.sidebar, action("ToggledProject", ["projectId": id, "open": open]))
+    case .renameProject(let id, let name): (.sidebar, action("RenamedProject", ["projectId": id, "name": name]))
+    case .pauseProject(let id): (.sidebar, action("ClickedPauseProject", ["projectId": id]))
+    case .resumeProject(let id): (.sidebar, action("ClickedResumeProject", ["projectId": id]))
+    case .deleteProject(let id): (.sidebar, action("ClickedDeleteProject", ["projectId": id]))
     case .selectWorktree(let path): (.sidebar, action("SelectedWorktree", ["path": path]))
     case .removeWorktree(let path): (.sidebar, action("ClickedRemoveWorktree", ["path": path]))
     case .openInEditor(let path): (.sidebar, action("ClickedOpenInEditor", ["path": path]))

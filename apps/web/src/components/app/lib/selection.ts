@@ -1,11 +1,13 @@
 import { AsyncResult } from "effect/reactivity";
-import { orderedRepositories, type WorkspaceState } from "@hiramake/protocol";
+import { orderedRepositories, projectOf, type WorkspaceState } from "@hiramake/protocol";
 import {
+  findPlace,
   findWorktree,
   orderedVisibleThreads,
+  type Place,
+  placeOf,
+  projectPlace,
   threadsForWorktree,
-  type WorktreeEntry,
-  worktreeOf,
   worktreesForRepository,
 } from "../../../state/WorkspaceState";
 
@@ -15,25 +17,26 @@ export type WorkspaceResult = AsyncResult.AsyncResult<WorkspaceState, never>;
 export const isConnected = (result: WorkspaceResult): boolean => AsyncResult.isSuccess(result) && !result.waiting;
 
 interface SelectionModel {
-  readonly selectedWorktree: string | null;
+  readonly selectedPath: string | null;
   readonly pendingSeq: number | null;
 }
 
 /**
- * The selected worktree, or — before the user picks one — the worktree of the most
- * recent thread, then the first repository. While a just-created repository or worktree
- * hasn't arrived over the event stream yet, it is "loading" rather than a fallback.
+ * The selected worktree or project, or — before the user picks one — that of the most recent
+ * thread (of a project's, always the project), then the first repository. While one that was just created hasn't arrived over the
+ * event stream yet, it is "loading" rather than a fallback.
  */
-export const resolveWorktree = (model: SelectionModel, workspace: WorkspaceState): WorktreeEntry | "loading" | null => {
-  if (model.selectedWorktree !== null) {
-    const selected = findWorktree(workspace, model.selectedWorktree);
+export const resolvePlace = (model: SelectionModel, workspace: WorkspaceState): Place | "loading" | null => {
+  if (model.selectedPath !== null) {
+    const selected = findPlace(workspace, model.selectedPath);
     if (selected !== undefined) return selected;
     if (model.pendingSeq !== null && workspace.lastSeq < model.pendingSeq) return "loading";
   }
   const recent = orderedVisibleThreads(workspace)[0];
   if (recent !== undefined) {
-    const entry = worktreeOf(workspace, recent);
-    if (entry !== undefined) return entry;
+    const project = projectOf(workspace, recent);
+    const place = project === undefined ? placeOf(workspace, recent) : projectPlace(project);
+    if (place !== undefined) return place;
   }
   const first = orderedRepositories(workspace)[0];
   return first === undefined ? null : (worktreesForRepository(workspace, first)[0] ?? null);
@@ -46,8 +49,9 @@ export const isUnusedWorktree = (result: WorkspaceResult, path: string): boolean
   return entry !== undefined && entry.worktreeId !== null && threadsForWorktree(result.value, entry).length === 0;
 };
 
-export const currentWorktreePath = (model: SelectionModel, workspaceResult: WorkspaceResult): string | null => {
-  if (!AsyncResult.isSuccess(workspaceResult)) return model.selectedWorktree;
-  const entry = resolveWorktree(model, workspaceResult.value);
-  return entry === "loading" || entry === null ? model.selectedWorktree : entry.path;
+/** The folder of the worktree or project that is shown. */
+export const currentPath = (model: SelectionModel, workspaceResult: WorkspaceResult): string | null => {
+  if (!AsyncResult.isSuccess(workspaceResult)) return model.selectedPath;
+  const place = resolvePlace(model, workspaceResult.value);
+  return place === "loading" || place === null ? model.selectedPath : place.path;
 };

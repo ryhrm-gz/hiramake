@@ -43,6 +43,8 @@ export const ForwardMenu = Html.component({
   props: Schema.Struct({
     /** The thread that the reply is from. */
     from: Schema.String,
+    /** It is that of a project's lead, which is in no worktree where a new thread could start. */
+    ofLead: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: ForwardMenuMessage,
@@ -81,7 +83,7 @@ export const ForwardMenu = Html.component({
             h.span
               .class("absolute inset-0 pointer-events-none")
               .onMount(
-                ShowMenu({ id: h.id("menu"), menu: targetsMenu(h.queries.targets, lang) }).pipe(
+                ShowMenu({ id: h.id("menu"), menu: targetsMenu(h.queries.targets, h.props.ofLead !== true, lang) }).pipe(
                   Mount.map((action) => ForwardMenuMessage.Acted({ action })),
                 ),
               ),
@@ -90,12 +92,16 @@ export const ForwardMenu = Html.component({
   },
 });
 
-/** A new thread, which is in sight however many there are, and then the others. */
+/** A new thread, if one can start, which is in sight however many there are, and then the others. */
 const targetsMenu = (
   targets: AsyncResult.AsyncResult<ReadonlyArray<FoundThread>, unknown>,
+  canStart: boolean,
   language?: Language,
 ): MenuContent => ({
-  groups: [[menuItem({ value: NEW_THREAD, label: t(language)("common.newThread"), icon: "plus" })], threadItems(targets, language)],
+  groups: [
+    ...(canStart ? [[menuItem({ value: NEW_THREAD, label: t(language)("common.newThread"), icon: "plus" })]] : []),
+    threadItems(targets, language),
+  ],
   width: 344,
   side: "top",
 });

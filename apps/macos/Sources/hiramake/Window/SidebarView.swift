@@ -1,19 +1,27 @@
 import HiramakeCore
 import SwiftUI
 
-/// The repositories and their worktrees, of which the page shows the picked one. It looks as the page does, in the colors
+/// The projects, the repositories and the worktrees of both, of which the page shows the picked one. It looks as the page does, in the colors
 /// and sizes of its theme, and not as the system's own lists.
 struct SidebarView: View {
   let frame: WindowFrame
   let onOpenSettings: () -> Void
   let onOpenResources: () -> Void
+  @Environment(Preferences.self) private var preferences
 
   var body: some View {
     let state = frame.sidebar
     VStack(spacing: 0) {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
-          RepositoriesHeading()
+          if let state, !state.projects.isEmpty || !state.repositories.isEmpty {
+            ProjectsHeading(frame: frame, isCreating: state.creatingProject, isConnected: state.connected)
+            VStack(spacing: 12) {
+              ForEach(state.projects) { ProjectGroup(frame: frame, state: state, project: $0) }
+            }
+            .padding(.bottom, 12)
+          }
+          SidebarHeading(title: preferences.language.strings.sidebar.repositories)
           if let state, !state.repositories.isEmpty {
             VStack(spacing: 12) {
               ForEach(state.repositories) { RepositoryGroup(frame: frame, state: state, repository: $0) }
@@ -22,6 +30,8 @@ struct SidebarView: View {
             NoRepositories(isConnected: state?.connected ?? false)
           }
         }
+        // Also while there is nothing in it as wide as the sidebar.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
       }
@@ -34,11 +44,35 @@ struct SidebarView: View {
   }
 }
 
-private struct RepositoriesHeading: View {
+/// With a button at its end that has the page show the form for another one.
+private struct ProjectsHeading: View {
   @Environment(Preferences.self) private var preferences
+  let frame: WindowFrame
+  /// The page shows the form.
+  let isCreating: Bool
+  let isConnected: Bool
 
   var body: some View {
-    Text(preferences.language.strings.sidebar.repositories)
+    let s = preferences.language.strings.sidebar
+    HStack(spacing: 0) {
+      SidebarHeading(title: s.projects)
+      Spacer(minLength: 0)
+      SidebarIconButton(label: s.newProject, icon: .plus, size: 18, isOpen: isCreating) {
+        frame.perform(.createProject)
+      }
+      .help(s.newProject)
+      .disabled(!isConnected)
+    }
+    // In line with the button of a repository's row.
+    .padding(.trailing, 4)
+  }
+}
+
+private struct SidebarHeading: View {
+  let title: String
+
+  var body: some View {
+    Text(title)
       .font(.system(size: 12))
       .foregroundStyle(Flexoki.tx2)
       .accessibilityAddTraits(.isHeader)
@@ -113,21 +147,49 @@ private struct NoRepositories: View {
   }
 }
 
-/// The repository's row, and under it, unless it is collapsed, those of its worktrees.
+private struct ProjectGroup: View {
+  @Environment(Preferences.self) private var preferences
+  let frame: WindowFrame
+  let state: SidebarState
+  let project: SidebarState.Project
+
+  var body: some View {
+    WorktreeGroup(frame: frame, state: state, worktrees: project.worktrees, isCollapsed: project.collapsed) {
+      ProjectRow(frame: frame, state: state.row(of: project), language: preferences.language).equatable()
+    }
+  }
+}
+
 private struct RepositoryGroup: View {
   @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
   let state: SidebarState
   let repository: SidebarState.Repository
+
+  var body: some View {
+    WorktreeGroup(frame: frame, state: state, worktrees: repository.worktrees, isCollapsed: repository.collapsed) {
+      RepositoryRow(frame: frame, state: state.row(of: repository), language: preferences.language).equatable()
+    }
+  }
+}
+
+/// The row of a repository or a project, and under it, unless it is collapsed, those of its worktrees.
+private struct WorktreeGroup<Head: View>: View {
+  @Environment(Preferences.self) private var preferences
+  let frame: WindowFrame
+  let state: SidebarState
+  let worktrees: [SidebarState.Worktree]
+  let isCollapsed: Bool
+  @ViewBuilder let head: Head
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     let language = preferences.language
     VStack(spacing: 1) {
-      RepositoryRow(frame: frame, state: state.row(of: repository), language: language).equatable()
-      if !repository.collapsed {
+      head
+      if !isCollapsed {
         VStack(spacing: 1) {
-          ForEach(repository.worktrees) {
+          ForEach(worktrees) {
             WorktreeRow(
               frame: frame, state: state.row(of: $0, git: frame.git[$0.path], runs: frame.runs[$0.path]),
               language: language
@@ -138,7 +200,124 @@ private struct RepositoryGroup: View {
       }
     }
     .clipped()
-    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.25), value: repository.collapsed)
+    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.25), value: isCollapsed)
+  }
+}
+
+/// The project's name, which opens the thread of its lead, and how it is. Its icon turns into a chevron while the pointer
+/// is on the row, a button of its own that folds the threads away.
+private struct ProjectRow: View, @MainActor Equatable {
+  let frame: WindowFrame
+  let state: ProjectRowState
+  let language: AppLanguage
+  @State private var isHovered = false
+  @State private var isRenaming = false
+  @State private var menu = ListMenu()
+
+  static func == (a: Self, b: Self) -> Bool {
+    a.frame === b.frame && a.state == b.state && a.language == b.language
+  }
+
+  var body: some View {
+    if isRenaming {
+      RowNameField(label: language.strings.sidebar.projectName, name: project.name) {
+        PageIcon.flag.image()
+      } onEnd: { name in
+        isRenaming = false
+        // A project always has a name.
+        guard let name, name != project.name, !name.allSatisfy(\.isWhitespace) else { return }
+        frame.perform(.renameProject(projectId: project.projectId, name: name))
+      }
+    } else {
+      row
+    }
+  }
+
+  private var row: some View {
+    let s = language.strings.sidebar
+    let toggleLabel = project.collapsed ? s.showProjectThreads(name: project.name) : s.hideProjectThreads(name: project.name)
+    return SidebarRow(isActive: state.isActive, isLit: isHovered || menu.popup.isOpen, action: select) {
+      PageIcon.flag.image()
+        .foregroundStyle(Flexoki.tx2)
+        .opacity(showsToggle ? 0 : 1)
+        .accessibilityHidden(true)
+      Text(project.name).truncationMode(.tail).layoutPriority(1)
+      Spacer(minLength: 0)
+      ProjectNote(project: project, language: language)
+    }
+    .accessibilityAddTraits(state.isActive ? .isSelected : [])
+    // The button for it is only there for the pointer.
+    .accessibilityActions {
+      if state.hasWorktrees { Button(toggleLabel, action: toggle) }
+    }
+    .overlay(alignment: .leading) {
+      if state.hasWorktrees {
+        SidebarIconButton(label: toggleLabel, icon: .chevronRight, action: toggle)
+          .rotationEffect(.degrees(project.collapsed ? 0 : 90))
+          .help(toggleLabel)
+          // Over the icon.
+          .padding(.leading, 4)
+          .opacity(showsToggle ? 1 : 0)
+      }
+    }
+    .onHover { isHovered = $0 }
+    .help(project.name)
+    .contextMenu(
+      menu,
+      [
+        [
+          project.paused
+            ? MenuAction(s.resumeProject, icon: .play, isEnabled: state.canChange) {
+              frame.perform(.resumeProject(projectId: project.projectId))
+            }
+            : MenuAction(s.pauseProject, icon: .clockPause, isEnabled: state.canChange) {
+              frame.perform(.pauseProject(projectId: project.projectId))
+            },
+          MenuAction(s.renameProject, icon: .pencil, isEnabled: state.canChange) { isRenaming = true },
+        ],
+        [
+          MenuAction(s.deleteProject, icon: .trash, isEnabled: state.canDelete) {
+            frame.perform(.deleteProject(projectId: project.projectId))
+          }
+        ],
+      ])
+  }
+
+  private var project: SidebarState.Project { state.project }
+  private var showsToggle: Bool { isHovered && state.hasWorktrees }
+
+  private func select() { frame.perform(.selectWorktree(path: project.path)) }
+  private func toggle() { frame.perform(.toggleProject(projectId: project.projectId, open: project.collapsed)) }
+}
+
+/// How the lead is, and also the threads while they are folded away: first what asks something of the user, then that all
+/// is paused, and last that it is at work.
+private struct ProjectNote: View {
+  let project: SidebarState.Project
+  let language: AppLanguage
+
+  var body: some View {
+    let s = language.strings
+    Group {
+      if project.deleting {
+        Text(s.sidebar.deleting)
+      } else if project.approvalCount > 0 {
+        HStack(spacing: 6) {
+          WaitingIcon().accessibilityHidden(true)
+          Text(s.sidebar.needsYouCount(count: "\(project.approvalCount)")).foregroundStyle(Flexoki.yeTx)
+        }
+      } else if project.unreadCount > 0 {
+        UnreadDot(count: project.unreadCount, failedCount: project.failedCount, language: language)
+      } else if project.paused {
+        Text(s.sidebar.projectPaused)
+      } else if project.runningCount > 0 {
+        LoadingIcon().accessibilityElement().accessibilityLabel(s.common.running)
+      }
+    }
+    .font(.system(size: 11))
+    .monospacedDigit()
+    .foregroundStyle(Flexoki.tx2)
+    .fixedSize()
   }
 }
 
@@ -159,7 +338,10 @@ private struct RepositoryRow: View, @MainActor Equatable {
 
   var body: some View {
     if isRenaming {
-      RepositoryNameField(icon: repository.icon, name: repository.name, language: language) { name in
+      let s = language.strings.sidebar
+      RowNameField(label: s.repositoryName, prompt: s.repositoryNamePrompt, name: repository.name) {
+        RepositoryIconView(icon: repository.icon)
+      } onEnd: { name in
         isRenaming = false
         if let name, name != repository.name { frame.perform(.renameRepository(cwd: repository.cwd, name: name)) }
       }
@@ -258,29 +440,33 @@ private struct RepositoryRow: View, @MainActor Equatable {
   }
 }
 
-/// In place of the repository's row while the user types a name for it. Enter or going elsewhere keeps what is typed, Esc
-/// does not.
-private struct RepositoryNameField: View {
-  let icon: String?
-  let language: AppLanguage
+/// In place of the row of a repository or a project while the user types a name for it. Enter or going elsewhere keeps
+/// what is typed, Esc does not.
+private struct RowNameField<Icon: View>: View {
+  let label: String
+  /// What a blank name stands for.
+  let prompt: String
+  let icon: Icon
   /// Gets nil if the name is to stay.
   let onEnd: (String?) -> Void
   @State private var name: String
   @State private var hasEnded = false
   @FocusState private var isTyping: Bool
 
-  init(icon: String?, name: String, language: AppLanguage, onEnd: @escaping (String?) -> Void) {
-    self.icon = icon
-    self.language = language
+  init(
+    label: String, prompt: String = "", name: String, @ViewBuilder icon: () -> Icon, onEnd: @escaping (String?) -> Void
+  ) {
+    self.label = label
+    self.prompt = prompt
+    self.icon = icon()
     self.onEnd = onEnd
     _name = State(initialValue: name)
   }
 
   var body: some View {
-    let s = language.strings.sidebar
     HStack(spacing: 10) {
-      RepositoryIconView(icon: icon).foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
-      TextField(s.repositoryName, text: $name, prompt: Text(s.repositoryNamePrompt).foregroundStyle(Flexoki.tx3))
+      icon.foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
+      TextField(label, text: $name, prompt: Text(prompt).foregroundStyle(Flexoki.tx3))
         .labelsHidden()
         .textFieldStyle(.plain)
         .focused($isTyping)
@@ -385,12 +571,12 @@ private struct WorktreeMark: View {
   let language: AppLanguage
 
   var body: some View {
-    if worktree.approvalCount > 0 {
-      // The note says how many.
+    if worktree.approvalCount > 0 || worktree.projectStatus == .needsYou {
+      // The note says how many, or that it is so.
       WaitingIcon().accessibilityHidden(true)
     } else if worktree.unreadCount > 0 {
       UnreadDot(count: worktree.unreadCount, failedCount: worktree.failedCount, language: language)
-    } else if worktree.runningCount > 0 || worktree.setupStatus == .running {
+    } else if worktree.isAtWork || worktree.setupStatus == .running {
       LoadingIcon().accessibilityElement().accessibilityLabel(language.strings.common.running)
     } else if worktree.setupStatus == .failed {
       StatusDot(color: Flexoki.re)
@@ -463,6 +649,8 @@ private struct WordText: View {
       Text(s.changesRequested).foregroundStyle(Flexoki.orTx).help(s.changesRequestedTip)
     case .standing(.mergeable): Text(s.mergeable).foregroundStyle(Flexoki.grTx).help(s.mergeableTip)
     case .standing(.removable): Text(s.removable).help(s.removableTip)
+    case .project(.needsYou): Text(ProjectThreadStatus.needsYou.label(in: language)).foregroundStyle(Flexoki.yeTx)
+    case .project(let status): Text(status.label(in: language))
     }
   }
 }

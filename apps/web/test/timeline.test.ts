@@ -237,3 +237,36 @@ test("a rewound thread has nothing left of the turn it went back to, nor of thos
   // One that this timeline never had, as when the thread was loaded after it went back.
   expect(rewound("turn-9")).toBe(items);
 });
+
+test("what a project has its agents do is no message of the user's, but for what the lead asks for", () => {
+  const ofProject = { projectId: "p1", threadId: "t1", turnId: "turn-1" };
+  const items = [{ itemId: "i1", repositoryId: "/repo", title: "一般", text: "直して", doneWhen: "テストが通る" }];
+  const results = {
+    _tag: "Results",
+    items: [{ itemId: "i1", title: "一般", outcome: "review" }],
+    overdue: false,
+  } as const;
+  const lead = applyToTimeline(
+    [],
+    log(
+      { _tag: "TurnStarted", ...turn, text: "", project: { _tag: "Welcome" } },
+      { _tag: "ProjectThreadsProposed", ...ofProject, note: "次へ", items },
+      { _tag: "InstructionsSuggested", ...ofProject, suggestionId: "s1", text: "小さく分ける" },
+      { _tag: "TurnStarted", ...turn, turnId: "turn-2", text: "", project: results },
+      { _tag: "ProjectPatrolled", projectId: "p1", threadId: "t1", seen: "", report: null },
+      { _tag: "ProjectPatrolled", projectId: "p1", threadId: "t1", seen: "", report: "変化がありました" },
+    ),
+  );
+  expect(lead).toMatchObject([
+    { _tag: "ThreadsProposed", note: "次へ", threads: items },
+    { _tag: "InstructionsSuggested", suggestionId: "s1", text: "小さく分ける" },
+    { _tag: "ProjectNote", message: results },
+    { _tag: "PatrolReport", text: "変化がありました" },
+  ]);
+  const request = { _tag: "Request", doneWhen: "テストが通る" } as const;
+  expect(
+    applyToTimeline([], log({ _tag: "TurnStarted", ...turn, text: "直して", fromThread: "lead", project: request })),
+  ).toMatchObject([
+    { _tag: "UserMessage", text: "直して", fromThread: "lead", request: { doneWhen: "テストが通る" } },
+  ]);
+});

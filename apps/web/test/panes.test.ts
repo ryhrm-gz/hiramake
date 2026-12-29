@@ -42,7 +42,7 @@ const rectsOf = (layout: WorktreePanes) =>
 const one = makePanes(makePane("pane-0", [threadTab("t1"), threadTab("t2")]));
 
 test("a worktree whose tabs were never touched has one pane with a composer", () => {
-  const layout = effectivePanes({}, "/repo");
+  const layout = effectivePanes({}, "/repo", null);
   expect(tabsOf(layout)).toEqual({ "pane-0": [`[${autoTabId("/repo")}]`] });
   expect(layout).toMatchObject({ focused: "pane-0", lastThread: autoTabId("/repo") });
 });
@@ -190,7 +190,7 @@ test("the threads to see take a worktree's first tabs only while it has none but
   expect(openFirstTabs({}, "/repo", [])).toEqual({});
 
   // A thread opened in a worktree that was never touched takes its composer's place
-  expect(tabsOf(openThreadIn({}, "/repo", "t1")["/repo"]!)).toEqual({ "pane-0": ["[t1]"] });
+  expect(tabsOf(openThreadIn({}, "/repo", null, "t1")["/repo"]!)).toEqual({ "pane-0": ["[t1]"] });
 });
 
 test("a thread that is gone is closed in whatever worktree it is", () => {

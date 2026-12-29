@@ -38,6 +38,9 @@ public struct ComposerState: Decodable, Equatable, Sendable {
     case start
   }
 
+  /// What a thread is in its project.
+  public enum Role: String, Decodable, CaseIterable, Sendable { case lead, member }
+
   public struct Draft: Decodable, Equatable, Sendable {
     public struct File: Decodable, Equatable, Identifiable, Sendable {
       public let key: String
@@ -59,6 +62,8 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   }
 
   public let variant: Variant
+  /// Nil for a thread that is in no project, and for a new one.
+  public let role: Role?
   /// The folder whose files and skills are offered.
   public let cwd: String
   public let provider: ProviderKind
@@ -122,7 +127,11 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   public func placeholder(in language: AppLanguage) -> String {
     let s = language.strings.composer
     if running { return s.placeholderRunning }
-    return variant == .start ? s.placeholderStart : s.placeholderReply(provider: provider.label)
+    return switch role {
+    case .lead: s.placeholderLead
+    case .member: s.placeholderMember
+    case nil: variant == .start ? s.placeholderStart : s.placeholderReply(provider: provider.label)
+    }
   }
 }
 

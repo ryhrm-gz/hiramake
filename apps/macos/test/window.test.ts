@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { WorktreeSetupStatus } from "@hiramake/protocol";
+import { ProjectRole, ProjectThreadStatuses, WorktreeSetupStatus } from "@hiramake/protocol";
 import {
   FileKind,
   FileTab,
@@ -12,6 +12,7 @@ import {
   WorktreeStanding,
 } from "@hiramake/protocol/window";
 import { Schema } from "effect";
+import composerSwift from "../Sources/HiramakeCore/ComposerParts.swift" with { type: "text" };
 import swift from "../Sources/HiramakeCore/WindowParts.swift" with { type: "text" };
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/window.json";
 
@@ -45,17 +46,25 @@ test("the fixture has every choice of the protocol", () => {
   expect(terminals).toHaveLength(2);
   expect(pane.tabs.flatMap(({ file }) => (file === null ? [] : [file]))).toEqual([...FileKind.literals]);
   const sidebar = fixture.parts[0]!.state as {
+    projects: Array<{ worktrees: Array<{ projectStatus: string | null }> }>;
     repositories: Array<{ worktrees: Array<{ setupStatus: string | null }> }>;
   };
+  expect(sidebar.projects[0]!.worktrees.map(({ projectStatus }) => projectStatus)).toEqual([...ProjectThreadStatuses]);
   const statuses = sidebar.repositories.flatMap(({ worktrees }) => worktrees.map(({ setupStatus }) => setupStatus));
   expect(statuses.filter((status) => status !== null)).toEqual([...WorktreeSetupStatus.literals]);
 });
 
+/** The cases of an enum in Swift, from where it begins to a line with only its closing bracket. */
+const casesOf = (name: string, end: string) =>
+  Array.from(swift.split(`enum ${name}`)[1]!.split(end)[0]!.matchAll(/^ +case ([\w, ]+)$/gm), ([, names]) =>
+    names!.split(", "),
+  ).flat();
+
 test("the app has the protocol's choices of what a pane opens, of its sides and of how a worktree stands", () => {
   expect(swift).toContain(`case ${ToolKind.literals.join(", ")}\n`);
   expect(swift).toContain(`enum FileKind: String, Decodable, CaseIterable, Sendable { case ${FileKind.literals.join(", ")} }`);
-  expect(Array.from(swift.split("enum Standing")[1]!.split("\n  }")[0]!.matchAll(/case (\w+)/g), ([, name]) => name!)).toEqual([
-    ...WorktreeStanding.literals,
-  ]);
+  expect(casesOf("Standing", "\n  }")).toEqual([...WorktreeStanding.literals]);
+  expect(casesOf("ProjectThreadStatus", "\n\n  public func")).toEqual([...ProjectThreadStatuses]);
+  expect(composerSwift).toContain(`enum Role: String, Decodable, CaseIterable, Sendable { case ${ProjectRole.literals.join(", ")} }`);
   expect(swift).toContain(`enum PaneSide: String, CaseIterable, Sendable { case ${PaneSide.literals.join(", ")} }`);
 });

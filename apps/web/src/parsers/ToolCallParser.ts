@@ -1,7 +1,7 @@
 import { Option, Predicate, Schema } from "effect";
 import { type Language } from "@hiramake/i18n";
-import { normalizeCwd } from "@hiramake/protocol";
-import { SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
+import { LEAD_TOOLS, MEMBER_TOOLS, MEMO_TOOLS, normalizeCwd } from "@hiramake/protocol";
+import { ownToolCall, SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
 import { currentLanguage, t } from "../services/AppLanguage";
 import { splitLines } from "./CodeHighlighter";
 
@@ -159,6 +159,15 @@ export type ParsedToolInput =
       readonly _tag: "Artifact";
       readonly title: string;
       readonly html: string;
+    }
+  | {
+      /** One that only the agents of a project have. */
+      readonly _tag: "Project";
+      readonly tool: ProjectTool;
+      /** What it is about, in the agent's words. */
+      readonly subject: string | null;
+      /** What it writes. */
+      readonly text: string | null;
     }
   | {
       readonly _tag: "Raw";
@@ -929,6 +938,38 @@ const decodeArtifact = Schema.decodeUnknownOption(Schema.Struct({ title: Schema.
 const tryParseArtifact = (raw: Record<string, unknown>): ParsedToolInput | null =>
   Option.getOrNull(Option.map(decodeArtifact(raw), ({ title, html }) => ({ _tag: "Artifact", title, html }) as const));
 
+type ProjectTool = (typeof LEAD_TOOLS | typeof MEMBER_TOOLS | typeof MEMO_TOOLS)[number];
+
+const decodeProposed = Schema.decodeUnknownOption(
+  Schema.Struct({ threads: Schema.Array(Schema.Struct({ title: Schema.String })) }),
+);
+
+/** The fields that say what such a call is about, and what it writes. */
+const PROJECT_TOOL_FIELDS: { readonly [Tool in ProjectTool]?: { readonly subject: string; readonly text?: string } } = {
+  message_thread: { subject: "message", text: "message" },
+  wait_until: { subject: "note" },
+  propose_instructions: { subject: "text", text: "text" },
+  finish_work: { subject: "summary", text: "summary" },
+  read_memo: { subject: "title" },
+  write_memo: { subject: "title", text: "text" },
+  edit_memo: { subject: "title", text: "to" },
+};
+
+const parseProjectTool = (tool: ProjectTool, raw: Record<string, unknown>): ParsedToolInput => {
+  const textOf = (field: string | undefined): string | null => {
+    const value = field === undefined ? undefined : raw[field];
+    return Predicate.isString(value) && value.trim() !== "" ? value : null;
+  };
+  const fields = PROJECT_TOOL_FIELDS[tool];
+  const proposed = tool === "propose_threads" ? Option.getOrNull(decodeProposed(raw)) : null;
+  return {
+    _tag: "Project",
+    tool,
+    subject: proposed !== null ? proposed.threads.map(({ title }) => title).join(", ") : textOf(fields?.subject),
+    text: textOf(fields?.text),
+  };
+};
+
 interface ToolKind {
   /** What either provider calls such a tool, in lower case. */
   readonly names: ReadonlyArray<string>;
@@ -964,6 +1005,12 @@ const TOOL_KINDS: ReadonlyArray<ToolKind> = [
   { names: ["taskget", "tasklist"], readOnly: true, parse: () => null },
   { names: ["askuserquestion", "ask_question"], readOnly: true, parse: tryParseAskQuestion },
   { names: [SHOW_ARTIFACT_CALL], readOnly: true, parse: tryParseArtifact },
+  // What a thread does is told by its own calls.
+  ...[...LEAD_TOOLS, ...MEMBER_TOOLS, ...MEMO_TOOLS].map((tool) => ({
+    names: [ownToolCall(tool)],
+    readOnly: true,
+    parse: (raw: Record<string, unknown>) => parseProjectTool(tool, raw),
+  })),
 ];
 
 const kindByName = new Map(TOOL_KINDS.flatMap((kind) => kind.names.map((name) => [name, kind] as const)));
@@ -1090,6 +1137,8 @@ export const summarizeToolInput = (
         : tr("tool.questionsCount", { count: parsed.questions.length });
     case "Artifact":
       return parsed.title;
+    case "Project":
+      return parsed.subject === null ? null : compactLine(parsed.subject);
     case "Raw":
       return null;
   }

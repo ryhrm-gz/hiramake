@@ -47,11 +47,13 @@ import {
 import { SaveLayout } from "../../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../../src/services/OpenTabsStore";
 import { quietAppLayer } from "../../../src/fixtures/commands";
+import { projectCommandsLayer } from "../../../src/fixtures/projects";
 import { pullRequestLayer } from "../../../src/fixtures/pullRequest";
 import { makeGitStatus } from "../../../src/fixtures/git";
 import { RefreshProviderModels } from "../../../src/services/ProviderQueries";
 
 export const unusedRepositoryLayers = Layer.mergeAll(
+  projectCommandsLayer,
   RefreshProviderModels.toLayer(() => Effect.void),
   AddRepository.toLayer(({ cwd }) => Effect.succeed(AddRepositoryResult.Added({ cwd, seq: 1 }))),
   CreateRepository.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),

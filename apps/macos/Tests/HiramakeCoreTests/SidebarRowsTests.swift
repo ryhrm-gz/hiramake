@@ -8,8 +8,9 @@ import Testing
 
 private typealias Fields = [String: Any]
 
-/// The rows whose state is not the same as before, by the repository's or the worktree's place.
+/// The rows whose state is not the same as before, by the place of the project, the repository or the worktree.
 private struct Changed: Equatable {
+  var projects: [Int] = []
   var repositories: [Int] = []
   /// Of the first repository.
   var worktrees: [Int] = []
@@ -33,8 +34,15 @@ private struct Sidebar {
     runs = try told("WorktreeRuns")
   }
 
+  var project: Fields { (state["projects"] as! [Fields])[0] }
   var repository: Fields { (state["repositories"] as! [Fields])[0] }
   var worktree: Fields { (repository["worktrees"] as! [Fields])[Self.gitWorktree] }
+
+  func with(project change: Fields) -> Fields {
+    var projects = state["projects"] as! [Fields]
+    projects[0].merge(change) { $1 }
+    return state.merging(["projects": projects]) { $1 }
+  }
 
   func with(repository change: Fields) -> Fields {
     var repositories = state["repositories"] as! [Fields]
@@ -48,13 +56,16 @@ private struct Sidebar {
     return with(repository: ["worktrees": worktrees])
   }
 
-  private func rows(_ state: Fields, _ git: Fields, _ runs: Fields) throws -> ([RepositoryRowState], [WorktreeRowState]) {
+  private func rows(
+    _ state: Fields, _ git: Fields, _ runs: Fields
+  ) throws -> ([ProjectRowState], [RepositoryRowState], [WorktreeRowState]) {
     let frame = WindowFrame()
     for (part, id, state) in [("Sidebar", "", state), ("WorktreeGit", "/wt/two", git), ("WorktreeRuns", "/wt/two", runs)] {
       try frame.receive(JSONSerialization.data(withJSONObject: ["part": part, "id": id, "state": state]))
     }
     let sidebar = try #require(frame.sidebar)
     return (
+      sidebar.projects.map { sidebar.row(of: $0) },
       sidebar.repositories.map { sidebar.row(of: $0) },
       sidebar.repositories[0].worktrees.map { sidebar.row(of: $0, git: frame.git[$0.path], runs: frame.runs[$0.path]) }
     )
@@ -64,8 +75,9 @@ private struct Sidebar {
     let before = try rows(self.state, self.git, self.runs)
     let after = try rows(state ?? self.state, git ?? self.git, runs ?? self.runs)
     return Changed(
-      repositories: before.0.indices.filter { before.0[$0] != after.0[$0] },
-      worktrees: before.1.indices.filter { before.1[$0] != after.1[$0] })
+      projects: before.0.indices.filter { before.0[$0] != after.0[$0] },
+      repositories: before.1.indices.filter { before.1[$0] != after.1[$0] },
+      worktrees: before.2.indices.filter { before.2[$0] != after.2[$0] })
   }
 }
 
@@ -83,23 +95,37 @@ private func other(than value: Any?) throws -> Any {
 @MainActor
 @Test func aRowChangesWithWhatItShowsOfTheWholeSidebar() throws {
   let sidebar = try Sidebar()
-  let all = Changed(repositories: [0, 1], worktrees: [0, 1, 2, 3])
+  let all = Changed(projects: [0, 1], repositories: [0, 1], worktrees: [0, 1, 2, 3])
   let expected: [String: Changed] = [
     "connected": all,
     // The one that was picked and the one that is now.
     "activePath": Changed(worktrees: [0, 2]),
     "removingRepository": Changed(repositories: [0, 1]),
     // But for the repository's own worktree, and the one that is being deleted, which could not be removed before.
-    "confirmingRemoval": Changed(repositories: [0, 1], worktrees: [1, 2]),
-    // Shown at the bottom, or in an alert.
+    "confirmingRemoval": Changed(projects: [0, 1], repositories: [0, 1], worktrees: [1, 2]),
+    // Shown at the bottom, at the top, or in an alert.
     "addingRepository": Changed(),
+    "creatingProject": Changed(),
     "error": Changed(),
   ]
-  #expect(Set(sidebar.state.keys) == Set(expected.keys).union(["repositories"]))
+  #expect(Set(sidebar.state.keys) == Set(expected.keys).union(["projects", "repositories"]))
   for (key, changed) in expected {
     let value = key == "activePath" ? "/wt/two" : try other(than: sidebar.state[key])
     #expect(try sidebar.changed(state: sidebar.state.merging([key: value]) { $1 }) == changed, "\(key)")
   }
+}
+
+@MainActor
+@Test func aProjectsRowChangesWithAllButItsWorktrees() throws {
+  let sidebar = try Sidebar()
+  for key in sidebar.project.keys where key != "worktrees" {
+    let state = sidebar.with(project: [key: try other(than: sidebar.project[key])])
+    #expect(try sidebar.changed(state: state) == Changed(projects: [0]), "\(key)")
+  }
+  // But for whether there are any to fold away.
+  let worktrees = sidebar.project["worktrees"] as! [Fields]
+  #expect(try sidebar.changed(state: sidebar.with(project: ["worktrees": [worktrees[0]]])) == Changed())
+  #expect(try sidebar.changed(state: sidebar.with(project: ["worktrees": []])) == Changed(projects: [0]))
 }
 
 @MainActor
@@ -117,7 +143,7 @@ private func other(than value: Any?) throws -> Any {
   let row = Changed(worktrees: [Sidebar.gitWorktree])
   // The app does not read the branch: `label` has it.
   for key in sidebar.worktree.keys where key != "branch" {
-    let value = key == "setupStatus" ? "running" : try other(than: sidebar.worktree[key])
+    let value = try ["setupStatus": "running", "projectStatus": "review"][key] ?? other(than: sidebar.worktree[key])
     #expect(try sidebar.changed(state: sidebar.with(worktree: [key: value])) == row, "\(key)")
   }
   for key in sidebar.git.keys where key != "path" {
@@ -157,6 +183,23 @@ private func other(than value: Any?) throws -> Any {
   #expect(sidebar.repositories.map { sidebar.row(of: $0).canChangeIcon } == [true, true])
   let unconnected = try tell(["connected": false])
   #expect(!unconnected.repositories.contains { unconnected.row(of: $0).canChangeIcon })
+}
+
+@MainActor
+@Test func aProjectIsPickedByTheFolderOfItsLeadAndLeftAloneWhileItIsDeleted() throws {
+  let sidebar = try Sidebar()
+  func row(_ change: Fields = [:], project: Fields = [:]) throws -> ProjectRowState {
+    let state = sidebar.with(project: project).merging(change) { $1 }
+    let shown = try JSONDecoder().decode(SidebarState.self, from: JSONSerialization.data(withJSONObject: state))
+    return shown.row(of: shown.projects[0])
+  }
+  let plain = try row()
+  #expect(!plain.isActive && plain.hasWorktrees && plain.canChange && plain.canDelete)
+  #expect(try row(["activePath": sidebar.project["path"]!]).isActive)
+  #expect(try row(["confirmingRemoval": true]).canChange && !row(["confirmingRemoval": true]).canDelete)
+  for locked in [try row(["connected": false]), try row(project: ["deleting": true])] {
+    #expect(!locked.canChange && !locked.canDelete)
+  }
 }
 
 /// What the row of `/wt/two` says in a word, if nothing goes on in it but for what is told here.
@@ -204,6 +247,20 @@ private func word(_ worktree: Fields = [:], standing: String? = nil) throws -> W
     #expect(try word(["stopped": ["resumesAt": NSNull()]], standing: standing) == .stopped(.init(resumesAt: nil)))
   }
   #expect(try word(["runningCount": 1], standing: "conflicts") == .standing(.conflicts))
+}
+
+@MainActor
+@Test func aThreadOfAProjectSaysWhatItNeedsOfTheUser() throws {
+  #expect(try word(["projectStatus": "needsYou"], standing: "conflicts") == .project(.needsYou))
+  #expect(try word(["projectStatus": "needsYou", "approvalCount": 1]) == .approvals(1))
+  #expect(try word(["projectStatus": "review"]) == .project(.review))
+  #expect(try word(["projectStatus": "waiting"]) == .project(.waiting))
+  // What there is to do about it says more than that it is to be looked at.
+  #expect(try word(["projectStatus": "review"], standing: "mergeable") == .standing(.mergeable))
+  // The mark says that it is at work, also between two turns.
+  #expect(try word(["projectStatus": "working"], standing: "mergeable") == nil)
+  #expect(try word(["projectStatus": "completed"]) == nil)
+  #expect(try word(["projectStatus": "completed"], standing: "removable") == .standing(.removable))
 }
 
 @Test func aStoppedWorktreeSaysWhenItGoesOn() throws {

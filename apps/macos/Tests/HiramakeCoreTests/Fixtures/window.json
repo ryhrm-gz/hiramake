@@ -5,6 +5,148 @@
       "id": "",
       "state": {
         "connected": true,
+        "projects": [
+          {
+            "projectId": "p1",
+            "path": "/data/projects/p1",
+            "name": "ログインの改善",
+            "collapsed": false,
+            "paused": false,
+            "deleting": false,
+            "runningCount": 1,
+            "approvalCount": 0,
+            "unreadCount": 0,
+            "failedCount": 0,
+            "worktrees": [
+              {
+                "path": "/wt/needsYou",
+                "label": "feat/needsYou",
+                "unnamed": false,
+                "naming": false,
+                "isRoot": false,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "unreadCount": 0,
+                "failedCount": 0,
+                "stopped": null,
+                "hasSetup": false,
+                "setupStatus": null,
+                "deleting": false,
+                "projectStatus": "needsYou"
+              },
+              {
+                "path": "/wt/review",
+                "label": "feat/review",
+                "unnamed": false,
+                "naming": false,
+                "isRoot": false,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "unreadCount": 0,
+                "failedCount": 0,
+                "stopped": null,
+                "hasSetup": false,
+                "setupStatus": null,
+                "deleting": false,
+                "projectStatus": "review"
+              },
+              {
+                "path": "/wt/working",
+                "label": "feat/working",
+                "unnamed": false,
+                "naming": false,
+                "isRoot": false,
+                "runningCount": 1,
+                "approvalCount": 0,
+                "unreadCount": 0,
+                "failedCount": 0,
+                "stopped": null,
+                "hasSetup": false,
+                "setupStatus": null,
+                "deleting": false,
+                "projectStatus": "working"
+              },
+              {
+                "path": "/wt/waiting",
+                "label": "feat/waiting",
+                "unnamed": false,
+                "naming": false,
+                "isRoot": false,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "unreadCount": 0,
+                "failedCount": 0,
+                "stopped": null,
+                "hasSetup": false,
+                "setupStatus": null,
+                "deleting": false,
+                "projectStatus": "waiting"
+              },
+              {
+                "path": "/wt/proposed",
+                "label": "feat/proposed",
+                "unnamed": false,
+                "naming": false,
+                "isRoot": false,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "unreadCount": 0,
+                "failedCount": 0,
+                "stopped": null,
+                "hasSetup": false,
+                "setupStatus": null,
+                "deleting": false,
+                "projectStatus": "proposed"
+              },
+              {
+                "path": "/wt/completed",
+                "label": "feat/completed",
+                "unnamed": false,
+                "naming": false,
+                "isRoot": false,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "unreadCount": 0,
+                "failedCount": 0,
+                "stopped": null,
+                "hasSetup": false,
+                "setupStatus": null,
+                "deleting": false,
+                "projectStatus": "completed"
+              }
+            ]
+          },
+          {
+            "projectId": "p2",
+            "path": "/data/projects/p2",
+            "name": "Docs",
+            "collapsed": true,
+            "paused": true,
+            "deleting": false,
+            "runningCount": 2,
+            "approvalCount": 1,
+            "unreadCount": 1,
+            "failedCount": 0,
+            "worktrees": [
+              {
+                "path": "/wt/docs",
+                "label": "docs/guide",
+                "unnamed": false,
+                "naming": false,
+                "isRoot": false,
+                "runningCount": 2,
+                "approvalCount": 0,
+                "unreadCount": 0,
+                "failedCount": 0,
+                "stopped": null,
+                "hasSetup": false,
+                "setupStatus": null,
+                "deleting": false,
+                "projectStatus": "working"
+              }
+            ]
+          }
+        ],
         "repositories": [
           {
             "cwd": "/code/app",
@@ -31,7 +173,8 @@
                 "stopped": null,
                 "hasSetup": false,
                 "setupStatus": null,
-                "deleting": false
+                "deleting": false,
+                "projectStatus": null
               },
               {
                 "path": "/wt/one",
@@ -46,7 +189,8 @@
                 "stopped": null,
                 "hasSetup": true,
                 "setupStatus": "running",
-                "deleting": false
+                "deleting": false,
+                "projectStatus": null
               },
               {
                 "path": "/wt/two",
@@ -58,10 +202,13 @@
                 "approvalCount": 1,
                 "unreadCount": 0,
                 "failedCount": 0,
-                "stopped": { "resumesAt": "2026-08-01T06:00:00.000Z" },
+                "stopped": {
+                  "resumesAt": "2026-08-01T06:00:00.000Z"
+                },
                 "hasSetup": true,
                 "setupStatus": "completed",
-                "deleting": false
+                "deleting": false,
+                "projectStatus": null
               },
               {
                 "path": "/wt/three",
@@ -76,7 +223,8 @@
                 "stopped": null,
                 "hasSetup": true,
                 "setupStatus": "failed",
-                "deleting": true
+                "deleting": true,
+                "projectStatus": null
               }
             ]
           },
@@ -98,7 +246,8 @@
         "error": "Git リポジトリではありません",
         "addingRepository": false,
         "removingRepository": false,
-        "confirmingRemoval": false
+        "confirmingRemoval": false,
+        "creatingProject": false
       }
     },
     {
@@ -120,13 +269,17 @@
     {
       "part": "WorktreeRuns",
       "id": "/wt/two",
-      "state": { "path": "/wt/two", "names": ["dev"] }
+      "state": {
+        "path": "/wt/two",
+        "names": ["dev"]
+      }
     },
     {
       "part": "Pane",
       "id": "pane-0",
       "state": {
         "path": "/code/app",
+        "project": false,
         "activeKey": "t1",
         "tabs": [
           {
@@ -218,6 +371,42 @@
             "title": "実行",
             "naming": false,
             "tool": "run",
+            "file": null,
+            "provider": null,
+            "running": false,
+            "approvals": 0,
+            "unread": false,
+            "failed": false
+          },
+          {
+            "key": "projectThreads",
+            "title": "スレッド",
+            "naming": false,
+            "tool": "projectThreads",
+            "file": null,
+            "provider": null,
+            "running": false,
+            "approvals": 0,
+            "unread": false,
+            "failed": false
+          },
+          {
+            "key": "projectMemos",
+            "title": "共有メモ",
+            "naming": false,
+            "tool": "projectMemos",
+            "file": null,
+            "provider": null,
+            "running": false,
+            "approvals": 0,
+            "unread": false,
+            "failed": false
+          },
+          {
+            "key": "projectSettings",
+            "title": "設定",
+            "naming": false,
+            "tool": "projectSettings",
             "file": null,
             "provider": null,
             "running": false,
@@ -384,14 +573,13 @@
       "id": "t1",
       "state": {
         "variant": "start",
+        "role": "lead",
         "cwd": "/wt/two",
         "provider": "claude",
         "draft": {
           "text": "/review @src/a.ts\n\n> It works.\n\nDoes it?",
           "edit": 3,
-          "quotes": [
-            "> It works."
-          ],
+          "quotes": ["> It works."],
           "submits": 1,
           "attachments": [
             {
@@ -688,6 +876,55 @@
         "_tag": "PickedRepositoryIcon",
         "cwd": "/code/app",
         "icon": null
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
+        "_tag": "ClickedCreateProject"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
+        "_tag": "ToggledProject",
+        "projectId": "p1",
+        "open": false
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
+        "_tag": "RenamedProject",
+        "projectId": "p1",
+        "name": "Login"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
+        "_tag": "ClickedPauseProject",
+        "projectId": "p1"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
+        "_tag": "ClickedResumeProject",
+        "projectId": "p1"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
+        "_tag": "ClickedDeleteProject",
+        "projectId": "p1"
       }
     },
     {

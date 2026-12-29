@@ -3,12 +3,11 @@ import { Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
-import { ProviderKind, type WorkspaceState } from "@hiramake/protocol";
+import { isAtWork, ProviderKind, type WorkspaceState } from "@hiramake/protocol";
 import { AppLocale, t } from "../../services/AppLanguage";
 import {
   archivedWorktreeOf,
   historyForWorktree,
-  isAtWork,
   isThreadBeingNamed,
   isThreadUnread,
   pendingApprovalCount,

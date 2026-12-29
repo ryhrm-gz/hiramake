@@ -15,6 +15,7 @@ import {
   gitOperationLabel,
   nextGitOperation,
   pullRequestOf,
+  runningOperationLabel,
 } from "../git/lib/gitOperations";
 import { mergeOf } from "../pull-request/lib/pullRequestState";
 import { ShowGitButton } from "./lib/windowParts";
@@ -26,36 +27,6 @@ export const GitButtonEvents = UiSchema.TaggedEnum({
   /** Of `mergePullRequest`, with which one is meant. */
   PickedMerge: { merge: PullRequestMerge },
 });
-
-const runningOperationLabel = (operation: GitOperation, language: Language): string => {
-  const tr = t(language);
-  switch (operation) {
-    case "commit":
-      return tr("gitOp.runningCommit");
-    case "commitAndPush":
-      return tr("gitOp.runningCommitAndPush");
-    case "push":
-      return tr("gitOp.runningPush");
-    case "createPullRequest":
-      return tr("gitOp.runningCreatePullRequest");
-    case "openPullRequest":
-      return tr("gitOp.runningOpenPullRequest");
-    case "fixChecks":
-      return tr("gitOp.runningFixChecks");
-    case "addressReview":
-      return tr("gitOp.runningAddressReview");
-    case "mergePullRequest":
-      return tr("gitOp.runningMergePullRequest");
-    case "mergeFromBase":
-      return tr("gitOp.runningMergeFromBase");
-    case "mergeIntoBase":
-      return tr("gitOp.runningMergeIntoBase");
-    case "resolveConflicts":
-      return tr("gitOp.runningResolveConflicts");
-    case "removeWorktree":
-      return tr("gitOp.runningRemoveWorktree");
-  }
-};
 
 /** Null while there is nothing git can do in the worktree, and then there is no button. */
 export const buildGitButtonState = (options: {

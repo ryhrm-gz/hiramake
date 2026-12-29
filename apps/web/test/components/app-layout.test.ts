@@ -27,7 +27,7 @@ import { withSaved } from "../globals";
 import { childProps, hasChild, paneState, tabKeys, worktreeChildren } from "./lib/scene";
 
 test("loadLayout starts with the default layout when none is saved or it doesn't parse", () => {
-  const layout: Layout = { collapsedRepositories: ["/repo"] };
+  const layout: Layout = { collapsedRepositories: ["/repo"], collapsedProjects: ["p1"] };
   expect(withSaved(JSON.stringify(layout), loadLayout)).toEqual(layout);
   expect(withSaved(null, loadLayout)).toEqual(defaultLayout);
   expect(withSaved("{", loadLayout)).toEqual(defaultLayout);
@@ -38,7 +38,7 @@ test("App starts in the saved layout, with the saved tabs in their panes", () =>
   const path = "/Users/me/hiramake";
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {
-      layout: { collapsedRepositories: [path] },
+      layout: { collapsedRepositories: [path], collapsedProjects: [] },
       openTabs: {
         ...noOpenTabs,
         panes: { [path]: threadBesideTools([newThreadTab("new-1")], ["changes", "terminal-1"]) },

@@ -451,6 +451,7 @@ test("App lists threads kept from deleted worktrees in the repository folder's h
               threads: [{ threadId: "t-kept", title: "Kept task", provider: "claude" }],
               terminals: [],
               delegates: [],
+              project: null,
             },
           },
         ],
@@ -521,6 +522,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     id: "pane-0",
     state: {
       path: "/tmp/wt/repo-one/feat",
+      project: false,
       activeKey: "t1",
       tabs: [
         { ...quiet, key: autoTabId("/tmp/wt/repo-one/feat"), title: "New Thread" },
@@ -535,6 +537,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
 
   const newThread = (cwd: string, draft: ComposerDraft): ComposerState => ({
     variant: "start",
+    role: null,
     cwd,
     provider: "claude",
     draft,

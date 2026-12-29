@@ -51,8 +51,13 @@ export const mountArgs = <Args>(node: View.Node<any, any>, mount: (args: Args) =
   return undefined;
 };
 
-/** What the App keeps bound of each worktree visited, besides its threads and composers. */
-export const worktreeChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, changes: paths, pullRequests: paths });
+/** What the App keeps bound besides threads and composers: of each worktree visited, and the form of a new project. */
+export const worktreeChildren = (...paths: ReadonlyArray<string>) => ({
+  files: paths,
+  changes: paths,
+  pullRequests: paths,
+  projectForms: ["0"],
+});
 
 /** The key of a pane's view in the App. A worktree's first pane is `pane-0`. */
 export const paneKey = (path: string, pane = "pane-0"): string => `pane-view:${path}:${pane}`;

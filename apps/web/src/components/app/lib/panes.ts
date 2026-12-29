@@ -1,11 +1,11 @@
 import { type Language } from "@hiramake/i18n";
-import { FileTab, type PaneSide, type ToolTab } from "@hiramake/protocol/window";
+import { FileTab, type PaneSide, ProjectToolKind, type ToolTab } from "@hiramake/protocol/window";
 import { Schema } from "effect";
 import { currentLanguage, t } from "../../../services/AppLanguage";
 import type { OpenTabs, Pane, PaneNode, Tab, WorktreePanes } from "../../../state/OpenTabs";
 import { splitPath } from "../../files/lib/fileTree";
 
-type PanesByWorktree = OpenTabs["panes"];
+export type PanesByWorktree = OpenTabs["panes"];
 
 const isFileTab = Schema.is(FileTab);
 
@@ -33,22 +33,61 @@ export const FIRST_PANE = "pane-0";
 export const MIN_PANE_WIDTH = 240;
 export const MIN_PANE_HEIGHT = 160;
 
-/** A worktree whose tabs were never touched shows one composer, so every worktree opens to something. */
-export const effectivePanes = (panes: PanesByWorktree, path: string): WorktreePanes =>
-  panes[path] ?? {
-    root: { _tag: "Pane", id: FIRST_PANE, tabs: [{ _tag: "NewThread", id: autoTabId(path) }], active: autoTabId(path) },
-    focused: FIRST_PANE,
-    lastThread: autoTabId(path),
-  };
+/** The pane of a project's threads, memos and settings before the user makes any other. */
+const PROJECT_PANE = "pane-project";
+
+/** A project before its tabs are touched: its lead, and beside it what the project has. */
+const projectPanes = (leadId: string): WorktreePanes => ({
+  root: {
+    _tag: "Split",
+    direction: "row",
+    parts: [
+      {
+        size: 0.6,
+        node: { _tag: "Pane", id: FIRST_PANE, tabs: [{ _tag: "Thread", threadId: leadId }], active: leadId },
+      },
+      {
+        size: 0.4,
+        node: {
+          _tag: "Pane",
+          id: PROJECT_PANE,
+          tabs: ProjectToolKind.literals.map((tool) => ({ _tag: "Tool", tool })),
+          active: "projectThreads",
+        },
+      },
+    ],
+  },
+  focused: FIRST_PANE,
+  lastThread: leadId,
+});
+
+/**
+ * The panes at `path`. A worktree whose tabs were never touched shows one composer, so every worktree opens to
+ * something, and a project (`leadId`) its lead.
+ */
+export const effectivePanes = (panes: PanesByWorktree, path: string, leadId: string | null): WorktreePanes =>
+  panes[path] ??
+  (leadId !== null
+    ? projectPanes(leadId)
+    : {
+        root: {
+          _tag: "Pane",
+          id: FIRST_PANE,
+          tabs: [{ _tag: "NewThread", id: autoTabId(path) }],
+          active: autoTabId(path),
+        },
+        focused: FIRST_PANE,
+        lastThread: autoTabId(path),
+      });
 
 export const setPanes = (panes: PanesByWorktree, path: string, next: WorktreePanes): PanesByWorktree => ({
   ...panes,
   [path]: next,
 });
 
-/** Stores the shown worktree's tabs, so a composer's draft outlives switching away from it. */
-export const materialize = (panes: PanesByWorktree, path: string | null): PanesByWorktree =>
-  path === null || panes[path] !== undefined ? panes : setPanes(panes, path, effectivePanes(panes, path));
+/** Stores the shown place's tabs, so a composer's draft outlives switching away from it. */
+export const materialize = (panes: PanesByWorktree, path: string | null, leadId: string | null): PanesByWorktree =>
+  path === null || panes[path] !== undefined ? panes : setPanes(panes, path, effectivePanes(panes, path, leadId));
 
 /** All panes under `node`, from the left and from the top. */
 export const panesOf = (node: PaneNode): ReadonlyArray<Pane> =>
@@ -379,10 +418,16 @@ export const openThread = (layout: WorktreePanes, threadId: string): WorktreePan
 
 /**
  * The worktree's tabs with the thread's shown. It takes the place of the composer the worktree shows before any tab
- * is stored for it. One that is stored stays, as something may be written in it.
+ * is stored for it. One that is stored stays, as something may be written in it. In a project (`leadId`) the only
+ * thread is its lead's.
  */
-export const openThreadIn = (panes: PanesByWorktree, path: string, threadId: string): PanesByWorktree => {
-  const stored = panes[path];
+export const openThreadIn = (
+  panes: PanesByWorktree,
+  path: string,
+  leadId: string | null,
+  threadId: string,
+): PanesByWorktree => {
+  const stored = leadId === null ? panes[path] : effectivePanes(panes, path, leadId);
   return setPanes(
     panes,
     path,
@@ -405,7 +450,7 @@ export const openFirstTabs = (
   path: string,
   threadIds: ReadonlyArray<string>,
 ): PanesByWorktree => {
-  const layout = effectivePanes(panes, path);
+  const layout = effectivePanes(panes, path, null);
   const [first] = threadIds;
   const { root } = layout;
   if (first === undefined || root._tag !== "Pane" || root.tabs.some((tab) => tabKey(tab) !== autoTabId(path))) {
@@ -513,6 +558,12 @@ export const toolTitle = (layout: WorktreePanes, tool: ToolTab, language: Langua
       return tr("common.toolHistory");
     case "run":
       return tr("common.toolRun");
+    case "projectThreads":
+      return tr("common.toolProjectThreads");
+    case "projectMemos":
+      return tr("common.toolProjectMemos");
+    case "projectSettings":
+      return tr("common.toolProjectSettings");
     default: {
       const number = Number(TERMINAL.exec(tool)?.[1]);
       const earlier = openTools(layout).filter((other) => Number(TERMINAL.exec(other)?.[1]) < number).length;

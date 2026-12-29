@@ -12,8 +12,10 @@ import {
   Attachment,
   ContextUsage,
   FoundThread,
-  RepositoryIcon,
+  ProjectRole,
+  ProjectThreadStatus,
   ProviderKind,
+  RepositoryIcon,
   RunName,
   TerminalStatus,
   UsageLine,
@@ -47,6 +49,8 @@ const SidebarWorktreeItem = Schema.Struct({
   hasSetup: Schema.Boolean,
   setupStatus: Schema.NullOr(WorktreeSetupStatus),
   deleting: Schema.Boolean,
+  /** How the thread stands that has it in a project. Null for a worktree of the user's own. */
+  projectStatus: Schema.NullOr(ProjectThreadStatus),
 });
 
 export const SidebarRepositoryItem = Schema.Struct({
@@ -65,8 +69,28 @@ export const SidebarRepositoryItem = Schema.Struct({
 });
 export type SidebarRepositoryItem = typeof SidebarRepositoryItem.Type;
 
+/** A project, whose row opens the thread of its lead, with the worktrees of its other threads. */
+export const SidebarProjectItem = Schema.Struct({
+  projectId: Schema.String,
+  /** The folder of its lead, by which it is picked as a worktree is by its own. */
+  path: Schema.String,
+  name: Schema.String,
+  collapsed: Schema.Boolean,
+  /** The user has it paused, or it is for the plan's usage. */
+  paused: Schema.Boolean,
+  deleting: Schema.Boolean,
+  /** These are of the lead, and of all the threads while they are folded away. */
+  runningCount: Schema.Int,
+  approvalCount: Schema.Int,
+  unreadCount: Schema.Int,
+  failedCount: Schema.Int,
+  worktrees: Schema.Array(SidebarWorktreeItem),
+});
+export type SidebarProjectItem = typeof SidebarProjectItem.Type;
+
 export const SidebarState = Schema.Struct({
   connected: Schema.Boolean,
+  projects: Schema.Array(SidebarProjectItem),
   repositories: Schema.Array(SidebarRepositoryItem),
   activePath: Schema.NullOr(Schema.String),
   /** Why the last thing asked of the app could not be done, until the user has read it. */
@@ -74,6 +98,8 @@ export const SidebarState = Schema.Struct({
   addingRepository: Schema.Boolean,
   removingRepository: Schema.Boolean,
   confirmingRemoval: Schema.Boolean,
+  /** The page has the form for a new project, and no worktree. */
+  creatingProject: Schema.Boolean,
 });
 export type SidebarState = typeof SidebarState.Type;
 
@@ -88,6 +114,13 @@ export const SidebarAction = UiSchema.TaggedEnum({
   RenamedRepository: { cwd: Schema.String, name: Schema.String },
   ClickedRemoveRepository: { cwd: Schema.String },
   PickedRepositoryIcon: { cwd: Schema.String, icon: RepositoryIcon },
+  ClickedCreateProject: {},
+  ToggledProject: { projectId: Schema.String, open: Schema.Boolean },
+  RenamedProject: { projectId: Schema.String, name: Schema.String },
+  ClickedPauseProject: { projectId: Schema.String },
+  ClickedResumeProject: { projectId: Schema.String },
+  ClickedDeleteProject: { projectId: Schema.String },
+  /** Or a project, by the folder of its lead. */
   SelectedWorktree: { path: Schema.String },
   ClickedRemoveWorktree: { path: Schema.String },
   ClickedOpenInEditor: { path: Schema.String },
@@ -138,17 +171,30 @@ export type FileTab = typeof FileTab.Type;
 
 /**
  * What a tab shows of a worktree, where it is not a thread: its changes, pull request, files, past threads, the output
- * of the repository's run commands (`run`), a terminal, or one of its files. It is also the tab's key.
+ * of the repository's run commands (`run`), a terminal, or one of its files. Of a project it shows its threads, its
+ * memos or its settings. It is also the tab's key.
  */
 export const ToolTab = Schema.Union([
-  Schema.Literals(["changes", "pullRequest", "files", "history", "run"]),
+  Schema.Literals([
+    "changes",
+    "pullRequest",
+    "files",
+    "history",
+    "run",
+    "projectThreads",
+    "projectMemos",
+    "projectSettings",
+  ]),
   TerminalTab,
   FileTab,
 ]);
 export type ToolTab = typeof ToolTab.Type;
 
-/** What the user can open in a tab with its "+", beside the threads. A terminal is a new one each time. */
-export const ToolKind = Schema.Literals(["changes", "pullRequest", "files", "history", "run", "terminal"]);
+/** What the user can open in a tab of a worktree with its "+", beside the threads. A terminal is a new one each time. */
+export const WorktreeToolKind = Schema.Literals(["changes", "pullRequest", "files", "history", "run", "terminal"]);
+/** What there is of a project in its place. The only thread there is its lead's. */
+export const ProjectToolKind = Schema.Literals(["projectThreads", "projectMemos", "projectSettings"]);
+export const ToolKind = Schema.Literals([...WorktreeToolKind.literals, ...ProjectToolKind.literals]);
 export type ToolKind = typeof ToolKind.Type;
 
 /** What a file is by its name, by which its icon is picked. `text` is prose, and any that is not known. */
@@ -180,8 +226,10 @@ export type PaneTabItem = typeof PaneTabItem.Type;
  * the page tells where each is (`PanePlace`).
  */
 export const PaneState = Schema.Struct({
-  /** The worktree's folder. */
+  /** The worktree's folder, or the project's. */
   path: Schema.String,
+  /** It is of a project: its thread can't be closed, there is no other, and what else can be opened is the project's. */
+  project: Schema.Boolean,
   activeKey: Schema.NullOr(Schema.String),
   tabs: Schema.Array(PaneTabItem),
   /** The user is in this one: what is not said of a pane, as a shortcut, is for it. */
@@ -313,6 +361,8 @@ export type FollowUp = typeof FollowUp.Type;
 export const ComposerState = Schema.Struct({
   /** `reply` follows up in a thread; `start` starts one, with a provider to pick. */
   variant: Schema.Literals(["reply", "start"]),
+  /** What the thread is in its project; null for any other, and for a new one. */
+  role: Schema.NullOr(ProjectRole),
   /** The folder whose files and skills are offered. */
   cwd: Schema.String,
   provider: ProviderKind,

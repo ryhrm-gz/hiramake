@@ -19,6 +19,8 @@
   "composer.placeholderRunning": "Send a follow-up…",
   "composer.placeholderStart": "Describe your task…",
   "composer.placeholderReply": "Ask {provider}…",
+  "composer.placeholderLead": "Message the lead…",
+  "composer.placeholderMember": "Message this thread directly…",
   "composer.attachments": "Attachments",
   "composer.uploading": "Uploading",
   "composer.removeAttachment": "Remove {name}",
@@ -202,36 +204,108 @@
   "settings.categoryWorktree": "Worktree",
   "settings.categoryRepositories": "Repositories",
   "settings.searchGeneral": [
-    "Appearance", "Theme", "Light", "Dark", "System", "Language", "English", "Japanese",
-    "Usage Display", "Used", "Remaining", "Behavior", "Send Key", "Enter", "New Line",
-    "Follow-up", "Steer", "Queue", "Tab"
+    "Appearance",
+    "Theme",
+    "Light",
+    "Dark",
+    "System",
+    "Language",
+    "English",
+    "Japanese",
+    "Usage Display",
+    "Used",
+    "Remaining",
+    "Behavior",
+    "Send Key",
+    "Enter",
+    "New Line",
+    "Follow-up",
+    "Steer",
+    "Queue",
+    "Tab"
   ],
   "settings.searchNotifications": [
-    "Thread", "Pull Request", "PR", "CI", "Sound", "Audio", "Notification"
+    "Thread",
+    "Pull Request",
+    "PR",
+    "CI",
+    "Sound",
+    "Audio",
+    "Notification"
   ],
   "settings.searchShortcuts": [
-    "Keyboard", "Key", "Shortcut"
+    "Keyboard",
+    "Key",
+    "Shortcut"
   ],
   "settings.searchAgents": [
-    "Claude", "Antigravity", "Permission Mode", "Default Model", "Effort", "Model",
-    "Naming Model", "Name", "Tab Name", "Worktree Name", "Thread", "Title", "Branch Name",
-    "CLI", "Version", "Update"
+    "Claude",
+    "Antigravity",
+    "Permission Mode",
+    "Default Model",
+    "Effort",
+    "Model",
+    "Naming Model",
+    "Name",
+    "Tab Name",
+    "Worktree Name",
+    "Thread",
+    "Title",
+    "Branch Name",
+    "CLI",
+    "Version",
+    "Update"
   ],
   "settings.searchPrompts": [
-    "Prompt", "Instructions", "English", "Japanese", "Custom", "Tab Name", "Worktree Name", "Pull Request", "Review", "Conflict", "Push"
+    "Prompt",
+    "Instructions",
+    "English",
+    "Japanese",
+    "Custom",
+    "Tab Name",
+    "Worktree Name",
+    "Pull Request",
+    "Review",
+    "Conflict",
+    "Push"
   ],
   "settings.searchMcp": [
-    "Claude Code", "Codex", "Cursor", "Claude Desktop", "External", "Other Apps", "Connect", "Integration", "Permission Mode"
+    "Claude Code",
+    "Codex",
+    "Cursor",
+    "Claude Desktop",
+    "External",
+    "Other Apps",
+    "Connect",
+    "Integration",
+    "Permission Mode"
   ],
   "settings.searchGit": [
-    "Commit", "Co-Author", "Co-Authored-By", "Branch Name", "Prefix", "Main Worktree",
-    "Worktree", "Remote", "Pull"
+    "Commit",
+    "Co-Author",
+    "Co-Authored-By",
+    "Branch Name",
+    "Prefix",
+    "Main Worktree",
+    "Worktree",
+    "Remote",
+    "Pull"
   ],
   "settings.searchWorktree": [
-    "Worktree", "Folder", "Delete", "Thread", "Local Branch"
+    "Worktree",
+    "Folder",
+    "Delete",
+    "Thread",
+    "Local Branch"
   ],
   "settings.searchRepositories": [
-    "Setup Command", "Run Command", "Cleanup Command", "Teardown", "Script", "Run", "Setup"
+    "Setup Command",
+    "Run Command",
+    "Cleanup Command",
+    "Teardown",
+    "Script",
+    "Run",
+    "Setup"
   ],
   "settings.searchPrompt": "Search Settings",
   "settings.noMatchingSettings": "No matching settings",
@@ -366,6 +440,17 @@
   "shortcuts.closeWindow": "Close Window",
   "shortcuts.tipFormat": "{title} ({shortcut})",
   "sidebar.repositories": "Repositories",
+  "sidebar.projects": "Projects",
+  "sidebar.newProject": "New Project",
+  "sidebar.renameProject": "Rename",
+  "sidebar.projectName": "Project Name",
+  "sidebar.pauseProject": "Pause",
+  "sidebar.resumeProject": "Resume",
+  "sidebar.projectPaused": "Paused",
+  "sidebar.needsYouCount": "Needs you {count}",
+  "sidebar.deleteProject": "Delete Project…",
+  "sidebar.showProjectThreads": "Show threads in {name}",
+  "sidebar.hideProjectThreads": "Hide threads in {name}",
   "sidebar.settings": "Settings",
   "sidebar.resources": "Resources",
   "sidebar.addRepository": "Add Repository",
@@ -526,5 +611,8 @@
   "prompts.sameAsBuiltIn": "Same as the built-in prompt",
   "prompts.addedLine": "Added",
   "prompts.removedLine": "Removed",
-  "prompts.unchangedLines": {"one": "{count} unchanged line", "other": "{count} unchanged lines"}
+  "prompts.unchangedLines": {
+    "one": "{count} unchanged line",
+    "other": "{count} unchanged lines"
+  }
 }

@@ -59,6 +59,12 @@ import { ForwardTargets } from "../services/ThreadQueries";
 import { artifactsLayer } from "./artifacts";
 import { attachmentsLayer } from "./attachments";
 import { fileQueriesLayer } from "./files";
+import {
+  projectCommandsLayer,
+  threadProjectCommandsFailingLayer,
+  threadProjectCommandsLayer,
+  threadProjectCommandsPendingLayer,
+} from "./projects";
 import { toolOutputFailingLayer, toolOutputLayer } from "./toolOutputs";
 import { forwardTargets } from "./workspace";
 
@@ -98,6 +104,7 @@ export const threadCommandsLayer = Layer.mergeAll(
   ClearUsageStop.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   SetUsageResume.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   ContinueStoppedThread.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
+  threadProjectCommandsLayer,
   usageLayer,
   RespondToApproval.toLayer(() => Effect.void.pipe(Effect.delay("700 millis"))),
   rewindLayer,
@@ -121,6 +128,7 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   ClearUsageStop.toLayer(() => Effect.never),
   SetUsageResume.toLayer(() => Effect.never),
   ContinueStoppedThread.toLayer(() => Effect.never),
+  threadProjectCommandsPendingLayer,
   usageLayer,
   RespondToApproval.toLayer(() => Effect.never),
   rewindLayer,
@@ -145,6 +153,7 @@ export const threadCommandsFailingLayer = (message: string) =>
     ClearUsageStop.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetUsageResume.toLayer(() => Effect.fail(new CommandError({ message }))),
     ContinueStoppedThread.toLayer(() => Effect.fail(new CommandError({ message }))),
+    threadProjectCommandsFailingLayer(message),
     usageLayer,
     RespondToApproval.toLayer(() => Effect.fail(new CommandError({ message }))),
     ConfirmRewindThread.toLayer(() => Effect.succeed(true)),
@@ -232,6 +241,7 @@ export const appCommandsLayer = (
     OpenInEditor.toLayer(() => Effect.void),
     OpenInTerminal.toLayer(() => Effect.void),
     RefreshProviderModels.toLayer(() => Effect.void),
+    projectCommandsLayer,
     quietAppLayer,
     saveOpenTabsLayer,
     saveLayoutLayer,

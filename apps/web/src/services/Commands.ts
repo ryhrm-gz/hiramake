@@ -97,6 +97,12 @@ export const formatApiError = (err: ApiError, language: Language = currentLangua
       return tr("apiError.pullRequestNotFound", { number: err.number });
     case "GitHubFailed":
       return tr("apiError.gitHubFailed", { message: err.message });
+    case "ProjectNotFound":
+      return tr("apiError.projectNotFound");
+    case "ProjectMemoNotFound":
+      return tr("apiError.memoNotFound");
+    case "ProjectMemoChanged":
+      return tr("project.memoOutdated");
     case "TerminalCreationFailed":
       return tr("apiError.terminalCreationFailed", { message: err.message });
     default:

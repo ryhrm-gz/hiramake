@@ -134,6 +134,8 @@ const PrimaryView = <Msg>(
       return AskQuestionInput(h, parsed, language);
     case "Artifact":
       return ArtifactInput(h, parsed);
+    case "Project":
+      return parsed.text !== null && h.div.class(compactCardClass).children(h.pre.class(promptPreClass).children(parsed.text));
   }
 };
 

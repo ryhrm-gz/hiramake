@@ -25,6 +25,12 @@ private let actions: [WindowAction] = [
   .renameRepository(cwd: "/code/app", name: "App"),
   .removeRepository(cwd: "/code/app"),
   .pickRepositoryIcon(cwd: "/code/app", icon: nil),
+  .createProject,
+  .toggleProject(projectId: "p1", open: false),
+  .renameProject(projectId: "p1", name: "Login"),
+  .pauseProject(projectId: "p1"),
+  .resumeProject(projectId: "p1"),
+  .deleteProject(projectId: "p1"),
   .selectWorktree(path: "/wt/two"),
   .removeWorktree(path: "/wt/two"),
   .openInEditor(path: "/wt/two"),
@@ -89,6 +95,9 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(sidebar.repositories[0].worktrees.compactMap(\.setupStatus) == SidebarState.Worktree.SetupStatus.allCases)
   // A repository's own worktree has its path.
   #expect(sidebar.repositories[0].id != sidebar.repositories[0].worktrees[0].id)
+  #expect(sidebar.projects.map(\.name) == ["ログインの改善", "Docs"] && sidebar.projects.map(\.paused) == [false, true])
+  #expect(sidebar.projects[0].worktrees.map(\.projectStatus) == ProjectThreadStatus.allCases)
+  #expect(sidebar.repositories[0].worktrees.allSatisfy { $0.projectStatus == nil } && !sidebar.creatingProject)
   #expect(frame.git["/wt/two"]?.changedFiles == 3)
   #expect(frame.git["/wt/two"]?.pullRequest?.checksFailed == true)
   #expect(frame.git["/wt/two"]?.standing == .conflicts && frame.runs["/wt/two"]?.names == ["dev"])
@@ -97,14 +106,16 @@ private func frameWithEveryPart() throws -> WindowFrame {
   let files = ["src/Git.ts", "package.json", "docs/図.png", "bun.lock", "mise.toml", "README.md"].map(ToolTab.file)
   #expect(
     pane.tabs.compactMap(\.tool)
-      == [.changes, .pullRequest, .files, .history, .run, .terminal(1), .terminal(12)] + files)
+      == [.changes, .pullRequest, .files, .history, .run, .projectThreads, .projectMemos, .projectSettings]
+      + [.terminal(1), .terminal(12)] + files)
   #expect(pane.tabs.compactMap(\.file) == FileKind.allCases)
-  #expect(pane.activeKey == "t1" && pane.focused && pane.top && !pane.alone)
+  #expect(pane.activeKey == "t1" && pane.focused && pane.top && !pane.alone && !pane.project)
   #expect(frame.panePlaces["pane-0"]?.frame == CGRect(x: 260, y: 0, width: 773, height: 712))
   #expect(frame.gitButton?.main.value == "commitAndPush")
   #expect(frame.toolbarButtons?.runs.map(\.running) == [true, false])
   let composer = try #require(frame.composer("t1"))
   #expect(composer.id == "t1" && composer.state.variant == .start && composer.state.provider == .claude)
+  #expect(composer.state.role == .lead)
   let draft = composer.state.draft
   #expect(draft.text == "/review @src/a.ts\n\n> It works.\n\nDoes it?" && draft.edit == 3)
   #expect(draft.quotes == ["> It works."] && draft.submits == 1)
@@ -260,9 +271,24 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
 
 @MainActor
 @Test func theEmptyTextBoxSaysWhatToWrite() throws {
-  let state = try #require(try frameWithEveryPart().composer("t1")?.state)
-  #expect(state.placeholder(in: .en) == "Send a follow-up…")
-  #expect(state.placeholder(in: .ja) == "追加の指示を入力…")
+  let part = try #require(try Fixture().parts.first { $0["part"] as? String == "Composer" })
+  func placeholder(_ change: [String: Any], in language: AppLanguage = .en) throws -> String {
+    let state = try #require(part["state"] as? [String: Any]).merging(change) { $1 }
+    return try JSONDecoder().decode(ComposerState.self, from: JSONSerialization.data(withJSONObject: state))
+      .placeholder(in: language)
+  }
+  // The turn that runs comes first, whatever the thread is in its project.
+  #expect(try placeholder([:]) == "Send a follow-up…")
+  #expect(try placeholder([:], in: .ja) == "追加の指示を入力…")
+  let quiet: [String: Any] = ["turnStartedAt": NSNull()]
+  func quietly(_ role: Any, _ variant: String) throws -> String {
+    try placeholder(quiet.merging(["role": role, "variant": variant]) { $1 })
+  }
+  let strings = AppLanguage.en.strings.composer
+  #expect(try quietly(NSNull(), "start") == strings.placeholderStart)
+  #expect(try quietly(NSNull(), "reply") == strings.placeholderReply(provider: "Claude"))
+  #expect(try quietly("lead", "reply") == strings.placeholderLead)
+  #expect(try quietly("member", "reply") == strings.placeholderMember)
 }
 
 @MainActor
@@ -312,7 +338,7 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
 @MainActor
 private func tellPane(
   _ frame: WindowFrame, _ id: String, tabs: [String], active: String?, focused: Bool = true, top: Bool = true,
-  alone: Bool = false
+  alone: Bool = false, project: Bool = false
 ) throws {
   let items = tabs.map { key in
     let tool = ToolTab(rawValue: key).map { #""\#($0.rawValue)""# } ?? "null"
@@ -323,7 +349,7 @@ private func tellPane(
       """#
   }.joined(separator: ",")
   let state = #"""
-    { "path": "/a", "activeKey": \#(active.map { #""\#($0)""# } ?? "null"), "tabs": [\#(items)], "focused": \#(focused),
+    { "path": "/a", "project": \#(project), "activeKey": \#(active.map { #""\#($0)""# } ?? "null"), "tabs": [\#(items)], "focused": \#(focused),
       "top": \#(top), "alone": \#(alone) }
     """#
   try frame.receive(Data(#"{ "part": "Pane", "id": "\#(id)", "state": \#(state) }"#.utf8))
@@ -345,11 +371,12 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
   for action in actions { frame.perform(action) }
   #expect(sent == told)
   #expect(frame.sidebar?.repositories[0].collapsed == true)
+  #expect(frame.sidebar?.projects[0].collapsed == true && frame.sidebar?.projects[0].name == "Login")
   #expect(frame.sidebar?.activePath == "/wt/two")
   let pane = try #require(frame.pane("pane-0")?.state)
   #expect(pane.activeKey == "t2")
   // What is closed, opened or dropped is the page's to show.
-  #expect(pane.tabs.prefix(4).map(\.key) == ["t2", "new-1", "t1", "changes"] && pane.tabs.count == 16)
+  #expect(pane.tabs.prefix(4).map(\.key) == ["t2", "new-1", "t1", "changes"] && pane.tabs.count == 19)
 
   // A tab that is not open is the page's to open, and one that is gone stays gone.
   frame.perform(.selectTab(pane: "pane-0", key: "terminal-3"))
@@ -433,6 +460,40 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
   #expect(frame.action(for: .newTab) == .newThread(pane: "pane-0"))
   #expect(frame.action(for: .replaceThread) == .replaceThread(pane: "pane-0"))
   #expect([.closeTab, .nextTab, .previousTab].allSatisfy { frame.action(for: $0) == nil })
+}
+
+@MainActor
+@Test func theThreadOfAProjectsLeadStaysAndIsTheOnlyOne() throws {
+  let frame = WindowFrame()
+  func tell(_ tabs: [String], active: String, alone: Bool = false) throws -> PaneState {
+    try tellPane(frame, "pane-0", tabs: tabs, active: active, alone: alone, project: true)
+    return try #require(frame.pane("pane-0")?.state)
+  }
+  var pane = try tell(["t1", "projectThreads", "projectMemos"], active: "t1")
+  #expect(pane.tabs.map(pane.canClose) == [false, true, true])
+  #expect(pane.toolKinds == [.projectThreads, .projectMemos, .projectSettings])
+  #expect([.newTab, .replaceThread, .closeTab].allSatisfy { frame.action(for: $0) == nil })
+  #expect(frame.action(for: .nextTab) == .selectTab(pane: "pane-0", key: "projectThreads"))
+  pane = try tell(["t1", "projectThreads"], active: "projectThreads")
+  #expect(frame.action(for: .closeTab) == .closeTab(pane: "pane-0", key: "projectThreads"))
+  pane = try tell(["projectThreads"], active: "projectThreads", alone: true)
+  #expect(pane.tabs.map(pane.canClose) == [false])
+
+  // A worktree has none of the project's, and all else.
+  try tellPane(frame, "pane-0", tabs: ["t1", "changes"], active: "t1")
+  let worktree = try #require(frame.pane("pane-0")?.state)
+  #expect(worktree.toolKinds == [.changes, .pullRequest, .files, .history, .run, .terminal])
+  #expect(worktree.tabs.map(worktree.canClose) == [true, true])
+}
+
+@MainActor
+@Test func theRunningThreadsOfAProjectCountOnce() throws {
+  let frame = try frameWithEveryPart()
+  // The lead of the first project and one of its threads, the two folded away in the second, and one of the user's own.
+  #expect(frame.sidebar?.runningCount == 5)
+  // Until the page tells the count of the folded one, its threads are not in it.
+  frame.perform(.toggleProject(projectId: "p1", open: false))
+  #expect(frame.sidebar?.runningCount == 4)
 }
 
 @MainActor

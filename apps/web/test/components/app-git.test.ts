@@ -392,6 +392,7 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
         id: "pane-0",
         state: {
           path: repoPath,
+          project: false,
           activeKey: "changes",
           tabs: [
             { ...quiet, key: autoTabId(repoPath), title: "New Thread" },

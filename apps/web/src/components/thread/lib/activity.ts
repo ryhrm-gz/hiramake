@@ -51,6 +51,9 @@ const startOf = (before: TimelineItem | undefined, first: ActivityItem): string 
   switch (before?._tag) {
     case "UserMessage":
     case "DelegateReport":
+    case "ProjectNote":
+    case "ThreadsProposed":
+    case "InstructionsSuggested":
     case "AssistantMessage":
       return before.turnId === first.turnId ? before.at : null;
     // The agent did not wait for the subagent, or that would be over later than what came after it.
@@ -122,11 +125,11 @@ export const parsedToolCall = (item: ToolCallItem): ParsedToolInput => {
 
 /** What a call does, in a word: once it is over, and while it runs. */
 export const toolVerb = (
-  tag: ParsedToolInput["_tag"],
+  parsed: ParsedToolInput,
   language: Language = currentLanguage(),
 ): { readonly done: string; readonly running: string } => {
   const tr = t(language);
-  switch (tag) {
+  switch (parsed._tag) {
     case "Bash":
       return { done: tr("activity.runDone"), running: tr("activity.runRunning") };
     case "Edit":
@@ -154,8 +157,38 @@ export const toolVerb = (
       return { done: tr("activity.questionDone"), running: tr("activity.questionRunning") };
     case "Artifact":
       return { done: tr("activity.artifactDone"), running: tr("activity.artifactRunning") };
+    case "Project":
+      return projectVerb(parsed.tool, language);
     case "Raw":
       return { done: tr("activity.toolDone"), running: tr("activity.toolRunning") };
+  }
+};
+
+const projectVerb = (tool: Extract<ParsedToolInput, { readonly _tag: "Project" }>["tool"], language: Language) => {
+  const tr = t(language);
+  switch (tool) {
+    case "project_status":
+      return { done: tr("activity.projectStatusDone"), running: tr("activity.projectStatusRunning") };
+    case "propose_threads":
+      return { done: tr("activity.proposeDone"), running: tr("activity.proposeRunning") };
+    case "start_threads":
+      return { done: tr("activity.startThreadsDone"), running: tr("activity.startThreadsRunning") };
+    case "message_thread":
+      return { done: tr("activity.messageThreadDone"), running: tr("activity.messageThreadRunning") };
+    case "read_thread":
+      return { done: tr("activity.readThreadDone"), running: tr("activity.readThreadRunning") };
+    case "wait_until":
+      return { done: tr("activity.waitDone"), running: tr("activity.waitRunning") };
+    case "propose_instructions":
+      return { done: tr("activity.suggestDone"), running: tr("activity.suggestRunning") };
+    case "finish_work":
+      return { done: tr("activity.finishDone"), running: tr("activity.finishRunning") };
+    case "list_memos":
+    case "read_memo":
+      return { done: tr("activity.readMemoDone"), running: tr("activity.readMemoRunning") };
+    case "write_memo":
+    case "edit_memo":
+      return { done: tr("activity.writeMemoDone"), running: tr("activity.writeMemoRunning") };
   }
 };
 
@@ -209,7 +242,7 @@ export const currentStep = (
       return { label: underWay ? tr("activity.respondingRunning") : tr("activity.respondingDone"), subject: null };
     case "ToolCall": {
       const parsed = parsedToolCall(item);
-      const verb = toolVerb(parsed._tag, language);
+      const verb = toolVerb(parsed, language);
       return { label: underWay ? verb.running : verb.done, subject: toolSubject(item, parsed, cwd, language) };
     }
   }
@@ -273,6 +306,7 @@ export const summarizeActivity = (
       case "TaskUpdate":
       case "AskQuestion":
       case "Artifact":
+      case "Project":
       case "Raw":
         others++;
         break;

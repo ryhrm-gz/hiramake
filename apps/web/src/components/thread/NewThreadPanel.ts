@@ -208,6 +208,7 @@ export const NewThreadPanelNoDeps = Html.component({
           h.div.key("composer").children(
             ComposerRoom(h, id, {
               variant: "start",
+              role: null,
               cwd,
               provider: model.provider,
               draft: model.draft,

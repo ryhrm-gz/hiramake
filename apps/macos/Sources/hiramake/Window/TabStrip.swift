@@ -20,6 +20,8 @@ struct TabItem: Identifiable, Equatable {
   var isUnread = false
   /// The turn that is unread failed.
   var isFailed = false
+  /// It has a button to close it.
+  var canClose = true
   /// Where it is among those that can be dragged into another order; nil for the others, which come after them.
   var index: Int?
 
@@ -241,7 +243,9 @@ private struct TabRow: View {
         .contentShape(.capsule)
         .gesture(press(item))
         .accessibilityAction { onSelect(item.id) }
-        .accessibilityAction(named: closeTabLabel) { onClose(item.id) }
+        .accessibilityActions {
+          if item.canClose { Button(closeTabLabel) { onClose(item.id) } }
+        }
         .offset(x: offset(of: item))
         .opacity(isDragged && drag?.isOut == true ? 0.4 : 1)
         .animation(isDragged ? nil : .smooth(duration: 0.22), value: target)
@@ -343,7 +347,7 @@ private struct TabButton: View {
     let language = preferences.language
     let closeTabLabel = language.strings.shortcuts.closeTab
     // The shown tab of a pane the user is not in is no brighter than the others.
-    TabTitle(item: item, isSelected: isSelected && !isDimmed, isStartHidden: isHovered && isStartUnderClose)
+    TabTitle(item: item, isSelected: isSelected && !isDimmed, isStartHidden: isHovered && item.canClose && isStartUnderClose)
       .font(.system(size: 12, weight: isSelected ? .medium : .regular))
       .onGeometryChange(for: CGFloat.self, of: \.size.width) { titleWidth = $0 }
       .foregroundStyle(isSelected && !isDimmed ? .primary : .secondary)
@@ -360,19 +364,21 @@ private struct TabButton: View {
       .accessibilityLabel(item.accessibilityLabel(in: language))
       .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
       .overlay(alignment: .leading) {
-        Button(action: onClose) {
-          // Pressed also beside the circle, at the whole end of the tab, where a miss would pick the tab instead.
-          Label(closeTabLabel, icon: .close, size: 12)
-            .labelStyle(.iconOnly)
-            .foregroundStyle(.secondary)
-            .frame(width: 18, height: 18)
-            .background(.quaternary, in: .circle)
-            .frame(width: closeWidth, height: 28)
-            .contentShape(.rect)
+        if item.canClose {
+          Button(action: onClose) {
+            // Pressed also beside the circle, at the whole end of the tab, where a miss would pick the tab instead.
+            Label(closeTabLabel, icon: .close, size: 12)
+              .labelStyle(.iconOnly)
+              .foregroundStyle(.secondary)
+              .frame(width: 18, height: 18)
+              .background(.quaternary, in: .circle)
+              .frame(width: closeWidth, height: 28)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .opacity(isHovered ? 1 : 0)
+          .help(closeTabLabel)
         }
-        .buttonStyle(.plain)
-        .opacity(isHovered ? 1 : 0)
-        .help(closeTabLabel)
       }
       .onHover { isHovered = $0 }
       .help(item.path ?? item.title)

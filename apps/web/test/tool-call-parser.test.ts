@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { computeTextDiff, formatToolPath, parseToolInput, summarizeToolInput } from "../src/parsers/ToolCallParser";
+import {
+  computeTextDiff,
+  formatToolPath,
+  isReadOnlyTool,
+  parseToolInput,
+  summarizeToolInput,
+} from "../src/parsers/ToolCallParser";
 
 test("formatToolPath relativizes paths inside cwd and preserves outside paths", () => {
   expect(formatToolPath("/Users/me/hiramake/src/index.ts", "/Users/me/hiramake")).toBe("src/index.ts");
@@ -492,4 +498,23 @@ test("parseToolInput and summarizeToolInput handle AskUserQuestion and ask_quest
   expect(
     parseToolInput("AskUserQuestion", JSON.stringify({ questions: [{ question: "Empty?", options: [] }] }))._tag,
   ).toBe("Raw");
+});
+
+test("parseToolInput and summarizeToolInput handle the tools of a project's agents", () => {
+  const parsed = (tool: string, input: unknown) => parseToolInput(`mcp__hiramake__${tool}`, JSON.stringify(input));
+  const threads = [{ title: "一般のページ" }, { title: "README" }];
+  expect(parsed("propose_threads", { threads })).toEqual({
+    _tag: "Project",
+    tool: "propose_threads",
+    subject: "一般のページ, README",
+    text: null,
+  });
+  expect(parsed("write_memo", { title: "決めたこと", text: "- 色は変えない" })).toMatchObject({
+    tool: "write_memo",
+    subject: "決めたこと",
+    text: "- 色は変えない",
+  });
+  expect(parsed("project_status", {})).toMatchObject({ tool: "project_status", subject: null, text: null });
+  // What a thread does is told by its own calls
+  expect(isReadOnlyTool("mcp__hiramake__start_threads")).toBe(true);
 });

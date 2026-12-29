@@ -1,7 +1,7 @@
 import HiramakeCore
 import SwiftUI
 
-/// The tabs of one of the shown worktree's panes: its threads, and what it shows of the worktree. They are in the
+/// The tabs of one of the panes of the shown worktree or project: its threads, and what it shows of it. They are in the
 /// toolbar while the pane begins at the page's top (`ToolbarView`), and else at the pane's own top (`PaneBars`). The
 /// only tab there is has no tab bar, just its title, and can't be closed.
 struct PaneTabs: View {
@@ -55,10 +55,13 @@ struct PaneTabs: View {
 
   private func newTab(in language: AppLanguage) -> some View {
     let title = language.strings.shortcuts.newTab
+    let project = pane.state.project
     return NewTabMenu(
-      tip: shortcuts.tip(title, .newTab, in: language),
+      // The shortcut is for a new thread.
+      tip: project ? title : shortcuts.tip(title, .newTab, in: language),
       language: language,
-      onNewThread: { frame.perform(.newThread(pane: pane.id)) },
+      kinds: pane.state.toolKinds,
+      onNewThread: project ? nil : { frame.perform(.newThread(pane: pane.id)) },
       onPick: { frame.perform(.pickTool(pane: pane.id, $0)) })
   }
 
@@ -66,7 +69,8 @@ struct PaneTabs: View {
     pane.state.tabs.enumerated().map { index, tab in
       TabItem(
         id: tab.key, title: tab.title, path: tab.tool?.path, isNaming: tab.naming, icon: icon(of: tab),
-        isRunning: tab.running, approvals: tab.approvals, isUnread: tab.unread, isFailed: tab.failed, index: index)
+        isRunning: tab.running, approvals: tab.approvals, isUnread: tab.unread, isFailed: tab.failed,
+        canClose: pane.state.canClose(tab), index: index)
     }
   }
 
@@ -85,7 +89,9 @@ extension ToolTab {
 private struct NewTabMenu: View {
   let tip: String
   let language: AppLanguage
-  let onNewThread: () -> Void
+  let kinds: [ToolKind]
+  /// Nil where there can be no other thread.
+  let onNewThread: (() -> Void)?
   let onPick: (ToolKind) -> Void
   @State private var menu = ListMenu()
 
@@ -102,10 +108,9 @@ private struct NewTabMenu: View {
   }
 
   private var actions: [[MenuAction]] {
-    [
-      [MenuAction(language.strings.common.newThread, icon: .message, action: onNewThread)],
-      ToolKind.allCases.map { kind in MenuAction(kind.title(in: language), icon: kind.icon) { onPick(kind) } },
-    ]
+    let newThread = onNewThread.map { [MenuAction(language.strings.common.newThread, icon: .message, action: $0)] }
+    let tools = kinds.map { kind in MenuAction(kind.title(in: language), icon: kind.icon) { onPick(kind) } }
+    return [newThread, tools].compactMap(\.self)
   }
 }
 
@@ -118,6 +123,9 @@ extension ToolKind {
     case .history: .history
     case .run: .play
     case .terminal: .terminal
+    case .projectThreads: .listCheck
+    case .projectMemos: .note
+    case .projectSettings: .settings
     }
   }
 }

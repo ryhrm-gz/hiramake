@@ -10,6 +10,17 @@ public struct RepositoryRowState: Equatable, Sendable {
   public let canChangeIcon: Bool
 }
 
+public struct ProjectRowState: Equatable, Sendable {
+  /// Without the worktrees of its threads, which have rows of their own.
+  public let project: SidebarState.Project
+  /// There are any to fold away.
+  public let hasWorktrees: Bool
+  public let isActive: Bool
+  /// Its name, and whether it is paused.
+  public let canChange: Bool
+  public let canDelete: Bool
+}
+
 public struct WorktreeRowState: Equatable, Sendable {
   public let worktree: SidebarState.Worktree
   public let git: WorktreeGitState?
@@ -25,6 +36,9 @@ public enum WorktreeWord: Equatable, Sendable {
   case deleting, settingUp, setupFailed
   case stopped(SidebarState.Worktree.Stopped)
   case standing(WorktreeGitState.Standing)
+  /// How the thread of a project stands that has it. Never `working`, `proposed` or `completed`: the mark says the one,
+  /// there is no worktree yet with the other, and nothing is left to say with the last.
+  case project(ProjectThreadStatus)
 }
 
 extension WorktreeRowState {
@@ -35,14 +49,35 @@ extension WorktreeRowState {
     if worktree.setupStatus == .running { return .settingUp }
     if worktree.setupStatus == .failed { return .setupFailed }
     let standing = git?.standing
+    if worktree.projectStatus == .needsYou { return .project(.needsYou) }
     if standing == .conflicts || standing == .changesRequested { return standing.map(WorktreeWord.standing) }
     // What is still at work, or was stopped in it, may change what there is to merge or would be lost with the worktree.
     if let stopped = worktree.stopped { return .stopped(stopped) }
-    return worktree.runningCount > 0 ? nil : standing.map(WorktreeWord.standing)
+    if worktree.isAtWork { return nil }
+    if let standing { return .standing(standing) }
+    return switch worktree.projectStatus {
+    case .review: .project(.review)
+    case .waiting: .project(.waiting)
+    case .needsYou, .working, .proposed, .completed, nil: nil
+    }
   }
 }
 
+extension SidebarState.Worktree {
+  /// A thread runs in it, or one of a project's has more to do before it is the user's turn.
+  public var isAtWork: Bool { runningCount > 0 || projectStatus == .working }
+}
+
 extension SidebarState {
+  public func row(of project: Project) -> ProjectRowState {
+    var alone = project
+    alone.worktrees = []
+    let canChange = connected && !project.deleting
+    return ProjectRowState(
+      project: alone, hasWorktrees: !project.worktrees.isEmpty, isActive: activePath == project.path, canChange: canChange,
+      canDelete: canChange && !confirmingRemoval)
+  }
+
   public func row(of repository: Repository) -> RepositoryRowState {
     var alone = repository
     alone.worktrees = []

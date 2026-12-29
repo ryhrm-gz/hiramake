@@ -5,8 +5,11 @@ import { Schema } from "effect";
  * sidebar's width itself, and whether it is open.
  */
 export const Layout = Schema.Struct({
+  /** By their folders. */
   collapsedRepositories: Schema.Array(Schema.String),
+  /** By their ids. */
+  collapsedProjects: Schema.Array(Schema.String),
 });
 export type Layout = typeof Layout.Type;
 
-export const defaultLayout: Layout = { collapsedRepositories: [] };
+export const defaultLayout: Layout = { collapsedRepositories: [], collapsedProjects: [] };

@@ -8,6 +8,7 @@ import {
   ContextUsage,
   EffortLevel,
   isEffortLevel,
+  ProjectRole,
   ProviderCatalogEntry,
   ProviderKind,
   UsageLine,
@@ -81,6 +82,8 @@ const ThreadComposerProps = Schema.Struct({
   threads: Schema.optional(Schema.Array(ThreadName)),
   /** The terminals that the draft can name. */
   terminals: Schema.optional(Schema.Array(TerminalName)),
+  /** What the thread is in its project. */
+  role: Schema.optional(Schema.NullOr(ProjectRole)),
 });
 type ThreadComposerProps = typeof ThreadComposerProps.Type;
 
@@ -182,6 +185,7 @@ export const ThreadComposerNoDeps = Html.component({
       }),
       ComposerRoom(h, threadId, {
         variant: "reply",
+        role: h.props.role ?? null,
         cwd,
         provider,
         draft,

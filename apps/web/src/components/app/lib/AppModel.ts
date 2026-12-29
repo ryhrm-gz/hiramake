@@ -13,11 +13,18 @@ import { GitOperation } from "../../git/lib/gitOperations";
 import { ForwardedReply } from "../../thread/lib/forwarding";
 
 export const AppModel = Schema.Struct({
-  selectedWorktree: Schema.NullOr(Schema.String),
-  /** Workspace seq a just-created repository or worktree arrives at. */
+  /** The folder of the worktree or the project that is shown. */
+  selectedPath: Schema.NullOr(Schema.String),
+  /** Workspace seq a just-created repository, worktree or project arrives at. */
   pendingSeq: Schema.NullOr(Schema.Int),
   ...OpenTabs.fields,
   ...Layout.fields,
+  /** The form for a new project is in the place of the panes. */
+  creatingProject: Schema.Boolean,
+  /** Goes by this number until its project is made, so what is written in it stays while the user looks at others. */
+  projectForm: Schema.Int,
+  /** The ids of the projects that are being deleted. */
+  deletingProjects: Schema.Array(Schema.String),
   creatingWorktrees: Schema.Array(Schema.String),
   removingWorktrees: Schema.Array(Schema.String),
   /** Worktree paths whose manual setup rerun request is in flight. */
@@ -50,10 +57,13 @@ export type AppModel = typeof AppModel.Type;
 
 /** What the App starts from, with what was saved for it. */
 export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = defaultLayout): AppModel => ({
-  selectedWorktree: null,
+  selectedPath: null,
   pendingSeq: null,
   ...openTabs,
   ...layout,
+  creatingProject: false,
+  projectForm: 0,
+  deletingProjects: [],
   creatingWorktrees: [],
   removingWorktrees: [],
   runningSetups: [],
@@ -101,6 +111,21 @@ export const AppMessage = UiSchema.TaggedEnum({
   /** A worktree that was to go with its last tab is still there, because it has been used. */
   KeptWorktree: { path: Schema.String, use: WorktreeUse },
   FailedRemoveWorktree: { path: Schema.String, message: Schema.String },
+  ClickedCreateProject: {},
+  CancelledProjectForm: {},
+  CreatedProject: { folder: Schema.String, seq: Schema.Int },
+  ToggledProject: { projectId: Schema.String, open: Schema.Boolean },
+  RenamedProject: { projectId: Schema.String, name: Schema.String },
+  ClickedPauseProject: { projectId: Schema.String },
+  ClickedResumeProject: { projectId: Schema.String },
+  /** What was asked of a project is done, or on its way: `/events` tells what came of it. */
+  SucceededProjectCommand: {},
+  FailedProjectCommand: { message: Schema.String },
+  ClickedDeleteProject: { projectId: Schema.String },
+  CompletedConfirmDeleteProject: { projectId: Schema.String, confirmed: Schema.Boolean },
+  SucceededDeleteProject: { projectId: Schema.String, folder: Schema.String },
+  FailedDeleteProject: { projectId: Schema.String, message: Schema.String },
+  /** Or a project, by the folder of its lead. */
   SelectedWorktree: { path: Schema.String },
   /** What the user did with the pane `pane` of the shown worktree, or with its tabs. */
   ActedInPane: { pane: Schema.String, action: PaneAction },
@@ -138,7 +163,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedRunWorktreeSetup: { path: Schema.String, message: Schema.String },
   DismissedWorktreeSetupBanner: { path: Schema.String },
   OpenedHistoryThread: { threadId: Schema.String },
-  /** One that a message names, in whatever worktree it is. */
+  /** One that a message or a project names, in whatever worktree it is. */
   OpenedMentionedThread: { threadId: Schema.String },
   ForwardedReply: ForwardedReply.fields,
   /** From outside the page, in whatever worktree the thread is. */

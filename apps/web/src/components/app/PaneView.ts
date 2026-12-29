@@ -2,12 +2,11 @@ import { Schema } from "effect";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { type Language } from "@hiramake/i18n";
-import type { WorkspaceState } from "@hiramake/protocol";
+import { isAtWork, projectAt, type WorkspaceState } from "@hiramake/protocol";
 import { PaneAction, type PaneTabItem, PaneState } from "@hiramake/protocol/window";
 import { currentLanguage, t } from "../../services/AppLanguage";
 import type { Pane, Tab, WorktreePanes } from "../../state/OpenTabs";
 import {
-  isAtWork,
   isThreadBeingNamed,
   isThreadUnread,
   pendingApprovalCount,
@@ -52,7 +51,8 @@ const summarizeTab = (
   if (thread === undefined) return { ...quiet, key, title: tr("app.starting"), running: true };
   return {
     key,
-    title: threadTitle(thread, language),
+    // Its title is the project's name, which the sidebar has.
+    title: thread.project?.role === "lead" ? tr("common.projectLead") : threadTitle(thread, language),
     naming: isThreadBeingNamed(workspace, thread),
     tool: null,
     file: null,
@@ -81,6 +81,7 @@ export const buildPaneState = (options: {
   const active = activeTabOf(pane);
   return {
     path: options.path,
+    project: projectAt(options.workspace, options.path) !== undefined,
     activeKey: active === undefined ? null : tabKey(active),
     tabs: pane.tabs.map((tab) => summarizeTab(options.workspace, layout, tab, options.watchedThreads, language)),
     focused: layout.focused === pane.id,

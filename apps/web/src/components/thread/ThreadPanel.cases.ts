@@ -5,6 +5,7 @@ import { sampleImage, sampleLog } from "../../fixtures/attachments";
 import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands";
 import { gitLayer, makeGitStatus } from "../../fixtures/git";
 import { liveThreadsLayer, liveThreadsLoadingLayer, liveThreadsReplayLayer } from "../../fixtures/live";
+import { leadTimeline, sampleProject, sampleProjectWorkspace } from "../../fixtures/projects";
 import { sampleOutputPreview } from "../../fixtures/toolOutputs";
 import {
   approval,
@@ -29,6 +30,7 @@ import {
   userMessage,
 } from "../../fixtures/workspace";
 import type { TimelineItem } from "../../state/Timeline";
+import { threadProjectOf } from "../project/lib/threadProject";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
 import { ApprovalCardMessage } from "./lib/ApprovalCardModel";
 import { ThreadPanelMessage } from "./lib/ThreadPanelModel";
@@ -55,6 +57,17 @@ const usageStopped: UsageStop = {
   ...usageStop,
   // Always 2 hours and 14 minutes from now.
   reached: { ...usageReached, resetsAt: new Date(Date.now() + 134 * 60_000).toISOString(), at: at(5) },
+};
+
+/** A thread of a project: its lead, or one that the lead asked for something. */
+const projectProps = (threadId: string, overrides: Parameters<typeof sampleProject>[0] = {}) => {
+  const project = sampleProject({
+    suggestions: [{ suggestionId: "s1", text: "設定の行は、必ず共通の部品で書く。", added: null }],
+    ...overrides,
+  });
+  const workspace = sampleProjectWorkspace(project);
+  const thread = workspace.threads.get(threadId)!;
+  return { thread, connected: true, ...claudeProps, project: threadProjectOf(workspace, thread, true) };
 };
 
 /** One field of each kind. */
@@ -698,6 +711,20 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       usageNote(usageReached),
       usageNote({ _tag: "Reset", window: "fiveHour" }),
       usageNote({ _tag: "Continued" }),
+    ]),
+  },
+  projectLead: { props: projectProps("lead"), layer: withItems(leadTimeline()) },
+  projectPaused: { props: projectProps("lead", { paused: "user" }), layer: withItems(leadTimeline()) },
+  projectMember: {
+    props: projectProps("t-general"),
+    layer: withItems([
+      userMessage("設定の「一般」を新しい部品に置き換えてください。見た目は変えません。", {
+        id: "request",
+        fromThread: "lead",
+        request: { doneWhen: "今のテストがすべて通り、画面の見た目が変わらない" },
+      }),
+      assistantMessage("置き換えました。テストは 214 件すべて通っています。"),
+      userMessage("`ColorRow` は元のままにしてください。", { id: "word", fromThread: "lead" }),
     ]),
   },
   sendFailed: {

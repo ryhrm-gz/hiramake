@@ -24,6 +24,7 @@ import { ownItems, subagentItems, subagentSteps } from "./lib/subagents";
 import { arrivingCardClass, risingEntriesClass, threadColumnClass, TIMELINE_ID } from "./lib/styles";
 import { threadsNamedIn } from "./lib/threadNames";
 import { terminalsNamedIn } from "../terminal/lib/terminalNames";
+import { projectPartOf, TimelineProject } from "../project/lib/threadProject";
 import { TimelineItemView } from "./TimelineItem";
 import arrowDownSvg from "../icon/svg/arrow-down.svg" with { type: "text" };
 
@@ -64,8 +65,12 @@ export const TimelineEvents = UiSchema.TaggedEnum({
  * Whether a thread can go back to before the message: one that the user wrote, and that began its turn. The server
  * keeps what the folder was only then.
  */
-const beganTurn = ({ steered, fromThread, delegated, gitAction }: UserMessageItem): boolean =>
-  steered !== true && fromThread === undefined && delegated !== true && gitAction === undefined;
+const beganTurn = ({ steered, fromThread, delegated, gitAction, request }: UserMessageItem): boolean =>
+  steered !== true &&
+  fromThread === undefined &&
+  delegated !== true &&
+  gitAction === undefined &&
+  request === undefined;
 
 const countSent = (items: ReadonlyArray<TimelineItem>): number =>
   items.reduce((count, item) => (item._tag === "UserMessage" ? count + 1 : count), 0);
@@ -108,6 +113,8 @@ export const TimelineList = Html.component({
     shown: Schema.Boolean,
     /** Whether the thread can go back to before one of its messages, while no turn runs. */
     rewindable: Schema.optional(Schema.Boolean),
+    /** What the thread shows of the project it is of. */
+    project: Schema.optional(TimelineProject),
   }),
   model: Schema.Struct({
     /** Whether entries rise into place as they are drawn: not those of a conversation that is only opened. */
@@ -175,6 +182,7 @@ export const TimelineList = Html.component({
                         files: h.props.files ?? noFiles,
                         threadId: h.props.threadId,
                         rewindable: h.props.rewindable === true && h.props.activeTurnId === null,
+                        project: h.props.project,
                         active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
                       }),
                     ),
@@ -256,6 +264,8 @@ export const ThreadTimeline = Html.component({
     shown: Schema.Boolean,
     /** Whether the thread can go back to before one of its messages. */
     rewindable: Schema.optional(Schema.Boolean),
+    /** What the thread shows of the project it is of. */
+    project: Schema.optional(TimelineProject),
   }),
   model: Schema.Null,
   message: ThreadTimelineMessage,
@@ -288,7 +298,7 @@ export const ThreadTimeline = Html.component({
       onInitial: () => LoadingState(h, tr("thread.loading")),
       onFailure: () => CenterState(h, { text: tr("thread.loadFailed"), alert: true }),
       onSuccess: ({ value: items }) => {
-        const { threadId, provider, cwd, activeTurnId, subagent, shown, rewindable } = h.props;
+        const { threadId, provider, cwd, activeTurnId, subagent, shown, rewindable, project } = h.props;
         const { mentionable, threads, terminals } = h.props;
         const steps = subagentSteps(items, cwd, lang);
         const files = AsyncResult.isSuccess(h.queries.files) ? h.queries.files.value : noFiles;
@@ -302,7 +312,7 @@ export const ThreadTimeline = Html.component({
             .children(
               TimelineList(h, {
                 key: "own",
-                props: { ...shared, items: ownItems(items), shown: shown && inSubagent === null, rewindable },
+                props: { ...shared, items: ownItems(items), shown: shown && inSubagent === null, rewindable, project },
                 onEmit: passOn,
               }),
             ),
@@ -335,6 +345,7 @@ const TimelineEntryView = (
     files,
     threadId,
     rewindable,
+    project,
     active,
   }: {
     readonly steps: { readonly [toolUseId: string]: string };
@@ -346,6 +357,7 @@ const TimelineEntryView = (
     readonly files: ReadonlyArray<string>;
     readonly threadId: string | undefined;
     readonly rewindable: boolean;
+    readonly project: TimelineProject | undefined;
     readonly active: boolean;
   },
 ) =>
@@ -364,8 +376,10 @@ const TimelineEntryView = (
           terminals: entry.item._tag === "UserMessage" ? terminalsNamedIn(entry.item.text, terminals) : undefined,
           files: entry.item._tag === "AssistantMessage" ? filesNamedInReply(entry.item, cwd, files) : undefined,
           threadId,
+          ofLead: project !== undefined && project.leadId === threadId ? true : undefined,
           // Only where it shows, or the end of a turn would have every item drawn again.
           rewindable: entry.item._tag === "UserMessage" && beganTurn(entry.item) ? rewindable : undefined,
+          project: project === undefined ? undefined : projectPartOf(project, entry.item),
         },
         onEmit: {
           OpenedSubagent: ({ toolUseId }) => TimelineListMessage.ClickedSubagent({ toolUseId }),
