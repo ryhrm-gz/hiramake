@@ -65,9 +65,20 @@ private let login = ThreadName(threadId: "t-1", title: "Fix the login", provider
   #expect(reply.title(in: .ja) == "「Fix the login」から転送\n\nDone.\n\nSee スレッド")
 }
 
+private let shell = TerminalName(name: "terminal-1", title: "ターミナル 1", run: nil)
+
+@Test func aTerminalIsAMentionByItsTitle() {
+  let parts = PromptText.parse("@terminal:terminal-1を見て、 @terminal:run-dev, x@terminal:terminal-1", terminals: [shell])
+  let (known, gone) = (PromptMention(shell), PromptMention(.terminal(nil), "@terminal:run-dev"))
+  #expect(parts == [.mention(known), .text("を見て、 "), .mention(gone), .text(", x@terminal:terminal-1")])
+  #expect(known.text == "@terminal:terminal-1" && known.name() == "ターミナル 1")
+  #expect(gone.name(in: .en) == "Terminal" && gone.name(in: .ja) == "ターミナル")
+}
+
 @Test func mentionsAreShortToRead() {
   #expect(PromptText.shorten("`@model:claude/opus` と @thread:t-1 で", in: .en) == "`@opus` と Thread で")
   #expect(PromptText.shorten("`@model:claude/opus` と @thread:t-1 で", in: .ja) == "`@opus` と スレッド で")
+  #expect(PromptText.shorten("@terminal:run-dev を見て", in: .ja) == "ターミナル を見て")
 }
 
 @Test func aMessageIsWrittenAsItWasRead() {

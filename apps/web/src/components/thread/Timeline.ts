@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
 import { ProviderKind } from "@hiramake/protocol";
-import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
+import { ComposerAgent, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { LiveThread } from "../../state/LiveThread";
 import { TimelineItem, type UserMessageItem } from "../../state/Timeline";
@@ -20,6 +20,7 @@ import { KeepAtEnd } from "./lib/KeepAtEnd";
 import { ownItems, subagentItems, subagentSteps } from "./lib/subagents";
 import { arrivingCardClass, risingEntriesClass, threadColumnClass, TIMELINE_ID } from "./lib/styles";
 import { threadsNamedIn } from "./lib/threadNames";
+import { terminalsNamedIn } from "../terminal/lib/terminalNames";
 import { TimelineItemView } from "./TimelineItem";
 import arrowDownSvg from "../icon/svg/arrow-down.svg" with { type: "text" };
 
@@ -89,6 +90,8 @@ export const TimelineList = Html.component({
     mentionable: Schema.Array(ComposerAgent),
     /** The threads that a message can name. */
     threads: Schema.optional(Schema.Array(ThreadName)),
+    /** The terminals that a message can name. */
+    terminals: Schema.optional(Schema.Array(TerminalName)),
     /** Whether it is the one on screen, which alone has `TIMELINE_ID`. */
     shown: Schema.Boolean,
     /** Whether the thread can go back to before one of its messages, while no turn runs. */
@@ -151,6 +154,7 @@ export const TimelineList = Html.component({
                         cwd: h.props.cwd,
                         mentionable: h.props.mentionable,
                         threads: h.props.threads ?? [],
+                        terminals: h.props.terminals ?? [],
                         threadId: h.props.threadId,
                         rewindable: h.props.rewindable === true && h.props.activeTurnId === null,
                         active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
@@ -225,6 +229,8 @@ export const ThreadTimeline = Html.component({
     mentionable: Schema.Array(ComposerAgent),
     /** The threads that a message can name. */
     threads: Schema.optional(Schema.Array(ThreadName)),
+    /** The terminals that a message can name. */
+    terminals: Schema.optional(Schema.Array(TerminalName)),
     /** Whether the thread is on screen, and not hidden while that of a delegate is shown. */
     shown: Schema.Boolean,
     /** Whether the thread can go back to before one of its messages. */
@@ -253,9 +259,10 @@ export const ThreadTimeline = Html.component({
       onInitial: () => LoadingState(h, tr("thread.loading")),
       onFailure: () => CenterState(h, { text: tr("thread.loadFailed"), alert: true }),
       onSuccess: ({ value: items }) => {
-        const { threadId, provider, cwd, activeTurnId, subagent, mentionable, threads, shown, rewindable } = h.props;
+        const { threadId, provider, cwd, activeTurnId, subagent, shown, rewindable } = h.props;
+        const { mentionable, threads, terminals } = h.props;
         const steps = subagentSteps(items, cwd, lang);
-        const shared = { threadId, steps, provider, cwd, activeTurnId, mentionable, threads };
+        const shared = { threadId, steps, provider, cwd, activeTurnId, mentionable, threads, terminals };
         const inSubagent = subagent === null ? null : subagentItems(items, subagent, lang);
         return h.div.class("flex-1 min-h-0 flex flex-col").children(
           h.div
@@ -293,6 +300,7 @@ const TimelineEntryView = (
     cwd,
     mentionable,
     threads,
+    terminals,
     threadId,
     rewindable,
     active,
@@ -302,6 +310,7 @@ const TimelineEntryView = (
     readonly cwd: string;
     readonly mentionable: ReadonlyArray<ComposerAgent>;
     readonly threads: ReadonlyArray<ThreadName>;
+    readonly terminals: ReadonlyArray<TerminalName>;
     readonly threadId: string | undefined;
     readonly rewindable: boolean;
     readonly active: boolean;
@@ -319,6 +328,7 @@ const TimelineEntryView = (
           mentionable,
           // Only those, or a thread that gets a title would have every item drawn again.
           threads: entry.item._tag === "UserMessage" ? threadsNamedIn(entry.item.text, threads) : undefined,
+          terminals: entry.item._tag === "UserMessage" ? terminalsNamedIn(entry.item.text, terminals) : undefined,
           threadId,
           // Only where it shows, or the end of a turn would have every item drawn again.
           rewindable: entry.item._tag === "UserMessage" && beganTurn(entry.item) ? rewindable : undefined,

@@ -50,7 +50,9 @@ test("App starts in the saved layout, with the saved tabs in their panes", () =>
     s.loaded(
       "workspace",
       makeWorkspace({ lastSeq: 1, projects: new Map([[path, makeProject(path, { addedSeq: 1 })]]) }),
-    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    )
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .loaded("terminals", []);
     expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(true);
     expect(tabKeys(s, path)).toEqual(["new-1"]);
     expect(paneState(s, path, "pane-1")).toMatchObject({

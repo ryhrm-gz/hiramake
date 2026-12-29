@@ -64,6 +64,7 @@ func agoLabel(_ date: Date, now: Date, in language: AppLanguage = .fallback) -> 
 /// A choice in the menu.
 public enum PromptSuggestion: Hashable, Sendable {
   case thread(FoundThread)
+  case terminal(TerminalName)
   case model(ProviderKind, ModelMenu.Model)
   case file(FileEntry)
   case skill(ProviderSkill)
@@ -72,6 +73,7 @@ public enum PromptSuggestion: Hashable, Sendable {
   public var mention: PromptMention {
     switch self {
     case .thread(let thread): PromptMention(thread.name)
+    case .terminal(let terminal): PromptMention(terminal)
     case .model(let provider, let model): PromptMention(model, of: provider)
     case .file(let entry): PromptMention(entry)
     case .skill(let skill): PromptMention(skill)
@@ -79,8 +81,9 @@ public enum PromptSuggestion: Hashable, Sendable {
   }
 }
 
-/// The menu of the text box. Typing `@` offers the threads to refer to, the models to hand work to and the folder's
-/// files, and `/` at the start of the message the agent's skills. It is open while `trigger` is there.
+/// The menu of the text box. Typing `@` offers the threads to refer to, the terminals to have read, the models to hand
+/// work to and the folder's files, and `/` at the start of the message the agent's skills. It is open while `trigger` is
+/// there.
 @MainActor
 @Observable
 public final class PromptCompletion {
@@ -106,14 +109,16 @@ public final class PromptCompletion {
   /// The text has changed. `before` is what is before the caret, nil while text is selected. The message is written in
   /// the thread with the id `own`, which is not offered.
   public func typed(
-    before: String?, in own: String, provider: ProviderKind, cwd: String, models: [ModelMenu.Agent] = []
+    before: String?, in own: String, provider: ProviderKind, cwd: String, terminals: [TerminalName] = [],
+    models: [ModelMenu.Agent] = []
   ) {
     let next = before.flatMap(PromptTrigger.init(before:))
     if let next, next.range.location == dismissedAt { return show(nil) }
     dismissedAt = nil
     show(next)
     guard let next else { return }
-    find(next, in: own, provider: provider, cwd: cwd, models: models)
+    let named = next.kind == .file ? Self.match(terminals, next.query) + Self.match(models, next.query) : []
+    find(next, in: own, provider: provider, cwd: cwd, named: named)
   }
 
   /// The caret has moved. Out of the trigger it closes the menu, and into one it doesn't open it.
@@ -151,13 +156,13 @@ public final class PromptCompletion {
     if highlighted != 0 { highlighted = 0 }
   }
 
-  /// Until they are found, those of the text before stay. The models are known, and there before the rest.
+  /// Until they are found, those of the text before stay. The terminals and models (`named`) are known, and there before
+  /// the rest.
   private func find(
-    _ trigger: PromptTrigger, in own: String, provider: ProviderKind, cwd: String, models: [ModelMenu.Agent]
+    _ trigger: PromptTrigger, in own: String, provider: ProviderKind, cwd: String, named: [PromptSuggestion]
   ) {
     search?.cancel()
     guard let source else { return }
-    let named = trigger.kind == .file ? Self.match(models, trigger.query) : []
     if suggestions.isEmpty {
       suggestions = named
       notice = named.isEmpty ? language.strings.common.loading : nil
@@ -206,14 +211,28 @@ public final class PromptCompletion {
     notice = found.isEmpty ? nothing : nil
   }
 
-  /// The one the user has moved to: threads that come in above the models leave the highlight on it.
+  /// The one the user has moved to: threads that come in above the terminals and models leave the highlight on it.
   private var moved: PromptSuggestion? { highlighted == 0 ? nil : picked }
 
-  /// How many threads, and models of each provider, are offered before anything is typed, so that there is room for files
+  /// How many threads, terminals, and models of each provider, are offered before anything is typed, so that there is room for files
   /// below them.
   private static let threadsAtFirst = 3
+  private static let terminalsAtFirst = 3
   private static let modelsAtFirst = 2
   private static let maxThreads = 5
+
+  /// The terminals that `query` is the start of, of a word in the title, of the title without its spaces, of the name or
+  /// of the whole mention.
+  static func match(_ terminals: [TerminalName], _ query: String) -> [PromptSuggestion] {
+    let query = query.lowercased()
+    let found = terminals.filter { terminal in
+      let title = terminal.title.lowercased()
+      let whole = [title.filter { $0 != " " }, terminal.name, String(PromptMention(terminal).text.dropFirst())]
+      return title.split(separator: " ").contains { $0.hasPrefix(query) }
+        || whole.contains { $0.lowercased().hasPrefix(query) }
+    }
+    return (query.isEmpty ? found.prefix(terminalsAtFirst) : found[...]).map(PromptSuggestion.terminal)
+  }
 
   /// The models that `query` is the start of, of a word in the name or the id, of the name without its spaces, or of the
   /// whole mention.

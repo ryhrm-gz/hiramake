@@ -563,6 +563,7 @@ export interface WebParams {
   readonly "setup.showOutput": never;
   readonly "terminal.disconnected": never;
   readonly "terminal.numbered": { readonly number: string | number };
+  readonly "terminal.runTitle": { readonly name: string | number };
   readonly "terminal.starting": never;
   readonly "thread.archivedReadOnly": never;
   readonly "thread.attachmentsLabel": never;
@@ -1106,6 +1107,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "setup.showOutput": "Show output",
     "terminal.disconnected": "Disconnected from terminal.",
     "terminal.numbered": "Terminal {number}",
+    "terminal.runTitle": "Run: {name}",
     "terminal.starting": "Starting terminal…",
     "thread.archivedReadOnly": "This thread's worktree was deleted. History is read-only.",
     "thread.attachmentsLabel": "Attachments",
@@ -1648,6 +1650,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "setup.showOutput": "出力を表示",
     "terminal.disconnected": "ターミナルとの接続が切れました。",
     "terminal.numbered": "ターミナル {number}",
+    "terminal.runTitle": "実行: {name}",
     "terminal.starting": "ターミナルを起動中…",
     "thread.archivedReadOnly": "このスレッドの Worktree は削除されています。履歴は読み取り専用です。",
     "thread.attachmentsLabel": "添付ファイル",

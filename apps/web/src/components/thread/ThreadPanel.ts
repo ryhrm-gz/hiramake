@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
 import { AgentSettings, ProviderCatalogEntry, ThreadState, type UsageLine } from "@hiramake/protocol";
-import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
+import { ComposerAgent, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import {
@@ -79,6 +79,8 @@ const ThreadPanelDef = Html.component({
     mentionable: Schema.Array(ComposerAgent),
     /** The threads that a message can name. */
     threads: Schema.optional(Schema.Array(ThreadName)),
+    /** The terminals that a message can name. */
+    terminals: Schema.optional(Schema.Array(TerminalName)),
     /** The threads that work or have worked for this one's agent (`delegatesOf`). */
     delegates: Schema.optional(Schema.Array(ThreadState)),
   }),
@@ -107,6 +109,7 @@ const ThreadPanelDef = Html.component({
           modelsLoading: $.props.modelsLoading,
           mentionable: $.props.mentionable,
           threads: $.props.threads,
+          terminals: $.props.terminals,
         },
         onEmit: { ...showErrors, Commented: () => ThreadPanelMessage.ReturnedToThread() },
       }),
@@ -230,7 +233,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
   view: (h, model) => {
     const lang = h.reads.lang;
     const tr = t(lang);
-    const { thread, mentionable, threads } = h.props;
+    const { thread, mentionable, threads, terminals } = h.props;
     const { subagent } = model;
     const delegate = h.props.delegates?.find(({ threadId }) => threadId === model.delegate);
     const own = delegate === undefined && subagent === null;
@@ -249,6 +252,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
               subagent: delegate === undefined ? subagent : null,
               mentionable,
               threads,
+              terminals,
               shown: delegate === undefined,
               rewindable:
                 h.props.archived !== true &&
@@ -262,7 +266,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
       delegate !== undefined &&
         ThreadTimeline(h, {
           key: `delegate:${delegate.threadId}`,
-          props: { ...timelineProps(delegate), subagent, mentionable, threads, shown: true },
+          props: { ...timelineProps(delegate), subagent, mentionable, threads, terminals, shown: true },
           onEmit: timelineEvents,
         }),
       approvals.length > 0 &&

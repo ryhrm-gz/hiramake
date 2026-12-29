@@ -19,6 +19,17 @@ public struct ThreadName: Decodable, Hashable, Sendable {
   public let provider: ProviderKind
 }
 
+/// A terminal or a run command by its title, for a message that names it.
+public struct TerminalName: Decodable, Hashable, Sendable {
+  public enum Run: String, Decodable, Sendable { case running, exited }
+
+  /// What the message calls it.
+  public let name: String
+  public let title: String
+  /// Whether the run command is still at work. Nil for a terminal with a shell.
+  public let run: Run?
+}
+
 public struct ComposerState: Decodable, Equatable, Sendable {
   public enum Variant: String, Decodable, Sendable {
     /// Follows up in a thread.
@@ -60,6 +71,8 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   public let mentionable: [ModelMenu.Agent]
   /// The threads that the draft names.
   public let threads: [ThreadName]
+  /// The terminals of the folder that a message can name, and its run commands that were started.
+  public let terminals: [TerminalName]
   /// Nil for a model without levels.
   public let effort: ModelMenu.Effort?
   /// The model and the effort can't be changed now.

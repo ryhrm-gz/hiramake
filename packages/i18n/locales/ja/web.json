@@ -378,6 +378,7 @@
   "setup.rerun": "再実行",
   "setup.dismissError": "セットアップのエラーを閉じる",
   "setup.showOutput": "出力を表示",
+  "terminal.runTitle": "実行: {name}",
   "terminal.numbered": "ターミナル {number}",
   "terminal.disconnected": "ターミナルとの接続が切れました。",
   "terminal.starting": "ターミナルを起動中…",

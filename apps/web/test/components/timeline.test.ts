@@ -313,6 +313,18 @@ test("a message shows which thread a forwarded reply is from, and the reply as M
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("a message has a chip for a terminal that it names, by its title while that is known", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TimelineItemView, {
+      ...itemProps,
+      item: userMessage("@terminal:run-dev と @terminal:terminal-4 を見て"),
+      terminals: [{ name: "run-dev", title: "Run: dev", run: "running" }],
+    });
+    expect(s.all(Locator.testId("terminal-chip"))).toHaveLength(2);
+    s.expect(Locator.text("Run: dev")).toExist().expect(Locator.text("Terminal")).toExist();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 const rewind = HtmlLocator.role("button", { name: "Rewind to here" });
 
 test("a message has a button that takes the thread back to before it, where that can be done", () => {

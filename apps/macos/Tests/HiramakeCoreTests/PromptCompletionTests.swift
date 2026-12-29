@@ -58,14 +58,17 @@ private final class Menu {
   let completion = PromptCompletion()
 
   let models: [ModelMenu.Agent]
+  let terminals: [TerminalName]
 
-  init(models: [ModelMenu.Agent] = []) {
+  init(models: [ModelMenu.Agent] = [], terminals: [TerminalName] = []) {
     self.models = models
+    self.terminals = terminals
     completion.source = source
   }
 
   func type(_ text: String?) async {
-    completion.typed(before: text, in: "own", provider: .claude, cwd: "/repo", models: models)
+    completion.typed(
+      before: text, in: "own", provider: .claude, cwd: "/repo", terminals: terminals, models: models)
     await settle()
   }
 
@@ -109,7 +112,7 @@ private let models = [
   await menu.settle()
   #expect(menu.picks == ["@model:antigravity/src-1", "@src/a.ts", "@src/b.ts", "@docs/c.md"])
   await menu.type("@zzz")
-  #expect(menu.completion.notice == "No matching threads, models, files, or folders")
+  #expect(menu.completion.notice == "No matching threads, terminals, models, files, or folders")
   await menu.type("/")
   #expect(menu.picks.allSatisfy { $0.hasPrefix("/") })
 
@@ -135,6 +138,35 @@ private func thread(_ id: String, _ title: String, running: Bool = false, at: St
   await menu.type("@src")
   #expect(menu.picks.prefix(6).suffix(2) == ["@thread:t-5", "@model:antigravity/src-1"])
   #expect(menu.picks.suffix(2) == ["@src/a.ts", "@src/b.ts"])
+}
+
+private let terminals =
+  (1...4).map { TerminalName(name: "terminal-\($0)", title: "ターミナル \($0)", run: nil) }
+  + [TerminalName(name: "run-7f", title: "実行: dev", run: .running)]
+
+@MainActor
+@Test func terminalsAreBetweenTheThreadsAndTheModels() async {
+  let menu = Menu(models: models, terminals: terminals)
+  menu.source.threads = [thread("t-1", "Fix it")]
+  await menu.type("@")
+  #expect(
+    menu.picks.prefix(5) == [
+      "@thread:t-1", "@terminal:terminal-1", "@terminal:terminal-2", "@terminal:terminal-3", "@model:claude/opus",
+    ])
+  await menu.type("@dev")
+  #expect(menu.picks == ["@terminal:run-7f"])
+  // The agent's skills are not among them.
+  await menu.type("/dev")
+  #expect(menu.picks.isEmpty)
+}
+
+@MainActor
+@Test(arguments: [
+  ("", 3), ("ターミナル", 4), ("ターミナル2", 1), ("2", 1), ("terminal", 5), ("terminal-3", 1), ("run", 1), ("実行", 1), ("DEV", 1),
+  ("ミナル", 0),
+])
+func aTerminalIsFoundByTheStartOfAWord(query: String, count: Int) {
+  #expect(PromptCompletion.match(terminals, query).count == count)
 }
 
 @MainActor
@@ -196,7 +228,7 @@ func aModelIsFoundByTheStartOfAWord(query: String, count: Int) {
 @Test func aMenuWithoutSuggestionsSaysWhy() async {
   let menu = Menu()
   await menu.type("@zzz")
-  #expect(menu.completion.notice == "No matching threads, models, files, or folders" && menu.completion.picked == nil)
+  #expect(menu.completion.notice == "No matching threads, terminals, models, files, or folders" && menu.completion.picked == nil)
   await menu.type("/zzz")
   #expect(menu.completion.notice == "No matching skills")
 

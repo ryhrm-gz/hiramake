@@ -25,6 +25,7 @@ import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
 import { TerminalPanelEvents } from "../../src/components/terminal/lib/TerminalPanelModel";
 import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../src/services/TerminalQueries";
+import { NewThreadPanel } from "../../src/components/thread/NewThreadPanel";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
 import { unusedGitLayers, unusedProjectLayers } from "./lib/layers";
@@ -45,16 +46,19 @@ const app = Effect.gen(function* () {
   s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
   const inPane = (action: PaneAction, pane = "pane-0", path = wtPath) =>
     s.childEmit(PaneViewNoDeps, paneKey(path, pane), action).resolve(SaveOpenTabs, Component.noop);
-  return { s, inPane };
+  /** What the server says of the worktree's terminals, which it is asked for once there is a tab of one. */
+  const running = (...terminals: ReadonlyArray<TerminalInfo>) => s.loaded("terminals", terminals);
+  return { s, inPane, running };
 });
 
 const auto = autoTabId(wtPath);
 
 test("App opens each terminal in a tab of its own, and ends it with the tab", () => {
   Effect.gen(function* () {
-    const { s, inPane } = yield* app;
+    const { s, inPane, running } = yield* app;
     const tabs = () => paneState(s, wtPath);
     inPane(pickTool("terminal"));
+    running();
     expect(tabs()).toMatchObject({ activeKey: "terminal-1", tabs: [{ key: auto }, { key: "terminal-1", title: "Terminal" }] });
     expect(childProps(s, TerminalPanelNoDeps)).toEqual({ terminalId: "terminal-1", cwd: wtPath, connected: true, takesKeyboard: true });
 
@@ -82,6 +86,7 @@ test("App opens each terminal in a tab of its own, and ends it with the tab", ()
     expect(tabKeys(s, wtPath)).toEqual([auto, "terminal-3"]);
 
     // Without the server, the shell would go on without its tab
+    running();
     s.loaded("workspace", workspace, { waiting: true })
       .childEmit(PaneViewNoDeps, paneKey(wtPath), PaneAction.ClosedTab({ key: "terminal-3" }))
       .expectNone();
@@ -91,7 +96,7 @@ test("App opens each terminal in a tab of its own, and ends it with the tab", ()
 
 test("the app's shortcut shows the terminal last shown, or a new one, and goes back to the thread from it", () => {
   Effect.gen(function* () {
-    const { s, inPane } = yield* app;
+    const { s, inPane, running } = yield* app;
     const toggleTerminal = () =>
       s
         .childEmit(ToolbarButtonsNoDeps, "toolbar-buttons", ToolbarButtonsEvents.ToggledTerminal())
@@ -99,6 +104,7 @@ test("the app's shortcut shows the terminal last shown, or a new one, and goes b
 
     // The first one gets a pane of its own, beside the composer
     toggleTerminal();
+    running();
     expect(paneState(s, wtPath, "pane-1")).toMatchObject({ activeKey: "terminal-1", focused: true, tabs: [{ key: "terminal-1" }] });
     expect(childProps(s, TerminalPanelNoDeps).takesKeyboard).toBe(true);
     toggleTerminal();
@@ -134,8 +140,9 @@ test("the app's shortcut shows the terminal last shown, or a new one, and goes b
 
 test("App keeps the terminals' tabs for each worktree", () => {
   Effect.gen(function* () {
-    const { s, inPane } = yield* app;
+    const { s, inPane, running } = yield* app;
     inPane(pickTool("terminal"));
+    running();
     expect(childProps(s, TerminalPanelNoDeps).takesKeyboard).toBe(true);
 
     // Another worktree has its own tabs, so no terminal starts there
@@ -145,15 +152,41 @@ test("App keeps the terminals' tabs for each worktree", () => {
 
     // No two have the same id, in whatever worktree they are
     inPane(pickTool("terminal"), "pane-0", repoPath);
+    running();
     expect(childProps(s, TerminalPanelNoDeps)).toMatchObject({ terminalId: "terminal-2", cwd: repoPath });
 
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: wtPath }));
+    running();
     // One that is only there with its worktree leaves the keyboard where it is
     expect(childProps(s, TerminalPanelNoDeps)).toMatchObject({
       terminalId: "terminal-1",
       cwd: wtPath,
       takesKeyboard: false,
     });
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App tells the composers which terminals and run commands a message can name", () => {
+  Effect.gen(function* () {
+    const { s, inPane, running } = yield* app;
+    const names = () => childProps(s, NewThreadPanel, auto).terminals;
+    expect(names()).toEqual([]);
+    inPane(pickTool("terminal"));
+    running();
+    inPane(pickTool("terminal"));
+    running(
+      makeTerminalInfo("terminal-2", { cwd: wtPath }),
+      makeTerminalInfo("run-7f", { cwd: wtPath, run: { runId: "dev", name: "Dev server" }, status: "exited" }),
+      makeTerminalInfo("terminal-1", { cwd: wtPath }),
+      // Its tab is closed, so the user can't see which that would be.
+      makeTerminalInfo("terminal-9", { cwd: wtPath }),
+    );
+    inPane(PaneAction.SelectedTab({ key: auto }));
+    expect(names()).toEqual([
+      { name: "terminal-1", title: "Terminal", run: null },
+      { name: "terminal-2", title: "Terminal 2", run: null },
+      { name: "run-dev", title: "Run: Dev server", run: "exited" },
+    ]);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

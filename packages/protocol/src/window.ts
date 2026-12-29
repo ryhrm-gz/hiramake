@@ -8,7 +8,7 @@
  */
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Attachment, ContextUsage, FoundThread, ProjectIcon, ProviderKind, RunName, UsageLine, WorktreeSetupStatus } from "./index";
+import { Attachment, ContextUsage, FoundThread, ProjectIcon, ProviderKind, RunName, TerminalStatus, UsageLine, WorktreeSetupStatus } from "./index";
 
 /** The project's folder itself (`isRoot`), which is its main worktree, or another worktree of it. */
 const SidebarWorktreeItem = Schema.Struct({
@@ -267,6 +267,16 @@ export type ComposerAgent = typeof ComposerAgent.Type;
 export const ThreadName = Schema.Struct({ threadId: Schema.String, title: Schema.String, provider: ProviderKind });
 export type ThreadName = typeof ThreadName.Type;
 
+/** A terminal or a run command by its title, for a message that names it (`formatTerminalMention`). */
+export const TerminalName = Schema.Struct({
+  /** What the message calls it (`terminalNameOf`). */
+  name: Schema.String,
+  title: Schema.String,
+  /** Whether the run command is still at work. Null for a terminal with a shell. */
+  run: Schema.NullOr(TerminalStatus),
+});
+export type TerminalName = typeof TerminalName.Type;
+
 /** The levels from the least to the most, after an empty one while the agent decides. */
 export const ComposerEffort = Schema.Struct({
   value: Schema.String,
@@ -294,6 +304,8 @@ export const ComposerState = Schema.Struct({
   mentionable: Schema.Array(ComposerAgent),
   /** The threads that the draft names. The app asks the server for those to pick from. */
   threads: Schema.Array(ThreadName),
+  /** The terminals of the folder that a message can name, and its run commands that were started. */
+  terminals: Schema.Array(TerminalName),
   /** Null for a model without levels. */
   effort: Schema.NullOr(ComposerEffort),
   /** The model and the effort can't be changed now. */

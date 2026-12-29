@@ -3,7 +3,7 @@ import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { type Language } from "@hiramake/i18n";
 import { AgentSettingsMap, GitAction, ProviderCatalogEntry, ProviderKind, ProviderKinds } from "@hiramake/protocol";
-import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState, ThreadName } from "@hiramake/protocol/window";
+import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { StartGitAction, StartThread } from "../../services/Commands";
@@ -80,6 +80,8 @@ const NewThreadPanelProps = Schema.Struct({
   modelsLoading: Schema.optional(Schema.Boolean),
   /** The threads that the draft can name. */
   threads: Schema.optional(Schema.Array(ThreadName)),
+  /** The terminals that the draft can name. */
+  terminals: Schema.optional(Schema.Array(TerminalName)),
 });
 type NewThreadPanelProps = typeof NewThreadPanelProps.Type;
 
@@ -212,6 +214,7 @@ export const NewThreadPanelNoDeps = Html.component({
               ...newThreadModel(h.props, model, lang),
               mentionable: mentionableModels(h.props.agentsSettings, h.props.providerCatalog),
               threads: threadsNamedIn(model.draft.text, h.props.threads ?? []),
+              terminals: h.props.terminals ?? [],
               context: null,
               usageLines: [],
               connected,

@@ -47,14 +47,27 @@ struct ThreadActivity: View {
   let thread: FoundThread
 
   var body: some View {
-    if let activity = thread.activity(at: .now, in: preferences.language) {
-      HStack(spacing: 6) {
-        if thread.running { LoadingIcon().accessibilityHidden(true) }
-        Text(activity)
-      }
-      .font(.system(size: 12))
-      .monospacedDigit()
-      .foregroundStyle(Flexoki.tx2)
+    if thread.running {
+      RunningMark()
+    } else if let activity = thread.activity(at: .now, in: preferences.language) {
+      Text(activity)
+        .font(.system(size: 12))
+        .monospacedDigit()
+        .foregroundStyle(Flexoki.tx2)
     }
+  }
+}
+
+/// That something is at work, as a thread or a run command.
+struct RunningMark: View {
+  @Environment(Preferences.self) private var preferences
+
+  var body: some View {
+    HStack(spacing: 6) {
+      LoadingIcon().accessibilityHidden(true)
+      Text(preferences.language.strings.common.running)
+    }
+    .font(.system(size: 12))
+    .foregroundStyle(Flexoki.tx2)
   }
 }

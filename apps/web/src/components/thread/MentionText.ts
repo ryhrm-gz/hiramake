@@ -3,12 +3,14 @@ import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
 import {
   formatModelMention,
+  formatTerminalMention,
   formatThreadMention,
   type ModelMention,
   splitModelMentions,
+  splitTerminalMentions,
   splitThreadMentions,
 } from "@hiramake/protocol";
-import type { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
+import type { ComposerAgent, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import { t } from "../../services/AppLanguage";
 import { defineIcon } from "../icon/Icon";
 import { ProviderLogo } from "../icon/ProviderLogo";
@@ -18,29 +20,38 @@ import { chipClass, chipNameClass, quoteClass } from "./lib/styles";
 import { renderMarkdown } from "./MarkdownView";
 import arrowForwardSvg from "../icon/svg/arrow-forward.svg" with { type: "text" };
 import messageSvg from "../icon/svg/message.svg" with { type: "text" };
+import terminalSvg from "../icon/svg/terminal.svg" with { type: "text" };
 
 const ForwardIcon = defineIcon(arrowForwardSvg, { size: 12 });
 const ThreadIcon = defineIcon(messageSvg, { size: 12 });
+const TerminalIcon = defineIcon(terminalSvg, { size: 12 });
 
-/** What the models and threads that a message names are called, and what a press on a thread does. */
+/** What the models, threads and terminals that a message names are called, and what a press on a thread does. */
 export interface Names<M> {
   readonly mentionable: ReadonlyArray<ComposerAgent>;
   readonly threads: ReadonlyArray<ThreadName>;
+  readonly terminals: ReadonlyArray<TerminalName>;
   readonly onOpenThread: (threadId: string) => M;
   readonly language?: Language | undefined;
 }
 
-type MentionPart = string | ModelMention | { readonly threadId: string };
+type MentionPart = string | ModelMention | { readonly threadId: string } | { readonly terminal: string };
 
-/** The text with a chip for each model and thread that it names. */
+/** The parts of a text, and in place of each string among them what `split` finds in it. */
+const splitTexts = (
+  parts: ReadonlyArray<MentionPart>,
+  split: (text: string) => ReadonlyArray<MentionPart>,
+): ReadonlyArray<MentionPart> => parts.flatMap((part) => (typeof part === "string" ? split(part) : [part]));
+
+/** The text with a chip for each model, thread and terminal that it names. */
 export const MentionText = <M>(h: Html.H<M>, text: string, names: Names<M>) =>
-  splitThreadMentions(text)
-    .flatMap((part): ReadonlyArray<MentionPart> => (typeof part === "string" ? splitModelMentions(part) : [part]))
+  [splitThreadMentions, splitTerminalMentions, splitModelMentions]
+    .reduce<ReadonlyArray<MentionPart>>(splitTexts, [text])
     .map((part, index) => {
       if (typeof part === "string") return part;
-      return "threadId" in part
-        ? ThreadChip(h, part.threadId, names).key(`thread-${index}`)
-        : ModelChip(h, part, names.mentionable).key(`model-${index}`);
+      if ("threadId" in part) return ThreadChip(h, part.threadId, names).key(`thread-${index}`);
+      if ("terminal" in part) return TerminalChip(h, part.terminal, names).key(`terminal-${index}`);
+      return ModelChip(h, part, names.mentionable).key(`model-${index}`);
     });
 
 /** `span`s: what a chip says. The mention itself takes no room, but is what is copied. */
@@ -78,6 +89,18 @@ const ThreadChip = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThread, 
     .children(
       ProviderLogo(h, thread.provider, { size: "12px" }),
       ...chipText(h, formatThreadMention(threadId), thread.title),
+    );
+};
+
+/** `span`: a terminal as the composer draws it. One that is closed has no title of its own. */
+const TerminalChip = <M>(h: Html.H<M>, terminal: string, { terminals, language }: Names<M>) => {
+  const title = terminals.find(({ name }) => name === terminal)?.title ?? t(language)("common.toolTerminal");
+  return h.span
+    .attrs({ "data-testid": "terminal-chip", title })
+    .class(chipClass())
+    .children(
+      h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex text-tx-2").children(TerminalIcon(h)),
+      ...chipText(h, formatTerminalMention(terminal), title),
     );
 };
 

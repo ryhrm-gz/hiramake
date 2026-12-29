@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
 import { parseForwardedReply, parseQuotes, parseSkill, ProviderKind, type UsageNote } from "@hiramake/protocol";
-import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
+import { ComposerAgent, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
 import { AppLocale, t } from "../../services/AppLanguage";
 import {
@@ -132,6 +132,8 @@ export const TimelineItemView = Html.component({
     mentionable: Schema.Array(ComposerAgent),
     /** The threads that the item names. */
     threads: Schema.optional(Schema.Array(ThreadName)),
+    /** The terminals that the item names. */
+    terminals: Schema.optional(Schema.Array(TerminalName)),
     /** The thread that the item is in. Without one, a reply can't be forwarded. */
     threadId: Schema.optional(Schema.String),
     /** Whether the thread can go back to before the item, which is a message that began a turn. */
@@ -169,6 +171,7 @@ const TimelineEntry = (
     summary,
     mentionable,
     threads = [],
+    terminals = [],
     threadId,
     rewindable,
   }: {
@@ -179,6 +182,7 @@ const TimelineEntry = (
     readonly summary?: TurnSummaryItem | undefined;
     readonly mentionable: ReadonlyArray<ComposerAgent>;
     readonly threads?: ReadonlyArray<ThreadName> | undefined;
+    readonly terminals?: ReadonlyArray<TerminalName> | undefined;
     readonly threadId?: string | undefined;
     readonly rewindable?: boolean | undefined;
   },
@@ -192,6 +196,7 @@ const TimelineEntry = (
         : UserMessage(h, item, provider, {
             mentionable,
             threads,
+            terminals,
             onOpenThread: (threadId) => TimelineItemMessage.ClickedThread({ threadId }),
             onRewind: rewindable === true ? TimelineItemMessage.ClickedRewind() : undefined,
             language,
@@ -335,8 +340,8 @@ const RewindButton = <M>(h: Html.H<M>, onPress: M, language?: Language) => {
 };
 
 /**
- * `div`: what the user wrote, with a chip for the skill it starts with and for each model and thread it names, and a
- * rule beside each passage it quotes.
+ * `div`: what the user wrote, with a chip for the skill it starts with and for each model, thread and terminal it
+ * names, and a rule beside each passage it quotes.
  */
 const UserText = <M>(h: Html.H<M>, text: string, provider: ProviderKind, names: Names<M>) => {
   const parts = parseQuotes(text);

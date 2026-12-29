@@ -127,7 +127,7 @@ final class PromptTextView: NSTextView {
   private func parse(_ text: String) -> [PromptPart] {
     PromptText.parse(
       text, picked: model?.picked ?? [], models: composer?.state.mentionable ?? [],
-      threads: composer?.state.threads ?? [])
+      threads: composer?.state.threads ?? [], terminals: composer?.state.terminals ?? [])
   }
 
   private func parts(in range: NSRange) -> [PromptPart] {
@@ -200,7 +200,8 @@ final class PromptTextView: NSTextView {
     if let composer {
       let state = composer.state
       model?.completion.typed(
-        before: textBeforeCaret, in: composer.id, provider: state.provider, cwd: state.cwd, models: state.mentionable)
+        before: textBeforeCaret, in: composer.id, provider: state.provider, cwd: state.cwd, terminals: state.terminals,
+        models: state.mentionable)
     }
   }
 

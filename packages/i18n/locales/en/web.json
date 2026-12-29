@@ -399,6 +399,7 @@
   "setup.rerun": "Re-run",
   "setup.dismissError": "Dismiss setup error",
   "setup.showOutput": "Show output",
+  "terminal.runTitle": "Run: {name}",
   "terminal.numbered": "Terminal {number}",
   "terminal.disconnected": "Disconnected from terminal.",
   "terminal.starting": "Starting terminal…",

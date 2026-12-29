@@ -12,7 +12,7 @@ import {
   ProviderKind,
   UsageLine,
 } from "@hiramake/protocol";
-import { ComposerAction, ComposerAgent, ComposerDraft, type ComposerState, ThreadName } from "@hiramake/protocol/window";
+import { ComposerAction, ComposerAgent, ComposerDraft, type ComposerState, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale } from "../../services/AppLanguage";
 import { type CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
@@ -79,6 +79,8 @@ const ThreadComposerProps = Schema.Struct({
   mentionable: Schema.Array(ComposerAgent),
   /** The threads that the draft can name. */
   threads: Schema.optional(Schema.Array(ThreadName)),
+  /** The terminals that the draft can name. */
+  terminals: Schema.optional(Schema.Array(TerminalName)),
 });
 type ThreadComposerProps = typeof ThreadComposerProps.Type;
 
@@ -172,7 +174,7 @@ export const ThreadComposerNoDeps = Html.component({
     FailedAction: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
   },
   view: (h, { draft }) => {
-    const { threadId, cwd, provider, turnStartedAt, context, usageLines, connected, mentionable, threads = [] } = h.props;
+    const { threadId, cwd, provider, turnStartedAt, context, usageLines, connected, mentionable } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
       SelectionComment(h, {
         props: { area: TIMELINE_ID, composer: threadId },
@@ -185,7 +187,8 @@ export const ThreadComposerNoDeps = Html.component({
         draft,
         ...threadModel(h.props, h.isRunning(SetModel) || h.isRunning(SetEffort), h.reads.lang),
         mentionable,
-        threads: threadsNamedIn(draft.text, threads),
+        threads: threadsNamedIn(draft.text, h.props.threads ?? []),
+        terminals: h.props.terminals ?? [],
         context,
         usageLines,
         connected,

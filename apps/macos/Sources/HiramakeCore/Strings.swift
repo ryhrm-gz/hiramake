@@ -479,8 +479,8 @@ public struct Strings: Sendable {
 
     public var menuAll: String {
       switch _language {
-      case .en: "Threads, Models, Files & Folders"
-      case .ja: "スレッド、モデル、ファイル、フォルダ"
+      case .en: "Threads, Terminals, Models, Files & Folders"
+      case .ja: "スレッド、ターミナル、モデル、ファイル、フォルダ"
       }
     }
 
@@ -502,6 +502,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Skills"
       case .ja: "スキル"
+      }
+    }
+
+    public var menuTerminals: String {
+      switch _language {
+      case .en: "Terminals"
+      case .ja: "ターミナル"
       }
     }
 
@@ -535,8 +542,8 @@ public struct Strings: Sendable {
 
     public var noSuggestions: String {
       switch _language {
-      case .en: "No matching threads, models, files, or folders"
-      case .ja: "一致するスレッド、モデル、ファイル、フォルダはありません"
+      case .en: "No matching threads, terminals, models, files, or folders"
+      case .ja: "一致するスレッド、ターミナル、モデル、ファイル、フォルダはありません"
       }
     }
 
@@ -579,6 +586,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Remove \(name)"
       case .ja: "\(name) を削除"
+      }
+    }
+
+    public var terminalHint: String {
+      switch _language {
+      case .en: "The agent reads the latest output of this terminal when it needs it."
+      case .ja: "エージェントが、このターミナルの最新の出力を必要なときに読みます。"
       }
     }
 

@@ -381,6 +381,23 @@
             "provider": "claude"
           }
         ],
+        "terminals": [
+          {
+            "name": "terminal-1",
+            "title": "ターミナル 1",
+            "run": null
+          },
+          {
+            "name": "run-dev",
+            "title": "実行: dev",
+            "run": "running"
+          },
+          {
+            "name": "run-test",
+            "title": "実行: test",
+            "run": "exited"
+          }
+        ],
         "effort": {
           "value": "",
           "options": [

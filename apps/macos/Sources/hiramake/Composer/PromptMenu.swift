@@ -129,7 +129,7 @@ private struct SuggestionList: View {
   }
 }
 
-/// What the rows below it are, where the menu has threads or models beside the files.
+/// What the rows below it are, where the menu has threads, terminals or models beside the files.
 private struct SuggestionHeading: View {
   static let height = 26.0
 
@@ -151,6 +151,7 @@ private struct SuggestionHeading: View {
     let groups = suggestions.map { suggestion in
       switch suggestion {
       case .thread: s.menuThreads
+      case .terminal: s.menuTerminals
       case .model: s.menuModels
       case .file, .skill: s.menuFilesAndFolders
       }
@@ -172,12 +173,16 @@ private struct SuggestionRow: View {
       switch suggestion {
       case .model(let provider, _): ProviderLogo(provider: provider, size: 14)
       case .thread(let thread): ProviderLogo(provider: thread.provider, size: 14)
-      case .file, .skill: icon.image(size: 14).foregroundStyle(Flexoki.tx2)
+      case .file, .skill, .terminal: icon.image(size: 14).foregroundStyle(Flexoki.tx2)
       }
       Text(suggestion.mention.name(in: preferences.language)).truncationMode(.tail).layoutPriority(1)
       Text(description).font(.system(size: 12)).truncationMode(.tail).foregroundStyle(Flexoki.tx2)
       Spacer(minLength: 0)
-      if case .thread(let thread) = suggestion { ThreadActivity(thread: thread).layoutPriority(2) }
+      switch suggestion {
+      case .thread(let thread): ThreadActivity(thread: thread).layoutPriority(2)
+      case .terminal(let terminal) where terminal.run == .running: RunningMark().layoutPriority(2)
+      case .terminal, .model, .file, .skill: EmptyView()
+      }
     }
     .menuText()
     .accessibilityElement(children: .combine)
@@ -188,6 +193,7 @@ private struct SuggestionRow: View {
     switch suggestion {
     case .file(let entry): entry.kind == .directory ? .folder : .file
     case .skill(let skill): skill.builtin ? .cube : .bolt
+    case .terminal: .terminal
     // They have their provider's logo.
     case .thread, .model: .cube
     }
@@ -196,6 +202,7 @@ private struct SuggestionRow: View {
   private var description: String {
     switch suggestion {
     case .thread(let thread): thread.place
+    case .terminal: ""
     case .model(let provider, _): provider.label
     case .file(let entry): entry.path.split(separator: "/").dropLast().joined(separator: "/")
     // One line of it.
@@ -211,6 +218,7 @@ private struct SuggestionDetail: View {
     Group {
       switch suggestion {
       case .thread(let thread): ThreadDetail(thread: thread)
+      case .terminal(let terminal): TerminalDetail(terminal: terminal)
       case .model(let provider, let model): ModelDetail(provider: provider, model: model)
       case .file(let entry): PathTree(entry: entry)
       case .skill(let skill): SkillDetail(skill: skill)
@@ -243,6 +251,25 @@ private struct ThreadDetail: View {
           .lineLimit(8)
           .foregroundStyle(Flexoki.tx2)
       }
+    }
+  }
+}
+
+/// A terminal's title, whether its run command is at work, and what naming it does.
+private struct TerminalDetail: View {
+  @Environment(Preferences.self) private var preferences
+  let terminal: TerminalName
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 6) {
+        Text(terminal.title).fontWeight(.medium).lineLimit(3)
+        Spacer(minLength: 0)
+        if terminal.run == .running { RunningMark().layoutPriority(1) }
+      }
+      Text(preferences.language.strings.composer.terminalHint)
+        .lineSpacing(3)
+        .foregroundStyle(Flexoki.tx2)
     }
   }
 }

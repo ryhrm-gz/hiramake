@@ -110,7 +110,9 @@ test("App shows the run's tab when it starts, beside what the user is in, and le
   const workspace = makeWorkspace({ projects: new Map([[path, makeProject(path, { commands })]]) });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
-    s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
+    s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .loaded("terminals", []);
     expect(childProps(s, ToolbarButtonsNoDeps).commands).toEqual([dev, tests]);
 
     const start = () =>

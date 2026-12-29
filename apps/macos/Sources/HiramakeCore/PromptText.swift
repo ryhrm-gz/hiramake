@@ -1,7 +1,8 @@
 import Foundation
 
-/// A file, folder, skill, model or thread that a message names, or a passage that it quotes. `text` is what the agent
-/// reads, such as `@src/a.ts`, `/review`, `@model:claude/opus`, `@thread:1a2b` or `> It works.`.
+/// A file, folder, skill, model, thread or terminal that a message names, or a passage that it quotes. `text` is what the
+/// agent reads, such as `@src/a.ts`, `/review`, `@model:claude/opus`, `@thread:1a2b`, `@terminal:terminal-1` or
+/// `> It works.`.
 public struct PromptMention: Hashable, Sendable {
   public enum Kind: Hashable, Sendable {
     case file, directory, skill, quote
@@ -11,12 +12,14 @@ public struct PromptMention: Hashable, Sendable {
     case thread(ThreadName?)
     /// A quote of what another thread's agent said, which was forwarded from there.
     case reply(of: ThreadName?)
+    /// Nil if it is not known, as once it was closed.
+    case terminal(TerminalName?)
 
     /// It stands by itself, with blank lines around it.
     public var isQuote: Bool {
       switch self {
       case .quote, .reply: true
-      case .file, .directory, .skill, .model, .thread: false
+      case .file, .directory, .skill, .model, .thread, .terminal: false
       }
     }
   }
@@ -50,8 +53,14 @@ public struct PromptMention: Hashable, Sendable {
     self.init(.thread(thread), Self.thread + thread.threadId)
   }
 
+  /// A terminal, as the server reads it (`formatTerminalMention` in the protocol).
+  init(_ terminal: TerminalName) {
+    self.init(.terminal(terminal), Self.terminal + terminal.name)
+  }
+
   static let model = "@model:"
   static let thread = "@thread:"
+  static let terminal = "@terminal:"
 
   /// What a quote is of, without the marks of its lines.
   private var passage: String {
@@ -65,7 +74,11 @@ public struct PromptMention: Hashable, Sendable {
     thread?.title ?? language.strings.common.thread
   }
 
-  /// The whole path, skill, model, thread or passage behind the name.
+  private static func title(of terminal: TerminalName?, in language: AppLanguage) -> String {
+    terminal?.title ?? language.strings.common.toolTerminal
+  }
+
+  /// The whole path, skill, model, thread, terminal or passage behind the name.
   public func title(in language: AppLanguage = .fallback) -> String {
     switch kind {
     case .skill: text
@@ -74,6 +87,7 @@ public struct PromptMention: Hashable, Sendable {
     case .reply(let thread):
       language.strings.composer.forwardedFrom(
         reply: PromptText.shorten(reply, in: language), title: Self.title(of: thread, in: language))
+    case .terminal(let terminal): Self.title(of: terminal, in: language)
     case .model(let provider, let name): "\(name) (\(provider.label))"
     case .file, .directory: text.dropFirst().trimmingCharacters(in: ["\""])
     }
@@ -85,6 +99,7 @@ public struct PromptMention: Hashable, Sendable {
     case .skill: return String(text.dropFirst())
     case .quote: return "“\(Self.line(passage))”"
     case .thread(let thread), .reply(let thread): return Self.title(of: thread, in: language)
+    case .terminal(let terminal): return Self.title(of: terminal, in: language)
     case .model(_, let name): return name
     case .file, .directory:
       let path = title(in: language)
@@ -115,11 +130,12 @@ public enum PromptPart: Hashable, Sendable {
 }
 
 public enum PromptText {
-  /// For reading only: models by their short names, and no ids of threads (`shortenMentions` in the protocol). Also
-  /// those in code or brackets, which name nothing to the server.
+  /// For reading only: models by their short names, and no ids of threads and terminals (`shortenMentions` in the
+  /// protocol). Also those in code or brackets, which name nothing to the server.
   public static func shorten(_ text: String, in language: AppLanguage = .fallback) -> String {
     text.replacing(/@model:[a-z]+\/([A-Za-z0-9_.:\/\[\]-]*[A-Za-z0-9_\]])/) { "@\($0.output.1)" }
       .replacing(/@thread:[A-Za-z0-9_-]*[A-Za-z0-9_]/, with: language.strings.common.thread)
+      .replacing(/@terminal:[A-Za-z0-9_-]*[A-Za-z0-9_]/, with: language.strings.common.toolTerminal)
   }
 
   // The forms the server reads, as whole words (`parseFileMentions` in the protocol).
@@ -130,6 +146,8 @@ public enum PromptText {
   )
   // `splitThreadMentions` in the protocol.
   private static let threadMention = regex(#"(?<=^|\s)@thread:([A-Za-z0-9_-]*[A-Za-z0-9_])"#)
+  // `splitTerminalMentions` in the protocol.
+  private static let terminalMention = regex(#"(?<=^|\s)@terminal:([A-Za-z0-9_-]*[A-Za-z0-9_])"#)
   // The start of a quote that is a forwarded reply (`parseForwardedReply` in the protocol).
   private static let replySource = regex(#"\A> @thread:([A-Za-z0-9_-]*[A-Za-z0-9_])\n"#)
   // Agents run a skill only at the start of the message. A second slash makes it a path.
@@ -146,15 +164,17 @@ public enum PromptText {
   }
 
   /// Splits a message into text and mentions. A file that doesn't look like a path is one only when in `picked`, and so
-  /// is a quote, which may be of the user's own. The blank line after a quote is part of it. `models` and
-  /// `threads` have the names of those.
+  /// is a quote, which may be of the user's own. The blank line after a quote is part of it. `models`, `threads` and
+  /// `terminals` have the names of those.
   public static func parse(
-    _ value: String, picked: Set<String> = [], models: [ModelMenu.Agent] = [], threads: [ThreadName] = []
+    _ value: String, picked: Set<String> = [], models: [ModelMenu.Agent] = [], threads: [ThreadName] = [],
+    terminals: [TerminalName] = []
   ) -> [PromptPart] {
     let string = value as NSString
     let all = NSRange(location: 0, length: string.length)
     var mentions: [(range: NSRange, mention: PromptMention)] = []
     let thread = { (id: String) in threads.first { $0.threadId == id } }
+    let terminal = { (name: String) in terminals.first { $0.name == name } }
     if let skill = skillMention.firstMatch(in: value, range: all)?.range(at: 1) {
       mentions.append((skill, PromptMention(.skill, string.substring(with: skill))))
     }
@@ -180,6 +200,10 @@ public enum PromptText {
     for match in threadMention.matches(in: value, range: all) where isFree(match.range) {
       let known = thread(string.substring(with: match.range(at: 1)))
       mentions.append((match.range, PromptMention(.thread(known), string.substring(with: match.range))))
+    }
+    for match in terminalMention.matches(in: value, range: all) where isFree(match.range) {
+      let known = terminal(string.substring(with: match.range(at: 1)))
+      mentions.append((match.range, PromptMention(.terminal(known), string.substring(with: match.range))))
     }
     for match in fileMention.matches(in: value, range: all) where isFree(match.range) {
       let text = string.substring(with: match.range)
@@ -218,9 +242,10 @@ public enum PromptText {
   }
 }
 
-/// What is typed before the caret that a menu can complete: a thread, a model or a file after `@`, or a skill after `/`.
+/// What is typed before the caret that a menu can complete: a thread, a terminal, a model or a file after `@`, or a
+/// skill after `/`.
 public struct PromptTrigger: Equatable, Sendable {
-  /// `file` is for threads and models too.
+  /// `file` is for threads, terminals and models too.
   public enum Kind: Sendable { case file, skill }
 
   public let kind: Kind

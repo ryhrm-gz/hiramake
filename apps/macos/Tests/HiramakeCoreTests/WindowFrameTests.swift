@@ -113,6 +113,8 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(composer.state.usageLines == [UsageStopLine(window: .fiveHour, remaining: 10)])
   #expect(composer.state.mentionable.map(\.provider) == [.antigravity])
   #expect(composer.state.threads == [ThreadName(threadId: "t-2", title: "Fix the login", provider: .claude)])
+  #expect(composer.state.terminals.map(\.name) == ["terminal-1", "run-dev", "run-test"])
+  #expect(composer.state.terminals.map(\.run) == [nil, .running, .exited])
   #expect(menu.modelLabel == "Opus" && menu.effortLabel == nil && !menu.isFixed)
   #expect(frame.composerPlaces["t1"] == ComposerPlace(
         x: 286.5, y: 600, width: 720, height: 96, covered: false,

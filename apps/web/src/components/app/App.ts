@@ -10,6 +10,7 @@ import {
   projectName,
   type RunName,
   runNameOf,
+  type TerminalInfo,
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { AppLocale, t } from "../../services/AppLanguage";
@@ -83,12 +84,13 @@ import { AddPassageComment } from "../../services/PassageComments";
 import { ShownWorktree } from "../../services/ShownWorktree";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
 import { WindowInFront } from "../../services/WindowInFront";
-import { PaneAction, TerminalTab, type ToolKind, type ToolTab } from "@hiramake/protocol/window";
+import { PaneAction, type TerminalName, TerminalTab, type ToolKind, type ToolTab } from "@hiramake/protocol/window";
 import { Layout } from "../../state/Layout";
 import { OpenTabs, type Pane, type Tab, type WorktreePanes } from "../../state/OpenTabs";
 import { CloseTerminal, OpenTerminal, StartRun, StopRun, WorktreeTerminals } from "../../services/TerminalQueries";
 import { RunPanelNoDeps } from "../terminal/RunPanel";
 import { TerminalPanelNoDeps } from "../terminal/TerminalPanel";
+import { terminalNames } from "../terminal/lib/terminalNames";
 import { ThreadPanel } from "../thread/ThreadPanel";
 import { withToasts } from "../kit/Toasts";
 import {
@@ -173,6 +175,16 @@ const AppDef = Html.component({
   queries: {
     workspace: { query: LiveWorkspace, args: () => ({}) },
     providerModels: { query: ProviderModels, args: () => ({}) },
+    /** Those of the shown worktree, which a message in it can name. */
+    terminals: {
+      query: WorktreeTerminals,
+      dropPrevious: true,
+      args: ({ model, queries }) => {
+        if (!AsyncResult.isSuccess(queries.workspace) || !isConnected(queries.workspace)) return undefined;
+        const path = currentWorktreePath(model, queries.workspace);
+        return path !== null && hasTerminals(model, queries.workspace.value, path) ? { path } : undefined;
+      },
+    },
   },
   // Every open tab of every worktree stays bound, so drafts and running turns survive switching, and so
   // do the worktree's files, changes and pull request, which keep what was picked in them.
@@ -218,6 +230,8 @@ const AppDef = Html.component({
       }
     }
     const shownPath = current !== null && current !== "loading" ? current.path : null;
+    const terminals = terminalsIn($.model, shownPath, $.queries.terminals);
+    const terminalsOf = (path: string | undefined) => (path === shownPath ? terminals : noTerminals);
     const isShown = (path: string, tool: ToolTab) => path === shownPath && isToolShown($.model, path, tool);
     return {
       panels: Component.childMany<typeof ThreadPanel, AppMessage>(ThreadPanel, {
@@ -236,6 +250,7 @@ const AppDef = Html.component({
             modelsLoading,
             mentionable,
             threads,
+            terminals: terminalsOf(worktreeOf(workspace, thread)?.path),
             delegates: delegatesOf(workspace, thread),
           };
         },
@@ -260,6 +275,7 @@ const AppDef = Html.component({
             providerCatalog,
             modelsLoading,
             threads,
+            terminals: terminalsOf(entry.path),
           };
         },
         onEmit: {
@@ -315,6 +331,22 @@ const tabToWriteIn = (model: AppModel, workspace: WorkspaceState, path: string):
   const thread = workspace.threads.get(tab.threadId);
   return thread !== undefined && isThreadVisible(workspace, thread) && !isThreadArchived(workspace, thread) ? tab : null;
 };
+
+/** Whether there can be anything in a terminal of the worktree. */
+const hasTerminals = (model: AppModel, workspace: WorkspaceState, path: string): boolean =>
+  openTools(panesIn(model, path)).some(isTerminalTab) || runCommandsOf(workspace, path).length > 0;
+
+const noTerminals: ReadonlyArray<TerminalName> = [];
+
+/** The terminals and run commands of the shown worktree, by their titles. */
+const terminalsIn = (
+  model: AppModel,
+  path: string | null,
+  terminals: AsyncResult.AsyncResult<ReadonlyArray<TerminalInfo>, unknown>,
+): ReadonlyArray<TerminalName> =>
+  path !== null && AsyncResult.isSuccess(terminals)
+    ? terminalNames(panesIn(model, path), terminals.value)
+    : noTerminals;
 
 /** The threads that the user has before them: on screen, in a window that is in front. */
 const watchedThreadsOf = (model: AppModel, workspace: WorkspaceState): ReadonlyArray<string> => {
