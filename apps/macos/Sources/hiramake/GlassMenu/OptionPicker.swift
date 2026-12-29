@@ -1,3 +1,4 @@
+import HiramakeCore
 import SwiftUI
 
 /// Picks one of a few options, in place of the system's `Picker`: the picked one, with a menu that looks as that of
@@ -9,17 +10,24 @@ struct OptionPicker<Value: Hashable>: View {
   /// With a line between them in the menu.
   let groups: [[Value]]
   let name: (Value) -> String
-  @State private var menu = ListMenu()
+  @State private var menu: ListMenu
 
-  init(_ label: String, selection: Binding<Value>, groups: [[Value]], name: @escaping (Value) -> String) {
+  init(
+    _ label: String, selection: Binding<Value>, groups: [[Value]], placement: ListMenuLayout.Placement = .init(),
+    name: @escaping (Value) -> String
+  ) {
     self.label = label
     self._selection = selection
     self.groups = groups
     self.name = name
+    self._menu = State(initialValue: ListMenu(placement: placement))
   }
 
-  init(_ label: String, selection: Binding<Value>, options: [Value], name: @escaping (Value) -> String) {
-    self.init(label, selection: selection, groups: [options], name: name)
+  init(
+    _ label: String, selection: Binding<Value>, options: [Value], placement: ListMenuLayout.Placement = .init(),
+    name: @escaping (Value) -> String
+  ) {
+    self.init(label, selection: selection, groups: [options], placement: placement, name: name)
   }
 
   var body: some View {

@@ -2,11 +2,11 @@ import Observation
 
 /// The pages of the settings window.
 public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
-  case general, notifications, shortcuts, agents, git, worktree, projects
+  case general, notifications, shortcuts, agents, prompts, git, worktree, projects
 
   /// As the sidebar lists them.
   public static let groups: [[SettingsCategory]] = [
-    [.general, .notifications, .shortcuts, .agents], [.git, .worktree, .projects],
+    [.general, .notifications, .shortcuts, .agents, .prompts], [.git, .worktree, .projects],
   ]
 
   public var id: Self { self }
@@ -18,6 +18,7 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
     case .notifications: s.categoryNotifications
     case .shortcuts: s.categoryShortcuts
     case .agents: s.categoryAgents
+    case .prompts: s.categoryPrompts
     case .git: s.categoryGit
     case .worktree: s.categoryWorktree
     case .projects: s.categoryProjects
@@ -32,6 +33,7 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
     case .notifications: NoticeKind.allCases.map { $0.label(in: language) } + s.searchNotifications
     case .shortcuts: s.searchShortcuts + ShortcutCommand.allCases.map { $0.title(in: language) }
     case .agents: s.searchAgents
+    case .prompts: s.searchPrompts + Prompt.allCases.map { $0.title(in: language) }
     case .git: s.searchGit
     case .worktree: s.searchWorktree
     case .projects: s.searchProjects
@@ -53,35 +55,51 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
   }
 }
 
-/// Which category the settings window shows, and those shown before it.
+/// What the settings window shows, and what it showed before that.
 @MainActor
 @Observable
 public final class SettingsNavigation {
-  public private(set) var category = SettingsCategory.general
-  private var back: [SettingsCategory] = []
-  private var forward: [SettingsCategory] = []
+  public struct Place: Hashable, Sendable {
+    public var category: SettingsCategory
+    /// The one that is open, of those on the page of the prompts.
+    public var prompt: Prompt?
+  }
+
+  public private(set) var place = Place(category: .general)
+  private var back: [Place] = []
+  private var forward: [Place] = []
 
   public init() {}
 
+  public var category: SettingsCategory { place.category }
   public var canGoBack: Bool { !back.isEmpty }
   public var canGoForward: Bool { !forward.isEmpty }
 
-  public func show(_ next: SettingsCategory) {
-    guard next != category else { return }
-    back.append(category)
+  public func show(_ category: SettingsCategory) { show(Place(category: category)) }
+  public func show(_ prompt: Prompt) { show(Place(category: .prompts, prompt: prompt)) }
+
+  private func show(_ next: Place) {
+    guard next != place else { return }
+    back.append(place)
     forward = []
-    category = next
+    place = next
   }
 
   public func goBack() {
     guard let previous = back.popLast() else { return }
-    forward.append(category)
-    category = previous
+    forward.append(place)
+    place = previous
   }
 
   public func goForward() {
     guard let next = forward.popLast() else { return }
-    back.append(category)
-    category = next
+    back.append(place)
+    place = next
+  }
+}
+
+extension SettingsNavigation.Place {
+  public func title(in language: AppLanguage) -> String {
+    prompt?.title(in: language) ?? category.title(in: language)
   }
 }

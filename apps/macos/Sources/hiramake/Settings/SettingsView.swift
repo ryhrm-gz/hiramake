@@ -18,13 +18,13 @@ struct SettingsView: View {
         .toolbar(removing: .sidebarToggle)
         .navigationSplitViewColumnWidth(220)
     } detail: {
-      SettingsPage(category: navigation.category)
-        // Each category starts at its top.
-        .id(navigation.category)
+      SettingsPage(place: navigation.place)
+        // Each page starts at its top.
+        .id(navigation.place)
         .toolbar { HistoryButtons() }
     }
-    .onChange(of: navigation.category, initial: true) { setTitle($1.title(in: preferences.language)) }
-    .onChange(of: preferences.language) { _, next in setTitle(navigation.category.title(in: next)) }
+    .onChange(of: navigation.place, initial: true) { setTitle($1.title(in: preferences.language)) }
+    .onChange(of: preferences.language) { _, next in setTitle(navigation.place.title(in: next)) }
     // Menus and buttons; what is on, or the main thing to do, is `cy`.
     .tint(Flexoki.tx)
     .foregroundStyle(Flexoki.tx)
@@ -57,15 +57,27 @@ private struct HistoryButtons: ToolbarContent {
 }
 
 private struct SettingsPage: View {
-  let category: SettingsCategory
+  let place: SettingsNavigation.Place
 
   var body: some View {
+    Group {
+      if let prompt = place.prompt {
+        OfServer { _ in PromptPage(prompt: prompt) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        form
+      }
+    }
+    .background(Flexoki.bg)
+  }
+
+  private var form: some View {
     Form {
-      switch category {
+      switch place.category {
       case .general: GeneralSettings()
       case .notifications: NotificationSettings()
       case .shortcuts: ShortcutSettings()
       case .agents: OfServer { AgentsSettings(settings: $0) }
+      case .prompts: OfServer { _ in PromptsSettings() }
       case .git: OfServer { GitSettings(settings: $0) }
       case .worktree: OfServer { WorktreeSettings(settings: $0) }
       case .projects: OfServer { _ in ProjectsSettings() }
@@ -73,7 +85,6 @@ private struct SettingsPage: View {
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
-    .background(Flexoki.bg)
   }
 }
 

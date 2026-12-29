@@ -9,8 +9,8 @@ import Testing
   ("送信キー", [[.general]]),
   ("使用量", [[.general]]),
   ("サウンド", [[.notifications]]),
-  ("CI", [[.notifications]]),
-  ("プルリクエスト", [[.notifications]]),
+  ("CI", [[.notifications, .prompts]]),
+  ("プルリクエスト", [[.notifications, .prompts]]),
   ("ショートカットキー", []),
   ("ショートカット", [[.shortcuts]]),
   ("再読み込み", [[.shortcuts]]),
@@ -20,12 +20,14 @@ import Testing
   ("モデル", [[.agents]]),
   ("モデル 命名", [[.agents]]),
   ("命名モデル", [[.agents]]),
-  ("タブ名", [[.agents]]),
-  ("ブランチ名", [[.agents], [.git]]),
+  ("タブ名", [[.agents, .prompts]]),
+  ("ブランチ名", [[.agents, .prompts], [.git]]),
+  ("プロンプト", [[.prompts]]),
+  ("競合", [[.prompts]]),
   ("co-author", [[.git]]),
   ("run", [[.projects]]),
   ("クリーンアップ", [[.projects]]),
-  ("ブランチ", [[.agents], [.git, .worktree]]),
+  ("ブランチ", [[.agents, .prompts], [.git, .worktree]]),
   ("ないもの", []),
 ])
 func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsCategory]]) {
@@ -38,12 +40,12 @@ func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsC
   ("language", [[.general]]),
   ("日本語", [[.general]]),
   ("sound", [[.notifications]]),
-  ("pull request", [[.notifications]]),
+  ("pull request", [[.notifications, .prompts]]),
   ("reload", [[.shortcuts]]),
   ("claude", [[.agents]]),
   ("co-author", [[.git]]),
   ("cleanup", [[.projects]]),
-  ("branch", [[.agents], [.git, .worktree]]),
+  ("branch", [[.agents, .prompts], [.git, .worktree]]),
   ("nonexistent", []),
 ])
 func aSearchInEnglishFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsCategory]]) {
@@ -68,6 +70,15 @@ func aSearchInEnglishFindsTheCategoriesWithTheSetting(search: String, groups: [[
   navigation.goBack()
   navigation.goBack()
   #expect(navigation.category == .general && !navigation.canGoBack)
+  navigation.show(.prompts)
+  navigation.show(.commit)
+  #expect(navigation.category == .prompts && navigation.place.title(in: .en) == "Commit")
+  navigation.goBack()
+  #expect(navigation.place == .init(category: .prompts))
+  navigation.goForward()
+  #expect(navigation.place.prompt == .commit)
+  navigation.goBack()
+  navigation.goBack()
   // Another way from here on leaves nothing to go forward to.
   navigation.show(.agents)
   #expect(!navigation.canGoForward)

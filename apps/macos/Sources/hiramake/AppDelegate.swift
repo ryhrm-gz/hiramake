@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       return stopServer()
     case .running(let client):
       Task {
-        await settings.saveCommands()
+        await settings.saveTyped()
         let count = (try? await client.runningThreads()) ?? 0
         // It may have ended by itself in the meantime, and has then been reported.
         guard case .running = state else { return sender.reply(toApplicationShouldTerminate: true) }

@@ -15,7 +15,13 @@ struct SettingsSidebar: View {
     List(selection: picked) {
       ForEach(groups, id: \.self) { group in
         Section {
-          ForEach(group) { CategoryRow(category: $0, isPicked: $0 == navigation.category, language: language) }
+          ForEach(group) { category in
+            let isPicked = category == navigation.category
+            CategoryRow(category: category, isPicked: isPicked, language: language)
+              // The list does not tell of a press on the row that is picked, which leads back from a prompt.
+              .simultaneousGesture(
+                TapGesture().onEnded { navigation.show(category) }, including: isPicked ? .all : .subviews)
+          }
         }
       }
     }
@@ -45,6 +51,8 @@ private struct CategoryRow: View {
     }
     .padding(.vertical, 3)
     .padding(.leading, 2)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .contentShape(.rect)
     .listRowBackground(
       // The sidebar's color covers the system's own mark of the picked row.
       RoundedRectangle(cornerRadius: 8).fill(isPicked ? Flexoki.side3 : .clear).padding(.horizontal, 10).padding(.vertical, 1)
@@ -59,6 +67,7 @@ extension SettingsCategory {
     case .notifications: .bell
     case .shortcuts: .keyboard
     case .agents: .sparkles
+    case .prompts: .message
     case .git: .gitBranch
     case .worktree: .stack
     case .projects: .folder
@@ -71,6 +80,7 @@ extension SettingsCategory {
     case .notifications: Flexoki.re
     case .shortcuts: Flexoki.cy
     case .agents: Flexoki.pu
+    case .prompts: Flexoki.ye
     case .git: Flexoki.or
     case .worktree: Flexoki.gr
     case .projects: Flexoki.bl
