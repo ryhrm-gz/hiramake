@@ -56,6 +56,7 @@ test("FilesPanel lists a worktree's files and shows the picked one's content", (
     content: "",
     binary: false,
     truncated: false,
+    image: null,
     ...overrides,
   });
   Effect.gen(function* () {

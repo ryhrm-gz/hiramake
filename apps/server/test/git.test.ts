@@ -16,7 +16,7 @@ import { Effect, Layer } from "effect";
 import { HttpApiClient } from "effect/http-api";
 import { Api } from "@hiramake/protocol";
 import { decodeTruncated, Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status } from "../src/git/Git";
-import { MAX_FILE_BYTES } from "../src/git/GitService";
+import { MAX_FILE_BYTES, MAX_IMAGE_BYTES } from "../src/git/GitService";
 import { WorktreeNameGenerator } from "../src/projects/WorktreeService";
 import { git as runGit, initRepo, setUser } from "./repo";
 import { testServer } from "./server";
@@ -556,6 +556,9 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
   makeRepo(join(repo, "nested"));
   writeFileSync(join(repo, "日本語.md"), "# 見出し\n");
   writeFileSync(join(repo, "blob.bin"), Buffer.from([0x00, 0x01, 0xff]));
+  writeFileSync(join(repo, "logo.PNG"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]));
+  writeFileSync(join(repo, "pointer.png"), "version 1\n");
+  writeFileSync(join(repo, "large.png"), Buffer.alloc(MAX_IMAGE_BYTES + 1));
   writeFileSync(join(repo, "big.txt"), "あいう\n".repeat(80_000));
   writeFileSync(join(dir, "secret.txt"), "top-secret\n");
   symlinkSync(join(dir, "secret.txt"), join(repo, "escape-link.txt"));
@@ -574,6 +577,9 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
         "big.txt",
         "blob.bin",
         "escape-link.txt",
+        "large.png",
+        "logo.PNG",
+        "pointer.png",
         "rename-src.txt",
         "tracked.txt",
         "日本語.md",
@@ -584,8 +590,13 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
         content: "# 見出し\n",
         binary: false,
         truncated: false,
+        image: null,
       });
-      expect(yield* read("blob.bin")).toMatchObject({ content: "", binary: true, truncated: false });
+      expect(yield* read("blob.bin")).toMatchObject({ content: "", binary: true, truncated: false, image: null });
+      expect(yield* read("logo.PNG")).toMatchObject({ content: "", binary: true, image: "data:image/png;base64,iVBORwA=" });
+      // What git-lfs leaves in the place of an image is text.
+      expect(yield* read("pointer.png")).toMatchObject({ content: "version 1\n", binary: false, image: null });
+      expect(yield* read("large.png")).toMatchObject({ binary: true, image: null });
 
       const big = yield* read("big.txt");
       expect(big.truncated).toBe(true);

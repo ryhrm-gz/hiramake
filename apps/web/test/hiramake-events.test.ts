@@ -466,7 +466,7 @@ test("LiveWorkspace reads the files again that a tool may have written", async (
   const files = Layer.merge(
     WorktreeFileList.toLayer(() => Effect.sync(() => (read.push("list"), ["a.ts"]))),
     WorktreeFileContent.toLayer(({ path, file }) =>
-      Effect.sync(() => (read.push("content"), { path, file, content: "", binary: false, truncated: false })),
+      Effect.sync(() => (read.push("content"), { path, file, content: "", binary: false, truncated: false, image: null })),
     ),
   );
 

@@ -93,6 +93,7 @@ export const fileQueriesLayer = (fixture: FilesFixture = {}) => {
             content,
             binary: file.endsWith(".png"),
             truncated: fixture.truncated?.includes(file) ?? false,
+            image: null,
           }).pipe(Effect.delay(delay));
     }),
   );

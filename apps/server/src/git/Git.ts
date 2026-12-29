@@ -397,7 +397,7 @@ export class Git extends Context.Service<
       readonly origPath?: string | undefined;
       /** With `until`, what differs between the two commits, and else between `since` and the working tree. */
       readonly scope:
-        | Exclude<GitDiffScope, "branch" | "turn">
+        | Exclude<GitDiffScope, "uncommitted" | "branch" | "turn">
         | { readonly since: string; readonly until?: string | undefined };
     }): Effect.Effect<Omit<GitFileDiff, "scope">, GitError>;
     /** Files in `cwd`'s working tree, tracked or not, except ignored ones other than `.env` and `.dev.vars`. */
@@ -716,7 +716,7 @@ export class Git extends Context.Service<
         readonly file: string;
         readonly origPath?: string | undefined;
         readonly scope:
-          | Exclude<GitDiffScope, "branch" | "turn">
+          | Exclude<GitDiffScope, "uncommitted" | "branch" | "turn">
           | { readonly since: string; readonly until?: string | undefined };
       }) {
         const args =

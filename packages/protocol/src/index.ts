@@ -1060,10 +1060,11 @@ export const GitFileChangeKind = Schema.Literals([
 export type GitFileChangeKind = typeof GitFileChangeKind.Type;
 
 /**
- * `branch` compares the working tree with the commit where its branch left the base branch, and `turn` what the folder
- * was when a turn started with what it was when that ended.
+ * `uncommitted` compares the working tree with the last commit, whatever is staged of it, and `branch` with the commit
+ * where its branch left the base branch. `turn` compares what the folder was when a turn started with what it was when
+ * that ended.
  */
-export const GitDiffScope = Schema.Literals(["unstaged", "staged", "untracked", "branch", "turn"]);
+export const GitDiffScope = Schema.Literals(["unstaged", "staged", "uncommitted", "untracked", "branch", "turn"]);
 export type GitDiffScope = typeof GitDiffScope.Type;
 
 export const GitFileStatus = Schema.Struct({
@@ -1333,6 +1334,8 @@ export const FileContent = Schema.Struct({
   content: Schema.String,
   binary: Schema.Boolean,
   truncated: Schema.Boolean,
+  /** The file as a data URL, if it is an image that a page can show and is not too large for that. */
+  image: Schema.NullOr(Schema.String),
 });
 export type FileContent = typeof FileContent.Type;
 

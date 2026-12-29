@@ -31,6 +31,21 @@ import { decodeTruncated, Git, MAX_STATUS_FILES } from "./Git";
 
 /** The most of a file `readFile` returns. */
 export const MAX_FILE_BYTES = 512 * 1024;
+/** The largest image that `readFile` gives as one. */
+export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+/** The images that a page can show, but for an SVG, which is text. */
+const IMAGE_TYPES: Readonly<Record<string, string>> = {
+  ".avif": "image/avif",
+  ".bmp": "image/bmp",
+  ".gif": "image/gif",
+  ".ico": "image/x-icon",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+};
+
 /** As git does, a file with a NUL byte this near its start is binary. */
 const BINARY_SNIFF_BYTES = 8000;
 
@@ -258,7 +273,12 @@ export class GitService extends Context.Service<
               cwd: target.cwd,
               file,
               origPath,
-              scope: scope === "branch" ? { since: (yield* forkPointOf(target)).commit } : scope,
+              scope:
+                scope === "branch"
+                  ? { since: (yield* forkPointOf(target)).commit }
+                  : scope === "uncommitted"
+                    ? { since: "HEAD" }
+                    : scope,
             })
             .pipe(Effect.mapError(commandFailed(target.cwd)));
           return { ...diff, scope } satisfies GitFileDiff;
@@ -342,13 +362,15 @@ export class GitService extends Context.Service<
         if (info.type !== "File") {
           return yield* new FileReadFailed({ path: cwd, file, message: serverMessages()("git.notRegularFile") });
         }
+        const imageType = Number(info.size) <= MAX_IMAGE_BYTES ? IMAGE_TYPES[path.extname(file).toLowerCase()] : undefined;
         const chunks = yield* fs
-          .stream(realFile, { bytesToRead: MAX_FILE_BYTES + 1 })
+          .stream(realFile, { bytesToRead: (imageType === undefined ? MAX_FILE_BYTES : MAX_IMAGE_BYTES) + 1 })
           .pipe(Stream.runCollect, Effect.mapError(failed));
         const bytes = Buffer.concat(chunks);
         const binary = isBinary(bytes);
+        const image = binary && imageType !== undefined ? `data:${imageType};base64,${bytes.toString("base64")}` : null;
         const { text, truncated } = binary ? { text: "", truncated: false } : decodeTruncated(bytes, MAX_FILE_BYTES);
-        return { file, content: text, binary, truncated } satisfies FileContent;
+        return { file, content: text, binary, truncated, image } satisfies FileContent;
       });
 
       return GitService.of({
