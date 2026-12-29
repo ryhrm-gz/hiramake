@@ -288,7 +288,8 @@ export const ThreadTimeline = Html.component({
         const files = AsyncResult.isSuccess(h.queries.files) ? h.queries.files.value : noFiles;
         const shared = { threadId, steps, provider, cwd, activeTurnId, mentionable, threads, terminals, files };
         const inSubagent = subagent === null ? null : subagentItems(items, subagent, lang);
-        return h.div.class("flex-1 min-h-0 flex flex-col").children(
+        // By a key, or it would be the element of the loading state, which is still about to fade in.
+        return h.div.key("timeline").class("flex-1 min-h-0 flex flex-col").children(
           h.div
             .key("own")
             .class(inSubagent === null ? "flex-1 min-h-0 flex flex-col" : "hidden")
