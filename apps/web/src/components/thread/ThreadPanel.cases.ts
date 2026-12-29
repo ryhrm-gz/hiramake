@@ -183,6 +183,32 @@ const replyFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
   ];
 };
 
+/** The agent makes its plan, a step at a time, goes through it, and then answers. */
+const planFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
+  const steps = ["文言を集める", "用語を揃える", "画面ごとに直す", "テストを直す"];
+  const ask = userMessage("アプリ全体の日本語の文言を見直して", { id: "plan-1" });
+  const planOf = (count: number, running: number) =>
+    toolCall(
+      "TodoWrite",
+      {
+        todos: steps.slice(0, count).map((content, index) => ({
+          content,
+          status: index < running ? "completed" : index === running ? "in_progress" : "pending",
+        })),
+      },
+      { id: `plan-2-${count}-${running}` },
+    );
+  const plans = [
+    ...steps.map((_, index) => planOf(index + 1, -1)),
+    ...Array.from({ length: steps.length + 1 }, (_, running) => planOf(steps.length, running)),
+  ];
+  return [
+    [ask],
+    ...plans.map((_, index) => [ask, ...plans.slice(0, index + 1)]),
+    [ask, ...plans, assistantMessage("文言を見直しました。用語は 12 か所で揃えています。", { id: "plan-3" })],
+  ];
+};
+
 const queuedMessages = [
   { messageId: "q1", text: "終わったら README も更新して。".repeat(6), attachments: [] },
   { messageId: "q2", text: "この画面も同じように直して", attachments: [sampleImage] },
@@ -394,6 +420,11 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       }),
       toolCall("Read", { file_path: file("apps/web/src/components/app/Sidebar.ts") }, { status: "running" }),
     ]),
+  },
+  /** A plan that the agent goes through, until it is done and its card goes. */
+  planGoingOn: {
+    props: runningProps,
+    layer: Layer.mergeAll(threadCommandsLayer, git, liveThreadsReplayLayer(planFrames(), "1000 millis")),
   },
   /** A plan with every kind of step, and more of them than there is room for. */
   planLong: {

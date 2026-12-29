@@ -4,7 +4,8 @@ import { type Language } from "@hiramake/i18n";
 import { t } from "../../services/AppLanguage";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { buttonClass } from "../kit/lib/styles";
-import { arrivingCardClass, onComposerCardClass, threadColumnClass } from "./lib/styles";
+import { CARD } from "./lib/MoveCards";
+import { onComposerCardClass, threadColumnClass } from "./lib/styles";
 
 /**
  * Above the composer while the agent's turn is over and it goes on once a delegate is done: whom it waits for, and a
@@ -44,11 +45,12 @@ export const DelegateWait = <M>(
       : tr("thread.delegateWaitingMany", { count: models.length, agent });
   return h.div
     .key("delegate-wait")
-    .class("shrink-0", threadColumnClass)
+    .attr(CARD, "")
+    .class("shrink-0 flow-root", threadColumnClass)
     .children(
       h.section
         .attr("aria-label", tr("thread.waiting"))
-        .class(onComposerCardClass, arrivingCardClass)
+        .class(onComposerCardClass)
         .children(
           h.div
             .class("flex items-center gap-2 h-11 pl-4 pr-2.5 text-xs text-tx-2")

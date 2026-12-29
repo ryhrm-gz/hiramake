@@ -9,12 +9,15 @@ export interface PlanStep {
 
 const isOpen = ({ status }: PlanStep): boolean => status === "pending" || status === "running";
 
+/** Whether a step of the plan is left to do. */
+export const isUnfinished = (plan: ReadonlyArray<PlanStep>): boolean => plan.some(isOpen);
+
 /** What Claude Code answers to a `TaskCreate`. Only this has the id that the task is updated by. */
 const CREATED_TASK = /^Task #(\S+) created successfully/;
 
 /**
- * The plan that the running turn works on, in the agent's own steps; null once none of them is left to do. A plan from
- * an earlier turn is only that of this one if the agent goes on with it.
+ * The plan that the running turn works on, in the agent's own steps, also once none of them is left to do; null without
+ * one. A plan from an earlier turn is only that of this one if the agent goes on with it.
  *
  * `TodoWrite` and Antigravity's `update_steps` give the whole list each time. Claude's tasks are added and changed one
  * by one, in a list that its subagents share.
@@ -43,7 +46,7 @@ export const activePlan = (
         const taskId = CREATED_TASK.exec(item.output ?? "")?.[1];
         if (taskId === undefined) continue;
         // What an earlier turn has finished is no part of a new plan.
-        const finished = turnId !== item.turnId && ![...steps.values()].some(isOpen);
+        const finished = turnId !== item.turnId && !isUnfinished([...steps.values()]);
         if (finished || steps.has(taskId)) steps.clear();
         steps.set(taskId, { label: parsed.subject, status: "pending" });
         break;
@@ -63,5 +66,5 @@ export const activePlan = (
     turnId = item.turnId;
   }
   const plan = [...steps.values()];
-  return turnId === activeTurnId && plan.some(isOpen) ? plan : null;
+  return turnId === activeTurnId && plan.length > 0 ? plan : null;
 };

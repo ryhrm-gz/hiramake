@@ -11,7 +11,7 @@ import { defineIcon } from "../icon/Icon";
 import { CloseIcon } from "../icon/glyphs";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
-import { arrivingCardClass } from "./lib/styles";
+import { CARD } from "./lib/MoveCards";
 import arrowUpSvg from "../icon/svg/arrow-up.svg" with { type: "text" };
 import clockSvg from "../icon/svg/clock.svg" with { type: "text" };
 import clockPauseSvg from "../icon/svg/clock-pause.svg" with { type: "text" };
@@ -81,7 +81,7 @@ export const QueuedMessagesNoDeps = Html.component({
     const disabled = !connected || h.isRunning(SendQueuedMessage) || h.isRunning(RemoveQueuedMessage);
     return h.ul
       .attr("aria-label", t(lang)("queue.label"))
-      .class("max-h-40 overflow-y-auto p-1 rounded-2xl border border-ui bg-bg-2", arrivingCardClass)
+      .class("max-h-40 overflow-y-auto p-1 rounded-2xl border border-ui bg-bg-2")
       .children(messages.map((message) => QueuedRow(h, message, { running, disabled, language: lang })));
   },
 });
@@ -99,6 +99,7 @@ const QueuedRow = (
   const removeLabel = tr("queue.remove");
   return h.li
     .key(messageId)
+    .attr(CARD, "")
     .class("flex items-center gap-2 h-8 pl-2.5 pr-1 text-sm")
     .children(
       h.span

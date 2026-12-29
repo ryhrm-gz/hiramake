@@ -5,6 +5,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
+import { MoveCards } from "../../src/components/thread/lib/MoveCards";
 import { SlideThreads } from "../../src/components/thread/lib/SlideThreads";
 import { ThreadPanelNoDeps } from "../../src/components/thread/ThreadPanel";
 import { ThreadTimeline, TimelineEvents } from "../../src/components/thread/Timeline";
@@ -74,6 +75,7 @@ test("the thread waits only while its turn is over, and stops all it waits for, 
       .expect(wait)
       .toBeAbsent();
     s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedDelegate({ threadId: "d1" }))
+      .expectMount(MoveCards())
       .click(stop);
     expect(stopped()).toEqual([{ threadId: "d1" }]);
     s.resolve(InterruptThread, Component.noop);
@@ -89,11 +91,11 @@ test("a delegate asks in the thread it works for, and a comment on what it said 
     s.expect(HtmlLocator.role("region", { name: "Waiting for approval" })).toHaveText("Gemini 4 Neon · UI の文体を確認して修正");
 
     s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedDelegate({ threadId: "d1" }));
-    s.expectMount(SlideThreads({ thread: "d1:", depth: 1 }));
+    s.expectMount(SlideThreads({ thread: "d1:", depth: 1 })).expectMount(MoveCards());
     expect(childProps(s, ThreadTimeline, "own").shown).toBe(false);
     expect(childProps(s, ThreadTimeline, "delegate:d1")).toMatchObject({ threadId: "d1", provider: "antigravity" });
     s.childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.Commented());
-    s.expectMount(SlideThreads({ thread: "own:", depth: 0 }));
+    s.expectMount(SlideThreads({ thread: "own:", depth: 0 })).expectMount(MoveCards());
     expect(hasChild(s, ThreadTimeline, "delegate:d1")).toBe(false);
   }).pipe(Effect.scoped, Effect.runSync);
 });

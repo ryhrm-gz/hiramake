@@ -15,7 +15,6 @@ import { ElicitationCard } from "./ElicitationCard";
 import { QuestionCard } from "./QuestionCard";
 import { renderToolInput } from "./ToolCallView";
 import { buttonClass, inputClass } from "../kit/lib/styles";
-import { arrivingCardClass } from "./lib/styles";
 import { defineIcon } from "../icon/Icon";
 import questionSvg from "../icon/svg/question.svg" with { type: "text" };
 
@@ -33,7 +32,7 @@ export interface ApprovalCardState {
 }
 
 /** The card's box, which rises into place. */
-export const approvalCardClass = `border border-ui bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5 ${arrivingCardClass}`;
+export const approvalCardClass = "border border-ui bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5";
 
 /** `header`: the mark of what waits for the user, what the card asks for, and the agent's reason. */
 export const CardHeader = (h: H, title: string, reason: string | null) =>

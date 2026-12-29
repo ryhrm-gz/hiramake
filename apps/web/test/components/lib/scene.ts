@@ -7,6 +7,7 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Locator, Scene } from "effect/ui/testing";
 import { PaneViewNoDeps } from "../../../src/components/app/PaneView";
 import { SelectMenu, SelectMenuEvents } from "../../../src/components/kit/SelectMenu";
+import { MoveCards } from "../../../src/components/thread/lib/MoveCards";
 import { SlideThreads } from "../../../src/components/thread/lib/SlideThreads";
 import { ThreadPanelNoDeps } from "../../../src/components/thread/ThreadPanel";
 import { TimelineItemView } from "../../../src/components/thread/TimelineItem";
@@ -84,7 +85,7 @@ export const pressedFold = (open: boolean) => CollapsibleEvents.Toggled({ open, 
 /** A thread's panel, whose own timeline is shown, with what runs in it all along. */
 export const threadPanelScene = (props: Component.Props<typeof ThreadPanelNoDeps>) =>
   Effect.map(HtmlScene.make(ThreadPanelNoDeps, props), (s) =>
-    s.expectMount(SlideThreads({ thread: "own:", depth: 0 })),
+    s.expectMount(SlideThreads({ thread: "own:", depth: 0 })).expectMount(MoveCards()),
   );
 
 type SceneOfSelects = Parameters<typeof childProps>[0];

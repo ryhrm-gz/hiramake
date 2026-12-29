@@ -17,7 +17,8 @@ import { ClearUsageStop, ContinueStoppedThread, InterruptThread, SetUsageResume 
 import { LiveUsage } from "../../services/ProviderQueries";
 import { defineIcon } from "../icon/Icon";
 import { buttonClass } from "../kit/lib/styles";
-import { arrivingCardClass, onComposerCardClass, threadColumnClass } from "./lib/styles";
+import { CARD } from "./lib/MoveCards";
+import { onComposerCardClass, threadColumnClass } from "./lib/styles";
 import { timeUntil, usageWindowName } from "./lib/usageStop";
 import clockPauseSvg from "../icon/svg/clock-pause.svg" with { type: "text" };
 
@@ -193,10 +194,10 @@ const Card = (
     readonly language?: Language | undefined;
   },
 ) =>
-  h.div.class("shrink-0", threadColumnClass).children(
+  h.div.attr(CARD, "").class("shrink-0 flow-root", threadColumnClass).children(
     h.section
       .attr("aria-label", t(language)("usageStop.label"))
-      .class(onComposerCardClass, arrivingCardClass)
+      .class(onComposerCardClass)
       .children(
         h.div
           .class("flex items-center gap-2 h-11 pl-4 pr-2.5 text-xs text-tx-2")

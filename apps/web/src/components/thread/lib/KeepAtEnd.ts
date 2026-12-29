@@ -1,5 +1,6 @@
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
+import { CARDS_CHANGED } from "./MoveCards";
 import { FOLD } from "./styles";
 
 /** How near its end a timeline that is scrolled down has to come for it to stay there again. */
@@ -106,9 +107,11 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
     if (following) {
       goToEnd();
       const grew = column.offsetHeight !== columnHeight;
-      // A pane that is resized is followed at once, or the column would lag behind its edge.
-      const resized = scroller.clientWidth !== paneWidth || scroller.clientHeight !== paneHeight;
-      if (grew && !returning && !resized && !isFolding()) slide(top - (column.offsetTop - scroller.scrollTop));
+      // A pane that is resized is followed at once, or the column would lag behind its edge: as its cards come and go,
+      // only what the column itself has grown by is left to slide.
+      const resized = scroller.clientHeight - paneHeight;
+      const reflowed = scroller.clientWidth !== paneWidth;
+      if (grew && !returning && !reflowed && !isFolding()) slide(top - (column.offsetTop - scroller.scrollTop) + resized);
     }
     remember();
   };
@@ -125,6 +128,15 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
       following = true;
     }
     remember();
+  };
+
+  /**
+   * As a card is drawn for the first time, WebKit cuts `scrollTop` off for a moment, which would look as if the user had
+   * scrolled up.
+   */
+  const onCardsChanged = () => {
+    if (scroller.clientHeight === 0 || scroller.scrollTop >= scrollTop) return;
+    scroller.scrollTop = scrollTop;
   };
 
   const onClick = (event: MouseEvent) => {
@@ -146,6 +158,7 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
   scroller.addEventListener("scroll", onScroll, { signal, passive: true });
   scroller.addEventListener("click", onClick, { signal, capture: true });
   document.addEventListener("selectionchange", onSelect, { signal });
+  document.addEventListener(CARDS_CHANGED, onCardsChanged, { signal });
 
   return {
     returnToEnd: () => {

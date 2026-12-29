@@ -87,7 +87,7 @@ export const agentLineClass = `group/agent flex items-center gap-2 w-full min-h-
  */
 export const onComposerCardClass = "mx-5.5 -mb-10 pb-10 rounded-t-2xl border border-b-0 border-ui-2 bg-bg-2";
 
-/** What rises into place as it arrives, such as an approval or question card: the thread now waits for the user. */
+/** What rises into place as it arrives by itself. The cards above the composer have `MoveCards` for it. */
 export const arrivingCardClass =
   "transition-[opacity,translate] duration-250 ease-smooth-out motion-reduce:transition-none starting:opacity-0 starting:translate-y-1";
 
