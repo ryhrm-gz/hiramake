@@ -5,15 +5,9 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { AppNoDeps } from "../../src/components/app/App";
 import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
-import {
-  makeRepository,
-  makeThread,
-  makeWorkspace,
-  makeWorktree,
-  sampleProviderCatalog,
-} from "../../src/fixtures/workspace";
+import { makeRepository, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
-import { childProps, paneState } from "./lib/scene";
+import { childProps, loadedModels, paneState } from "./lib/scene";
 
 test("App opens the thread picked in a notification, in whatever worktree it is", () => {
   const app = "/code/app";
@@ -43,7 +37,7 @@ test("App opens the thread picked in a notification, in whatever worktree it is"
 
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
-    s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
+    s.loaded("workspace", workspace).loadedMany("providerModels", loadedModels);
     expect(childProps(s, SidebarNoDeps).activePath).toBe(app);
     const pick = (threadId: string) => s.subscription("threads-to-open", AppMessage.PickedNotifiedThread({ threadId }));
 

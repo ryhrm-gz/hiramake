@@ -219,7 +219,9 @@ export class ProviderService extends Context.Service<
       readonly cwd: string;
       readonly prompt: string;
     }): Effect.Effect<string, TextGenerationFailed>;
+    /** Every agent's models, once all have answered. */
     listProviderModels(options?: { readonly refresh?: boolean | undefined }): Effect.Effect<ProviderModelsResponse>;
+    getProviderModels(provider: ProviderKind): Effect.Effect<ProviderCatalogEntry>;
     /** The skills last read for the folder, which are read again if they are old. `current` waits for that. */
     listProviderSkills(
       provider: ProviderKind,
@@ -985,6 +987,7 @@ export class ProviderService extends Context.Service<
         applyAgentPermissionMode,
         generateText,
         listProviderModels,
+        getProviderModels: (provider) => fetchProviderCatalog(provider, false),
         listProviderSkills,
         rewindThread: (threadId, turnId) => withThreadLock(threadId)(rewindThread(threadId, turnId)),
         stopIfActive,

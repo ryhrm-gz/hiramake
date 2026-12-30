@@ -72,7 +72,8 @@ export const composerEffort = (
 interface Offer {
   readonly agentsSettings: typeof AgentSettingsMap.Type;
   readonly providerCatalog?: ReadonlyArray<ProviderCatalogEntry> | undefined;
-  readonly modelsLoading?: boolean | undefined;
+  /** The agents whose models are being read. */
+  readonly modelsLoading?: ReadonlyArray<ProviderKind> | undefined;
 }
 
 /** What is picked to start a thread with. The model and the effort are empty until the user has picked them. */
@@ -122,6 +123,10 @@ const modelsOf = (offer: Offer, provider: ProviderKind, language?: Language): Re
   if (visible.length > 0) return composerModels(visible, catalog);
   const tr = t(language);
   return [
-    { value: "", label: offer.modelsLoading === true ? tr("common.loading") : tr("common.default"), resolved: null },
+    {
+      value: "",
+      label: offer.modelsLoading?.includes(provider) === true ? tr("common.loading") : tr("common.default"),
+      resolved: null,
+    },
   ];
 };

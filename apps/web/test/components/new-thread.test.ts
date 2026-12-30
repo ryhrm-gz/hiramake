@@ -10,6 +10,7 @@ import { AppNoDeps } from "../../src/components/app/App";
 import { autoTabId } from "../../src/components/app/lib/panes";
 import { ShowGitButton } from "../../src/components/app/lib/windowParts";
 import { CommandError, StartGitAction, StartThread } from "../../src/services/Commands";
+import { providerModelsLayer } from "../../src/fixtures/commands";
 import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import { makeRepository, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
@@ -20,7 +21,6 @@ import {
 } from "../../src/components/thread/NewThreadPanel";
 import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
 import { WorktreeGitStatus } from "../../src/services/GitQueries";
-import { ProviderModels } from "../../src/services/ProviderQueries";
 import { FollowSelection } from "../../src/components/comment/lib/FollowSelection";
 import { ShowCommentForm } from "../../src/components/comment/lib/ShowCommentForm";
 import { makePane, makePanes, newThreadTab, toolTab } from "../../src/fixtures/panes";
@@ -86,11 +86,12 @@ test("NewThreadPanel offers the models and efforts of the settings and the catal
     expect(shown().effort?.value).toBe("high");
 
     const bare = { id: "new-1", cwd: "/workspace", connected: true, agentsSettings: defaultSettings.agents };
-    s.props({ ...bare, modelsLoading: true });
+    const standsIn = (label: string) => ({ models: [{ value: "", label, resolved: null }] });
+    s.props({ ...bare, modelsLoading: ["claude"] });
     expect(shown().model).toBe("");
-    expect(shown().agents[0]?.models).toEqual([{ value: "", label: "Loading…", resolved: null }]);
-    s.props({ ...bare, modelsLoading: false });
-    expect(shown().agents[0]?.models).toEqual([{ value: "", label: "Default", resolved: null }]);
+    expect(shown().agents).toMatchObject([standsIn("Loading…"), standsIn("Default")]);
+    s.props({ ...bare, modelsLoading: [] });
+    expect(shown().agents).toMatchObject([standsIn("Default"), standsIn("Default")]);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -217,7 +218,7 @@ test("NewThreadPanel says why a file is not attached", () => {
 });
 
 /** The app on a repository with a changed file and no thread, and what it asks the server for. */
-const makeApp = () => {
+const makeApp = (catalog = sampleProviderCatalog) => {
   const requests: Array<{ method: string; url: string; body: unknown }> = [];
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
@@ -229,7 +230,7 @@ const makeApp = () => {
       Layer.mergeAll(
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
-        ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
+        providerModelsLayer(catalog),
         unusedRepositoryLayers,
         unusedGitLayers,
         // In place of that of `unusedGitLayers`.
@@ -282,6 +283,21 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
         },
       },
     ]);
+  }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
+});
+
+test("App starts a thread with a level of the agent that has answered, while the other never does", async () => {
+  const { AppTest, PlatformTest, requests } = makeApp(sampleProviderCatalog.filter((e) => e.provider === "claude"));
+  await Effect.gen(function* () {
+    const play = yield* HtmlPlay.make(AppTest, {});
+    yield* play.expect(HtmlLocator.role("region", { name: "New Thread" })).toExist();
+    const composer = autoTabId("/tmp/my-app");
+    yield* act(composer, ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
+    yield* act(composer, ComposerAction.PickedEffort({ value: "high" }));
+    yield* act(composer, typed("Build sidebar"));
+    yield* act(composer, ComposerAction.Submitted({ followUp: "steer" }));
+    yield* play.expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("Starting thread…")))).toExist();
+    expect(requests).toMatchObject([{ body: { provider: "claude", model: "sonnet", effort: "high" } }]);
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
 });
 

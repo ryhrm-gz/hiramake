@@ -20,6 +20,7 @@ import {
   SendGitAction,
   ShowToast,
 } from "../../src/services/Commands";
+import { providerModelsLayer } from "../../src/fixtures/commands";
 import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import {
@@ -40,7 +41,6 @@ import {
   WorktreeGitDiff,
   WorktreeGitStatus,
 } from "../../src/services/GitQueries";
-import { ProviderModels } from "../../src/services/ProviderQueries";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { ShownWorktree } from "../../src/services/ShownWorktree";
 import { makePane, makePanes, threadTab } from "../../src/fixtures/panes";
@@ -53,7 +53,7 @@ import { PullRequestPanelNoDeps } from "../../src/components/pull-request/PullRe
 import { mergeOf } from "../../src/components/pull-request/lib/pullRequestState";
 import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { unusedGitLayers, unusedRepositoryLayers, unusedTerminalLayers } from "./lib/layers";
-import { childProps, paneState, pickTool, tabKeys } from "./lib/scene";
+import { childProps, loadedModels, paneState, pickTool, tabKeys } from "./lib/scene";
 
 test("App has the agent of the shown thread carry out one git action at a time in a worktree", () => {
   const cwd = "/Users/me/hiramake";
@@ -68,7 +68,7 @@ test("App has the agent of the shown thread carry out one git action at a time i
   const openTabs = { ...noOpenTabs, panes: { [cwd]: makePanes(makePane("pane-0", [threadTab("t1")])) } };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, { openTabs });
-    s.loaded("workspace", workspace(thread)).loaded("providerModels", { providers: sampleProviderCatalog });
+    s.loaded("workspace", workspace(thread)).loadedMany("providerModels", loadedModels);
     const running = () => childProps(s, GitButtonNoDeps, button).running;
     const pickOperation = (operation: GitOperation) =>
       s.childEmit(GitButtonNoDeps, button, GitButtonEvents.PickedOperation({ operation }));
@@ -105,7 +105,7 @@ test("App has the shown composer start the thread for a git action where no thre
     s.loaded(
       "workspace",
       makeWorkspace({ lastSeq: 1, repositories: new Map([[cwd, makeRepository(cwd, { addedSeq: 1 })]]) }),
-    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    ).loadedMany("providerModels", loadedModels);
     const running = () => childProps(s, GitButtonNoDeps, button).running;
     const pickCommit = () =>
       s.childEmit(GitButtonNoDeps, button, GitButtonEvents.PickedOperation({ operation: "commit" })).expectNone();
@@ -138,7 +138,7 @@ test("App pushes and merges without an agent, one git operation at a time, and t
     s.loaded(
       "workspace",
       makeWorkspace({ lastSeq: 1, repositories: new Map([[cwd, makeRepository(cwd, { addedSeq: 1 })]]) }),
-    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    ).loadedMany("providerModels", loadedModels);
     const running = () => childProps(s, GitButtonNoDeps, button).running;
     const pickOperation = (operation: GitOperation) =>
       s.childEmit(GitButtonNoDeps, button, GitButtonEvents.PickedOperation({ operation }));
@@ -207,7 +207,7 @@ test("App asks before it removes a worktree whose pull request is merged, and sh
         repositories: new Map([[cwd, makeRepository(cwd)]]),
         worktrees: new Map([[path, makeWorktree(path, cwd, "feat")]]),
       }),
-    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    ).loadedMany("providerModels", loadedModels);
     const running = () => childProps(s, GitButtonNoDeps, button).running;
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path }));
     const pickRemoval = () =>
@@ -235,7 +235,7 @@ test("App asks before it merges a pull request, and tells whether it is merged",
     s.loaded(
       "workspace",
       makeWorkspace({ lastSeq: 1, repositories: new Map([[cwd, makeRepository(cwd, { addedSeq: 1 })]]) }),
-    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    ).loadedMany("providerModels", loadedModels);
     const running = () => childProps(s, GitButtonNoDeps, button).running;
     const pullRequest = makePullRequest();
     const merge = mergeOf(pullRequest)!;
@@ -286,7 +286,7 @@ test("App shows the pull request in a pane beside the thread, from the git butto
         repositories: new Map([[cwd, makeRepository(cwd)]]),
         worktrees: new Map([[path, makeWorktree(path, cwd, "feat")]]),
       }),
-    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    ).loadedMany("providerModels", loadedModels);
     const panelOf = (path: string) => childProps(s, PullRequestPanelNoDeps, path);
 
     s.childEmit(GitButtonNoDeps, `git:${cwd}`, GitButtonEvents.PickedOperation({ operation: "openPullRequest" }))
@@ -351,7 +351,7 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
       Layer.mergeAll(
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
-        ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
+        providerModelsLayer(sampleProviderCatalog),
         unusedRepositoryLayers,
         unusedGitLayers,
         // In place of those of `unusedGitLayers`.

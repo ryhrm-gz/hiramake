@@ -14,11 +14,11 @@ import { SelectMenu, SelectMenuEvents } from "../../src/components/kit/SelectMen
 import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts";
 import { RunPanelEvents, RunPanelNoDeps } from "../../src/components/terminal/RunPanel";
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
-import { makeRepository, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { makeRepository, makeWorkspace } from "../../src/fixtures/workspace";
 import { CommandError } from "../../src/services/Commands";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { StartRun, StopRun } from "../../src/services/TerminalQueries";
-import { childProps, paneKey, paneState, shownPaneIds } from "./lib/scene";
+import { childProps, loadedModels, paneKey, paneState, shownPaneIds } from "./lib/scene";
 
 const path = "/Users/me/hiramake";
 const dev = { runId: "dev", name: "Dev" };
@@ -111,9 +111,7 @@ test("App shows the run's tab when it starts, beside what the user is in, and le
   const workspace = makeWorkspace({ repositories: new Map([[path, makeRepository(path, { commands })]]) });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
-    s.loaded("workspace", workspace)
-      .loaded("providerModels", { providers: sampleProviderCatalog })
-      .loaded("terminals", []);
+    s.loaded("workspace", workspace).loadedMany("providerModels", loadedModels).loaded("terminals", []);
     expect(childProps(s, ToolbarButtonsNoDeps).commands).toEqual([dev, tests]);
 
     const start = () =>

@@ -74,6 +74,7 @@ The settings are no part of the page: the app shows them in a window of its own,
 - The server's settings are changed there over the API and reach the page through `/events`, as any other state does.
 - The theme, the send key, the shortcuts and the notifications are the app's own (`Preferences.swift`). The theme is the window's appearance, which the page follows through `prefers-color-scheme`, so nothing in `src` picks one.
 - The models may have been loaded anew there, so the page reads them again (`RefreshProviderModels`) when it gets the focus.
+- The page asks each agent for its models by itself (`ProviderModels`), as each is started for them and one may hang. Those of one agent can be there without the other's, so let nothing wait for all.
 - For a new setting, see `apps/macos/AGENTS.md`.
 
 # Threads and pull requests opened from outside

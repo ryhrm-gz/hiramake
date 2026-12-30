@@ -12,6 +12,7 @@ import { CliAccess } from "../src/cli/CliAccess";
 import { limitMode } from "../src/cli/permissionModes";
 import { TerminalService, TerminalShellConfig } from "../src/host/TerminalService";
 import { RepositoryService } from "../src/repositories/RepositoryService";
+import type { AcpTransportFactory } from "../src/providers/AcpClient";
 import { type ClaudeCli, makeClaudeCli } from "../src/providers/ClaudeCli";
 import { ProviderService } from "../src/providers/ProviderService";
 import { WorktreeService } from "../src/repositories/WorktreeService";
@@ -127,7 +128,7 @@ const isIdle = (threadId: string) =>
 
 const run = <A, E>(
   effect: (claude: ReturnType<typeof makeClaude>) => Effect.Effect<A, E, any>,
-  services: { readonly claudeCli?: ClaudeCli } = {},
+  services: { readonly claudeCli?: ClaudeCli; readonly acp?: AcpTransportFactory } = {},
 ): Promise<A> => {
   const claude = makeClaude();
   const layer = testServer({ query: claude.queryFn, worktreeRoot: join(dir, "worktrees"), ...services }).pipe(
@@ -587,6 +588,17 @@ test("an agent stops only what it handed over, and hears with its next message o
       yield* until(Effect.sync(() => agents()[0]!.messages.length === 3));
       expect(agents()[0]!.messages[2]).toBe("and on");
     }),
+  ));
+
+test("work is handed to an agent while another never tells its models", () =>
+  run(
+    () =>
+      Effect.gen(function* () {
+        const { cli } = yield* userThread(yield* setup());
+        const { threadId } = yield* cli.delegate({ payload: { to: opus, title: "Look", text: "look" } });
+        yield* until(isIdle(threadId));
+      }),
+    { acp: () => Effect.never },
   ));
 
 test("work is not handed on, nor from a terminal, nor without end", () =>

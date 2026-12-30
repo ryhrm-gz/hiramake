@@ -11,7 +11,11 @@ import { MoveCards } from "../../../src/components/thread/lib/MoveCards";
 import { SlideThreads } from "../../../src/components/thread/lib/SlideThreads";
 import { ThreadPanelNoDeps } from "../../../src/components/thread/ThreadPanel";
 import { TimelineItemView } from "../../../src/components/thread/TimelineItem";
+import { sampleProviderCatalog } from "../../../src/fixtures/workspace";
 import type { ToolCallItem } from "../../../src/state/Timeline";
+
+/** What the App's `providerModels` are once every agent has answered. */
+export const loadedModels = sampleProviderCatalog.map((value) => ({ args: { provider: value.provider }, value }));
 
 export const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
   Locator.make(`${locator.description}[${index}]`, (root) => {

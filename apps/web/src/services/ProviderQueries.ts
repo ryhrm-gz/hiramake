@@ -1,18 +1,20 @@
 import { Effect } from "effect";
 import { Command, Query } from "effect/ui";
-import { ProviderKind, ProviderModelsResponse, ProviderUsage } from "@hiramake/protocol";
+import { ProviderCatalogEntry, ProviderKind, ProviderUsage } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
 import { CommandError, orCommandError } from "./Commands";
 
+/** The models of one agent: each is asked by itself, as one that is slow or hangs would keep back those of the others. */
 export class ProviderModels extends Query.Service<ProviderModels>()("hiramake/web/ProviderModels", {
-  success: ProviderModelsResponse,
+  args: { provider: ProviderKind },
+  success: ProviderCatalogEntry,
   error: CommandError,
   staleTime: "5 minutes",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return () => client.listProviderModels({}).pipe(orCommandError);
+      return ({ provider }) => client.getProviderModels({ params: { provider } }).pipe(orCommandError);
     }),
   );
 }

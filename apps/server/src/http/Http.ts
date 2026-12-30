@@ -232,6 +232,7 @@ const ProvidersHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       listProviderModels: () => providers.listProviderModels(),
       refreshProviderModels: () => providers.listProviderModels({ refresh: true }),
+      getProviderModels: ({ params }) => providers.getProviderModels(params.provider),
       listProviderSkills: ({ params, query }) =>
         providers
           .listProviderSkills(params.provider, query.cwd, { current: query.current !== undefined })

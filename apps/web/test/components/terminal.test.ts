@@ -16,6 +16,7 @@ import { ToolbarButtonsEvents, ToolbarButtonsNoDeps } from "../../src/components
 import { CommandError, OpenInTerminal, ShowToast } from "../../src/services/Commands";
 import { AddPassageComment } from "../../src/services/PassageComments";
 import { SelectionComment, SelectionCommentEvents } from "../../src/components/comment/SelectionComment";
+import { providerModelsLayer } from "../../src/fixtures/commands";
 import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import {
@@ -25,7 +26,6 @@ import {
   makeWorktree,
   sampleProviderCatalog,
 } from "../../src/fixtures/workspace";
-import { ProviderModels } from "../../src/services/ProviderQueries";
 import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts";
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
 import { TerminalPanelEvents } from "../../src/components/terminal/lib/TerminalPanelModel";
@@ -34,7 +34,7 @@ import { NewThreadPanel } from "../../src/components/thread/NewThreadPanel";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
 import { unusedGitLayers, unusedRepositoryLayers } from "./lib/layers";
-import { childProps, hasChild, paneKey, paneState, pickTool, tabKeys } from "./lib/scene";
+import { childProps, hasChild, loadedModels, paneKey, paneState, pickTool, tabKeys } from "./lib/scene";
 
 const repoPath = "/Users/me/hiramake";
 const wtPath = "/Users/me/wt/feat";
@@ -48,7 +48,7 @@ const workspace = makeWorkspace({
 /** The App on the worktree, with what the user does in one of its panes. */
 const app = Effect.gen(function* () {
   const s = yield* HtmlScene.make(AppNoDeps, {});
-  s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
+  s.loaded("workspace", workspace).loadedMany("providerModels", loadedModels);
   const inPane = (action: PaneAction, pane = "pane-0", path = wtPath) =>
     s.childEmit(PaneViewNoDeps, paneKey(path, pane), action).resolve(SaveOpenTabs, Component.noop);
   /** What the server says of the worktree's terminals, which it is asked for once there is a tab of one. */
@@ -340,7 +340,7 @@ test("App starts a shell for each terminal's tab, keeps it while another tab is 
       Layer.mergeAll(
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
-        ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
+        providerModelsLayer(sampleProviderCatalog),
         WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
         OpenTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
         CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
