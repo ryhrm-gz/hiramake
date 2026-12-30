@@ -293,6 +293,9 @@ export interface WorkingTreeSnapshot {
   readonly untracked: ReadonlyArray<string>;
 }
 
+/** What macOS has in the place of git: it looks up the one of the chosen developer tools, and starts that. */
+const STAND_IN = "/usr/bin/git";
+
 /** The remote git goes to when nothing names one: `origin`, or the only one there is. */
 const fallbackRemote = (remotes: ReadonlyArray<string>): string | undefined =>
   remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : undefined;
@@ -444,20 +447,43 @@ export class Git extends Context.Service<
       // A merge and a pull that move the same branch, or check out into the same folder, would trip over each other.
       const branchMoves = yield* Semaphore.make(1);
 
-      const run = Effect.fn("Git.run")(function* (cwd: string, args: ReadonlyArray<string>, options?: GitRunOptions) {
-        const command = ChildProcess.make("git", [...args], {
+      /**
+       * The git on the PATH, or the one that the stand-in would start. Finding that takes the stand-in longer than most of
+       * what git is asked here, and it does so each time.
+       */
+      const executable = yield* Effect.cached(
+        Effect.gen(function* () {
+          if (process.platform !== "darwin" || Bun.which("git", { PATH: process.env.PATH ?? "" }) !== STAND_IN) {
+            return "git";
+          }
+          const { exitCode, stdout } = yield* collectOutput(
+            spawner,
+            ChildProcess.make("/usr/bin/xcrun", ["--find", "git"]),
+          );
+          return (exitCode === 0 && stdout.trim()) || "git";
+        }).pipe(Effect.orElseSucceed(() => "git")),
+      );
+
+      const runGit = Effect.fnUntraced(function* (args: ReadonlyArray<string>, options: ChildProcess.CommandOptions) {
+        const start = (git: string) =>
+          collectOutput(spawner, ChildProcess.make(git, [...args], { ...options, extendEnv: true }));
+        return yield* start(yield* executable).pipe(
+          // The developer tools were moved or removed since.
+          Effect.catchReason("PlatformError", "NotFound", () => start("git")),
+          Effect.mapError((cause) => new GitError({ message: `git ${args.join(" ")}: ${String(cause)}` })),
+        );
+      });
+
+      const run = Effect.fn("Git.run")((cwd: string, args: ReadonlyArray<string>, options?: GitRunOptions) =>
+        runGit(args, {
           cwd,
           env: {
             ...(options?.readOnly === true ? { GIT_OPTIONAL_LOCKS: "0" } : {}),
             ...(options?.prompt !== undefined ? promptEnv[options.prompt] : {}),
             ...(options?.index !== undefined ? { GIT_INDEX_FILE: options.index } : {}),
           },
-          extendEnv: true,
-        });
-        return yield* collectOutput(spawner, command).pipe(
-          Effect.mapError((cause) => new GitError({ message: `git ${args.join(" ")}: ${String(cause)}` })),
-        );
-      });
+        }),
+      );
 
       // `.git` is a directory in a normal clone and a file in a worktree or submodule.
       const isRepository = (cwd: string) => fs.exists(path.join(cwd, ".git")).pipe(Effect.orElseSucceed(() => false));
@@ -1052,15 +1078,8 @@ export class Git extends Context.Service<
       const deleteRefs = Effect.fn("Git.deleteRefs")(function* (cwd: string, refs: ReadonlyArray<string>) {
         if (refs.length === 0) return;
         const args = ["update-ref", "--stdin"];
-        const command = ChildProcess.make("git", args, {
-          cwd,
-          extendEnv: true,
-          stdin: Stream.make(new TextEncoder().encode(refs.map((ref) => `delete ${ref}\n`).join(""))),
-        });
-        yield* collectOutput(spawner, command).pipe(
-          Effect.mapError((cause) => new GitError({ message: `git ${args.join(" ")}: ${String(cause)}` })),
-          Effect.flatMap(check(args)),
-        );
+        const stdin = Stream.make(new TextEncoder().encode(refs.map((ref) => `delete ${ref}\n`).join("")));
+        yield* runGit(args, { cwd, stdin }).pipe(Effect.flatMap(check(args)));
       });
 
       const listFiles = Effect.fn("Git.listFiles")(function* (cwd: string) {

@@ -855,3 +855,47 @@ test("a new worktree starts from the newest main branch, be it here or on the re
     Effect.runPromise,
   );
 });
+
+/** Runs `use` with `path` as the PATH, and a Git that looked for its executable there. */
+const withPath = <A, E>(path: string, use: Effect.Effect<A, E, Git>) => {
+  const before = process.env.PATH;
+  return Effect.sync(() => {
+    process.env.PATH = path;
+  }).pipe(
+    Effect.andThen(use),
+    Effect.ensuring(
+      Effect.sync(() => {
+        process.env.PATH = before;
+      }),
+    ),
+    Effect.provide(Git.layer.pipe(Layer.provide(BunServices.layer))),
+    Effect.runPromise,
+  );
+};
+
+test("a git that comes first on the PATH is the one that runs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-git-path-"));
+  writeFileSync(join(dir, "git"), "#!/bin/sh\necho own git: $*\n");
+  chmodSync(join(dir, "git"), 0o755);
+  return withPath(
+    `${dir}:${process.env.PATH}`,
+    Effect.gen(function* () {
+      const git = yield* Git;
+      expect((yield* git.run(dir, ["status"])).stdout).toBe("own git: status\n");
+    }).pipe(Effect.ensuring(Effect.sync(() => rmSync(dir, { recursive: true, force: true })))),
+  );
+});
+
+// `/usr/bin/git` of macOS gives an SDKROOT to the git it starts.
+test.skipIf(process.platform !== "darwin" || process.env.SDKROOT !== undefined)(
+  "git starts without the stand-in of macOS",
+  () =>
+    withPath(
+      "/usr/bin:/bin",
+      Effect.gen(function* () {
+        const git = yield* Git;
+        const sdk = yield* git.run(tmpdir(), ["-c", "alias.sdk=!echo sdk=$SDKROOT", "sdk"]);
+        expect(sdk).toMatchObject({ exitCode: 0, stdout: "sdk=\n" });
+      }),
+    ),
+);
