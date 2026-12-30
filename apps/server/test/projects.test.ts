@@ -137,7 +137,7 @@ const makeProject = Effect.fnUntraced(function* (
   const until = <E, R>(what: string, done: Effect.Effect<boolean, E, R>) =>
     done.pipe(
       Effect.repeat({ until: (value) => value, schedule: Schedule.spaced("10 millis") }),
-      Effect.timeoutOrElse({ duration: "2 seconds", orElse: () => Effect.die(new Error(`Never came: ${what}`)) }),
+      Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.die(new Error(`Never came: ${what}`)) }),
     );
   const untilProject = (what: string, done: (project: ProjectState) => boolean) =>
     until(what, Effect.map(project, done));

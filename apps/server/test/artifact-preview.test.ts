@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { Effect, type Scope } from "effect";
+import { Effect, Schedule, type Scope } from "effect";
 import { ArtifactPreview, type Preview } from "../src/artifacts/ArtifactPreview";
 import { artifactPage } from "../src/artifacts/artifactPage";
 
@@ -256,11 +256,15 @@ test("a page takes nothing out of its frame, however it tries", async () => {
   );
   expect(hits).toEqual([]);
 
-  // The same ways without the frame around them, which do get there.
-  const view = new Bun.WebView();
-  await view.navigate(
-    `data:text/html,<script>fetch(${to("fetch")}).catch(() => {}); new Image().src = ${to("image")}</script>`,
-  );
+  // The same ways without the frame around them, which do get there. A new view fails for as long as the process of those
+  // before is ending.
+  const view = await Effect.tryPromise(async () => {
+    const view = new Bun.WebView();
+    await view.navigate(
+      `data:text/html,<script>fetch(${to("fetch")}).catch(() => {}); new Image().src = ${to("image")}</script>`,
+    );
+    return view;
+  }).pipe(Effect.retry({ times: 10, schedule: Schedule.spaced("200 millis") }), Effect.runPromise);
   for (let tries = 0; tries < 50 && hits.length < 2; tries++) await Bun.sleep(20);
   view.close();
   expect(hits.toSorted()).toEqual(["/fetch", "/image"]);

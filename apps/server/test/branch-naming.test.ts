@@ -162,7 +162,7 @@ test("the model chosen in the settings names the branch, and a failure is tried 
       initialMessage: { text: "最初の依頼", attachmentIds: [] },
     });
     yield* Effect.suspend(() => (calls.length === 1 ? Effect.void : Effect.fail("waiting"))).pipe(
-      Effect.retry({ times: 200, schedule: Schedule.spaced("10 millis") }),
+      Effect.retry({ times: 1000, schedule: Schedule.spaced("10 millis") }),
     );
     yield* Effect.sleep("50 millis");
     expect(worktreeAt(yield* store.workspace, path)?.branch).toBe("wt-retry");

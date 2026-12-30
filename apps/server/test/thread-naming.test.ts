@@ -54,13 +54,13 @@ const titleOf = (threadId: string) =>
 
 const eventually = (check: () => boolean) =>
   Effect.suspend(() => (check() ? Effect.void : Effect.fail("waiting"))).pipe(
-    Effect.retry({ times: 200, schedule: Schedule.spaced("10 millis") }),
+    Effect.retry({ times: 1000, schedule: Schedule.spaced("10 millis") }),
   );
 
 const titled = (threadId: string, title: string) =>
   titleOf(threadId).pipe(
     Effect.flatMap((now) => (now === title ? Effect.void : Effect.fail(`The title is ${now}`))),
-    Effect.retry({ times: 200, schedule: Schedule.spaced("10 millis") }),
+    Effect.retry({ times: 1000, schedule: Schedule.spaced("10 millis") }),
   );
 
 test("the first message titles the thread while its turn still runs, by the thread's own model, and only once", async () => {

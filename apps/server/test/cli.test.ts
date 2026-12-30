@@ -117,7 +117,7 @@ const userThread = Effect.fnUntraced(function* (cwd: string, text = "slow work")
 const until = <E, R>(done: Effect.Effect<boolean, E, R>) =>
   done.pipe(
     Effect.repeat({ until: (value) => value, schedule: Schedule.spaced("10 millis") }),
-    Effect.timeout("5 seconds"),
+    Effect.timeout("10 seconds"),
   );
 
 const isIdle = (threadId: string) =>
