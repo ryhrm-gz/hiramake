@@ -11,10 +11,10 @@
 値は viewBox の単位。
 
 - **キャンバス**: 16×16。絵は 1.5〜14.5 に収める。円、とがった先、右下の印だけは 0.75〜15.25 まで出てよい。正面から見た形だけを描く。
-- **基本の形**: 横長の枠は 13×11 か 13×12、正方形の枠は 12×12、紙は 11×13、円は直径 13.3（どれも外側）。水平と垂直の線は、端が 0.5 の倍数に乗る位置に置く（中心は .25 か .75）。
+- **基本の形**: 横長の枠は 13×11 か 13×12、正方形の枠は 12×12（`stop` だけは 10×10）、紙は 11×13、円は直径 13.3（どれも外側）。水平と垂直の線は、端が 0.5 の倍数に乗る位置に置く（中心は .25 か .75）。
 - **線**: 太さ 1.5 で一定。端は直角に切り、角は丸めずにとがらせる。曲線は、円や雲のように物が丸いときだけ使う。
-- **切れ目**: 幅 0.9。閉じた形の右上と左下の角を「/」の向き（45°）に切る。円も同じ向きに切る。直角でない角（六角形、三角形）は、角を二等分する向きに切る。中の絵は切らない。
-- **切れ目を入れないもの**: 折れない矢印、山形、チェック、プラスのような開いた線と、星、稲妻、再生、停止のような塗りつぶしの形、ひし形（重なった紙）。
+- **切れ目**: 幅 0.9。閉じた形の右上と左下の角を「/」の向き（45°）に切る。円も同じ向きに切る。直角でない角（六角形、三角形）は、角を二等分する向きに切る。三角形は左下の 1 か所だけ。中の絵は切らない。
+- **切れ目を入れないもの**: 折れない矢印、山形、チェック、プラスのような開いた線と、星、稲妻のような塗りつぶしの形、ひし形（重なった紙）。
 - **塗りつぶし**: 小さい部品だけ。git の点は半径 1.85、「!」と「i」の点は一辺 1.5〜1.7 の四角。
 - **すき間**: 部品の間は 1 以上。
 - **色**: `currentColor` の 1 色で、濃淡は付けない。
@@ -38,12 +38,16 @@ const strip = (d, width) =>
     .map((sub) => PaperOffset.offsetStroke(new paper.Path(sub), width / 2, { cap: "butt", join: "miter", limit: 10 }));
 const union = (shapes) => shapes.reduce((a, b) => a.unite(b));
 
-/** `slits` are the points where the strip turns; each is cut along "/". `cut` is taken out of the strips, `over` is laid on top uncut. */
+/** `slits` are the points where the strip turns; each is cut along "/", or at the angle in degrees that is its third value. `cut` is taken out of the strips, `over` is laid on top uncut. */
 export const icon = ({ strips = "", slits = [], cut = "", solids = "", over = "" }) => {
   const shapes = strips ? strip(strips, WEIGHT) : [];
   if (solids) shapes.push(new paper.CompoundPath(solids));
   let shape = shapes.length ? union(shapes) : new paper.Path();
-  for (const [x, y] of slits) shape = shape.subtract(strip(`M${x - 1.6} ${y + 1.6}L${x + 1.6} ${y - 1.6}`, SLIT)[0]);
+  for (const [x, y, angle = 45] of slits) {
+    const dx = 2.26 * Math.cos((angle * Math.PI) / 180);
+    const dy = 2.26 * Math.sin((angle * Math.PI) / 180);
+    shape = shape.subtract(strip(`M${x - dx} ${y + dy}L${x + dx} ${y - dy}`, SLIT)[0]);
+  }
   if (cut) shape = shape.subtract(new paper.CompoundPath(cut));
   if (over) shape = union([shape, ...strip(over, WEIGHT)]);
   const d = shape.pathData.replace(/-?\d*\.\d+(e-?\d+)?/g, (n) => String(+(+n).toFixed(2)));
@@ -83,6 +87,7 @@ icon({
 
 - 角は、丸いボタンやカードに合わせず、ロゴに合わせてとがらせる。
 - 選択中のための塗りつぶし版はない。UI がアイコンを塗らないため、本体も塗れる形にはしていない。
+- 再生（`play`）と停止（`stop`）は、塗りつぶしではなく帯の輪郭。`stop` は、`square-dot` などの四角い枠と見分け、`play` と大きさをそろえるために 10×10 にする。`play-circle` の中の三角は小さい部品なので塗る。
 - 設定は歯車ではなく六角ナット。まっすぐな帯で作れ、14px でもつぶれない。
 - 思考は脳ではなく電球、質問は吹き出しではなく円の中の「?」、コードは紙に入れず「< >」だけ。元の形は、この線の太さだと 14px でつぶれる。
 - git の点は輪ではなく塗りつぶし。輪は 14px で穴がふさがる。
