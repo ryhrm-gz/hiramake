@@ -31,6 +31,7 @@ import { MobileAccess } from "../mobile/MobileAccess";
 import { MainWorktreeSync } from "../git/MainWorktreeSync";
 import { PullRequestService } from "../git/PullRequestService";
 import { ProjectMemos } from "../projects/ProjectMemos";
+import { ProjectRunner } from "../projects/ProjectRunner";
 import { ProjectService } from "../projects/ProjectService";
 import { RepositoryService } from "../repositories/RepositoryService";
 import { AgentCliService } from "../providers/AgentCliService";
@@ -174,10 +175,12 @@ const ProjectsHandlers = HttpApiBuilder.group(
   "projects",
   Effect.fn(function* (handlers) {
     const projects = yield* ProjectService;
+    const runner = yield* ProjectRunner;
     const memos = yield* ProjectMemos;
     return handlers.handleAll({
       createProject: ({ payload }) => projects.create(payload),
       updateProject: ({ params, payload }) => projects.update(params.projectId, payload),
+      lookAtProjects: () => runner.lookAnew,
       deleteProject: ({ params }) => projects.delete(params.projectId),
       pauseProject: ({ params }) => projects.pause(params.projectId),
       resumeProject: ({ params }) => projects.resume(params.projectId),

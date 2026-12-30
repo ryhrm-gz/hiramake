@@ -39,6 +39,19 @@ export class UpdateProject extends Command.Service<UpdateProject>()("hiramake/we
   );
 }
 
+/**
+ * Asks the server to see now what became of the threads that wait for the user. What it finds comes over `/events`; it
+ * looks again by itself later, so a failure shows nothing.
+ */
+export class LookAtProjects extends Command.Service<LookAtProjects>()("hiramake/web/LookAtProjects", {}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return () => client.lookAtProjects().pipe(Effect.ignore);
+    }),
+  );
+}
+
 export class ConfirmDeleteProject extends Command.Service<ConfirmDeleteProject>()("hiramake/web/ConfirmDeleteProject", {
   args: { name: Schema.String },
   success: Schema.Boolean,

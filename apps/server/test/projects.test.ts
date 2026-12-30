@@ -745,6 +745,39 @@ test("a look asks git only whether a branch has moved, and so finds what was mer
     }),
   ));
 
+test("what the user throws away without a commit is noticed once they are back in the app", () =>
+  run(
+    Effect.fnUntraced(function* (claude) {
+      const repo = makeRepo();
+      const p = yield* makeProject(claude, repo);
+      yield* p.propose("Header", "Footer");
+      yield* p.leadSays("Shall I?");
+      yield* p.start("Header", "Footer");
+      const header = yield* p.threadOf("Header");
+      const footer = yield* p.threadOf("Footer");
+      for (const [title, { cwd }] of [
+        ["Header", header],
+        ["Footer", footer],
+      ] as const) {
+        writeFileSync(join(cwd, "new.txt"), "new");
+        claude.at(cwd).say("Ready");
+        yield* p.untilItem(title, "report", ({ report }) => report?.outcome === "review");
+      }
+      yield* p.leadIsTold(2);
+      yield* p.look;
+      yield* p.settled;
+
+      rmSync(join(footer.cwd, "new.txt"));
+      yield* p.look;
+      yield* p.settled;
+      expect((yield* p.item("Footer")).completed).toBeNull();
+      yield* p.client.lookAtProjects();
+      yield* p.untilItem("Footer", "thrown away", ({ completed }) => completed === "user");
+      yield* p.settled;
+      expect((yield* p.item("Header")).completed).toBeNull();
+    }),
+  ));
+
 test("the server looks at a project now and then, and tells only what is new", () =>
   run(
     Effect.fnUntraced(function* (claude, clock) {

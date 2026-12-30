@@ -12,6 +12,7 @@ import { makeRepository, makeThread, makeWorkspace, makeWorktree } from "../../s
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { RefreshAllPullRequests, RefreshPullRequest } from "../../src/services/PullRequestQueries";
 import { PullMainWorktrees, RefreshAllWorktreeGit } from "../../src/services/GitQueries";
+import { LookAtProjects } from "../../src/services/ProjectCommands";
 import { RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
 import { loadLayout, SaveLayout } from "../../src/services/LayoutStore";
@@ -126,18 +127,21 @@ test("App triggers external editor, terminal, and copy path actions, and reads a
     });
     s.resolve(ShowToast, Component.noop);
 
-    // Window focus refreshes watched git queries, the models and the pull requests, and asks the server to pull the main worktrees
+    // Window focus refreshes watched git queries, the models and the pull requests, and asks the server to pull the main
+    // worktrees and to look at the projects
     s.fireWindow("focus")
       .expectExact(
         RefreshAllWorktreeGit,
         RefreshAllPullRequests,
         PullMainWorktrees,
+        LookAtProjects,
         RefreshProviderModels,
         RefreshPullRequest,
       )
       .resolve(RefreshAllWorktreeGit, Component.noop)
       .resolve(RefreshAllPullRequests, Component.noop)
       .resolve(PullMainWorktrees, Component.noop)
+      .resolve(LookAtProjects, Component.noop)
       .resolve(RefreshProviderModels, Component.noop)
       .resolve(RefreshPullRequest, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);

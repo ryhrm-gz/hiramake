@@ -92,6 +92,7 @@ import {
   DeclineProjectThread,
   DeleteProject,
   DeleteProjectMemo,
+  LookAtProjects,
   PauseProject,
   ProjectMemoVersions,
   ProjectUsage,
@@ -2030,6 +2031,7 @@ export const AppNoDeps = AppDef.make({
         RefreshAllWorktreeGit.make(),
         RefreshAllPullRequests.make(),
         PullMainWorktrees.make(),
+        LookAtProjects.make(),
         RefreshProviderModels.make(),
       );
       const shown = AsyncResult.isSuccess($.queries.workspace) ? shownPlace($.model, $.queries.workspace.value) : null;
@@ -2123,6 +2125,7 @@ const AppDomainLive = Layer.mergeAll(
   Layer.mergeAll(
     CreateProject.layer,
     UpdateProject.layer,
+    LookAtProjects.layer,
     DeleteProject.layer,
     PauseProject.layer,
     ResumeProject.layer,

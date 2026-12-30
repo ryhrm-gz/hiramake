@@ -102,6 +102,11 @@ export class ProjectRunner extends Context.Service<
   {
     /** Begins to look at the project, once a look that is under way is over, and does not wait for it. */
     look(projectId: string): Effect.Effect<void>;
+    /**
+     * The same for every project, and has git compare every thread that waits for the user anew: they are back, maybe
+     * from a terminal in which they threw something away.
+     */
+    readonly lookAnew: Effect.Effect<void>;
   }
 >()("hiramake/server/projects/ProjectRunner") {
   static readonly layer = Layer.effect(
@@ -286,21 +291,23 @@ export class ProjectRunner extends Context.Service<
        * Where the branches were when a thread was last found to have changes that are not merged. It is kept for the
        * report that the thread waits with, so the next one is checked anew, and nothing stays of a thread that is gone.
        */
-      const unmerged = new WeakMap<object, { readonly branches: string; readonly at: number }>();
+      let unmerged = new WeakMap<object, { readonly branches: string; readonly at: number }>();
 
       /**
        * Whether a thread has changes that are not merged. Every look asks this for as long as the user takes, and git
        * needs several processes to tell. But a merge moves a branch, wherever it is done, so none is needed while all
-       * `branches` are where they were. Only changes that were never committed can go without that, which is noticed a
-       * little later.
+       * `branches` are where they were. Only changes that were never committed can go without that, which is noticed
+       * once the user is back in the app (`lookAnew`), or else a little later.
        */
       const isUnmerged = Effect.fnUntraced(function* (report: object, { cwd }: ThreadState, branches: string) {
         const now = yield* Clock.currentTimeMillis;
-        const last = unmerged.get(report);
+        // What a look finds that has begun before `lookAnew` is forgotten with the rest.
+        const known = unmerged;
+        const last = known.get(report);
         if (last?.branches === branches && now - last.at < RECHECK_MILLIS) return true;
         // Where that can't be told, it stays with the user.
         const found = yield* gitService.hasBranchChanges(cwd).pipe(Effect.orElseSucceed(() => true));
-        if (found) unmerged.set(report, { branches, at: now });
+        if (found) known.set(report, { branches, at: now });
         return found;
       });
 
@@ -580,12 +587,17 @@ export class ProjectRunner extends Context.Service<
         Stream.runForEach((event) => lookAt((workspace) => concerned(workspace, event))),
         Effect.forkScoped({ startImmediately: true }),
       );
+      const lookAtAll = lookAt(({ projects }) => projects.keys());
       yield* Stream.tick(LOOK_EVERY).pipe(
-        Stream.runForEach(() => lookAt(({ projects }) => projects.keys())),
+        Stream.runForEach(() => lookAtAll),
         Effect.forkScoped,
       );
+      const lookAnew = Effect.suspend(() => {
+        unmerged = new WeakMap();
+        return lookAtAll;
+      });
 
-      return ProjectRunner.of({ look });
+      return ProjectRunner.of({ look, lookAnew });
     }),
   );
 }
