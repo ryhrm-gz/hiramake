@@ -13,6 +13,8 @@ interface NamingCall {
   readonly prompt: string;
   readonly model: string | undefined;
   readonly effort: string | undefined;
+  /** Of the session that answers. Claude Code asks the model for one if there is none. */
+  readonly title: string | undefined;
 }
 
 /** A Claude whose threads never finish a turn, and which answers `generateText` with `answer`. */
@@ -21,7 +23,7 @@ const makeClaude = (answer: (call: number) => string) => {
   const queryFn = (({ prompt, options }: any) => {
     const gen = (async function* () {
       if (typeof prompt === "string") {
-        calls.push({ prompt, model: options.model, effort: options.effort });
+        calls.push({ prompt, model: options.model, effort: options.effort, title: options.title });
         yield { type: "result", subtype: "success", is_error: false, result: answer(calls.length) };
         return;
       }
@@ -71,7 +73,12 @@ test("the first message titles the thread while its turn still runs, by the thre
     yield* titled(threadId, "CSV 書き出し");
     expect((yield* store.workspace).threads.get(threadId)?.status).toBe("running");
     expect(calls).toEqual([
-      { prompt: expect.stringContaining("一覧を CSV で書き出せるようにして"), model: "opus", effort: "high" },
+      {
+        prompt: expect.stringContaining("一覧を CSV で書き出せるようにして"),
+        model: "opus",
+        effort: "high",
+        title: expect.any(String),
+      },
     ]);
 
     yield* store.append({ _tag: "TurnStarted", threadId, turnId: "t2", text: "次の依頼" });
