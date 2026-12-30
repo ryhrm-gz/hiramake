@@ -388,7 +388,9 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     props: { thread: makeThread(), connected: true, ...claudeProps },
     messages: [ThreadPanelMessage.OpenedSubagent({ toolUseId: "agent-docs" })],
     layer: withItems([
-      ...subagentTurn().map((item) => (item._tag === "ToolCall" && item.status === "running" ? { ...item, status: "interrupted" as const } : item)),
+      ...subagentTurn().map((item) =>
+        item._tag === "ToolCall" && item.status === "running" ? { ...item, status: "interrupted" as const } : item,
+      ),
       turnSummary({ status: "interrupted" }),
     ]),
   },
@@ -399,7 +401,11 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       ...subagentTurn(),
       toolCall("TodoWrite", { todos: [{ content: "調査の結果をまとめる", status: "in_progress" }] }),
       ...Array.from({ length: 12 }, (_, i) =>
-        toolCall("Agent", { description: `${i + 1} 番目の調査。`.repeat(6), subagent_type: "general-purpose" }, { status: "running" }),
+        toolCall(
+          "Agent",
+          { description: `${i + 1} 番目の調査。`.repeat(6), subagent_type: "general-purpose" },
+          { status: "running" },
+        ),
       ),
     ]),
   },
@@ -828,7 +834,8 @@ export const ApprovalCardCases = Case.make(ApprovalCardNoDeps, {
           { id: "once", label: "今回のみ許可", kind: "allow_once" },
           {
             id: "always",
-            label: "`find apps packages -name` と `xargs -0 grep -l` で始まるコマンドを、このプロジェクトのすべてのスレッドで常に許可",
+            label:
+              "`find apps packages -name` と `xargs -0 grep -l` で始まるコマンドを、このプロジェクトのすべてのスレッドで常に許可",
             kind: "allow_always",
             description: "Bash(find:*), Bash(xargs:*)",
           },

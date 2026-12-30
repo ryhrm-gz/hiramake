@@ -10,7 +10,10 @@ import { threadCommandsLayer } from "../src/fixtures/commands";
 import { liveThreadsLayer } from "../src/fixtures/live";
 import { userMessage } from "../src/fixtures/workspace";
 
-const itemLayer = Layer.merge(threadCommandsLayer, liveThreadsLayer(() => []));
+const itemLayer = Layer.merge(
+  threadCommandsLayer,
+  liveThreadsLayer(() => []),
+);
 
 const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope | TestHost.TestHost>) =>
   effect.pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise);

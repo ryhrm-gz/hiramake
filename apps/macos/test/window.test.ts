@@ -57,15 +57,23 @@ test("the fixture has every choice of the protocol", () => {
 
 /** The cases of an enum in Swift, from where it begins to a line with only its closing bracket. */
 const casesOf = (name: string, end: string) =>
-  Array.from(swift.split(`enum ${name}`)[1]!.split(end)[0]!.matchAll(/^ +case ([\w, ]+)$/gm), ([, names]) =>
-    names!.split(", "),
+  Array.from(
+    swift
+      .split(`enum ${name}`)[1]!
+      .split(end)[0]!
+      .matchAll(/^ +case ([\w, ]+)$/gm),
+    ([, names]) => names!.split(", "),
   ).flat();
 
 test("the app has the protocol's choices of what a pane opens, of its sides and of how a worktree stands", () => {
   expect(swift).toContain(`case ${ToolKind.literals.join(", ")}\n`);
-  expect(swift).toContain(`enum FileKind: String, Decodable, CaseIterable, Sendable { case ${FileKind.literals.join(", ")} }`);
+  expect(swift).toContain(
+    `enum FileKind: String, Decodable, CaseIterable, Sendable { case ${FileKind.literals.join(", ")} }`,
+  );
   expect(casesOf("Standing", "\n  }")).toEqual([...WorktreeStanding.literals]);
   expect(casesOf("ProjectThreadStatus", "\n\n  public func")).toEqual([...ProjectThreadStatuses]);
-  expect(composerSwift).toContain(`enum Role: String, Decodable, CaseIterable, Sendable { case ${ProjectRole.literals.join(", ")} }`);
+  expect(composerSwift).toContain(
+    `enum Role: String, Decodable, CaseIterable, Sendable { case ${ProjectRole.literals.join(", ")} }`,
+  );
   expect(swift).toContain(`enum PaneSide: String, CaseIterable, Sendable { case ${PaneSide.literals.join(", ")} }`);
 });

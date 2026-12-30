@@ -159,5 +159,9 @@ test("parseUnifiedDiff finds the next file of a patch without git's own lines", 
   ]);
   // Before the hunk has all of its lines, they are lines of it.
   const { hunks: sql } = parseUnifiedDiff(["@@ -1,2 +1,2 @@", "--- old", "+++ new", " c"].join("\n"));
-  expect(sql[0]?.lines.map(({ kind, text }) => `${kind} ${text}`)).toEqual(["delete -- old", "add ++ new", "context c"]);
+  expect(sql[0]?.lines.map(({ kind, text }) => `${kind} ${text}`)).toEqual([
+    "delete -- old",
+    "add ++ new",
+    "context c",
+  ]);
 });

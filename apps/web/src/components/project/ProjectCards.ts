@@ -99,14 +99,15 @@ export const ProjectCardNoDeps = Html.component({
           : tr("project.waitingTimerIn", { duration });
     const text =
       paused === null ? waits : paused === "usage" ? tr("project.pausedByUsage") : tr("project.pausedByUser");
-    return h.div.attr(CARD, "").class("shrink-0 flow-root", threadColumnClass).children(
-      h.section
-        .attr("aria-label", paused === null ? tr("thread.waiting") : tr("project.paused"))
-        .class(onComposerCardClass)
-        .children(
-          h.div
-            .class("flex items-center gap-2 h-11 pl-4 pr-2.5 text-xs text-tx-2")
-            .children(
+    return h.div
+      .attr(CARD, "")
+      .class("shrink-0 flow-root", threadColumnClass)
+      .children(
+        h.section
+          .attr("aria-label", paused === null ? tr("thread.waiting") : tr("project.paused"))
+          .class(onComposerCardClass)
+          .children(
+            h.div.class("flex items-center gap-2 h-11 pl-4 pr-2.5 text-xs text-tx-2").children(
               paused !== null
                 ? PausedIcon(h).class("shrink-0")
                 : awaited > 0
@@ -120,7 +121,7 @@ export const ProjectCardNoDeps = Html.component({
                 .class("ml-auto shrink-0", buttonClass(paused === null ? "secondary" : "primary", "xs"))
                 .children(paused === null ? tr("project.stopWaiting") : tr("project.resume")),
             ),
-        ),
-    );
+          ),
+      );
   },
 });

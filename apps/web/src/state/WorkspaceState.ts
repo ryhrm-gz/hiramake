@@ -140,7 +140,9 @@ export const isUnnamedWorktree = ({ path, branch, title, worktreeId }: WorktreeE
 
 /** The worktree's title, or its branch for one without, such as the repository folder. */
 export const worktreeLabel = (entry: WorktreeEntry, language: Language = currentLanguage()): string =>
-  isUnnamedWorktree(entry) ? t(language)("common.newWorktree") : (entry.title ?? entry.branch ?? basenameOf(entry.path));
+  isUnnamedWorktree(entry)
+    ? t(language)("common.newWorktree")
+    : (entry.title ?? entry.branch ?? basenameOf(entry.path));
 
 /** Whether a model is making a title for the thread. */
 export const isThreadBeingNamed = ({ naming }: WorkspaceState, { threadId }: ThreadState): boolean =>

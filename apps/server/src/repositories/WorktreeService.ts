@@ -262,7 +262,10 @@ export class WorktreeService extends Context.Service<
             const { worktreeId, path: worktreePath } = worktree;
             if (removing.has(worktreeId)) {
               return Effect.fail(
-                new WorktreeRemovalFailed({ path: worktreePath, message: serverMessages()("worktree.alreadyRemoving") }),
+                new WorktreeRemovalFailed({
+                  path: worktreePath,
+                  message: serverMessages()("worktree.alreadyRemoving"),
+                }),
               );
             }
             removing.add(worktreeId);

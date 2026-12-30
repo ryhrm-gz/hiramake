@@ -37,11 +37,61 @@ const KEY_PATTERN = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
 const PLACEHOLDER_PATTERN = /(?<!\{)\{([a-zA-Z][a-zA-Z0-9_]*)\}(?!\})/g;
 
 const SWIFT_KEYWORDS = new Set([
-  "associatedtype", "class", "deinit", "enum", "extension", "fileprivate", "func", "import", "init", "inout",
-  "internal", "let", "open", "operator", "private", "precedencegroup", "protocol", "public", "rethrows", "static",
-  "struct", "subscript", "typealias", "var", "break", "case", "catch", "continue", "default", "defer", "do", "else",
-  "fallthrough", "for", "guard", "if", "in", "repeat", "return", "throw", "switch", "where", "while", "as", "false",
-  "is", "nil", "self", "Self", "super", "throws", "true", "try", "any", "some",
+  "associatedtype",
+  "class",
+  "deinit",
+  "enum",
+  "extension",
+  "fileprivate",
+  "func",
+  "import",
+  "init",
+  "inout",
+  "internal",
+  "let",
+  "open",
+  "operator",
+  "private",
+  "precedencegroup",
+  "protocol",
+  "public",
+  "rethrows",
+  "static",
+  "struct",
+  "subscript",
+  "typealias",
+  "var",
+  "break",
+  "case",
+  "catch",
+  "continue",
+  "default",
+  "defer",
+  "do",
+  "else",
+  "fallthrough",
+  "for",
+  "guard",
+  "if",
+  "in",
+  "repeat",
+  "return",
+  "throw",
+  "switch",
+  "where",
+  "while",
+  "as",
+  "false",
+  "is",
+  "nil",
+  "self",
+  "Self",
+  "super",
+  "throws",
+  "true",
+  "try",
+  "any",
+  "some",
 ]);
 
 export const localesDir = join(import.meta.dir, "locales");
@@ -80,7 +130,10 @@ const validateEntry = (lang: string, ns: Namespace, key: string, value: unknown)
   }
   if (isPluralEntry(value)) {
     const entries = Object.entries(value);
-    if (typeof (value as Record<string, unknown>).other !== "string" || (value as Record<string, unknown>).other === "") {
+    if (
+      typeof (value as Record<string, unknown>).other !== "string" ||
+      (value as Record<string, unknown>).other === ""
+    ) {
       throw new Error(`[i18n] Plural entry "${key}" in ${lang}/${ns}.json must include a non-empty "other" form`);
     }
     for (const [cat, text] of entries) {
@@ -160,7 +213,9 @@ export const validateLocales = (loaded: LoadedLocales): void => {
         const bKind = entryKind(baseEntry);
         const lKind = entryKind(langEntry);
         if (bKind !== lKind) {
-          throw new Error(`[i18n] Entry kind mismatch for "${key}" in ${code}/${ns}.json: expected ${bKind}, got ${lKind}`);
+          throw new Error(
+            `[i18n] Entry kind mismatch for "${key}" in ${code}/${ns}.json: expected ${bKind}, got ${lKind}`,
+          );
         }
         if (bKind === "string") {
           const bp = extractPlaceholders(baseEntry as string);
@@ -203,7 +258,9 @@ export const validatePrompts = ({ languages, prompts }: Pick<LoadedLocales, "lan
       const expected = extractPlaceholders(base[key]!).join(", ");
       const found = extractPlaceholders(text).join(", ");
       if (expected !== found) {
-        throw new Error(`[i18n] Placeholder mismatch in ${code}/prompts/${key}.md: expected [${expected}], got [${found}]`);
+        throw new Error(
+          `[i18n] Placeholder mismatch in ${code}/prompts/${key}.md: expected [${expected}], got [${found}]`,
+        );
       }
     }
   }
@@ -212,7 +269,9 @@ export const validatePrompts = ({ languages, prompts }: Pick<LoadedLocales, "lan
 const loadPrompts = async (dir: string): Promise<PromptCatalog> => {
   const files = [...new Bun.Glob("*.md").scanSync(dir)].sort();
   return Object.fromEntries(
-    await Promise.all(files.map(async (file) => [basename(file, ".md"), (await Bun.file(join(dir, file)).text()).trim()])),
+    await Promise.all(
+      files.map(async (file) => [basename(file, ".md"), (await Bun.file(join(dir, file)).text()).trim()]),
+    ),
   );
 };
 
@@ -233,7 +292,9 @@ export const loadLocales = async (dir: string = localesDir): Promise<LoadedLocal
     catalogs[code] = Object.fromEntries(entries) as LocaleCatalog;
   }
   const prompts = Object.fromEntries(
-    await Promise.all(languages.map(async ({ code }) => [code, await loadPrompts(join(dir, code, "prompts"))] as const)),
+    await Promise.all(
+      languages.map(async ({ code }) => [code, await loadPrompts(join(dir, code, "prompts"))] as const),
+    ),
   );
   const loaded: LoadedLocales = { languages, catalogs, prompts };
   validateLocales(loaded);
@@ -296,7 +357,9 @@ export const generateCatalogTs = (loaded: LoadedLocales): string => {
   );
   const codesUnion = loaded.languages.map(({ code }) => JSON.stringify(code)).join(" | ");
   const codesTuple = `[${loaded.languages.map(({ code }) => JSON.stringify(code)).join(", ")}]`;
-  const localeMap = loaded.languages.map(({ code, locale }) => `  ${JSON.stringify(code)}: ${JSON.stringify(locale)}`).join(",\n");
+  const localeMap = loaded.languages
+    .map(({ code, locale }) => `  ${JSON.stringify(code)}: ${JSON.stringify(locale)}`)
+    .join(",\n");
 
   return `// Written by \`packages/i18n/generate.ts\` from \`packages/i18n/locales/\`. Do not edit by hand.
 
@@ -327,8 +390,7 @@ export const PROMPT_CATALOG: Record<Language, Record<string, string>> = ${JSON.s
 `;
 };
 
-const swiftCaseName = (code: string): string =>
-  code.replace(/-([a-zA-Z])/g, (_, ch: string) => ch.toUpperCase());
+const swiftCaseName = (code: string): string => code.replace(/-([a-zA-Z])/g, (_, ch: string) => ch.toUpperCase());
 
 const swiftIdent = (name: string): string => (SWIFT_KEYWORDS.has(name) ? `\`${name}\`` : name);
 

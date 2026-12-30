@@ -72,7 +72,8 @@ const MAX_DELEGATIONS = 10;
 /** What a folder has to be like for each git action (`canRunGitAction`). */
 const GIT_ACTION_NEEDS: Record<GitAction, string> = {
   commit: "uncommitted changes, and no unresolved conflicts",
-  commitAndPush: "uncommitted changes, no unresolved conflicts, and a remote whose branch has no commits that are missing here",
+  commitAndPush:
+    "uncommitted changes, no unresolved conflicts, and a remote whose branch has no commits that are missing here",
   createPullRequest:
     "a worktree with changes that its base branch lacks, no unresolved conflicts, no open pull request yet, and a remote whose branch has no commits that are missing here",
   resolveConflicts: "unresolved conflicts, or a worktree whose branch has commits that its base branch lacks",
@@ -389,9 +390,7 @@ export class CliService extends Context.Service<
 
       const findThread = (workspace: WorkspaceState, threadId: string) => {
         const thread = workspace.threads.get(threadId);
-        return thread === undefined
-          ? Effect.fail(failed(`Thread not found: ${threadId}`))
-          : Effect.succeed(thread);
+        return thread === undefined ? Effect.fail(failed(`Thread not found: ${threadId}`)) : Effect.succeed(thread);
       };
 
       /** The repository and worktree the caller is in. Nothing if they were removed. */
@@ -467,7 +466,9 @@ export class CliService extends Context.Service<
 
       /** The app's name. An agent in a thread must not answer for the user, nor needs to wait: it gets a message. */
       const onlyForApps = (caller: Caller) =>
-        caller._tag === "App" ? Effect.succeed(caller.name) : Effect.fail(failed("Only for agents in other apps, over MCP"));
+        caller._tag === "App"
+          ? Effect.succeed(caller.name)
+          : Effect.fail(failed("Only for agents in other apps, over MCP"));
 
       /** Fails for an app if the thread may do more without asking than those it starts. */
       const checkMode = (workspace: WorkspaceState, caller: Caller, to: ThreadState) => {
@@ -816,7 +817,8 @@ export class CliService extends Context.Service<
             case "TurnStarted":
             case "TurnSteered":
               // Of these only the request is in anyone's words.
-              if (event.usage !== undefined || (event.project !== undefined && event.project._tag !== "Request")) return [];
+              if (event.usage !== undefined || (event.project !== undefined && event.project._tag !== "Request"))
+                return [];
               return [
                 {
                   from: "user",
@@ -843,7 +845,9 @@ export class CliService extends Context.Service<
 
       const readTerminal = Effect.fn("CliService.readTerminal")(function* (caller: Caller, name: string, last: number) {
         if (caller._tag !== "Thread") {
-          return yield* failed("Only the agent of a hiramake thread can read a terminal, once the user has pointed at it");
+          return yield* failed(
+            "Only the agent of a hiramake thread can read a terminal, once the user has pointed at it",
+          );
         }
         const thread = yield* findThread(yield* store.workspace, caller.threadId);
         const events = yield* store.threadEvents(thread.threadId, 0);
@@ -852,11 +856,15 @@ export class CliService extends Context.Service<
             `The user has not pointed at a terminal "${name}" in this thread, so you can't read it. Ask them to pick it with @ in a message if you need it`,
           );
         }
-        const { terminal, text, hasEarlier } = yield* terminals.read({ cwd: thread.cwd, name, lines: Math.max(1, last) }).pipe(
-          Effect.mapError(() =>
-            failed(`The terminal "${name}" is not open in this folder any more, so its output is gone. Tell the user if you need it`),
-          ),
-        );
+        const { terminal, text, hasEarlier } = yield* terminals
+          .read({ cwd: thread.cwd, name, lines: Math.max(1, last) })
+          .pipe(
+            Effect.mapError(() =>
+              failed(
+                `The terminal "${name}" is not open in this folder any more, so its output is gone. Tell the user if you need it`,
+              ),
+            ),
+          );
         const { run, status, exitCode } = terminal;
         return { name, run: run?.name ?? null, status, exitCode, text, hasEarlier };
       });
@@ -937,19 +945,27 @@ export class CliService extends Context.Service<
       const findRequest = Effect.fnUntraced(function* (thread: ThreadState, requestId: string) {
         const approval = thread.pendingApprovals.find((approval) => approval.requestId === requestId);
         if (approval !== undefined) return toRequest(thread, approval);
-        return yield* failed(`The thread does not wait for this any more: ${requestId}. It may have been answered in hiramake. Call \`wait_thread\` to see how it stands`);
+        return yield* failed(
+          `The thread does not wait for this any more: ${requestId}. It may have been answered in hiramake. Call \`wait_thread\` to see how it stands`,
+        );
       });
 
-      const respond = (threadId: string, requestId: string, response: Parameters<typeof providers.respondToApproval>[2]) =>
-        providers.respondToApproval(threadId, requestId, response).pipe(
-          Effect.mapError((err) =>
-            failed(
-              err._tag === "ThreadNotFound"
-                ? `Thread not found: ${threadId}`
-                : `The thread does not wait for this any more: ${requestId}. It may have been answered in hiramake. Call \`wait_thread\` to see how it stands`,
+      const respond = (
+        threadId: string,
+        requestId: string,
+        response: Parameters<typeof providers.respondToApproval>[2],
+      ) =>
+        providers
+          .respondToApproval(threadId, requestId, response)
+          .pipe(
+            Effect.mapError((err) =>
+              failed(
+                err._tag === "ThreadNotFound"
+                  ? `Thread not found: ${threadId}`
+                  : `The thread does not wait for this any more: ${requestId}. It may have been answered in hiramake. Call \`wait_thread\` to see how it stands`,
+              ),
             ),
-          ),
-        );
+          );
 
       const answerQuestion = Effect.fn("CliService.answerQuestion")(function* (
         caller: Caller,
@@ -962,7 +978,9 @@ export class CliService extends Context.Service<
         const thread = yield* findThread(workspace, threadId);
         const request = yield* findRequest(thread, requestId);
         if (request._tag !== "Question") {
-          return yield* failed("This is something that only the user can decide on or fill in. Call `wait_thread`, which asks them or gives you a link for them");
+          return yield* failed(
+            "This is something that only the user can decide on or fill in. Call `wait_thread`, which asks them or gives you a link for them",
+          );
         }
         yield* checkMode(workspace, caller, thread);
         const questions = request.questions.map(({ question }) => question);
@@ -982,7 +1000,8 @@ export class CliService extends Context.Service<
       ) {
         yield* onlyForApps(caller);
         const request = yield* findRequest(yield* findThread(yield* store.workspace, threadId), requestId);
-        if (request._tag !== "Approval") return yield* failed("This is a question or a form, not a request for approval");
+        if (request._tag !== "Approval")
+          return yield* failed("This is a question or a form, not a request for approval");
         yield* respond(threadId, requestId, { decision });
       });
 

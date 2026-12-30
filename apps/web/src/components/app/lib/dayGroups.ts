@@ -32,7 +32,9 @@ export const dayGroupLabel = (at: string, now: string, language: Language = curr
   if (days < 7) return tr("dayGroup.past7Days");
   if (days < 30) return tr("dayGroup.past30Days");
   const date = new Date(at);
-  return (date.getFullYear() === new Date(now).getFullYear() ? monthFormatFor(language) : yearMonthFormatFor(language)).format(date);
+  return (
+    date.getFullYear() === new Date(now).getFullYear() ? monthFormatFor(language) : yearMonthFormatFor(language)
+  ).format(date);
 };
 
 export interface DayGroup<A> {

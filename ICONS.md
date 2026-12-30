@@ -33,9 +33,9 @@ const WEIGHT = 1.5;
 const SLIT = 0.9;
 
 const strip = (d, width) =>
-  d.split(/(?=M)/).map((sub) =>
-    PaperOffset.offsetStroke(new paper.Path(sub), width / 2, { cap: "butt", join: "miter", limit: 10 }),
-  );
+  d
+    .split(/(?=M)/)
+    .map((sub) => PaperOffset.offsetStroke(new paper.Path(sub), width / 2, { cap: "butt", join: "miter", limit: 10 }));
 const union = (shapes) => shapes.reduce((a, b) => a.unite(b));
 
 /** `slits` are the points where the strip turns; each is cut along "/". `cut` is taken out of the strips, `over` is laid on top uncut. */
@@ -56,7 +56,10 @@ export const icon = ({ strips = "", slits = [], cut = "", solids = "", over = ""
 ```js
 icon({
   strips: "M2.25 3.25H13.75V12.75H2.25Z",
-  slits: [[13.75, 3.25], [2.25, 12.75]],
+  slits: [
+    [13.75, 3.25],
+    [2.25, 12.75],
+  ],
   over: "M4.8 5.8L7 8L4.8 10.2M8.25 10.25H11.25",
 });
 ```

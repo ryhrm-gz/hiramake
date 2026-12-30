@@ -46,8 +46,7 @@ const quoted = (word: string): string => (/^[\w./:@%+=-]+$/.test(word) ? word : 
 const parseToml = (text: string): unknown => Bun.TOML.parse(text);
 const parseJson = (text: string): unknown => (text.trim() === "" ? {} : JSON.parse(text));
 
-const field = (value: unknown, key: string): unknown =>
-  Predicate.isObject(value) ? value[key] : undefined;
+const field = (value: unknown, key: string): unknown => (Predicate.isObject(value) ? value[key] : undefined);
 
 /**
  * Lets other apps on this machine use hiramake over MCP: they run `hrmk mcp`, which finds the server by a file that is
@@ -95,11 +94,16 @@ export class McpConnections extends Context.Service<
         const accessFile = join(stateDir, MCP_ACCESS_FILE);
         yield* Effect.acquireRelease(
           // One that a crash left could be readable by others.
-          fs.remove(accessFile, { force: true }).pipe(
-            Effect.andThen(
-              replaceFile(accessFile, Schema.encodeSync(Schema.fromJsonString(McpAccessFile))({ ...access.app, scheme: name })),
+          fs
+            .remove(accessFile, { force: true })
+            .pipe(
+              Effect.andThen(
+                replaceFile(
+                  accessFile,
+                  Schema.encodeSync(Schema.fromJsonString(McpAccessFile))({ ...access.app, scheme: name }),
+                ),
+              ),
             ),
-          ),
           () => Effect.ignore(fs.remove(accessFile)),
         ).pipe(Effect.orDie);
 
@@ -113,13 +117,16 @@ export class McpConnections extends Context.Service<
           ),
         );
         const savedAt = new Map<string, number>();
-        const used = Effect.fnUntraced(function* (app: string) {
-          const now = yield* Clock.currentTimeMillis;
-          lastUsed.set(app, DateTime.formatIso(DateTime.makeUnsafe(now)));
-          if (now - (savedAt.get(app) ?? -Infinity) < Duration.toMillis(USED_SAVED_EVERY)) return;
-          savedAt.set(app, now);
-          yield* replaceFile(usedFile, Schema.encodeSync(Used)(Object.fromEntries(lastUsed))).pipe(Effect.ignore);
-        }, Semaphore.withPermits(lock, 1));
+        const used = Effect.fnUntraced(
+          function* (app: string) {
+            const now = yield* Clock.currentTimeMillis;
+            lastUsed.set(app, DateTime.formatIso(DateTime.makeUnsafe(now)));
+            if (now - (savedAt.get(app) ?? -Infinity) < Duration.toMillis(USED_SAVED_EVERY)) return;
+            savedAt.set(app, now);
+            yield* replaceFile(usedFile, Schema.encodeSync(Used)(Object.fromEntries(lastUsed))).pipe(Effect.ignore);
+          },
+          Semaphore.withPermits(lock, 1),
+        );
 
         const isThere = (path: string) => fs.exists(path).pipe(Effect.orElseSucceed(() => false));
         const hasApp = (app: string) =>
@@ -195,14 +202,18 @@ export class McpConnections extends Context.Service<
             forceKillAfter: "5 seconds",
           });
           const { exitCode, stdout, stderr } = yield* collectOutput(spawner, command).pipe(
-            Effect.mapError((err) => failed(serverMessages()("cli.execFailed", { name: appName, message: err.message }))),
+            Effect.mapError((err) =>
+              failed(serverMessages()("cli.execFailed", { name: appName, message: err.message })),
+            ),
             Effect.timeoutOrElse({
               duration: COMMAND_TIMEOUT,
               orElse: () => Effect.fail(failed(serverMessages()("mcp.commandTimedOut", { name: appName }))),
             }),
           );
           if (exitCode !== 0) {
-            return yield* failed(lastLines(stderr || stdout) || serverMessages()("mcp.commandFailed", { name: appName, code: exitCode }));
+            return yield* failed(
+              lastLines(stderr || stdout) || serverMessages()("mcp.commandFailed", { name: appName, code: exitCode }),
+            );
           }
         });
 

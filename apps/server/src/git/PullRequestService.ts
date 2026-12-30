@@ -175,7 +175,8 @@ export class PullRequestService extends Context.Service<
         }
         const project = projectWorktrees(yield* store.workspace).get(place.worktree?.worktreeId ?? "");
         // Its thread sees to them by itself. If it can't, the lead of the project tells the user.
-        const isSeenTo = outcome.kind === "checksFailed" && project?.settings.autoFix === true && project.paused === null;
+        const isSeenTo =
+          outcome.kind === "checksFailed" && project?.settings.autoFix === true && project.paused === null;
         if (after !== null && outcome.kind !== null && !isSeenTo) {
           yield* PubSub.publish(
             noticed,
@@ -261,9 +262,7 @@ export class PullRequestService extends Context.Service<
         auto,
         ...target
       }) {
-        const { pullRequest } = yield* act(target, (cwd, { url }) =>
-          github.merge({ cwd, url, headOid, method, auto }),
-        );
+        const { pullRequest } = yield* act(target, (cwd, { url }) => github.merge({ cwd, url, headOid, method, auto }));
         // A merged one that the worktree has gone on from is no longer its own.
         const merged = pullRequest?.number !== target.number || pullRequest.state === "merged";
         if (merged) yield* mainWorktrees.startPullAnew;

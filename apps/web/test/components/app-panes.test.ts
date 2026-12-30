@@ -22,10 +22,21 @@ import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { AddPassageComment } from "../../src/services/PassageComments";
 import { RefreshPullRequest } from "../../src/services/PullRequestQueries";
 import { noOpenTabs, type OpenTabs, type WorktreePanes } from "../../src/state/OpenTabs";
-import { childProps, hasChild, paneKey, paneState, pickTool, shownPaneIds, tabKeys, worktreeChildren } from "./lib/scene";
+import {
+  childProps,
+  hasChild,
+  paneKey,
+  paneState,
+  pickTool,
+  shownPaneIds,
+  tabKeys,
+  worktreeChildren,
+} from "./lib/scene";
 
 const path = "/Users/me/hiramake";
-const threads = ["t1", "t2"].map((threadId, i) => makeThread({ threadId, cwd: path, createdSeq: i + 2, title: threadId }));
+const threads = ["t1", "t2"].map((threadId, i) =>
+  makeThread({ threadId, cwd: path, createdSeq: i + 2, title: threadId }),
+);
 const workspace = makeWorkspace({
   lastSeq: 3,
   repositories: new Map([[path, makeRepository(path, { addedSeq: 1 })]]),

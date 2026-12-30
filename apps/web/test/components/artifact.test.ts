@@ -17,7 +17,14 @@ const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope | TestHost.TestHost>)
   effect.pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise);
 
 const frame = Locator.tag("iframe");
-const Item = TimelineItemView.pipe(Component.provide(Layer.merge(threadCommandsLayer, liveThreadsLayer(() => []))));
+const Item = TimelineItemView.pipe(
+  Component.provide(
+    Layer.merge(
+      threadCommandsLayer,
+      liveThreadsLayer(() => []),
+    ),
+  ),
+);
 const play = (item: TimelineItem) => HtmlPlay.make(Item, { item, provider: "claude", cwd: "/repo", mentionable: [] });
 
 test("a reply shows an artifact where its line is, in a frame that is of no site", () =>

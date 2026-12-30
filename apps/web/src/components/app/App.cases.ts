@@ -13,7 +13,15 @@ import {
   liveWorkspaceReconnectingLayer,
   sampleThreadsLayer,
 } from "../../fixtures/live";
-import { makePane, makePanes, makeSplit, newThreadTab, threadBesideTools, threadTab, toolTab } from "../../fixtures/panes";
+import {
+  makePane,
+  makePanes,
+  makeSplit,
+  newThreadTab,
+  threadBesideTools,
+  threadTab,
+  toolTab,
+} from "../../fixtures/panes";
 import { leadTimeline, PROJECT_FOLDER, sampleProject, sampleProjectWorkspace } from "../../fixtures/projects";
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../../fixtures/terminal";
 import {
@@ -150,9 +158,7 @@ export const AppCases = Case.make(AppNoDeps, {
       selectedPath: FIXTURE_CWD,
       nextTabId: 2,
       panes: {
-        [FIXTURE_CWD]: makePanes(
-          makePane("pane-0", [threadTab("t-main"), threadTab("t-long"), newThreadTab("new-1")]),
-        ),
+        [FIXTURE_CWD]: makePanes(makePane("pane-0", [threadTab("t-main"), threadTab("t-long"), newThreadTab("new-1")])),
       },
     }),
     layer: sample,

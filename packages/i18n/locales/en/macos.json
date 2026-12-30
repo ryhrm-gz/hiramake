@@ -277,20 +277,8 @@
     "Queue",
     "Tab"
   ],
-  "settings.searchNotifications": [
-    "Thread",
-    "Pull Request",
-    "PR",
-    "CI",
-    "Sound",
-    "Audio",
-    "Notification"
-  ],
-  "settings.searchShortcuts": [
-    "Keyboard",
-    "Key",
-    "Shortcut"
-  ],
+  "settings.searchNotifications": ["Thread", "Pull Request", "PR", "CI", "Sound", "Audio", "Notification"],
+  "settings.searchShortcuts": ["Keyboard", "Key", "Shortcut"],
   "settings.searchAgents": [
     "Agent",
     "Claude",
@@ -345,13 +333,7 @@
     "Remote",
     "Pull"
   ],
-  "settings.searchWorktree": [
-    "Worktree",
-    "Folder",
-    "Delete",
-    "Thread",
-    "Local Branch"
-  ],
+  "settings.searchWorktree": ["Worktree", "Folder", "Delete", "Thread", "Local Branch"],
   "settings.searchRepositories": [
     "Setup Command",
     "Run Command",
@@ -481,7 +463,20 @@
   "settings.worktreeLocation": "Location",
   "settings.worktreeLocationDescription": "New worktrees are created in {root}/<repository>/<worktree>. Existing worktrees are not moved.",
   "settings.categoryDevices": "Devices",
-  "settings.searchDevices": ["Mobile Access", "Phone", "iPhone", "Pair", "QR Code", "Tailscale", "Local Network", "Connection", "Computer Name", "Notifications", "Push", "APNs"],
+  "settings.searchDevices": [
+    "Mobile Access",
+    "Phone",
+    "iPhone",
+    "Pair",
+    "QR Code",
+    "Tailscale",
+    "Local Network",
+    "Connection",
+    "Computer Name",
+    "Notifications",
+    "Push",
+    "APNs"
+  ],
   "shortcuts.groupTabs": "Tabs",
   "shortcuts.groupView": "View",
   "shortcuts.newTab": "New Tab",

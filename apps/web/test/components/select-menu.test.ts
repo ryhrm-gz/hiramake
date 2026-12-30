@@ -29,7 +29,9 @@ test("a select shows what is picked, and has the app show the others from one pr
 test("a select closes with a pick, and tells only of another option", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(SelectMenu, { label: "Fruit", value: "a", groups: [options] });
-    s.click(button).mounted(ShowMenu, MenuAction.Picked({ value: "b" })).emitted(SelectMenuEvents.Picked({ value: "b" }));
+    s.click(button)
+      .mounted(ShowMenu, MenuAction.Picked({ value: "b" }))
+      .emitted(SelectMenuEvents.Picked({ value: "b" }));
     expect(mountArgs(s.view, ShowMenu)).toBeUndefined();
     for (const action of [MenuAction.Picked({ value: "a" }), MenuAction.Closed()]) {
       s.click(button).mounted(ShowMenu, action).expectNone();

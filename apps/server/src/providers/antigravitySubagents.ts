@@ -105,9 +105,10 @@ export const makeAntigravitySubagents = (options: {
   /** The steps that were written since the last time, up to the last whole line. */
   const newSteps = Effect.fnUntraced(function* (conversation: Conversation) {
     const path = join(options.conversations, conversation.id, ".system_generated", "logs", "transcript_full.jsonl");
-    const chunks = yield* fs
-      .stream(path, { offset: conversation.offset })
-      .pipe(Stream.runCollect, Effect.orElseSucceed((): ReadonlyArray<Uint8Array> => []));
+    const chunks = yield* fs.stream(path, { offset: conversation.offset }).pipe(
+      Stream.runCollect,
+      Effect.orElseSucceed((): ReadonlyArray<Uint8Array> => []),
+    );
     const bytes = Buffer.concat([...chunks]);
     const end = bytes.lastIndexOf(NEWLINE) + 1;
     conversation.offset += end;

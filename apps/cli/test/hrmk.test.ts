@@ -177,13 +177,22 @@ test("a thread is read with who said what", async () => {
 });
 
 test("a terminal is shown with what runs in it, and what is on it below", async () => {
-  const shell = { name: "terminal-1", run: null, status: "running", exitCode: null, text: "$ ls\n  a.ts", hasEarlier: true };
+  const shell = {
+    name: "terminal-1",
+    run: null,
+    status: "running",
+    exitCode: null,
+    text: "$ ls\n  a.ts",
+    hasEarlier: true,
+  };
   answer = { body: shell };
   expect((await hrmk(["terminal", "read", "terminal-1", "--last", "2"])).out).toBe(
     "terminal: terminal-1\n\nThere is more above this. A higher --last shows it.\n\n---\n$ ls\n  a.ts",
   );
   expect(asked[0]!.what).toBe("GET /cli/terminals/terminal-1/output?last=2");
-  answer = { body: { ...shell, name: "run-d1", run: "dev", status: "exited", exitCode: 1, text: "", hasEarlier: false } };
+  answer = {
+    body: { ...shell, name: "run-d1", run: "dev", status: "exited", exitCode: 1, text: "", hasEarlier: false },
+  };
   expect((await hrmk(["terminal", "read", "run-d1"])).out).toBe(
     "terminal: run-d1\ncommand: dev\nstatus: exited with 1\n\nNothing is on it yet",
   );

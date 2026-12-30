@@ -20,7 +20,10 @@ const layerOf = (pullRequest: WorktreePullRequest | null, status: Partial<GitSta
       ...status,
     }),
   });
-const known = (...args: Parameters<typeof makePullRequest>) => ({ pullRequest: makePullRequest(...args), problem: null });
+const known = (...args: Parameters<typeof makePullRequest>) => ({
+  pullRequest: makePullRequest(...args),
+  problem: null,
+});
 
 const passed = [
   makeCheck("typecheck", "passed", { seconds: 48 }),
@@ -39,7 +42,9 @@ const reviews = [
 export const PullRequestPanelCases = Case.make(PullRequestPanelNoDeps, {
   ready: {
     props,
-    layer: layerOf(known({ checks: [...passed, makeCheck("deploy", "skipped")], review: "approved", reviews: [reviews[1]!] })),
+    layer: layerOf(
+      known({ checks: [...passed, makeCheck("deploy", "skipped")], review: "approved", reviews: [reviews[1]!] }),
+    ),
   },
   running: {
     props,
@@ -65,7 +70,9 @@ export const PullRequestPanelCases = Case.make(PullRequestPanelNoDeps, {
   rerunRefused: {
     props,
     layer: layerOf(known({ checks: [makeCheck("lint", "failed")], mergeState: "blocked" })),
-    messages: [PullRequestPanelMessage.FailedRequest({ message: "GitHub の操作に失敗しました: run 1 cannot be rerun" })],
+    messages: [
+      PullRequestPanelMessage.FailedRequest({ message: "GitHub の操作に失敗しました: run 1 cannot be rerun" }),
+    ],
   },
   conflicts: { props, layer: layerOf(known({ checks: passed, mergeState: "conflicts" })) },
   behind: { props, layer: layerOf(known({ checks: passed, mergeState: "behind" }), { commitsBehindBase: 2 }) },

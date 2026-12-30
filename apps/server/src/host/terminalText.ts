@@ -42,7 +42,10 @@ const linesOf = (buffer: IBuffer): ReadonlyArray<string> => {
   }
   const trimmed = lines.map((line) => line.trimEnd());
   return trimmed.slice(
-    Math.max(0, trimmed.findIndex((line) => line !== "")),
+    Math.max(
+      0,
+      trimmed.findIndex((line) => line !== ""),
+    ),
     trimmed.findLastIndex((line) => line !== "") + 1,
   );
 };

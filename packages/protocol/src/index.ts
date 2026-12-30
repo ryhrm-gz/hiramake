@@ -271,10 +271,7 @@ export type ModelMention = typeof ModelMention.Type;
 export const formatModelMention = ({ provider, model }: ModelMention): string => `@model:${provider}/${model}`;
 
 /** What is written right after one, such as a comma, is not of it. */
-const MODEL_MENTION = new RegExp(
-  String.raw`(?<=^|\s)@model:(${ProviderKinds.join("|")})/([\w.:/\[\]-]*[\w\]])`,
-  "g",
-);
+const MODEL_MENTION = new RegExp(String.raw`(?<=^|\s)@model:(${ProviderKinds.join("|")})/([\w.:/\[\]-]*[\w\]])`, "g");
 
 /** A message's text with the models it names, in order. */
 export const splitModelMentions = (text: string): ReadonlyArray<string | ModelMention> =>
@@ -314,9 +311,7 @@ export const formatForwardedReply = (threadId: string, reply: string): string =>
   `${formatThreadMention(threadId)}\n${reply.trim()}`;
 
 /** The thread that a quoted passage is a reply of, and the reply; null for any other passage. */
-export const parseForwardedReply = (
-  passage: string,
-): { readonly threadId: string; readonly reply: string } | null => {
+export const parseForwardedReply = (passage: string): { readonly threadId: string; readonly reply: string } | null => {
   const [, threadId, reply] = /^@thread:([\w-]*\w)\n([^]*)$/.exec(passage) ?? [];
   return threadId === undefined || reply === undefined ? null : { threadId, reply };
 };
@@ -355,9 +350,7 @@ export const formatTerminalPassage = (terminal: string, text: string): string =>
   `${formatTerminalMention(terminal)}\n${text.replace(/^(?:[^\S\n]*\n)+|\s+$/g, "")}`;
 
 /** The terminal that a quoted passage was selected in, and its text; null for any other passage. */
-export const parseTerminalPassage = (
-  passage: string,
-): { readonly terminal: string; readonly text: string } | null => {
+export const parseTerminalPassage = (passage: string): { readonly terminal: string; readonly text: string } | null => {
   const [, terminal, text] = /^@terminal:([\w-]*\w)\n([^]*)$/.exec(passage) ?? [];
   return terminal === undefined || text === undefined ? null : { terminal, text };
 };
@@ -1008,10 +1001,7 @@ export const defaultSettings: Settings = {
 
 export type SettingsPatch = Omit<typeof SettingsUpdated.Type, "_tag">;
 
-const applyAgentSettingsUpdate = (
-  settings: AgentSettings,
-  update: AgentSettingsPatch | undefined,
-): AgentSettings =>
+const applyAgentSettingsUpdate = (settings: AgentSettings, update: AgentSettingsPatch | undefined): AgentSettings =>
   update === undefined
     ? settings
     : {
@@ -1226,9 +1216,7 @@ export const canRunGitAction = (status: GitStatus, pullRequest: PullRequest | nu
       return canCommit && acceptsPush;
     case "createPullRequest":
       // What is uncommitted is committed on the way.
-      return (
-        !isOpen && acceptsPush && baseBranch !== null && !conflicted && (commitsAheadOfBase > 0 || totalFiles > 0)
-      );
+      return !isOpen && acceptsPush && baseBranch !== null && !conflicted && (commitsAheadOfBase > 0 || totalFiles > 0);
     case "resolveConflicts":
       // Without conflicts so far, the base branch is taken in, which brings out those a merge into it would meet.
       return conflicted || (branch !== null && baseBranch !== null && commitsAheadOfBase > 0);

@@ -5,7 +5,9 @@ const show = (output: string, { lines = 100, cols = 20, rows = 5 } = {}) =>
   terminalText(new TextEncoder().encode(output), { cols, rows }, lines);
 
 test("the text is what the terminal shows, not what was sent to draw it", async () => {
-  const { text, hasEarlier } = await show("\r\n\x1b[31mfail\x1b[0m a.test.ts\r\n 10%\r 100%\r\n\r\n行 \x1b[1mbold\x1b[0m  \r\n\r\n");
+  const { text, hasEarlier } = await show(
+    "\r\n\x1b[31mfail\x1b[0m a.test.ts\r\n 10%\r 100%\r\n\r\n行 \x1b[1mbold\x1b[0m  \r\n\r\n",
+  );
   expect(text).toBe("fail a.test.ts\n 100%\n\n行 bold");
   expect(hasEarlier).toBe(false);
 });

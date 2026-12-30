@@ -81,7 +81,10 @@ interface ApprovalAnswer extends ApprovalResponseInput {
   readonly withdrawn?: true;
 }
 
-type ApprovalRequest = Omit<Extract<AppEvent, { readonly _tag: "ApprovalRequested" }>, "_tag" | "threadId" | "requestId">;
+type ApprovalRequest = Omit<
+  Extract<AppEvent, { readonly _tag: "ApprovalRequested" }>,
+  "_tag" | "threadId" | "requestId"
+>;
 
 interface Subagent {
   /** The call it was started with, which all that it says and does is told under. */
@@ -276,7 +279,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             yield* emit({ _tag: "ProviderError", threadId: s.threadId, message });
             return { action: "cancel" };
           }
-          const { decision, content = {}, withdrawn } = yield* askUser(s, signal, {
+          const {
+            decision,
+            content = {},
+            withdrawn,
+          } = yield* askUser(s, signal, {
             toolName: elicitation.server,
             input: {},
             elicitation,
@@ -284,7 +291,10 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           // Only the user declines.
           if (decision === "deny") return { action: withdrawn === true ? "cancel" : "decline" };
           if (elicitation.url !== null) return { action: "accept" };
-          const values = Object.entries(content).map(([name, value]) => [name, Arr.isArray(value) ? [...value] : value]);
+          const values = Object.entries(content).map(([name, value]) => [
+            name,
+            Arr.isArray(value) ? [...value] : value,
+          ]);
           return { action: "accept", content: Object.fromEntries(values) };
         });
 
@@ -805,7 +815,9 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             Effect.matchEffect({
               // Another model may take more, or less.
               onSuccess: () =>
-                emit({ _tag: "ModelChanged", threadId, model }).pipe(Effect.tap(() => Effect.sync(() => readContext(s)))),
+                emit({ _tag: "ModelChanged", threadId, model }).pipe(
+                  Effect.tap(() => Effect.sync(() => readContext(s))),
+                ),
               onFailure: (reason) =>
                 emit({
                   _tag: "ProviderError",
@@ -900,7 +912,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               ({ query }) =>
                 Effect.tryPromise({
                   try: () => ask(query),
-                  catch: (err) => failed(serverMessages()("adapter.claudeFetchFailed", { what: what(), error: String(err) })),
+                  catch: (err) =>
+                    failed(serverMessages()("adapter.claudeFetchFailed", { what: what(), error: String(err) })),
                 }),
               ({ input, query }) =>
                 Effect.sync(() => {
@@ -965,7 +978,13 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         const usageFailed = (message: string) => new UsageReadFailed({ message });
         const askUsage = (query: Query) =>
           query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true });
-        const probeUsage = withProbe(process.cwd(), () => serverMessages()("adapter.whatUsage"), usageFailed, askUsage, signInOnly);
+        const probeUsage = withProbe(
+          process.cwd(),
+          () => serverMessages()("adapter.whatUsage"),
+          usageFailed,
+          askUsage,
+          signInOnly,
+        );
         const readUsage = Effect.gen(function* () {
           // Reuse a running Claude process when one is open rather than spawning another.
           const open = [...sessions.values()].filter((s) => !s.closed);

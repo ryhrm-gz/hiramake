@@ -88,9 +88,7 @@ export const ProjectThreadsNoDeps = Html.component({
         StartProjectThreads.make({ projectId: $.props.projectId, itemIds: [itemId] }).pipe(settled),
       ),
     ClickedDecline: ($, { itemId }) =>
-      $.evolve({ error: null }).run(
-        DeclineProjectThread.make({ projectId: $.props.projectId, itemId }).pipe(settled),
-      ),
+      $.evolve({ error: null }).run(DeclineProjectThread.make({ projectId: $.props.projectId, itemId }).pipe(settled)),
     ClickedComplete: ($, { itemId, completed }) =>
       $.evolve({ error: null }).run(
         CompleteProjectThread.make({ projectId: $.props.projectId, itemId, completed }).pipe(settled),
@@ -135,16 +133,14 @@ export const ProjectThreadsNoDeps = Html.component({
         error !== null && h.p.attr("role", "alert").class(paneErrorClass).children(error),
         rows.length === 0
           ? CenterState(h, { text: tr("project.noThreads") })
-          : h.div
-              .class("flex-1 min-h-0 overflow-y-auto px-2 py-2 flex flex-col gap-3")
-              .children(
-                ProjectThreadStatuses.map((status) => ({
-                  status,
-                  rows: rows.filter((row) => row.status === status),
-                }))
-                  .filter((group) => group.rows.length > 0)
-                  .map((group) => StatusGroup(h, group, context)),
-              ),
+          : h.div.class("flex-1 min-h-0 overflow-y-auto px-2 py-2 flex flex-col gap-3").children(
+              ProjectThreadStatuses.map((status) => ({
+                status,
+                rows: rows.filter((row) => row.status === status),
+              }))
+                .filter((group) => group.rows.length > 0)
+                .map((group) => StatusGroup(h, group, context)),
+            ),
       );
   },
 });
@@ -212,14 +208,16 @@ const RowContent = (h: H, row: ProjectRow, { active, language }: RowContext) => 
         .attr("title", row.title)
         .class("truncate text-sm leading-4.5", row.status === "completed" ? "text-tx-2" : "text-tx")
         .children(row.title),
-      h.span.class("flex items-center gap-1.5 text-2xs leading-4.5 text-tx-2").children(
-        h.span.class("min-w-0 truncate").children(row.repository),
-        row.note !== null &&
-          h.span.class("shrink-0 before:content-['·'] before:mr-1.5").children(rowNoteLabel(row.note, language)),
-        active &&
-          row.reviewPath !== null &&
-          ThreadStandingNoDeps(h, { key: row.itemId, props: { path: row.reviewPath } }),
-      ),
+      h.span
+        .class("flex items-center gap-1.5 text-2xs leading-4.5 text-tx-2")
+        .children(
+          h.span.class("min-w-0 truncate").children(row.repository),
+          row.note !== null &&
+            h.span.class("shrink-0 before:content-['·'] before:mr-1.5").children(rowNoteLabel(row.note, language)),
+          active &&
+            row.reviewPath !== null &&
+            ThreadStandingNoDeps(h, { key: row.itemId, props: { path: row.reviewPath } }),
+        ),
     ),
     mark !== false && h.span.class("shrink-0 inline-flex items-center").children(mark),
   ];

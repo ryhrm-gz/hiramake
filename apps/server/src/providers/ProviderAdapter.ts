@@ -178,8 +178,14 @@ const textWithMentions = (text: string): string => {
   return [
     text,
     modelsNote(own),
-    threadsNote(own, quotes.flatMap((quote) => parseForwardedReply(quote)?.threadId ?? [])),
-    terminalsNote(own, quotes.flatMap((quote) => parseTerminalPassage(quote)?.terminal ?? [])),
+    threadsNote(
+      own,
+      quotes.flatMap((quote) => parseForwardedReply(quote)?.threadId ?? []),
+    ),
+    terminalsNote(
+      own,
+      quotes.flatMap((quote) => parseTerminalPassage(quote)?.terminal ?? []),
+    ),
   ]
     .filter((part) => part !== null)
     .join("\n\n");

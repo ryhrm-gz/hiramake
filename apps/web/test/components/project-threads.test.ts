@@ -100,6 +100,9 @@ test("ProjectThreads says so while there are no threads", () => {
       ProjectThreadsNoDeps,
       projectThreadsProps(sampleProjectWorkspace(empty), empty, { connected: false, active: true }),
     );
-    s.expect(Locator.text(/No threads yet/)).toExist().expect(button("Pause")).toBeDisabled(true);
+    s.expect(Locator.text(/No threads yet/))
+      .toExist()
+      .expect(button("Pause"))
+      .toBeDisabled(true);
   }).pipe(Effect.scoped, Effect.runSync);
 });

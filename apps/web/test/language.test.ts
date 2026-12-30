@@ -191,9 +191,7 @@ describe("AppLocale live switching", () => {
 
       const play = yield* HtmlPlay.make(LoggedOut, {});
       yield* play.expect(HtmlLocator.role("heading", { name: "Not connected to hiramake" })).toExist();
-      yield* play
-        .expect(Locator.text('Choose "Open hiramake" from the hiramake icon in the menu bar.'))
-        .toExist();
+      yield* play.expect(Locator.text('Choose "Open hiramake" from the hiramake icon in the menu bar.')).toExist();
 
       setDocumentLanguage("ja");
       root.changed();

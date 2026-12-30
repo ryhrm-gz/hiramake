@@ -79,7 +79,10 @@ test("every prompt has a built-in text for each of its parts, with only its own 
 });
 
 test("a prompt leaves out what is empty, and takes nothing in a value for a variable", () => {
-  const custom = { from: "en", parts: { rules: "Rules", prepareMerge: " ", resolve: "{branch} {base} {remote}" } } as const;
+  const custom = {
+    from: "en",
+    parts: { rules: "Rules", prepareMerge: " ", resolve: "{branch} {base} {remote}" },
+  } as const;
   const prompts = { ...defaultPromptSettings, resolveConflicts: { choice: "custom", custom } } as const;
   const text = promptText("resolveConflicts", { prompts }, { branch: "{base}", remote: "$&" }, [
     "rules",

@@ -36,8 +36,7 @@ export {
 const languageSet: ReadonlySet<string> = new Set(LanguageCodes);
 
 /** Type guard for a supported language code. */
-export const isLanguage = (value: unknown): value is Language =>
-  typeof value === "string" && languageSet.has(value);
+export const isLanguage = (value: unknown): value is Language => typeof value === "string" && languageSet.has(value);
 
 /** Picks the first supported language from BCP-47 preference tags, falling back to `DEFAULT_LANGUAGE`. */
 export const resolveLanguage = (preferred: ReadonlyArray<string>): Language => {
@@ -79,11 +78,7 @@ const interpolate = (template: string, params?: Record<string, string | number>)
     .replace(/\u0000/g, "{")
     .replace(/\u0001/g, "}");
 
-const formatEntry = (
-  lang: Language,
-  entry: CatalogEntry,
-  params?: Record<string, string | number>,
-): string => {
+const formatEntry = (lang: Language, entry: CatalogEntry, params?: Record<string, string | number>): string => {
   if (typeof entry === "string") return interpolate(entry, params);
   if (Array.isArray(entry)) return entry.join("\n");
   const plural = entry as PluralEntry;

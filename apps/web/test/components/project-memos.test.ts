@@ -24,7 +24,10 @@ const earlier = { version: 12, title: "決めたこと", text: "- まだ何も",
 test("ProjectMemos lists the memos with who wrote them last, and adds one", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ProjectMemosNoDeps, props);
-    s.expect(button(/部品の対応表.*使っている部品の洗い出し/)).toExist().expect(button(/決めたこと.*You/)).toExist();
+    s.expect(button(/部品の対応表.*使っている部品の洗い出し/))
+      .toExist()
+      .expect(button(/決めたこと.*You/))
+      .toExist();
 
     s.click(button("New note")).expect(button("Save")).toBeDisabled(true);
     s.type(title, "調べたこと").type(text, "- 3 つある").submit(form).expectExact(SaveProjectMemo);
@@ -68,7 +71,9 @@ test("ProjectMemos tells when someone else saved the memo meanwhile, and replace
       .submit(form)
       .expectExact(SaveProjectMemo);
     expect(s.pending[0]?.command.args).toMatchObject({ text: "- 見た目は変えない\n- 色も変えない", base: 50 });
-    s.resolve(SaveProjectMemo, SavedMemo.Saved({ memoId: "m2" })).expect(form).toBeAbsent();
+    s.resolve(SaveProjectMemo, SavedMemo.Saved({ memoId: "m2" }))
+      .expect(form)
+      .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -91,7 +96,9 @@ test("ProjectMemos goes back to an earlier version by saving it as the newest", 
       text: "- まだ何も",
       base: 38,
     });
-    s.resolve(SaveProjectMemo, SavedMemo.Saved({ memoId: "m2" })).expect(button("Restore this version")).toBeAbsent();
+    s.resolve(SaveProjectMemo, SavedMemo.Saved({ memoId: "m2" }))
+      .expect(button("Restore this version"))
+      .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

@@ -90,7 +90,11 @@ export const QueuedMessagesNoDeps = Html.component({
 const QueuedRow = (
   h: H,
   { messageId, text, attachments, gitAction, fromThread, fromApp }: QueuedMessage,
-  { running, disabled, language }: { readonly running: boolean; readonly disabled: boolean; readonly language?: Language | undefined },
+  {
+    running,
+    disabled,
+    language,
+  }: { readonly running: boolean; readonly disabled: boolean; readonly language?: Language | undefined },
 ) => {
   const tr = t(language);
   const state = running ? tr("queue.stateRunning") : tr("queue.statePaused");
@@ -115,8 +119,7 @@ const QueuedRow = (
               ? files
               : shortenMentions(text, { thread: tr("common.thread"), terminal: tr("common.toolTerminal") }),
         ),
-      fromThread !== undefined &&
-        h.span.class("shrink-0 text-2xs text-tx-2").children(tr("queue.fromOtherAgent")),
+      fromThread !== undefined && h.span.class("shrink-0 text-2xs text-tx-2").children(tr("queue.fromOtherAgent")),
       fromApp !== undefined &&
         h.span.class("shrink-0 text-2xs text-tx-2").children(tr("thread.fromApp", { app: fromApp })),
       text !== "" &&

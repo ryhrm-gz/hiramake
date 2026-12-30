@@ -27,7 +27,9 @@ test("a queued message can be sent now or taken out, one change at a time", () =
     );
 
     // Held, as the turn before did not complete.
-    s.props({ ...props, running: false }).expect(button("Send")).toBeDisabled(false);
+    s.props({ ...props, running: false })
+      .expect(button("Send"))
+      .toBeDisabled(false);
     s.click(button("Remove from queue")).emitted(QueuedMessagesEvents.ClearedError()).expectExact(RemoveQueuedMessage);
     s.resolve(RemoveQueuedMessage, Component.noop);
 

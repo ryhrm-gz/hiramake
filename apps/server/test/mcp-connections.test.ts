@@ -105,7 +105,8 @@ test("an app whose settings are a file keeps all else in it, also where the file
     options,
     Effect.gen(function* () {
       const api = yield* HttpApiClient.make(Api);
-      const set = (app: McpApp, connected: boolean) => api.setMcpConnection({ params: { app }, payload: { connected } });
+      const set = (app: McpApp, connected: boolean) =>
+        api.setMcpConnection({ params: { app }, payload: { connected } });
       const { apps } = yield* set("cursor", true);
       expect(apps.find(({ app }) => app === "cursor")?.connected).toBe(true);
       expect(json(real)).toEqual({ ...others, mcpServers: { ...others.mcpServers, hiramake: own("cursor") } });
@@ -132,7 +133,8 @@ test("an app with a command for it is changed by that, and what the command says
     options,
     Effect.gen(function* () {
       const api = yield* HttpApiClient.make(Api);
-      const set = (app: McpApp, connected: boolean) => api.setMcpConnection({ params: { app }, payload: { connected } });
+      const set = (app: McpApp, connected: boolean) =>
+        api.setMcpConnection({ params: { app }, payload: { connected } });
       yield* set("claude-code", true);
       expect(calls()).toEqual([
         "claude mcp remove --scope user hiramake",

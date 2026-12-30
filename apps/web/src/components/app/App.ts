@@ -286,7 +286,8 @@ const AppDef = Html.component({
           composers.set(tab.id, entry);
         } else {
           const file = filePathOf(tab.tool);
-          if (file !== null) openFiles.set(openFileKey(entry.path, tab.tool), { path: entry.path, tool: tab.tool, file });
+          if (file !== null)
+            openFiles.set(openFileKey(entry.path, tab.tool), { path: entry.path, tool: tab.tool, file });
         }
       }
     }
@@ -467,7 +468,8 @@ const AppDef = Html.component({
 /** What the panel of an open file goes by, as two worktrees may have the same one open. */
 const openFileKey = (path: string, tool: ToolTab): string => `${path}//${tool}`;
 
-const loaded = (result: WorkspaceResult): WorkspaceState | null => (AsyncResult.isSuccess(result) ? result.value : null);
+const loaded = (result: WorkspaceResult): WorkspaceState | null =>
+  AsyncResult.isSuccess(result) ? result.value : null;
 
 /** The id of the repository with the folder `cwd`, once it is on the list. */
 const repositoryIdAt = (workspace: WorkspaceState, cwd: string | null): string | null =>
@@ -506,7 +508,9 @@ const tabToWriteIn = (model: AppModel, workspace: WorkspaceState, path: string):
   const tab = threadTabOf(panesIn(model, workspace, path));
   if (tab === null || tab._tag === "NewThread") return tab;
   const thread = workspace.threads.get(tab.threadId);
-  return thread !== undefined && isThreadVisible(workspace, thread) && !isThreadArchived(workspace, thread) ? tab : null;
+  return thread !== undefined && isThreadVisible(workspace, thread) && !isThreadArchived(workspace, thread)
+    ? tab
+    : null;
 };
 
 /** The id of that tab, which its composer has too. */
@@ -536,7 +540,9 @@ const terminalsIn = (
 const watchedThreadsOf = (model: AppModel, workspace: WorkspaceState): ReadonlyArray<string> => {
   const shown = shownPlace(model, workspace);
   if (!model.windowInFront || shown === null) return [];
-  return shownTabs(panesIn(model, workspace, shown.path)).flatMap((tab) => (tab._tag === "Thread" ? [tab.threadId] : []));
+  return shownTabs(panesIn(model, workspace, shown.path)).flatMap((tab) =>
+    tab._tag === "Thread" ? [tab.threadId] : [],
+  );
 };
 
 /** Whether the tool's tab is on screen once the worktree is. */
@@ -781,25 +787,26 @@ const paneContent = AppDef.fragment(
 );
 
 /** One of the worktree's terminals. */
-const terminalPanel = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, path: string, pane: Pane, tab: TerminalTab) =>
-  TerminalPanelNoDeps(h, {
-    key: tab,
-    props: {
-      terminalId: tab,
-      cwd: path,
-      title: toolTitle(panesIn(model, workspace, path), tab, h.reads.lang),
-      composer: composerIn(model, workspace, path),
-      connected: isConnected(h.queries.workspace),
-      takesKeyboard: model.terminalTakesKeyboard,
-    },
-    // The tab closes when the shell ends.
-    onEmit: {
-      Exited: () => AppMessage.ActedInPane({ pane: pane.id, action: PaneAction.ClosedTab({ key: tab }) }),
-      Commented: ({ passage, comment, send }) =>
-        AppMessage.CommentedInTool({ path, comment: { passage, comment, send } }),
-    },
-    fallback: () => PanelError(h, t(h.reads.lang)("common.toolTerminal"), h.reads.lang),
-  }),
+const terminalPanel = AppDef.fragment(
+  (h, model: AppModel, workspace: WorkspaceState, path: string, pane: Pane, tab: TerminalTab) =>
+    TerminalPanelNoDeps(h, {
+      key: tab,
+      props: {
+        terminalId: tab,
+        cwd: path,
+        title: toolTitle(panesIn(model, workspace, path), tab, h.reads.lang),
+        composer: composerIn(model, workspace, path),
+        connected: isConnected(h.queries.workspace),
+        takesKeyboard: model.terminalTakesKeyboard,
+      },
+      // The tab closes when the shell ends.
+      onEmit: {
+        Exited: () => AppMessage.ActedInPane({ pane: pane.id, action: PaneAction.ClosedTab({ key: tab }) }),
+        Commented: ({ passage, comment, send }) =>
+          AppMessage.CommentedInTool({ path, comment: { passage, comment, send } }),
+      },
+      fallback: () => PanelError(h, t(h.reads.lang)("common.toolTerminal"), h.reads.lang),
+    }),
 );
 
 /** The output of the repository's run commands in the worktree. */
@@ -968,8 +975,7 @@ const removeWorktree = (path: string, options: { readonly skipTeardown: boolean 
   RemoveWorktree.make({ path, ...options }).pipe(removalOver(path));
 
 /** Removes a worktree that was closed before any message was sent in it, unless the server finds work in it. */
-const discardWorktree = (path: string) =>
-  DiscardWorktree.make({ path }).pipe(removalOver(path));
+const discardWorktree = (path: string) => DiscardWorktree.make({ path }).pipe(removalOver(path));
 
 /** The git operation on its way in the worktree at `path`. Only one is at a time. */
 const gitOperationIn = (model: AppModel, workspace: WorkspaceState, path: string): GitOperation | null =>
@@ -1066,11 +1072,7 @@ const selectPlace = (path: string | null, pendingSeq: number | null = null) => (
 });
 
 /** What changes to show the thread, in whatever worktree it is; null once it is gone. */
-const showThread = (
-  model: AppModel,
-  workspaceResult: WorkspaceResult,
-  threadId: string,
-): Partial<AppModel> | null => {
+const showThread = (model: AppModel, workspaceResult: WorkspaceResult, threadId: string): Partial<AppModel> | null => {
   if (!AsyncResult.isSuccess(workspaceResult)) return null;
   const workspace = workspaceResult.value;
   const thread = workspace.threads.get(threadId);
@@ -1195,7 +1197,10 @@ const showNewTerminal = (model: AppModel, workspace: WorkspaceState | null, path
 });
 
 /** The tool's tab that a pick of `kind` opens or shows, and what changes for a terminal, which is a new one. */
-const toolOfKind = (model: AppModel, kind: ToolKind): { readonly tool: ToolTab; readonly changes: Partial<AppModel> } =>
+const toolOfKind = (
+  model: AppModel,
+  kind: ToolKind,
+): { readonly tool: ToolTab; readonly changes: Partial<AppModel> } =>
   kind === "terminal"
     ? { tool: `terminal-${model.nextTerminal}`, changes: { nextTerminal: model.nextTerminal + 1 } }
     : { tool: kind, changes: {} };
@@ -1288,9 +1293,7 @@ export const AppNoDeps = AppDef.make({
       connected &&
         Subscription.make(
           "pull-requests-to-open",
-          Stream.unwrap(PullRequestsToOpen).pipe(
-            Stream.map((path) => AppMessage.PickedNotifiedPullRequest({ path })),
-          ),
+          Stream.unwrap(PullRequestsToOpen).pipe(Stream.map((path) => AppMessage.PickedNotifiedPullRequest({ path }))),
         ),
       shownPath !== null &&
         Subscription.make("shown-worktree", shownPath, (path) =>
@@ -1589,9 +1592,7 @@ export const AppNoDeps = AppDef.make({
     SelectedWorktree: ($, { path }) => {
       const workspaceResult = $.queries.workspace;
       const before = keepPanes($.model, workspaceResult);
-      const panes = AsyncResult.isSuccess(workspaceResult)
-        ? panesToSee(before, workspaceResult.value, path)
-        : before;
+      const panes = AsyncResult.isSuccess(workspaceResult) ? panesToSee(before, workspaceResult.value, path) : before;
       const next = $.evolve({ panes: () => panes, ...selectPlace(path) });
       return panes === before ? next : next.run(saveOpenTabs(next.model));
     },
@@ -1612,7 +1613,9 @@ export const AppNoDeps = AppDef.make({
       };
       switch (action._tag) {
         case "Focused":
-          return layout.focused === pane ? $.model : shows({ panes: setPanes($.model.panes, path, focusPane(layout, pane)) });
+          return layout.focused === pane
+            ? $.model
+            : shows({ panes: setPanes($.model.panes, path, focusPane(layout, pane)) });
         case "SelectedTab": {
           const tab = panesOf(layout.root)
             .flatMap(({ tabs }) => tabs)
@@ -1644,9 +1647,7 @@ export const AppNoDeps = AppDef.make({
         }
         // A project's threads are for its lead to start.
         case "ClickedNewThread":
-          return leadAt(workspace, path) === null
-            ? shows(showNewTab($.model, workspace, path, pane).changes)
-            : $.model;
+          return leadAt(workspace, path) === null ? shows(showNewTab($.model, workspace, path, pane).changes) : $.model;
         case "ClickedReplaceThread": {
           if (leadAt(workspace, path) !== null) return $.model;
           const active = panesOf(layout.root)
@@ -1668,7 +1669,9 @@ export const AppNoDeps = AppDef.make({
           const { tool, changes } = toolOfKind($.model, action.kind);
           // There is one of each but for the terminals: it is shown where it is.
           const shown =
-            paneOfTab(layout, tool) === undefined ? addTab(layout, pane, { _tag: "Tool", tool }) : selectTab(layout, tool);
+            paneOfTab(layout, tool) === undefined
+              ? addTab(layout, pane, { _tag: "Tool", tool })
+              : selectTab(layout, tool);
           return showsTool(tool, { ...changes, panes: setPanes($.model.panes, path, shown) });
         }
       }
@@ -1885,9 +1888,7 @@ export const AppNoDeps = AppDef.make({
         return quoteIn(id, changes);
       }
       const changes = showThread($.model, $.queries.workspace, to);
-      return changes === null
-        ? $.evolve({ error: t()("app.forwardTargetMissing") })
-        : quoteIn(to, changes);
+      return changes === null ? $.evolve({ error: t()("app.forwardTargetMissing") }) : quoteIn(to, changes);
     },
     PickedNotifiedPullRequest: ($, { path }) => {
       const workspaceResult = $.queries.workspace;
@@ -1910,9 +1911,8 @@ export const AppNoDeps = AppDef.make({
       const thread = workspaceResult.value.threads.get(threadId);
       if (thread === undefined) return $.model;
       return $.evolve({ error: null }).run(
-        Command.map(
-          ConfirmDeleteThread.make({ title: threadTitle(thread), running: isAtWork(thread) }),
-          (confirmed) => AppMessage.CompletedConfirmDeleteThread({ threadId, confirmed }),
+        Command.map(ConfirmDeleteThread.make({ title: threadTitle(thread), running: isAtWork(thread) }), (confirmed) =>
+          AppMessage.CompletedConfirmDeleteThread({ threadId, confirmed }),
         ),
       );
     },
@@ -1953,7 +1953,9 @@ export const AppNoDeps = AppDef.make({
       const thread: Tab = { _tag: "Thread", threadId };
       // The thread takes the composer's place, or the one after it while something is written there.
       const tabs: ReadonlyArray<Tab> = draftLeft ? [{ _tag: "NewThread", id: tabId }, thread] : [thread];
-      const next = composerGone.evolve({ panes: () => setPanes(all, path, replaceTab(all[path]!, tabId, tabs, threadId)) });
+      const next = composerGone.evolve({
+        panes: () => setPanes(all, path, replaceTab(all[path]!, tabId, tabs, threadId)),
+      });
       return next.run(saveOpenTabs(next.model));
     },
     ToggledTerminal: ($) => {

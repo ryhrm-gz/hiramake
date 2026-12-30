@@ -123,9 +123,7 @@ export const ForwardedQuote = <M>(
     .class("flex flex-col items-start gap-1.5 text-sm")
     .children(
       ForwardSource(h, threadId, names),
-      h.blockquote
-        .class("w-full max-h-60 overflow-y-auto wrap-anywhere", quoteClass)
-        .children(renderReply(h, reply)),
+      h.blockquote.class("w-full max-h-60 overflow-y-auto wrap-anywhere", quoteClass).children(renderReply(h, reply)),
     );
 
 /** `button`: which thread a reply is from, and opens it. A `span` once the thread is gone. */
@@ -138,5 +136,8 @@ const ForwardSource = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThrea
   return Button(h, { onPress: onOpenThread(threadId) })
     .attr("title", thread.title)
     .class(rowClass, "rounded-lg cursor-pointer hover:text-tx", focusRingClass)
-    .children(icon, h.span.class("min-w-0 truncate").children(tr("thread.forwardedFromNamed", { title: thread.title })));
+    .children(
+      icon,
+      h.span.class("min-w-0 truncate").children(tr("thread.forwardedFromNamed", { title: thread.title })),
+    );
 };

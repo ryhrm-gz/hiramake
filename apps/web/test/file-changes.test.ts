@@ -27,7 +27,12 @@ test("changedFiles counts a file once that is staged and has changed since", () 
 test("changedFiles has all since the base branch where there is one, once that is read", () => {
   const status = makeGitStatus("/repo", { baseBranch: "main", files: [modifiedFile("a.ts", 1, 1)] });
   expect(changedFiles(status, null).files.size).toBe(0);
-  const branch = { baseBranch: "main", files: [branchFile("b.ts", "added", 9, 0)], totalFiles: 1, filesTruncated: false };
+  const branch = {
+    baseBranch: "main",
+    files: [branchFile("b.ts", "added", 9, 0)],
+    totalFiles: 1,
+    filesTruncated: false,
+  };
   expect([...changedFiles(status, branch).files.values()]).toMatchObject([{ file: "b.ts", scope: "branch" }]);
   expect(changedFiles(null, null).files.size).toBe(0);
 });

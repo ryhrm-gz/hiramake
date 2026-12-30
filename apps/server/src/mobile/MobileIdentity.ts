@@ -29,24 +29,30 @@ const parse = (pem: string): MobileIdentity | null => {
 };
 
 /** The one in `stateDir`, which stays the same, as every phone goes by it. The first time it is made. */
-export const loadIdentity = Effect.fnUntraced(function* (stateDir: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const file = join(stateDir, FILE);
-  const kept = yield* fs.readFileString(file).pipe(Effect.map(parse), Effect.orElseSucceed(() => null));
-  if (kept !== null) return kept;
-  const { stdout, stderr } = yield* collectOutput(
-    spawner,
-    // The system's own, whatever else is in the PATH. No name is checked, so it needs none.
-    ChildProcess.make("/usr/bin/openssl", [
-      ...["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1"],
-      // The curve by its name, or Bun's TLS does not take the key.
-      ...["-pkeyopt", "ec_param_enc:named_curve", "-nodes"],
-      ...["-days", "7300", "-subj", "/CN=hiramake", "-keyout", "/dev/stdout"],
-    ]),
-  );
-  const made = parse(stdout);
-  if (made === null) return yield* new IdentityFailed({ message: stderr.trim() });
-  yield* fs.writeFileString(file, `${made.key}\n${made.cert}\n`, { mode: 0o600 });
-  return made;
-}, Effect.catchTag("PlatformError", (error) => Effect.fail(new IdentityFailed({ message: error.message }))));
+export const loadIdentity = Effect.fnUntraced(
+  function* (stateDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const file = join(stateDir, FILE);
+    const kept = yield* fs.readFileString(file).pipe(
+      Effect.map(parse),
+      Effect.orElseSucceed(() => null),
+    );
+    if (kept !== null) return kept;
+    const { stdout, stderr } = yield* collectOutput(
+      spawner,
+      // The system's own, whatever else is in the PATH. No name is checked, so it needs none.
+      ChildProcess.make("/usr/bin/openssl", [
+        ...["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1"],
+        // The curve by its name, or Bun's TLS does not take the key.
+        ...["-pkeyopt", "ec_param_enc:named_curve", "-nodes"],
+        ...["-days", "7300", "-subj", "/CN=hiramake", "-keyout", "/dev/stdout"],
+      ]),
+    );
+    const made = parse(stdout);
+    if (made === null) return yield* new IdentityFailed({ message: stderr.trim() });
+    yield* fs.writeFileString(file, `${made.key}\n${made.cert}\n`, { mode: 0o600 });
+    return made;
+  },
+  Effect.catchTag("PlatformError", (error) => Effect.fail(new IdentityFailed({ message: error.message }))),
+);

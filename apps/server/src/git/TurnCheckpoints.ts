@@ -176,7 +176,9 @@ export class TurnCheckpoints extends Context.Service<
             end: end ?? (yield* git.checkpoint(cwd)),
             running: thread.activeTurnId === turnId,
           };
-        }).pipe(Effect.catchTag("GitError", (err) => Effect.fail(new GitCommandFailed({ path: cwd, message: err.message }))));
+        }).pipe(
+          Effect.catchTag("GitError", (err) => Effect.fail(new GitCommandFailed({ path: cwd, message: err.message }))),
+        );
       });
 
       const changes = Effect.fn("TurnCheckpoints.changes")(function* (input: {
@@ -223,7 +225,9 @@ export class TurnCheckpoints extends Context.Service<
         if (!isRefPart(threadId) || !isRefPart(turnId) || !(yield* git.isRepository(cwd))) {
           return { cwd, start: undefined };
         }
-        const start = yield* git.resolveRef(cwd, turnRef(threadId, turnId, "start")).pipe(Effect.mapError(failedIn(cwd)));
+        const start = yield* git
+          .resolveRef(cwd, turnRef(threadId, turnId, "start"))
+          .pipe(Effect.mapError(failedIn(cwd)));
         return { cwd, start };
       });
 

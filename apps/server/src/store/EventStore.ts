@@ -176,11 +176,9 @@ const make = Effect.gen(function* () {
     yield* Effect.forEach(changes(workspace.worktrees, next.worktrees).saved, saveWorktree, { discard: true });
     const projects = changes(workspace.projects, next.projects);
     yield* Effect.forEach(projects.saved, saveProject, { discard: true });
-    yield* Effect.forEach(
-      projects.deleted,
-      (id) => sql`DELETE FROM projects WHERE project_id = ${id}`,
-      { discard: true },
-    );
+    yield* Effect.forEach(projects.deleted, (id) => sql`DELETE FROM projects WHERE project_id = ${id}`, {
+      discard: true,
+    });
     const threads = changes(workspace.threads, next.threads);
     yield* Effect.forEach(threads.saved, saveThread, { discard: true });
     // Its events go with it.

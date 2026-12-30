@@ -77,9 +77,7 @@ export const FileItem = <M>(
             trigger: button.children(
               icon,
               h.span.class("min-w-0 truncate").children(...marked(h, name, path.length - name.length, hits)),
-              h.span
-                .class("flex-1 min-w-0 truncate text-2xs text-tx-2")
-                .children(...marked(h, directory, 0, hits)),
+              h.span.class("flex-1 min-w-0 truncate text-2xs text-tx-2").children(...marked(h, directory, 0, hits)),
               trailing,
             ),
           }),
@@ -96,7 +94,5 @@ const marked = <M>(h: Html.H<M>, text: string, start: number, hits: ReadonlyArra
     if (last?.isHit === isHit) last.text += char;
     else parts.push({ isHit, text: char });
   }
-  return parts.map(
-    ({ isHit, text }) => (isHit ? h.b.class("font-semibold text-tx").children(text) : text),
-  );
+  return parts.map(({ isHit, text }) => (isHit ? h.b.class("font-semibold text-tx").children(text) : text));
 };

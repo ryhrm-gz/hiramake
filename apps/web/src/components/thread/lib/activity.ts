@@ -103,8 +103,7 @@ export const timelineEntries = (items: ReadonlyArray<TimelineItem>): ReadonlyArr
 /** What a subagent does and says, one of which is the step it is on. */
 export type StepItem = ActivityItem | AssistantMessageItem;
 
-const isUnderWay = (item: StepItem): boolean =>
-  item._tag === "ToolCall" ? item.status === "running" : item.streaming;
+const isUnderWay = (item: StepItem): boolean => (item._tag === "ToolCall" ? item.status === "running" : item.streaming);
 
 /** Whether the running turn is at work in `entry`: it is the last there is, or something in it is not over yet. */
 export const isActiveEntry = (entry: TimelineEntry, isLast: boolean, activeTurnId: string | null): boolean =>

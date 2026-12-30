@@ -1,13 +1,7 @@
 /**
  * Git status and diff fixtures, and fake query Layers that answer from them.
  */
-import type {
-  GitBranchFile,
-  GitFileStatus,
-  GitStatus,
-  GitTurnChanges,
-  WorktreePullRequest,
-} from "@hiramake/protocol";
+import type { GitBranchFile, GitFileStatus, GitStatus, GitTurnChanges, WorktreePullRequest } from "@hiramake/protocol";
 import { Duration, Effect, Layer } from "effect";
 import { CommandError, CopyText } from "../services/Commands";
 import {

@@ -16,7 +16,12 @@ const ConflictIcon = defineIcon(alertSquareSvg, { size: 14 });
 const ModifiedIcon = defineIcon(squareDotSvg, { size: 14 });
 
 const MARKS = {
-  modified: { labelKey: "changeMark.modified" as const, icon: ModifiedIcon, className: "text-ye", textClass: "text-ye-tx" },
+  modified: {
+    labelKey: "changeMark.modified" as const,
+    icon: ModifiedIcon,
+    className: "text-ye",
+    textClass: "text-ye-tx",
+  },
   typechange: {
     labelKey: "changeMark.typechange" as const,
     icon: ModifiedIcon,
@@ -25,7 +30,12 @@ const MARKS = {
   },
   added: { labelKey: "changeMark.added" as const, icon: AddedIcon, className: "text-gr", textClass: "text-gr-tx" },
   untracked: { labelKey: "changeMark.added" as const, icon: AddedIcon, className: "text-gr", textClass: "text-gr-tx" },
-  deleted: { labelKey: "changeMark.deleted" as const, icon: DeletedIcon, className: "text-re", textClass: "text-re-tx" },
+  deleted: {
+    labelKey: "changeMark.deleted" as const,
+    icon: DeletedIcon,
+    className: "text-re",
+    textClass: "text-re-tx",
+  },
   renamed: { labelKey: "changeMark.renamed" as const, icon: MovedIcon, className: "text-bl", textClass: "text-bl-tx" },
   copied: { labelKey: "changeMark.copied" as const, icon: MovedIcon, className: "text-bl", textClass: "text-bl-tx" },
   conflicted: {

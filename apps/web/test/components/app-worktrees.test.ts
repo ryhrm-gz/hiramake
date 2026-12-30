@@ -218,9 +218,7 @@ test("App removes a worktree whose last tab closes before any message was sent i
     expect(s.pending[0]?.command.args).toEqual({ path: newWorktree });
     expect(isDeleting()).toBe(true);
 
-    s.resolve(DiscardWorktree, removed)
-      .resolve(SaveOpenTabs, Component.noop)
-      .expectNone();
+    s.resolve(DiscardWorktree, removed).resolve(SaveOpenTabs, Component.noop).expectNone();
     expect(childProps(s, SidebarNoDeps)).toMatchObject({ activePath: "/Users/me/hiramake", error: null });
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -248,7 +248,9 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       selectedScope: "staged",
     });
     s.loaded("diff", stagedDiff)
-      .expect(Locator.text("Diff is too large; showing only the first 256 KB. Open in your editor to view all changes."))
+      .expect(
+        Locator.text("Diff is too large; showing only the first 256 KB. Open in your editor to view all changes."),
+      )
       .toExist();
     expect(childProps(s, DiffBodyView)).toEqual({ file: "src/staged.ts", patch: stagedDiff.patch, binary: false });
 
@@ -294,9 +296,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       }),
     )
       .expect(
-        Locator.text(
-          "Showing the first 3 of 750 changed files. Check .gitignore or open the worktree in your editor.",
-        ),
+        Locator.text("Showing the first 3 of 750 changed files. Check .gitignore or open the worktree in your editor."),
       )
       .toExist();
 
@@ -425,9 +425,9 @@ test("GitDiffPanelNoDeps shows what the last turn of the shown thread changed", 
       .expect(Locator.text("+7"))
       .toExist();
     expect(selectedValue(s, "view")).toBe("turn");
-    expect(childProps(s, DiffFileList, "file-list").groups.map(({ name, entries }) => [name, entries.map(({ id }) => id)])).toEqual([
-      ["turn", ["turn:src/app.ts", "turn:src/new.ts"]],
-    ]);
+    expect(
+      childProps(s, DiffFileList, "file-list").groups.map(({ name, entries }) => [name, entries.map(({ id }) => id)]),
+    ).toEqual([["turn", ["turn:src/app.ts", "turn:src/new.ts"]]]);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -449,7 +449,13 @@ test("GitDiffPanelNoDeps reads a file's diff of the turn, not of the working tre
     ),
     WorktreeGitDiff.toLayer((args) => {
       asked.push(args);
-      return Effect.succeed({ file: args.file, scope: args.scope, patch: stagedPatch, binary: false, truncated: false });
+      return Effect.succeed({
+        file: args.file,
+        scope: args.scope,
+        patch: stagedPatch,
+        binary: false,
+        truncated: false,
+      });
     }),
     RefreshWorktreeGit.toLayer(() => Effect.void),
     CopyText.toLayer(({ text }) => Effect.succeed({ text })),

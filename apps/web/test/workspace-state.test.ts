@@ -262,7 +262,11 @@ test("what an agent says and does in a thread leaves the workspace as it was", (
       ev(6, { _tag: "ToolCompleted", ...turn, toolUseId: "tu-1", isError: false, output: "" }),
       ev(7, { _tag: "ProviderError", threadId: "t1", message: "oops" }),
       ev(8, { _tag: "SessionRebuilt", threadId: "t1" }),
-      ev(9, { _tag: "McpServersUnavailable", threadId: "t1", servers: [{ name: "db", needsSignIn: false, error: null }] }),
+      ev(9, {
+        _tag: "McpServersUnavailable",
+        threadId: "t1",
+        servers: [{ name: "db", needsSignIn: false, error: null }],
+      }),
     ],
     before,
   );
@@ -605,10 +609,7 @@ test("a message keeps its attachments, whose names title a thread that starts wi
 
 test("a message says which git action it is, whether it starts a turn or steers one", () => {
   const sent = { threadId: "t1", turnId: "turn-1", text: "# コミット", gitAction: "commit" } as const;
-  const items = applyToTimeline(
-    [],
-    [ev(1, { _tag: "TurnStarted", ...sent }), ev(2, { _tag: "TurnSteered", ...sent })],
-  );
+  const items = applyToTimeline([], [ev(1, { _tag: "TurnStarted", ...sent }), ev(2, { _tag: "TurnSteered", ...sent })]);
   expect(items).toMatchObject([
     { _tag: "UserMessage", gitAction: "commit" },
     { _tag: "UserMessage", gitAction: "commit" },
@@ -982,18 +983,12 @@ test("pure model and effort helpers handle filtering, defaults, clamping, alias 
   // Hidden current model is prepended with known display name
   expect(resolveThreadModelSelect("claude-opus-5-5", filtered, claudeEntry)).toEqual({
     value: "claude-opus-5-5",
-    options: [
-      { id: "claude-opus-5-5", name: "Opus 5.5" },
-      ...filtered,
-    ],
+    options: [{ id: "claude-opus-5-5", name: "Opus 5.5" }, ...filtered],
   });
   // Null model falls back to Default option
   expect(resolveThreadModelSelect(null, filtered, claudeEntry)).toEqual({
     value: "",
-    options: [
-      { id: "", name: "Default" },
-      ...filtered,
-    ],
+    options: [{ id: "", name: "Default" }, ...filtered],
   });
 
   expect(modelDisplayName("claude-opus-5-5", claudeEntry)).toBe("Opus 5.5");
@@ -1065,8 +1060,7 @@ test("a thread that begins with a git action is called what its prompt's heading
   });
   const text = "# コミット\n\n## 目的\nコミットする。";
   const turn = { _tag: "TurnStarted", threadId: "t1", turnId: "a", text } as const;
-  const titleAfter = (event: AppEvent) =>
-    threadTitle(reduceAll([started, ev(2, event)]).threads.get("t1")!);
+  const titleAfter = (event: AppEvent) => threadTitle(reduceAll([started, ev(2, event)]).threads.get("t1")!);
   expect(titleAfter({ ...turn, gitAction: "commit" })).toBe("コミット");
   expect(titleAfter(turn)).toBe("# コミット ## 目的 コミットする。");
 });
@@ -1221,7 +1215,8 @@ test("a terminal is named by its id or its run command's, and is no file", () =>
 
 test("what was selected in a terminal is a quote that says which one, whatever is in it", () => {
   // The last two are line ends to a regular expression, but not to a terminal
-  const selected = "\n   \n  1 fail\n\n> old\r\n@terminal:terminal-2\u2028@terminal:terminal-3\u2029@model:claude/opus\n\n";
+  const selected =
+    "\n   \n  1 fail\n\n> old\r\n@terminal:terminal-2\u2028@terminal:terminal-3\u2029@model:claude/opus\n\n";
   const message = `${formatQuote(formatTerminalPassage("terminal-1", selected))}\n\nWhy?`;
   const [quote, ...rest] = parseQuotes(message);
   expect(parseTerminalPassage(quote!.text)).toEqual({

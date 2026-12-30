@@ -16,7 +16,9 @@ test("TimelineList shows what to do in an empty thread, until its first message"
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineList, { ...list, items: [] });
     const hint = Locator.text("Send a message below to get started.");
-    s.expectMount(KeepAtEnd({ returns: 0 })).expect(hint).toExist();
+    s.expectMount(KeepAtEnd({ returns: 0 }))
+      .expect(hint)
+      .toExist();
     const first = userMessage("First prompt");
     s.props({ ...list, items: [first] })
       .expect(hint)
@@ -232,7 +234,10 @@ test("TimelineItemView shows the skill a message starts with as a chip", () => {
   const chip = Locator.testId("skill-chip");
   const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(TimelineItemView, { ...props, item: userMessage("/review src を見て\n\n> a\n\nb") });
+    const s = yield* HtmlScene.make(TimelineItemView, {
+      ...props,
+      item: userMessage("/review src を見て\n\n> a\n\nb"),
+    });
     s.expect(chip)
       .toHaveText("/review")
       .expect(HtmlLocator.role("article"))
@@ -249,7 +254,8 @@ test("TimelineItemView shows the skill a message starts with as a chip", () => {
 test("TimelineItemView renders Markdown tables, lists, and blockquotes with CSS classes", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineItemView, {
-      item: assistantMessage([
+      item: assistantMessage(
+        [
           "> Important note",
           "",
           "- First item",
@@ -258,7 +264,8 @@ test("TimelineItemView renders Markdown tables, lists, and blockquotes with CSS 
           "| Name | Status |",
           "| :--- | ---: |",
           "| build | ok |",
-        ].join("\n")),
+        ].join("\n"),
+      ),
       provider: "claude",
       mentionable: [],
       cwd: "/repo",
@@ -279,12 +286,14 @@ test("TimelineItemView renders Markdown tables, lists, and blockquotes with CSS 
 test("TimelineItemView keeps all of a reply's text, and links only to where a browser can go", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineItemView, {
-      item: assistantMessage([
+      item: assistantMessage(
+        [
           "See :Foo[bar] and [App.ts](src/App.ts).",
           ":::note\nKeep this\n:::",
           "::before",
           "![Chart](https://example.com/chart.png) ![Local](out/local.png)",
-        ].join("\n\n")),
+        ].join("\n\n"),
+      ),
       provider: "claude",
       mentionable: [],
       cwd: "/repo",
@@ -421,11 +430,13 @@ test("TimelineList lets the thread go back only to a message that began a turn, 
     const items = [began, ...others];
     const s = yield* HtmlScene.make(TimelineList, { ...list, items, rewindable: true });
     expect(items.map(({ id }) => rewindableOf(s, id))).toEqual([true, false, false, false, false]);
-    s.expectMount(KeepAtEnd({ returns: 0 })).childEmit(
-      TimelineItemView,
-      began.id,
-      TimelineItemEvents.RequestedRewind({ turnId: began.turnId, text: "First" }),
-    ).emitted(TimelineEvents.RequestedRewind({ turnId: began.turnId, text: "First" }));
+    s.expectMount(KeepAtEnd({ returns: 0 }))
+      .childEmit(
+        TimelineItemView,
+        began.id,
+        TimelineItemEvents.RequestedRewind({ turnId: began.turnId, text: "First" }),
+      )
+      .emitted(TimelineEvents.RequestedRewind({ turnId: began.turnId, text: "First" }));
 
     s.props({ ...list, items, rewindable: true, activeTurnId: "turn-1" });
     expect(rewindableOf(s, began.id)).toBe(false);
@@ -436,7 +447,15 @@ test("TimelineList lets the thread go back only to a message that began a turn, 
 
 test("a reply's files are buttons that open them, once the files of the folder are read", () => {
   const reply = assistantMessage("`Git.ts:15-18` と `bun test` を見てください。");
-  const props = { threadId: "t1", provider: "claude", cwd: "/repo", activeTurnId: null, subagent: null, mentionable: [], shown: true } as const;
+  const props = {
+    threadId: "t1",
+    provider: "claude",
+    cwd: "/repo",
+    activeTurnId: null,
+    subagent: null,
+    mentionable: [],
+    shown: true,
+  } as const;
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ThreadTimeline, props);
     s.loaded("items", [reply]);

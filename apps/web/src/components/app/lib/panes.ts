@@ -384,7 +384,9 @@ const resized = (node: PaneNode, path: ReadonlyArray<number>, index: number, sha
   if (next !== undefined) {
     return {
       ...node,
-      parts: node.parts.map((part, i) => (i === next ? { ...part, node: resized(part.node, rest, index, share) } : part)),
+      parts: node.parts.map((part, i) =>
+        i === next ? { ...part, node: resized(part.node, rest, index, share) } : part,
+      ),
     };
   }
   const before = node.parts[index];

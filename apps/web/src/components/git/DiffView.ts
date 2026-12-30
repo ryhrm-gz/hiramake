@@ -96,11 +96,7 @@ export const DiffBodyView = Html.component({
 });
 
 /** The loaded diff: a truncation warning, then the parsed diff body. */
-const DiffBody = (
-  h: H,
-  diff: AsyncResult.AsyncResult<GitFileDiff, CommandError>,
-  language?: Language,
-) => {
+const DiffBody = (h: H, diff: AsyncResult.AsyncResult<GitFileDiff, CommandError>, language?: Language) => {
   const tr = t(language);
   return AsyncResult.match(diff, {
     onInitial: () => LoadingState(h, tr("diff.loading")),

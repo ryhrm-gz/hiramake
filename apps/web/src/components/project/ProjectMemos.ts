@@ -84,7 +84,8 @@ export const ProjectMemosNoDeps = Html.component({
     ClickedBack: ($) => $.evolve({ open: null, version: null, error: null }),
     ClickedNew: ($) => $.evolve({ draft: { memoId: null, title: "", text: "", base: null }, error: null }),
     ClickedEdit: ($, { draft }) => $.evolve({ draft, error: null }),
-    UpdatedTitle: ($, { title }) => ($.model.draft === null ? $.model : $.evolve({ draft: { ...$.model.draft, title } })),
+    UpdatedTitle: ($, { title }) =>
+      $.model.draft === null ? $.model : $.evolve({ draft: { ...$.model.draft, title } }),
     UpdatedText: ($, { text }) => ($.model.draft === null ? $.model : $.evolve({ draft: { ...$.model.draft, text } })),
     ClickedCancel: ($) => $.evolve({ draft: null, error: null }),
     ClickedSave: ($) => {
@@ -95,9 +96,7 @@ export const ProjectMemosNoDeps = Html.component({
     },
     PickedVersion: ($, { version }) => $.evolve({ version }),
     ClickedRestore: ($, { draft }) =>
-      $.model.saving
-        ? $.model
-        : $.evolve({ saving: true, error: null }).run(save($.props.projectId, draft)),
+      $.model.saving ? $.model : $.evolve({ saving: true, error: null }).run(save($.props.projectId, draft)),
     SucceededSave: ($, { memoId }) => $.evolve({ open: memoId, version: null, draft: null, saving: false }),
     FoundOutdated: ($) => {
       const { draft } = $.model;
@@ -187,12 +186,14 @@ export interface MemoContext {
 const MemoList = (h: H, memos: ReadonlyArray<MemoRow>, { disabled, authorOf, language }: MemoContext) => {
   const tr = t(language);
   return [
-    h.header.class(paneHeaderClass).children(
-      h.span.class("min-w-0 truncate text-xs text-tx-2").children(tr("project.memosHint")),
-      Button(h, { props: { disabled }, onPress: ProjectMemosMessage.ClickedNew() })
-        .class("shrink-0", buttonClass("secondary", "xs"))
-        .children(tr("project.newMemo")),
-    ),
+    h.header
+      .class(paneHeaderClass)
+      .children(
+        h.span.class("min-w-0 truncate text-xs text-tx-2").children(tr("project.memosHint")),
+        Button(h, { props: { disabled }, onPress: ProjectMemosMessage.ClickedNew() })
+          .class("shrink-0", buttonClass("secondary", "xs"))
+          .children(tr("project.newMemo")),
+      ),
     memos.length === 0
       ? CenterState(h, { text: tr("project.noMemos") })
       : h.ul.class("flex-1 min-h-0 overflow-y-auto px-2 py-2 flex flex-col gap-px").children(

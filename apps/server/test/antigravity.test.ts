@@ -1783,7 +1783,10 @@ test("an antigravity subagent is at work until it is done, and what it does is u
       const { client, threadId, feed } = yield* openThread();
       const waitFor = (tag: string, toolUseId?: string, from = 0) =>
         Effect.promise(() =>
-          feed.waitFor((e) => e._tag === tag && (toolUseId === undefined || ("toolUseId" in e && e.toolUseId === toolUseId)), from),
+          feed.waitFor(
+            (e) => e._tag === tag && (toolUseId === undefined || ("toolUseId" in e && e.toolUseId === toolUseId)),
+            from,
+          ),
         );
       const completed = () =>
         feed.events.flatMap(({ event }) => (event._tag === "ToolCompleted" ? [event.toolUseId] : []));
@@ -1802,8 +1805,9 @@ test("an antigravity subagent is at work until it is done, and what it does is u
 
       step[2]!.resolve();
       yield* waitFor("TurnCompleted");
-      expect(feed.events.map(({ event }) => event).find((e) => e._tag === "ToolCompleted" && e.toolUseId === "call-b"))
-        .toMatchObject({ isError: false, output: "Nothing" });
+      expect(
+        feed.events.map(({ event }) => event).find((e) => e._tag === "ToolCompleted" && e.toolUseId === "call-b"),
+      ).toMatchObject({ isError: false, output: "Nothing" });
       expect(completed()).toEqual([`${subagentA}:2`, `${subagentA}:3`, "call-a", "call-b"]);
       const under = feed.events.flatMap(({ event }): ReadonlyArray<unknown> => {
         if (!("parentToolUseId" in event) || event.parentToolUseId !== "call-a") return [];

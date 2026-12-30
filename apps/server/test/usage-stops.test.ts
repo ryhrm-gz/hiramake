@@ -21,7 +21,8 @@ test("a limit of some models counts for those only, and the tightest of several 
   const opus = window(60, { kind: "weekly", models: "Opus" });
   const others = window(90, { kind: "weekly", models: "Claude and GPT" });
   const gemini = window(30, { kind: "weekly", models: "Gemini" });
-  const weekly = (windows: ReadonlyArray<UsageWindow>, model: string | null) => usageWindowFor(windows, "weekly", model);
+  const weekly = (windows: ReadonlyArray<UsageWindow>, model: string | null) =>
+    usageWindowFor(windows, "weekly", model);
   expect(weekly([all, opus], "claude-opus-5-5")).toBe(opus);
   expect(weekly([all, opus], "claude-sonnet-5")).toBe(all);
   expect(weekly([gemini, others], "gemini-4-neon")).toBe(gemini);
@@ -91,7 +92,8 @@ const run = (
   return Effect.gen(function* () {
     const store = yield* EventStore;
     const stops = yield* UsageStops;
-    const append = (...events: ReadonlyArray<AppEvent>) => Effect.forEach(events, (event) => store.append(event), { discard: true });
+    const append = (...events: ReadonlyArray<AppEvent>) =>
+      Effect.forEach(events, (event) => store.append(event), { discard: true });
     yield* append({ _tag: "RepositoryAdded", repositoryId: "p", cwd: "/code" }, ...running("t"));
     const thread = Effect.map(store.workspace, ({ threads }) => threads.get("t")!);
     yield* body({ told, interrupted, plan, stops, append, thread });
@@ -141,7 +143,11 @@ test("the delegates of an agent that stopped are stopped too", () =>
   run(({ interrupted, plan, stops, append, thread }) =>
     Effect.gen(function* () {
       yield* append(
-        { _tag: "DelegateStarted", threadId: "t", delegate: { threadId: "d", title: "Tests", provider: "claude", model: null } },
+        {
+          _tag: "DelegateStarted",
+          threadId: "t",
+          delegate: { threadId: "d", title: "Tests", provider: "claude", model: null },
+        },
         ...running("d", "t"),
       );
       expect((yield* thread).delegates).toEqual(["d"]);
@@ -236,10 +242,7 @@ test("of two lines that are reached at once the one that starts over last counts
     Effect.gen(function* () {
       yield* stops.set("t", { ...at10, lines: [...at10.lines, { window: "weekly", remaining: 20 }] });
       const resetsAt = "1970-01-05T00:00:00.000Z";
-      plan.windows = [
-        window(95, { resetsAt: "1970-01-01T03:00:00.000Z" }),
-        window(80, { kind: "weekly", resetsAt }),
-      ];
+      plan.windows = [window(95, { resetsAt: "1970-01-01T03:00:00.000Z" }), window(80, { kind: "weekly", resetsAt })];
       yield* TestClock.adjust("20 seconds");
       expect(told).toEqual([["t", { _tag: "Reached", window: "weekly", remaining: 20, resetsAt }]]);
     }),

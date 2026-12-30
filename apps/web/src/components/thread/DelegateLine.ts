@@ -44,8 +44,7 @@ export const DelegateLine = Html.component({
   queries: {
     items: {
       query: LiveThread,
-      args: ({ props: { item } }) =>
-        item.status === "running" ? { threadId: item.delegate.threadId } : undefined,
+      args: ({ props: { item } }) => (item.status === "running" ? { threadId: item.delegate.threadId } : undefined),
     },
   },
 }).make({
@@ -80,8 +79,10 @@ export const DelegateLine = Html.component({
 
 /** `span`: how long it took, or has been at work, or that it failed or was stopped. */
 const DelegateEnd = <M>(h: Html.H<M>, { id, status, startedAt, at }: DelegateItem, language?: Language) => {
-  const end = h.span
-    .class("ml-auto shrink-0 inline-flex items-center gap-1.5 text-xs tabular-nums", status === "error" && "text-re-tx");
+  const end = h.span.class(
+    "ml-auto shrink-0 inline-flex items-center gap-1.5 text-xs tabular-nums",
+    status === "error" && "text-re-tx",
+  );
   switch (status) {
     case "running":
       return end.children(
@@ -108,7 +109,11 @@ const DelegateEnd = <M>(h: Html.H<M>, { id, status, startedAt, at }: DelegateIte
  */
 export const DelegateReportLine = <M>(
   h: Html.H<M>,
-  { item, onPress, language }: { readonly item: DelegateReportItem; readonly onPress: M; readonly language?: Language | undefined },
+  {
+    item,
+    onPress,
+    language,
+  }: { readonly item: DelegateReportItem; readonly onPress: M; readonly language?: Language | undefined },
 ) => {
   const tr = t(language);
   const { title, provider, status } = item.report;
@@ -119,10 +124,7 @@ export const DelegateReportLine = <M>(
     )
     .children(
       Button(h, { onPress })
-        .class(
-          "min-w-0 inline-flex items-center gap-2 px-1 rounded-lg cursor-pointer hover:text-tx",
-          focusRingClass,
-        )
+        .class("min-w-0 inline-flex items-center gap-2 px-1 rounded-lg cursor-pointer hover:text-tx", focusRingClass)
         .children(
           ProviderLogo(h, provider, { size: "14px", label: providerLabel(provider) }),
           h.span.attr("title", title).class("min-w-0 truncate font-medium text-tx").children(title),

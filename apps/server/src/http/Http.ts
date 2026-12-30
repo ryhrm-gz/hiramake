@@ -192,8 +192,7 @@ const ProjectsHandlers = HttpApiBuilder.group(
         memos.versions(params.projectId, params.memoId).pipe(Effect.map((versions) => ({ versions }))),
       saveProjectMemo: ({ params, payload }) => memos.save(params.projectId, { ...payload, by: null }),
       deleteProjectMemo: ({ params }) => memos.delete(params.projectId, params.memoId),
-      getProjectUsage: ({ params }) =>
-        projects.usage(params.projectId).pipe(Effect.map((threads) => ({ threads }))),
+      getProjectUsage: ({ params }) => projects.usage(params.projectId).pipe(Effect.map((threads) => ({ threads }))),
     });
   }),
 );
@@ -332,8 +331,7 @@ const DeviceHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       pair: ({ payload }) => mobile.pair(payload.code, payload.name),
       getMobileHost: () => mobile.host,
-      setPushAddress: ({ payload }) =>
-        Effect.flatMap(callersToken, (token) => mobile.setPushAddress(token, payload)),
+      setPushAddress: ({ payload }) => Effect.flatMap(callersToken, (token) => mobile.setPushAddress(token, payload)),
       leave: () => Effect.flatMap(callersToken, mobile.leave),
     });
   }),

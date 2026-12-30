@@ -96,7 +96,12 @@ export class RunningApp extends Context.Service<
           }
           if (!(yield* isStarting(app.value))) {
             yield* outputOf("/usr/bin/open", ["-g", "-a", app.value, "--args", IN_BACKGROUND]).pipe(
-              Effect.mapError(({ message }) => new HrmkError({ message: `Failed to open hiramake. Ask the user to open it themselves. The reason: ${message}` })),
+              Effect.mapError(
+                ({ message }) =>
+                  new HrmkError({
+                    message: `Failed to open hiramake. Ask the user to open it themselves. The reason: ${message}`,
+                  }),
+              ),
             );
           }
           return yield* find(caller).pipe(
@@ -104,16 +109,24 @@ export class RunningApp extends Context.Service<
             Effect.timeoutOrElse({
               duration: START_TIMEOUT,
               orElse: () =>
-                Effect.fail(new HrmkError({ message: "hiramake did not start in time. Ask the user to check that it is running, and then try again" })),
+                Effect.fail(
+                  new HrmkError({
+                    message:
+                      "hiramake did not start in time. Ask the user to check that it is running, and then try again",
+                  }),
+                ),
             }),
-            Effect.catchTag("NotRunning", () => Effect.fail(new HrmkError({ message: "hiramake is not running. Ask the user to open it" }))),
+            Effect.catchTag("NotRunning", () =>
+              Effect.fail(new HrmkError({ message: "hiramake is not running. Ask the user to open it" })),
+            ),
           );
         });
 
         const connect = Effect.fn("RunningApp.connect")(function* (caller: string) {
           if (yield* isInThread) {
             return yield* new HrmkError({
-              message: "You run inside a hiramake thread, where these tools don't work. Use the command `hrmk` instead, see `hrmk instructions`",
+              message:
+                "You run inside a hiramake thread, where these tools don't work. Use the command `hrmk` instead, see `hrmk instructions`",
             });
           }
           return yield* find(caller).pipe(

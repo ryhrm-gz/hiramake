@@ -64,7 +64,9 @@ test("offers to create a pull request, and says why nothing is known of one", ()
       const retryAt = new Date(2026, 11, 27, 21, 30).getTime();
       const limited = yield* openPanel({ pullRequest: null, problem: "rateLimited", retryAt });
       limited
-        .expect(Locator.text(`Paused auto-refresh until ${clockTime(retryAt)} to stay within the GitHub API rate limit`))
+        .expect(
+          Locator.text(`Paused auto-refresh until ${clockTime(retryAt)} to stay within the GitHub API rate limit`),
+        )
         .toExist();
       limited.expect(button("Retry")).toExist();
 
@@ -89,9 +91,7 @@ test("lists the checks with what failed first, and has that seen to or run again
         "https://github.com/acme/app/actions/runs/7/job/2",
         "https://github.com/acme/app/actions/runs/1/job/2",
       ]);
-      s.click(button("Ask Agent to Fix")).emitted(
-        PullRequestPanelEvents.PickedOperation({ operation: "fixChecks" }),
-      );
+      s.click(button("Ask Agent to Fix")).emitted(PullRequestPanelEvents.PickedOperation({ operation: "fixChecks" }));
       s.click(button("Re-run Failed Jobs")).expectExact(RerunFailedChecks);
       expect(s.pending[0]?.command.args).toEqual({ path, number: 12 });
       s.fail(RerunFailedChecks, new CommandError({ message: "too old" })).expectNone();
@@ -141,9 +141,7 @@ test("takes a draft for ready, calls the automatic merge off, and removes the wo
       const auto = yield* openWith({ autoMerge: true, mergeState: "blocked" });
       auto.click(button("Cancel Auto-Merge")).expectExact(CancelAutoMerge).resolve(CancelAutoMerge, Component.noop);
       auto.loaded("pullRequest", { pullRequest: makePullRequest(), problem: null });
-      auto
-        .click(button("Merge"))
-        .emitted(PullRequestPanelEvents.PickedMerge({ merge: mergeOf(makePullRequest())! }));
+      auto.click(button("Merge")).emitted(PullRequestPanelEvents.PickedMerge({ merge: mergeOf(makePullRequest())! }));
 
       const headOid = "abc";
       const merged = yield* openWith({ state: "merged", localOid: headOid }, { headOid });
@@ -164,9 +162,7 @@ test("shows the reviews and has an agent see to them, and what was known last wh
         problem: "unreachable",
       });
       s.expect(Locator.text("Rename it")).toExist();
-      s.expect(
-        Locator.text("Could not reach GitHub. Showing the last fetched data."),
-      ).toExist();
+      s.expect(Locator.text("Could not reach GitHub. Showing the last fetched data.")).toExist();
       s.click(button("Ask Agent to Address")).emitted(
         PullRequestPanelEvents.PickedOperation({ operation: "addressReview" }),
       );

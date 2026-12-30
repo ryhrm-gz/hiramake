@@ -158,7 +158,11 @@ export const showUsage = ({ agents, stop }: CliUsage): string =>
       [
         `agent: ${provider}`,
         ...windows.map(showWindow),
-        ...(error !== null ? [`could not be read just now: ${error}`] : windows.length === 0 ? ["no limits known"] : []),
+        ...(error !== null
+          ? [`could not be read just now: ${error}`]
+          : windows.length === 0
+            ? ["no limits known"]
+            : []),
       ].join("\n"),
     ),
     ...(stop === null ? [] : [showStop(stop)]),

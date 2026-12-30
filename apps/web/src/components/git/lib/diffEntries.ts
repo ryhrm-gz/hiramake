@@ -108,7 +108,12 @@ export const turnGroups = (files: ReadonlyArray<GitBranchFile>): ReadonlyArray<D
     : [
         {
           name: "turn",
-          entries: files.map(({ path, ...file }) => ({ ...file, id: `turn:${path}`, file: path, scope: "turn" as const })),
+          entries: files.map(({ path, ...file }) => ({
+            ...file,
+            id: `turn:${path}`,
+            file: path,
+            scope: "turn" as const,
+          })),
         },
       ];
 

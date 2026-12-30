@@ -61,8 +61,15 @@ test("a choice is an answer as it is, and as many as are asked for", () => {
 });
 
 test("a form can be sent with all that is required, and leaves out what is empty", () => {
-  const fields = [field(text(null), true, "name"), field(text("email"), false, "mail"), field(number, false, "constructor")];
+  const fields = [
+    field(text(null), true, "name"),
+    field(text("email"), false, "mail"),
+    field(number, false, "constructor"),
+  ];
   expect(buildElicitationContent(fields, {})).toEqual({ content: { constructor: 0 } as never, isComplete: false });
-  expect(buildElicitationContent(fields, { "0": ["Fox"], "2": [""] })).toEqual({ content: { name: "Fox" }, isComplete: true });
+  expect(buildElicitationContent(fields, { "0": ["Fox"], "2": [""] })).toEqual({
+    content: { name: "Fox" },
+    isComplete: true,
+  });
   expect(buildElicitationContent(fields, { "0": ["Fox"], "1": ["fox"] }).isComplete).toBe(false);
 });

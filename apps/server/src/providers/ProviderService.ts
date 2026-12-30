@@ -304,9 +304,12 @@ export class ProviderService extends Context.Service<
       // and the agent hears of it with that message (`stoppedDelegates`).
       yield* store.appendFrom(({ threads }) =>
         [...threads.values()].flatMap(({ threadId, delegates }) =>
-          delegates.map(
-            (delegateId): AppEvent => ({ _tag: "DelegateEnded", threadId, delegateId, status: "interrupted" }),
-          ),
+          delegates.map((delegateId): AppEvent => ({
+            _tag: "DelegateEnded",
+            threadId,
+            delegateId,
+            status: "interrupted",
+          })),
         ),
       );
 
@@ -360,7 +363,10 @@ export class ProviderService extends Context.Service<
       });
 
       /** What the agent of a project's thread is told with a message: what the user changed, and what was found since. */
-      const newsOfProject = Effect.fnUntraced(function* (thread: ThreadState, { text, forAgent, fromThread }: TurnInput) {
+      const newsOfProject = Effect.fnUntraced(function* (
+        thread: ThreadState,
+        { text, forAgent, fromThread }: TurnInput,
+      ) {
         const workspace = yield* store.workspace;
         const project = projectOf(workspace, thread);
         if (project === undefined || thread.project === null) return {};
@@ -398,10 +404,7 @@ export class ProviderService extends Context.Service<
 
       const startSession = Effect.fnUntraced(function* (
         adapter: ProviderAdapter,
-        input: Omit<
-          StartSessionInput,
-          "attachmentsDirectory" | "environment" | "mcp" | "project" | "onUnexpectedExit"
-        >,
+        input: Omit<StartSessionInput, "attachmentsDirectory" | "environment" | "mcp" | "project" | "onUnexpectedExit">,
       ) {
         const { threadId } = input;
         const workspace = yield* store.workspace;
@@ -464,7 +467,9 @@ export class ProviderService extends Context.Service<
               ...(effort !== undefined ? { effort } : {}),
               ...(permissionMode !== undefined ? { permissionMode } : {}),
               ...(delegation !== undefined ? { delegatedBy: delegation.by } : {}),
-              ...(project !== undefined ? { project: { projectId: project.projectId, role: project.role, brief } } : {}),
+              ...(project !== undefined
+                ? { project: { projectId: project.projectId, role: project.role, brief } }
+                : {}),
             },
             ...(project?.role === "member"
               ? [
@@ -476,9 +481,7 @@ export class ProviderService extends Context.Service<
                   },
                 ]
               : []),
-            ...(input.title === undefined
-              ? []
-              : [{ _tag: "ThreadRenamed" as const, threadId, title: input.title }]),
+            ...(input.title === undefined ? [] : [{ _tag: "ThreadRenamed" as const, threadId, title: input.title }]),
             ...(delegation === undefined
               ? []
               : delegated(delegation.by, {
@@ -556,7 +559,11 @@ export class ProviderService extends Context.Service<
         const before = yield* store.workspace;
         const thread = before.threads.get(threadId);
         // An agent can't be given another folder while its session runs, such as the worktree of a new thread.
-        if (threads.has(threadId) && thread?.activeTurnId === null && givenFolders.get(threadId) !== foldersOf(before, thread)) {
+        if (
+          threads.has(threadId) &&
+          thread?.activeTurnId === null &&
+          givenFolders.get(threadId) !== foldersOf(before, thread)
+        ) {
           yield* Effect.ignore(stopSession(threadId));
         }
         const existing = threads.get(threadId);

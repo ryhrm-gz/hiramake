@@ -32,5 +32,7 @@ export const searchField = <M>(
         })
         .class("flex-1 min-w-0 bg-transparent text-xs text-tx outline-none placeholder:text-tx-2")
         // A key that an input method takes, as Enter for its candidate, is not for the list.
-        .on("keydown", ({ key, composing }) => (composing ? undefined : options.onKey?.(key)), { preventDefault: true }),
+        .on("keydown", ({ key, composing }) => (composing ? undefined : options.onKey?.(key)), {
+          preventDefault: true,
+        }),
     );

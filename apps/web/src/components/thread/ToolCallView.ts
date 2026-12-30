@@ -3,11 +3,7 @@ import type { Html } from "effect/ui/html";
 import { type Language } from "@hiramake/i18n";
 import { languageOf, splitLines } from "../../parsers/CodeHighlighter";
 import { parseUnifiedDiff } from "../../parsers/DiffParser";
-import {
-  formatToolPath,
-  type ParsedToolInput,
-  summarizeToolInput,
-} from "../../parsers/ToolCallParser";
+import { formatToolPath, type ParsedToolInput, summarizeToolInput } from "../../parsers/ToolCallParser";
 import { t } from "../../services/AppLanguage";
 import { CodeLines, type CodeSpacing } from "../code/CodeRows";
 import { UNQUOTED } from "../comment/lib/commentable";
@@ -209,9 +205,7 @@ const FilePath = <Msg>(h: Html.H<Msg>, filePath: string, { pathClass, dimsFolder
   return h.span
     .attr("title", filePath)
     .class(pathClass)
-    .children(
-      dimsFolder && directory !== "" ? [h.span.class("text-tx-2").children(`${directory}/`), name] : shown,
-    );
+    .children(dimsFolder && directory !== "" ? [h.span.class("text-tx-2").children(`${directory}/`), name] : shown);
 };
 
 /** `div`: a row of pills; nothing when none of them is there. */
@@ -230,9 +224,7 @@ const BashInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Bash">, look: InputLook,
     parsed.background && h.span.class(tagClass()).children("background"),
     parsed.timeoutMs !== null && h.span.class(tagClass()).children(`timeout ${formatTimeout(parsed.timeoutMs)}`),
     // The thread's own folder goes without saying.
-    folder !== null &&
-      folder !== "." &&
-      h.span.attr("title", parsed.cwd!).class(tagClass()).children(`cwd: ${folder}`),
+    folder !== null && folder !== "." && h.span.attr("title", parsed.cwd!).class(tagClass()).children(`cwd: ${folder}`),
     parsed.allowedDomains.length > 0 &&
       h.span.class(tagClass()).children(`domains: ${parsed.allowedDomains.join(", ")}`),
   ]);
@@ -249,13 +241,7 @@ const BashInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Bash">, look: InputLook,
 };
 
 /** Each edit as an inline diff, with the file, replace-all and line stats in the header. */
-const EditInput = <Msg>(
-  h: Html.H<Msg>,
-  parsed: Parsed<"Edit">,
-  look: InputLook,
-  cwd: string,
-  language?: Language,
-) => {
+const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, look: InputLook, cwd: string, language?: Language) => {
   const tr = t(language);
   const singleReplaceAll = parsed.edits.length === 1 && parsed.edits[0]?.replaceAll === true;
   const showHeader =
@@ -277,8 +263,7 @@ const EditInput = <Msg>(
             h.div
               .class(headerLeftClass)
               .children(
-                parsed.filePath !== null &&
-                  FilePath(h, parsed.filePath, look, cwd),
+                parsed.filePath !== null && FilePath(h, parsed.filePath, look, cwd),
                 singleReplaceAll && h.span.class(tagClass("warning")).children("replace all"),
                 parsed.edits.length > 1 &&
                   h.span.class(tagClass()).children(tr("tool.editsCount", { count: parsed.edits.length })),
@@ -335,9 +320,7 @@ const PatchInput = <Msg>(
         h.div
           .attr(UNQUOTED, "")
           .class(look.headerClass)
-          .children(
-            FilePath(h, parsed.filePath, look, cwd),
-          ),
+          .children(FilePath(h, parsed.filePath, look, cwd)),
       unified.hunks.length > 0
         ? h.div
             .class("max-h-70 overflow-auto")
@@ -381,9 +364,7 @@ const WriteInput = <Msg>(
         .attr(UNQUOTED, "")
         .class(look.headerClass)
         .children(
-          h.div
-            .class(headerLeftClass)
-            .children(FilePath(h, parsed.filePath, look, cwd)),
+          h.div.class(headerLeftClass).children(FilePath(h, parsed.filePath, look, cwd)),
           h.div
             .class(headerRightClass)
             .children(
@@ -544,9 +525,7 @@ const NotebookEditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"NotebookEdit">, 
         .attr(UNQUOTED, "")
         .class(look.headerClass)
         .children(
-          h.div
-            .class(headerLeftClass)
-            .children(FilePath(h, parsed.notebookPath, look, cwd)),
+          h.div.class(headerLeftClass).children(FilePath(h, parsed.notebookPath, look, cwd)),
           h.div
             .class(headerRightClass)
             .children(

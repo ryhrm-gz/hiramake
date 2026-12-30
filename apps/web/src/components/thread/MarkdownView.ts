@@ -153,9 +153,7 @@ const viewsOf = <Msg, R = never>(
         );
     },
     Blockquote: (h, _blockquote, blocks) =>
-      h.blockquote
-        .class("my-[0.6em] py-0.5 first:mt-0 last:mb-0", quoteClass)
-        .children(blocks),
+      h.blockquote.class("my-[0.6em] py-0.5 first:mt-0 last:mb-0", quoteClass).children(blocks),
     ThematicBreak: (h) => h.hr.class("border-t border-ui my-[0.9em] first:mt-0 last:mb-0"),
     Table: (h, _table, headerRow, bodyRows) =>
       h.table
@@ -168,7 +166,10 @@ const viewsOf = <Msg, R = never>(
     InlineCode: (h, node) => {
       const { value } = node;
       const fade = fades(node);
-      const code = h.code.class(inlineCodeClass, fade?.class).style(fade?.style ?? {}).children(value);
+      const code = h.code
+        .class(inlineCodeClass, fade?.class)
+        .style(fade?.style ?? {})
+        .children(value);
       return fileLink(h, value)?.children(code) ?? code;
     },
     Link: (h, { content: nodes, title, url }, content) =>

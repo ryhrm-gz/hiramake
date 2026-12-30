@@ -116,7 +116,9 @@ const FailedBanner = (
       ),
       setup.output.trim() !== "" &&
         h.details.children(
-          h.summary.class("cursor-pointer select-none underline-offset-2 hover:underline").children(tr("setup.showOutput")),
+          h.summary
+            .class("cursor-pointer select-none underline-offset-2 hover:underline")
+            .children(tr("setup.showOutput")),
           h.pre.class("mt-1.5", codeBlockClass("error")).children(setup.output),
         ),
     );

@@ -62,7 +62,9 @@ export const MessageFooter = Html.component({
       .attr("data-testid", "message-footer")
       .class("-ml-1.75", messageFooterClass)
       .children(
-        h.span.class("inline-flex -mr-1.5").children(CopyMessageButton(h, { key: "copy", props: { text: h.props.text } })),
+        h.span
+          .class("inline-flex -mr-1.5")
+          .children(CopyMessageButton(h, { key: "copy", props: { text: h.props.text } })),
         threadId !== undefined &&
           ForwardMenu(h, {
             key: "forward",

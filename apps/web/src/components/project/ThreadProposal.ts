@@ -102,26 +102,23 @@ export const ThreadProposalNoDeps = Html.component({
       .class(askCardClass)
       .children(
         AskHeader(h, { title: tr("project.proposalTitle"), waits: startable.length > 0 }),
-        h.ul
-          .class("flex flex-col")
-          .children(
-            threads.map((thread) =>
-              ProposedRow(h, thread, {
-                state: stateOf(thread.itemId),
-                open: open.includes(thread.itemId),
-                // The one filled button is that for all of them, if it is there.
-                alone: startable.length === 1,
-                disabled,
-                language: lang,
-              }),
-            ),
+        h.ul.class("flex flex-col").children(
+          threads.map((thread) =>
+            ProposedRow(h, thread, {
+              state: stateOf(thread.itemId),
+              open: open.includes(thread.itemId),
+              // The one filled button is that for all of them, if it is there.
+              alone: startable.length === 1,
+              disabled,
+              language: lang,
+            }),
           ),
+        ),
         error !== null &&
           h.p.attr("role", "alert").class("text-xs text-re-tx wrap-anywhere", askInsetClass).children(error),
         (note !== "" || startable.length > 1) &&
           h.div.class(startable.length > 1 ? askActionsClass : "mt-1", askInsetClass).children(
-            note !== "" &&
-              h.p.class("flex-1 min-w-0", askNoteClass).children(tr("project.nextStep", { note })),
+            note !== "" && h.p.class("flex-1 min-w-0", askNoteClass).children(tr("project.nextStep", { note })),
             startable.length > 1 &&
               Button(h, { props: { disabled }, onPress: ThreadProposalMessage.ClickedStart({ itemIds: startable }) })
                 .class("shrink-0", buttonClass("primary", "sm"))
@@ -157,43 +154,47 @@ const ProposedRow = (h: H, thread: ProposedThread, row: RowState) =>
       Settled: () => undefined,
     },
     view: (fold) =>
-      fold.root(h.li.attr(FOLD, "").class("group/proposed")).children(
-        h.div.class("flex items-center gap-2 min-h-8", askInsetClass).children(
-          fold
-            .trigger(
-              h.button.class(
-                "flex-1 min-w-0 flex items-center gap-2 h-7 rounded-lg text-start cursor-pointer",
-                focusRingClass,
-              ),
-            )
+      fold
+        .root(h.li.attr(FOLD, "").class("group/proposed"))
+        .children(
+          h.div
+            .class("flex items-center gap-2 min-h-8", askInsetClass)
             .children(
-              h.span.attr("title", thread.title).class("min-w-0 truncate text-sm text-tx").children(thread.title),
-              row.state !== undefined &&
-                h.span.class("min-w-0 shrink-9999 truncate text-xs text-tx-2").children(row.state.repository),
-              h.span
-                .attr("aria-hidden", "true")
-                .class(
-                  "shrink-0 inline-flex text-tx-3 transition-[rotate] duration-250 ease-smooth-out motion-reduce:transition-none group-data-open/proposed:rotate-90",
-                )
-                .children(ChevronIcon(h)),
-            ),
-          row.state !== undefined && RowEnd(h, row.state, row),
-        ),
-        fold
-          .panel(h.div.class(foldPanelClass))
-          ?.children(
-            h.div
-              .class("flex flex-col gap-2 pb-2 text-sm", askInsetClass)
-              .children(
-                renderMarkdown(h, thread.text),
-                thread.doneWhen !== "" &&
-                  h.div.children(
-                    h.span.class("block mb-1 text-xs text-tx-2").children(t(row.language)("project.doneWhen")),
-                    renderMarkdown(h, thread.doneWhen),
+              fold
+                .trigger(
+                  h.button.class(
+                    "flex-1 min-w-0 flex items-center gap-2 h-7 rounded-lg text-start cursor-pointer",
+                    focusRingClass,
                   ),
-              ),
-          ),
-      ),
+                )
+                .children(
+                  h.span.attr("title", thread.title).class("min-w-0 truncate text-sm text-tx").children(thread.title),
+                  row.state !== undefined &&
+                    h.span.class("min-w-0 shrink-9999 truncate text-xs text-tx-2").children(row.state.repository),
+                  h.span
+                    .attr("aria-hidden", "true")
+                    .class(
+                      "shrink-0 inline-flex text-tx-3 transition-[rotate] duration-250 ease-smooth-out motion-reduce:transition-none group-data-open/proposed:rotate-90",
+                    )
+                    .children(ChevronIcon(h)),
+                ),
+              row.state !== undefined && RowEnd(h, row.state, row),
+            ),
+          fold
+            .panel(h.div.class(foldPanelClass))
+            ?.children(
+              h.div
+                .class("flex flex-col gap-2 pb-2 text-sm", askInsetClass)
+                .children(
+                  renderMarkdown(h, thread.text),
+                  thread.doneWhen !== "" &&
+                    h.div.children(
+                      h.span.class("block mb-1 text-xs text-tx-2").children(t(row.language)("project.doneWhen")),
+                      renderMarkdown(h, thread.doneWhen),
+                    ),
+                ),
+            ),
+        ),
   });
 
 /** `span`: the buttons for a thread that waits for the user, or how it stands, which opens it. */

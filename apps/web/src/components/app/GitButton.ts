@@ -3,7 +3,13 @@ import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema, View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { type Language } from "@hiramake/i18n";
-import { checksState, type GitStatus, hasConflicts, type PullRequest, type WorktreePullRequest } from "@hiramake/protocol";
+import {
+  checksState,
+  type GitStatus,
+  hasConflicts,
+  type PullRequest,
+  type WorktreePullRequest,
+} from "@hiramake/protocol";
 import { GitButtonAction, type GitButtonItem, type GitButtonState } from "@hiramake/protocol/window";
 import { AppLocale, currentLanguage, t } from "../../services/AppLanguage";
 import { WorktreeGitStatus } from "../../services/GitQueries";

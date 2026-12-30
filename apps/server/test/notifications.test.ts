@@ -146,9 +146,9 @@ test("a delegate is heard of in its thread, which has news only once nothing is 
   const begun = [repository, started("t"), prompt, { ...started("d"), delegatedBy: "t" } as AppEvent];
   const handsOver: AppEvent = { _tag: "DelegateStarted", threadId: "t", delegate };
   const over: AppEvent = { _tag: "DelegateEnded", threadId: "t", delegateId: "d", status: "completed" };
-  expect(heard(...begun, handsOver, of(prompt), ends("completed"), of(ends("completed")), of(ends("error", "x")))).toEqual(
-    [],
-  );
+  expect(
+    heard(...begun, handsOver, of(prompt), ends("completed"), of(ends("completed")), of(ends("error", "x"))),
+  ).toEqual([]);
   expect(heard(...begun, handsOver, over, says("Done"), ends("completed"))).toMatchObject([{ kind: "completed" }]);
 
   const bash = asks("Bash", { command: "ls" });

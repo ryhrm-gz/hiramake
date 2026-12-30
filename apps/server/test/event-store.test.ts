@@ -258,7 +258,10 @@ test("only the last of what a thread takes of the context is in the log, and it 
       }),
       filename,
     );
-    const { threads } = await run(Effect.flatMap(EventStore, (store) => store.workspace), filename);
+    const { threads } = await run(
+      Effect.flatMap(EventStore, (store) => store.workspace),
+      filename,
+    );
     expect(threads.get("t1")?.context).toEqual(context(2000));
   }));
 

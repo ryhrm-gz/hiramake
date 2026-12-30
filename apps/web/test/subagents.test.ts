@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import { ownItems, subagentItems, subagentSteps } from "../src/components/thread/lib/subagents";
-import { assistantMessage, at, FIXTURE_CWD, subagentTurn, thinking, toolCall, userMessage } from "../src/fixtures/workspace";
+import {
+  assistantMessage,
+  at,
+  FIXTURE_CWD,
+  subagentTurn,
+  thinking,
+  toolCall,
+  userMessage,
+} from "../src/fixtures/workspace";
 
 const agent = (toolUseId: string, overrides: Parameters<typeof toolCall>[2] = {}) =>
   toolCall("Agent", { description: toolUseId, prompt: `Do ${toolUseId}` }, { toolUseId, ...overrides });

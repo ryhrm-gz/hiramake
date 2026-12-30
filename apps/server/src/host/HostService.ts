@@ -68,16 +68,19 @@ export class HostService extends Context.Service<
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const fs = yield* FileSystem.FileSystem;
 
-      const pick = Effect.fnUntraced(function* (script: string) {
-        const { exitCode, stdout, stderr } = yield* collectOutput(
-          spawner,
-          ChildProcess.make("osascript", ["-l", "JavaScript", "-e", script]),
-        );
-        if (exitCode !== 0) return yield* new HostActionFailed({ message: stderr.trim() });
-        // Only the line end that osascript adds: a folder's name can end in a space.
-        const path = stdout.replace(/\n$/, "");
-        return path === "" ? null : path;
-      }, Effect.catchTag("PlatformError", (error) => Effect.fail(new HostActionFailed({ message: error.message }))));
+      const pick = Effect.fnUntraced(
+        function* (script: string) {
+          const { exitCode, stdout, stderr } = yield* collectOutput(
+            spawner,
+            ChildProcess.make("osascript", ["-l", "JavaScript", "-e", script]),
+          );
+          if (exitCode !== 0) return yield* new HostActionFailed({ message: stderr.trim() });
+          // Only the line end that osascript adds: a folder's name can end in a space.
+          const path = stdout.replace(/\n$/, "");
+          return path === "" ? null : path;
+        },
+        Effect.catchTag("PlatformError", (error) => Effect.fail(new HostActionFailed({ message: error.message }))),
+      );
 
       const open = (action: () => Promise<ExternalActionResult>) =>
         Effect.promise(action).pipe(

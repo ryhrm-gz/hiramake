@@ -849,7 +849,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           if (!isLast) return;
           const stopReason = Predicate.isObject(result?.success) ? result.success.stopReason : undefined;
           if (s.interruptRequested || stopReason === "cancelled") yield* finishPrompts(s, "interrupted");
-          else if (stopReason === "refusal") yield* finishPrompts(s, "error", serverMessages()("adapter.requestRefused"));
+          else if (stopReason === "refusal")
+            yield* finishPrompts(s, "error", serverMessages()("adapter.requestRefused"));
           else yield* finishPrompts(s, "completed");
         });
 

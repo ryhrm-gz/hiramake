@@ -101,8 +101,16 @@ test("textDiffRows highlights an edit and marks what changed in a line, also wit
   const rows = textDiffRows(
     [
       { _tag: "Collapsed", count: 3 },
-      line("delete", [["const limit = 1", false], ["0", true], [";", false]]),
-      line("add", [["const limit = 1", false], ["25", true], [";", false]]),
+      line("delete", [
+        ["const limit = 1", false],
+        ["0", true],
+        [";", false],
+      ]),
+      line("add", [
+        ["const limit = 1", false],
+        ["25", true],
+        [";", false],
+      ]),
     ],
     "ts",
   );

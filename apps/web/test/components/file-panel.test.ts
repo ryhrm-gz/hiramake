@@ -33,7 +33,10 @@ const content = (file: string, overrides: Partial<Omit<FileContent, "file">> = {
 const open = (file: string) => ({ path, file, connected: true, active: true, composer: "t1", target: null });
 
 /** The panel on the file `value`, which has not changed. */
-const opened = Effect.fnUntraced(function* (value: FileContent, props: Component.Props<typeof FilePanelNoDeps> = open(value.file)) {
+const opened = Effect.fnUntraced(function* (
+  value: FileContent,
+  props: Component.Props<typeof FilePanelNoDeps> = open(value.file),
+) {
   const s = yield* HtmlScene.make(FilePanelNoDeps, props);
   return s.loaded("content", value).loaded("status", makeGitStatus(path));
 });
@@ -113,7 +116,10 @@ test("FilePanel goes to the lines it is opened at, and comes back to where it wa
     const s = yield* opened(content(file, { content: lines(90) }), at(30, 1));
     const shown = () => childProps(s, FileLines);
     // As text, though it could be laid out
-    expect(shown()).toMatchObject({ picked: { from: 30, to: 31 }, scrollTo: { target: { index: 29 }, align: "center" } });
+    expect(shown()).toMatchObject({
+      picked: { from: 30, to: 31 },
+      scrollTo: { target: { index: 29 }, align: "center" },
+    });
     const first = shown().scrollTo;
     s.props(at(30, 2));
     expect(shown().scrollTo).toMatchObject({ target: { index: 29 } });
@@ -195,7 +201,9 @@ test("FileLines marks what has changed, and reports what is pressed", () => {
       .toHaveAttribute("aria-pressed", "true")
       .expect(button("Select line 1"))
       .toHaveAttribute("aria-pressed", "false");
-    s.props({ ...props, diff: null, untracked: true }).expect(marks("bg-gr")).toHaveCount(3);
+    s.props({ ...props, diff: null, untracked: true })
+      .expect(marks("bg-gr"))
+      .toHaveCount(3);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -223,6 +231,8 @@ test("LinesComment opens the form for its lines, and reports what is submitted",
     s.click(button("Comment on lines 12–14"))
       .mounted(ShowCommentForm, submitted)
       .emitted(LinesCommentEvents.Commented({ passage: props.passage, comment: "Why?", send: true }));
-    s.props({ ...props, to: 12 }).expect(button("Comment on line 12")).toHaveAttribute("aria-expanded", "false");
+    s.props({ ...props, to: 12 })
+      .expect(button("Comment on line 12"))
+      .toHaveAttribute("aria-expanded", "false");
   }).pipe(Effect.scoped, Effect.runSync);
 });

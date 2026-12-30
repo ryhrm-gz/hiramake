@@ -100,7 +100,10 @@ test("a tool's output goes to its own call when several run at once", () => {
 });
 
 test("what several subagents write at once stays with each of them", () => {
-  const [a, b] = [{ ...turn, parentToolUseId: "tu-a" }, { ...turn, parentToolUseId: "tu-b" }];
+  const [a, b] = [
+    { ...turn, parentToolUseId: "tu-a" },
+    { ...turn, parentToolUseId: "tu-b" },
+  ];
   const items = applyToTimeline(
     [],
     log(
@@ -266,7 +269,5 @@ test("what a project has its agents do is no message of the user's, but for what
   const request = { _tag: "Request", doneWhen: "テストが通る" } as const;
   expect(
     applyToTimeline([], log({ _tag: "TurnStarted", ...turn, text: "直して", fromThread: "lead", project: request })),
-  ).toMatchObject([
-    { _tag: "UserMessage", text: "直して", fromThread: "lead", request: { doneWhen: "テストが通る" } },
-  ]);
+  ).toMatchObject([{ _tag: "UserMessage", text: "直して", fromThread: "lead", request: { doneWhen: "テストが通る" } }]);
 });

@@ -24,7 +24,11 @@ export const CenterState = <M>(
 /** The fallback a child panel shows when it fails to render: `PanelError(h, tr("common.toolTerminal"), lang)`. */
 export const PanelError = <M>(h: Html.H<M>, what: string, language?: Language) => {
   const tr = t(language);
-  return CenterState(h, { heading: tr("app.renderErrorTitle"), text: tr("app.renderErrorText", { what }), alert: true });
+  return CenterState(h, {
+    heading: tr("app.renderErrorTitle"),
+    text: tr("app.renderErrorText", { what }),
+    alert: true,
+  });
 };
 
 /** What a pane could not read, and a button to try again. */

@@ -43,9 +43,7 @@ export const PullRequestHeader = (
     h.h2
       .class("min-w-0 flex items-center gap-2 text-xs")
       .children(
-        pullRequest === null
-          ? tr("common.toolPullRequest")
-          : tr("pr.headerNumber", { number: pullRequest.number }),
+        pullRequest === null ? tr("common.toolPullRequest") : tr("pr.headerNumber", { number: pullRequest.number }),
         pullRequest !== null && StateBadge(h, pullRequest, language),
       ),
     h.div.class("shrink-0 flex items-center gap-0.5").children(

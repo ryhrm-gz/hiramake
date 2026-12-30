@@ -561,7 +561,9 @@ export class Git extends Context.Service<
       const mergeBase = Effect.fnUntraced(function* (cwd: string, baseBranch: string) {
         const local = (yield* readChecked(cwd, ["merge-base", `refs/heads/${baseBranch}`, "HEAD"])).trim();
         const remotes = yield* remoteRefsOf(cwd, baseBranch);
-        const found = yield* Effect.forEach(remotes, (ref) => run(cwd, ["merge-base", ref, "HEAD"], { readOnly: true }));
+        const found = yield* Effect.forEach(remotes, (ref) =>
+          run(cwd, ["merge-base", ref, "HEAD"], { readOnly: true }),
+        );
         const commits = found.flatMap(({ exitCode, stdout }) => (exitCode === 0 ? [stdout.trim()] : []));
         if (commits.every((commit) => commit === local)) return local;
         const newest = yield* run(cwd, ["merge-base", "--independent", local, ...commits], { readOnly: true });
@@ -601,7 +603,8 @@ export class Git extends Context.Service<
           return commit === undefined ? undefined : { branch, commit };
         }
         // What was merged here and not pushed yet must not be missing.
-        const isBehind = (yield* run(cwd, ["merge-base", "--is-ancestor", own, theirs], { readOnly: true })).exitCode === 0;
+        const isBehind =
+          (yield* run(cwd, ["merge-base", "--is-ancestor", own, theirs], { readOnly: true })).exitCode === 0;
         return { branch, commit: isBehind ? theirs : own };
       });
 
@@ -972,32 +975,32 @@ export class Git extends Context.Service<
        * Runs `use` with an index of its own that has all of `cwd`'s working tree, and the tree that is. It starts as a
        * copy of the folder's index, which knows the files that have not changed since, so only the others are read.
        */
-      const withWorkingTreeIndex = Effect.fnUntraced(
-        function* <A, E>(cwd: string, use: (index: string, tree: string) => Effect.Effect<A, E>) {
-          const failed = (err: { readonly message: string }) => new GitError({ message: err.message });
-          const directory = yield* fs
-            .makeTempDirectoryScoped({ prefix: "hiramake-index-" })
-            .pipe(Effect.mapError(failed));
-          const index = path.join(directory, "index");
-          const own = (yield* readChecked(cwd, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).replace(
-            /\n$/,
-            "",
-          );
-          // A repository without a commit or anything staged has none yet.
-          if (yield* fs.exists(own).pipe(Effect.orElseSucceed(() => false))) {
-            yield* fs.copyFile(own, index).pipe(Effect.mapError(failed));
-          }
-          // A file that can't be read is left out, with an exit code that says so.
-          const added = yield* run(cwd, ["add", "--all", "--ignore-errors"], { index });
-          const tree = yield* run(cwd, ["write-tree"], { index });
-          if (tree.exitCode !== 0) {
-            const detail = tree.stderr.trim() || added.stderr.trim() || `git write-tree: exit code ${tree.exitCode}`;
-            return yield* new GitError({ message: detail });
-          }
-          return yield* use(index, tree.stdout.trim());
-        },
-        Effect.scoped,
-      );
+      const withWorkingTreeIndex = Effect.fnUntraced(function* <A, E>(
+        cwd: string,
+        use: (index: string, tree: string) => Effect.Effect<A, E>,
+      ) {
+        const failed = (err: { readonly message: string }) => new GitError({ message: err.message });
+        const directory = yield* fs
+          .makeTempDirectoryScoped({ prefix: "hiramake-index-" })
+          .pipe(Effect.mapError(failed));
+        const index = path.join(directory, "index");
+        const own = (yield* readChecked(cwd, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).replace(
+          /\n$/,
+          "",
+        );
+        // A repository without a commit or anything staged has none yet.
+        if (yield* fs.exists(own).pipe(Effect.orElseSucceed(() => false))) {
+          yield* fs.copyFile(own, index).pipe(Effect.mapError(failed));
+        }
+        // A file that can't be read is left out, with an exit code that says so.
+        const added = yield* run(cwd, ["add", "--all", "--ignore-errors"], { index });
+        const tree = yield* run(cwd, ["write-tree"], { index });
+        if (tree.exitCode !== 0) {
+          const detail = tree.stderr.trim() || added.stderr.trim() || `git write-tree: exit code ${tree.exitCode}`;
+          return yield* new GitError({ message: detail });
+        }
+        return yield* use(index, tree.stdout.trim());
+      }, Effect.scoped);
 
       const commitTree = (cwd: string, tree: string) =>
         // Whose it is does not matter, and a user that git can't name is no reason to fail.
@@ -1116,7 +1119,9 @@ export class Git extends Context.Service<
               if (!hadMerge && (yield* inMerge)) yield* runChecked(cwd, ["merge", "--abort"]);
             }).pipe(Effect.catch((err) => Effect.logWarning(`Could not abort the merge in ${cwd}: ${err.message}`))),
           ),
-          Effect.mapError((err) => new GitError({ message: serverMessages()("git.mergeFailed", { cwd, message: err.message }) })),
+          Effect.mapError(
+            (err) => new GitError({ message: serverMessages()("git.mergeFailed", { cwd, message: err.message }) }),
+          ),
         );
       });
 

@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpServerStatus, OnElicitation, query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -480,20 +489,31 @@ test("what an MCP server asks is for the user to answer, and one that is over wa
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
 
     /** Has the MCP server ask, and gives what the user is shown and what the MCP server hears in the end. */
-    const ask = Effect.fnUntraced(function* (requestedSchema: Record<string, unknown>, signal = new AbortController().signal) {
+    const ask = Effect.fnUntraced(function* (
+      requestedSchema: Record<string, unknown>,
+      signal = new AbortController().signal,
+    ) {
       const from = feed.events.length;
       const request = { serverName: "linear", message: "Which team?", requestedSchema, displayName: "Not linear" };
       const result = onElicitation(request, { signal, requestId: "1" });
       const shown = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", from));
       return { shown, result: Effect.promise(() => result), requestId: shown.requestId };
     });
-    const properties = { team: { type: "string", enum: ["app", "infra"] }, tags: { type: "array", items: { enum: ["x"] } } };
+    const properties = {
+      team: { type: "string", enum: ["app", "infra"] },
+      tags: { type: "array", items: { enum: ["x"] } },
+    };
 
     const form = yield* ask({ type: "object", properties, required: ["team"] });
     expect(form.shown).toMatchObject({
       toolName: "linear",
       input: {},
-      elicitation: { server: "linear", message: "Which team?", fields: [{ name: "team" }, { name: "tags" }], url: null },
+      elicitation: {
+        server: "linear",
+        message: "Which team?",
+        fields: [{ name: "team" }, { name: "tags" }],
+        url: null,
+      },
     });
     const { threads } = yield* (yield* EventStore).workspace;
     expect(threads.get(threadId)!.pendingApprovals.at(-1)!.elicitation).toEqual(form.shown.elicitation);
@@ -505,7 +525,10 @@ test("what an MCP server asks is for the user to answer, and one that is over wa
     expect(yield* form.result).toEqual({ action: "accept", content });
 
     const refused = yield* ask({});
-    yield* client.respondToApproval({ params: { threadId, requestId: refused.requestId }, payload: { decision: "deny" } });
+    yield* client.respondToApproval({
+      params: { threadId, requestId: refused.requestId },
+      payload: { decision: "deny" },
+    });
     expect(yield* refused.result).toEqual({ action: "decline" });
 
     const aborted = new AbortController();
@@ -539,7 +562,12 @@ test("a thread is told once of the MCP servers its agent has to do without, when
     [status("files", "connected"), status("linear", "pending"), status("db", "failed", "spawn uvx ENOENT\n  at x")],
     [status("files", "connected"), status("linear", "needs-auth"), status("db", "failed", "spawn uvx ENOENT\n  at x")],
     // In the next session.
-    [status("files", "failed"), status("linear", "needs-auth"), status("db", "failed", "other words"), status("off", "disabled")],
+    [
+      status("files", "failed"),
+      status("linear", "needs-auth"),
+      status("db", "failed", "other words"),
+      status("off", "disabled"),
+    ],
   ];
   const program = Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
@@ -2440,7 +2468,13 @@ test("what a thread takes of Claude's context is told as it grows, and so is tha
     yield* eventually(() => known().length === 2);
     expect(known()[1]).toMatchObject({ usedTokens: 24_000 });
 
-    claude.say({ type: "system", subtype: "status", status: null, compact_result: "failed", compact_error: "too short" });
+    claude.say({
+      type: "system",
+      subtype: "status",
+      status: null,
+      compact_result: "failed",
+      compact_error: "too short",
+    });
     expect(yield* waitFor("ProviderError")).toMatchObject({ message: "Could not compact conversation: too short" });
     claude.result([0]);
     yield* waitFor("TurnCompleted");

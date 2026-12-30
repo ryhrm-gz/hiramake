@@ -34,9 +34,9 @@ export const MainBranchWatchLive = Layer.effectDiscard(
       const changes = yield* Queue.unbounded<void>();
       const changed = () => Queue.offerUnsafe(changes, undefined);
       // The folder and not the file, which git replaces by renaming `HEAD.lock`.
-      const watching = fs.watch(yield* git.gitDir(cwd), { onReady: changed }).pipe(
-        Stream.runForEach(({ path }) => Effect.sync(() => void (path.startsWith("HEAD") && changed()))),
-      );
+      const watching = fs
+        .watch(yield* git.gitDir(cwd), { onReady: changed })
+        .pipe(Stream.runForEach(({ path }) => Effect.sync(() => void (path.startsWith("HEAD") && changed()))));
       const recording = Stream.fromQueue(changes).pipe(
         Stream.debounce(SETTLE_TIME),
         Stream.mapEffect(() => git.isRepository(cwd)),

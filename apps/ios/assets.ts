@@ -12,7 +12,9 @@ import { iconsNamedIn } from "../macos/pageIcons";
 const here = import.meta.dir;
 const web = join(here, "../web/src");
 
-const flexokiSwift = (css: string): string => `// Written by \`assets.ts\` from \`apps/web/src/styles/theme.css\`, which says what each color is for.
+const flexokiSwift = (
+  css: string,
+): string => `// Written by \`assets.ts\` from \`apps/web/src/styles/theme.css\`, which says what each color is for.
 import SwiftUI
 
 /// SwiftUI asks for a color on whatever thread it draws on, so none of this is the main actor's.
@@ -30,7 +32,8 @@ ${flexokiColors(css)}
 }
 `;
 
-const json = (value: object): string => `${JSON.stringify({ ...value, info: { author: "xcode", version: 1 } }, null, 2)}\n`;
+const json = (value: object): string =>
+  `${JSON.stringify({ ...value, info: { author: "xcode", version: 1 } }, null, 2)}\n`;
 
 const imageSet = (filename: string, properties: object): string =>
   json({ images: [{ filename, idiom: "universal" }], properties });
@@ -40,7 +43,12 @@ const launchColor = (css: string): string => {
   const [, light, dark] = /static let bg = color\(light: 0x(\w+), dark: 0x(\w+)\)/.exec(flexokiColors(css))!;
   const color = (hex: string) => ({
     "color-space": "srgb",
-    components: { red: `0x${hex.slice(0, 2)}`, green: `0x${hex.slice(2, 4)}`, blue: `0x${hex.slice(4)}`, alpha: "1.000" },
+    components: {
+      red: `0x${hex.slice(0, 2)}`,
+      green: `0x${hex.slice(2, 4)}`,
+      blue: `0x${hex.slice(4)}`,
+      alpha: "1.000",
+    },
   });
   return json({
     colors: [
@@ -67,7 +75,10 @@ export const generatedFiles = async (): Promise<ReadonlyMap<string, string | Uin
       imageSet(`${name}.svg`, { "preserves-vector-representation": true, "template-rendering-intent": "template" }),
     );
   }
-  const logos = { "claude.svg": join(web, "components/icon/claude.svg"), "antigravity.png": join(here, "../macos/Resources/antigravity.png") };
+  const logos = {
+    "claude.svg": join(web, "components/icon/claude.svg"),
+    "antigravity.png": join(here, "../macos/Resources/antigravity.png"),
+  };
   for (const [filename, path] of Object.entries(logos)) {
     const folder = `Assets.xcassets/${filename.split(".")[0]}.imageset`;
     files.set(`${folder}/${filename}`, await Bun.file(path).bytes());

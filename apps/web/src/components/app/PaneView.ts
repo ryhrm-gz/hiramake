@@ -6,12 +6,7 @@ import { isAtWork, projectAt, type WorkspaceState } from "@hiramake/protocol";
 import { PaneAction, type PaneTabItem, PaneState } from "@hiramake/protocol/window";
 import { currentLanguage, t } from "../../services/AppLanguage";
 import type { Pane, Tab, WorktreePanes } from "../../state/OpenTabs";
-import {
-  isThreadBeingNamed,
-  isThreadUnread,
-  pendingApprovalCount,
-  threadTitle,
-} from "../../state/WorkspaceState";
+import { isThreadBeingNamed, isThreadUnread, pendingApprovalCount, threadTitle } from "../../state/WorkspaceState";
 import { splitPath } from "../files/lib/fileTree";
 import { fileKind } from "../icon/FileIcon";
 import { activeTabOf, filePathOf, panesOf, tabKey, toolTitle } from "./lib/panes";
@@ -133,9 +128,7 @@ export const PaneViewNoDeps = Html.component({
         h.div
           .key("body")
           .class("flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden")
-          .onMount(
-            FollowFocus().pipe(Mount.map(() => PaneViewMessage.Acted({ action: PaneAction.Focused() }))),
-          )
+          .onMount(FollowFocus().pipe(Mount.map(() => PaneViewMessage.Acted({ action: PaneAction.Focused() }))))
           .children(h.slots.content),
       );
   },

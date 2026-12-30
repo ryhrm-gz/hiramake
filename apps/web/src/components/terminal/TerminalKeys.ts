@@ -27,7 +27,9 @@ export const TerminalKeys = <M>(
   return h.div
     .key("keys")
     .attrs({ role: "toolbar", "aria-label": tr("terminal.keys") })
-    .class("shrink-0 flex items-stretch h-11 px-1 border-t border-ui bg-bg-2 text-sm text-tx select-none touch-manipulation")
+    .class(
+      "shrink-0 flex items-stretch h-11 px-1 border-t border-ui bg-bg-2 text-sm text-tx select-none touch-manipulation",
+    )
     .onMount(PressTerminalKeys({ terminalId }))
     .children(
       TerminalKeyButton(h, "escape", "esc", "esc"),

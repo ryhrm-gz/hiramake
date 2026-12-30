@@ -145,7 +145,11 @@ const serverLayer = (token: string) =>
     Layer.mergeAll(
       HttpLive,
       WebLive,
-      RequestGuard.layer({ tokens: Effect.succeed([token]), webOrigin: webUrl === undefined ? undefined : new URL(webUrl).origin, hostname }),
+      RequestGuard.layer({
+        tokens: Effect.succeed([token]),
+        webOrigin: webUrl === undefined ? undefined : new URL(webUrl).origin,
+        hostname,
+      }),
     ),
     // The app shows the end of the output when the server fails, which each request's line would push out.
     { disableLogger: true },

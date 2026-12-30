@@ -163,11 +163,7 @@ export const TimelineList = Html.component({
         .children(
           h.div.class("grow shrink-0 flex flex-col overflow-clip").children(
             h.div
-              .class(
-                "mt-auto shrink-0 flex flex-col gap-2.5 py-6",
-                threadColumnClass,
-                rising && risingEntriesClass,
-              )
+              .class("mt-auto shrink-0 flex flex-col gap-2.5 py-6", threadColumnClass, rising && risingEntriesClass)
               .children(
                 h.props.items.length === 0
                   ? // A project's threads begin by themselves, so there is nothing for the user to do.
@@ -307,24 +303,33 @@ export const ThreadTimeline = Html.component({
         const shared = { threadId, steps, provider, cwd, activeTurnId, mentionable, threads, terminals, files };
         const inSubagent = subagent === null ? null : subagentItems(items, subagent, lang);
         // By a key, or it would be the element of the loading state, which is still about to fade in.
-        return h.div.key("timeline").class("flex-1 min-h-0 flex flex-col").children(
-          h.div
-            .key("own")
-            .class(inSubagent === null ? "flex-1 min-h-0 flex flex-col" : "hidden")
-            .children(
+        return h.div
+          .key("timeline")
+          .class("flex-1 min-h-0 flex flex-col")
+          .children(
+            h.div
+              .key("own")
+              .class(inSubagent === null ? "flex-1 min-h-0 flex flex-col" : "hidden")
+              .children(
+                TimelineList(h, {
+                  key: "own",
+                  props: {
+                    ...shared,
+                    items: ownItems(items),
+                    shown: shown && inSubagent === null,
+                    rewindable,
+                    project,
+                  },
+                  onEmit: passOn,
+                }),
+              ),
+            inSubagent !== null &&
               TimelineList(h, {
-                key: "own",
-                props: { ...shared, items: ownItems(items), shown: shown && inSubagent === null, rewindable, project },
+                key: `subagent:${subagent}`,
+                props: { ...shared, items: inSubagent, shown },
                 onEmit: passOn,
               }),
-            ),
-          inSubagent !== null &&
-            TimelineList(h, {
-              key: `subagent:${subagent}`,
-              props: { ...shared, items: inSubagent, shown },
-              onEmit: passOn,
-            }),
-        );
+          );
       },
     });
   },

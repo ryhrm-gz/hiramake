@@ -76,14 +76,12 @@ export class UsageService extends Context.Service<
                   onSuccess: (windows) => Effect.succeed<ProviderUsage>({ windows, error: null }),
                   onFailure: ({ message }) =>
                     Clock.currentTimeMillis.pipe(
-                      Effect.map(
-                        (now): ProviderUsage => ({
-                          windows: before.windows.filter(
-                            ({ resetsAt }) => resetsAt === null || Date.parse(resetsAt) > now,
-                          ),
-                          error: message,
-                        }),
-                      ),
+                      Effect.map((now): ProviderUsage => ({
+                        windows: before.windows.filter(
+                          ({ resetsAt }) => resetsAt === null || Date.parse(resetsAt) > now,
+                        ),
+                        error: message,
+                      })),
                     ),
                 }),
               ),

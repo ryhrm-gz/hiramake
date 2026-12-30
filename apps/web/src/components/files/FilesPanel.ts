@@ -163,7 +163,11 @@ const FilesHeader = (
 /** `nav`: a button for each folder down to the one that is shown. Without room for all, the last keeps its name. */
 const Breadcrumbs = (
   h: Html.H<FilesPanelMessage>,
-  { name, folder, language }: { readonly name: string; readonly folder: string; readonly language: Language | undefined },
+  {
+    name,
+    folder,
+    language,
+  }: { readonly name: string; readonly folder: string; readonly language: Language | undefined },
 ) => {
   const names = folder === "" ? [] : folder.split("/");
   const crumbs = [
@@ -177,7 +181,8 @@ const Breadcrumbs = (
       crumbs.flatMap(({ name, path }, index) => {
         const isShown = index === crumbs.length - 1;
         return [
-          index > 0 && h.span.key(`slash:${path}`).attr("aria-hidden", "true").class("shrink-0 text-tx-3").children("/"),
+          index > 0 &&
+            h.span.key(`slash:${path}`).attr("aria-hidden", "true").class("shrink-0 text-tx-3").children("/"),
           Button(h, { onPress: FilesPanelMessage.ClickedFolder({ folder: path }) })
             .key(`crumb:${path}`)
             .attr("aria-current", isShown ? "location" : undefined)

@@ -66,7 +66,9 @@ test("App marks the unread threads, and reads the one shown once the window is i
     const inFront = (inFront: boolean) =>
       s.subscription("window-in-front", AppMessage.ChangedWindowInFront({ inFront }));
     const saw = (threadId: string) =>
-      s.subscription(`unread-thread-watched:${JSON.stringify(threadId)}`, AppMessage.SawUnreadThread({ threadId })).expectExact(MarkThreadRead);
+      s
+        .subscription(`unread-thread-watched:${JSON.stringify(threadId)}`, AppMessage.SawUnreadThread({ threadId }))
+        .expectExact(MarkThreadRead);
 
     // Behind another app's window nothing is read.
     expect(counts()).toEqual([3, 2, 1]);

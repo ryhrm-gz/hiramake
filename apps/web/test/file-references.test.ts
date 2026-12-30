@@ -2,7 +2,15 @@ import { expect, test } from "bun:test";
 import { filesNamedIn, findReference, mayNameFiles } from "../src/components/files/lib/fileReferences";
 
 const root = "/Users/me/repo";
-const files = ["README.md", "Makefile", "docs/guide.md", "docs/README.md", "src/git/Git.ts", "src/lib/panes.ts", "test/panes.ts"];
+const files = [
+  "README.md",
+  "Makefile",
+  "docs/guide.md",
+  "docs/README.md",
+  "src/git/Git.ts",
+  "src/lib/panes.ts",
+  "test/panes.ts",
+];
 const worktree = { root, files };
 const found = (text: string, directory?: string) => {
   const hit = findReference(text, worktree, directory);

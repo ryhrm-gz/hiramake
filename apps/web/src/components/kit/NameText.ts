@@ -37,8 +37,7 @@ export const NameText = Html.component({
         ? NameTextMessage.StartedNaming()
         : undefined,
   subscriptions: ({ model, props }) => [
-    model.leaving !== null &&
-      Subscription.make(`reveal ${props.text}`, afterReveal(NameTextMessage.FinishedReveal())),
+    model.leaving !== null && Subscription.make(`reveal ${props.text}`, afterReveal(NameTextMessage.FinishedReveal())),
     model.expecting &&
       !props.naming &&
       Subscription.make(

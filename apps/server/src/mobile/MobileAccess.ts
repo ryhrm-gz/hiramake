@@ -1,6 +1,18 @@
 import { hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { Clock, Context, DateTime, Duration, Effect, FileSystem, Layer, Schema, Semaphore, Stream, SubscriptionRef } from "effect";
+import {
+  Clock,
+  Context,
+  DateTime,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Schema,
+  Semaphore,
+  Stream,
+  SubscriptionRef,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   DeviceNotFound,
@@ -102,7 +114,12 @@ export class MobileAccess extends Context.Service<
     setStatus(status: MobileStatus, error?: string): Effect.Effect<void>;
   }
 >()("hiramake/server/MobileAccess") {
-  static readonly layer = ({ stateDir, port, scheme, addresses = () => addressesOf(networkInterfaces()) }: MobileAccessOptions) =>
+  static readonly layer = ({
+    stateDir,
+    port,
+    scheme,
+    addresses = () => addressesOf(networkInterfaces()),
+  }: MobileAccessOptions) =>
     Layer.effect(
       MobileAccess,
       Effect.gen(function* () {
@@ -177,7 +194,12 @@ export class MobileAccess extends Context.Service<
         );
 
         const identity = yield* Effect.cachedInvalidateWithTTL(loadIdentity(stateDir), Duration.infinity).pipe(
-          Effect.map(([load, forget]) => load.pipe(Effect.tapError(() => forget), Effect.provideContext(services))),
+          Effect.map(([load, forget]) =>
+            load.pipe(
+              Effect.tapError(() => forget),
+              Effect.provideContext(services),
+            ),
+          ),
         );
 
         const removeWhere = Effect.fnUntraced(function* (matches: (device: Device) => boolean) {
@@ -270,7 +292,10 @@ export class MobileAccess extends Context.Service<
             if (now - (seenAt.get(token) ?? -Infinity) < Duration.toMillis(SEEN_SAVED_EVERY)) return;
             seenAt.set(token, now);
             const lastSeenAt = DateTime.formatIso(DateTime.makeUnsafe(now));
-            yield* changeDevice((device) => device.token === token, (device) => ({ ...device, lastSeenAt }));
+            yield* changeDevice(
+              (device) => device.token === token,
+              (device) => ({ ...device, lastSeenAt }),
+            );
           }),
           host: Effect.all({ computerName, hosts }),
           setPushAddress: Effect.fnUntraced(function* (token, push) {
@@ -290,7 +315,10 @@ export class MobileAccess extends Context.Service<
             return { after: Duration.minutes(notifyAfter), key: pushKey, devices: reachable };
           }),
           forgetPushAddress: (deviceId) =>
-            changeDevice((device) => device.deviceId === deviceId, (device) => ({ ...device, push: null })),
+            changeDevice(
+              (device) => device.deviceId === deviceId,
+              (device) => ({ ...device, push: null }),
+            ),
           listening: SubscriptionRef.changes(listening),
           setStatus: (next, error) => Effect.sync(() => void (status = { status: next, error: error ?? null })),
         });

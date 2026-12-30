@@ -60,13 +60,7 @@ export const DiffHeader = (
   );
 
 /** Picks which changes to show, or just names them when there is nothing else to pick. */
-const ViewPicker = (
-  h: H,
-  view: DiffView,
-  hasThread: boolean,
-  baseBranch: string | null,
-  language?: Language,
-) => {
+const ViewPicker = (h: H, view: DiffView, hasThread: boolean, baseBranch: string | null, language?: Language) => {
   const tr = t(language);
   const options: ReadonlyArray<{ readonly value: DiffView; readonly label: string }> = [
     ...(hasThread ? [{ value: "turn" as const, label: tr("diff.viewTurn") }] : []),
@@ -81,7 +75,9 @@ const ViewPicker = (
     value: view,
     options,
     onPick: (value) =>
-      GitDiffPanelMessage.PickedView({ view: options.find((option) => option.value === value)?.value ?? "uncommitted" }),
+      GitDiffPanelMessage.PickedView({
+        view: options.find((option) => option.value === value)?.value ?? "uncommitted",
+      }),
   });
 };
 

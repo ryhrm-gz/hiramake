@@ -163,7 +163,10 @@ export const sampleProjectWorkspace = (project: ProjectState = sampleProject()):
   return {
     ...workspace,
     projects: new Map([[project.projectId, project]]),
-    worktrees: new Map([...workspace.worktrees, ...members.map(({ worktree }) => [worktree.worktreeId, worktree] as const)]),
+    worktrees: new Map([
+      ...workspace.worktrees,
+      ...members.map(({ worktree }) => [worktree.worktreeId, worktree] as const),
+    ]),
     threads: new Map([
       ...workspace.threads,
       [lead.threadId, lead],
@@ -176,10 +179,10 @@ export const projectApproval = approval("Bash", { command: "bun test" }, { reque
 
 /** The lead's thread: a greeting, a proposal, a result and a suggestion for the instructions. */
 export const leadTimeline = (): ReadonlyArray<TimelineItem> => [
-  assistantMessage(
-    "「設定画面の作り直し」を担当します。まず今の部品を洗い出してから、ページごとに分けて進めます。",
-    { id: "lead-hello", at: at(1) },
-  ),
+  assistantMessage("「設定画面の作り直し」を担当します。まず今の部品を洗い出してから、ページごとに分けて進めます。", {
+    id: "lead-hello",
+    at: at(1),
+  }),
   userMessage("いいね。見た目は変えないで進めて", { id: "lead-user", at: at(30) }),
   {
     _tag: "ThreadsProposed",

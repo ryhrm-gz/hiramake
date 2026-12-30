@@ -32,13 +32,21 @@ test("the card tells where the thread stops, that it finishes up, and that it st
       UsageStopCardEvents.Failed({ message: "gone" }),
     );
 
-    s.props({ ...props, stop: { ...stop, reached } }).expect(card).toHaveText(/Wrapping up….*Force-stops after 3m/);
-    s.click(button("Stop Now")).emitted(UsageStopCardEvents.ClearedError()).expectExact(InterruptThread).resolve(InterruptThread, Component.noop);
+    s.props({ ...props, stop: { ...stop, reached } })
+      .expect(card)
+      .toHaveText(/Wrapping up….*Force-stops after 3m/);
+    s.click(button("Stop Now"))
+      .emitted(UsageStopCardEvents.ClearedError())
+      .expectExact(InterruptThread)
+      .resolve(InterruptThread, Component.noop);
 
     s.props({ ...props, atWork: false, stop: { ...stop, reached } })
       .expect(card)
       .toHaveText(/Paused at 10% left \(5-hour\)/);
-    s.click(button("Continue Now")).emitted(UsageStopCardEvents.ClearedError()).expectExact(ContinueStoppedThread).resolve(ContinueStoppedThread, Component.noop);
+    s.click(button("Continue Now"))
+      .emitted(UsageStopCardEvents.ClearedError())
+      .expectExact(ContinueStoppedThread)
+      .resolve(ContinueStoppedThread, Component.noop);
     s.click(button("Resume on Reset")).emitted(UsageStopCardEvents.ClearedError());
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", resume: true });
     s.resolve(SetUsageResume, Component.noop);
@@ -50,7 +58,9 @@ test("the card tells where the thread stops, that it finishes up, and that it st
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", resume: false });
     s.resolve(SetUsageResume, Component.noop);
 
-    s.props({ ...props, connected: false }).expect(button("Clear")).toBeDisabled();
+    s.props({ ...props, connected: false })
+      .expect(button("Clear"))
+      .toBeDisabled();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

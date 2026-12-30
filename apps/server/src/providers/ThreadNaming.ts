@@ -20,7 +20,11 @@ export const parseTitle = (answer: string): string | null => {
     .at(-1);
   if (line === undefined) return null;
   const text = line.trim().replace(/^#+\s+/, "");
-  const title = (QUOTED.exec(text)?.slice(1).find((quoted) => quoted !== undefined) ?? text)
+  const title = (
+    QUOTED.exec(text)
+      ?.slice(1)
+      .find((quoted) => quoted !== undefined) ?? text
+  )
     .replace(/\s+/g, " ")
     .replace(/[.。]+$/, "")
     .trim();

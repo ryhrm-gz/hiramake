@@ -593,7 +593,11 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
         image: null,
       });
       expect(yield* read("blob.bin")).toMatchObject({ content: "", binary: true, truncated: false, image: null });
-      expect(yield* read("logo.PNG")).toMatchObject({ content: "", binary: true, image: "data:image/png;base64,iVBORwA=" });
+      expect(yield* read("logo.PNG")).toMatchObject({
+        content: "",
+        binary: true,
+        image: "data:image/png;base64,iVBORwA=",
+      });
       // What git-lfs leaves in the place of an image is text.
       expect(yield* read("pointer.png")).toMatchObject({ content: "version 1\n", binary: false, image: null });
       expect(yield* read("large.png")).toMatchObject({ binary: true, image: null });

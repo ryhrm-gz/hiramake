@@ -277,18 +277,8 @@
     "キュー",
     "Tab"
   ],
-  "settings.searchNotifications": [
-    "スレッド",
-    "プルリクエスト",
-    "PR",
-    "CI",
-    "サウンド",
-    "音"
-  ],
-  "settings.searchShortcuts": [
-    "キーボード",
-    "キー"
-  ],
+  "settings.searchNotifications": ["スレッド", "プルリクエスト", "PR", "CI", "サウンド", "音"],
+  "settings.searchShortcuts": ["キーボード", "キー"],
   "settings.searchAgents": [
     "エージェント",
     "Claude",
@@ -351,13 +341,7 @@
     "pull",
     "取り込む"
   ],
-  "settings.searchWorktree": [
-    "ワークツリー",
-    "フォルダ",
-    "削除",
-    "スレッド",
-    "ローカルブランチ"
-  ],
+  "settings.searchWorktree": ["ワークツリー", "フォルダ", "削除", "スレッド", "ローカルブランチ"],
   "settings.searchRepositories": [
     "セットアップコマンド",
     "実行コマンド",
@@ -487,7 +471,20 @@
   "settings.worktreeLocation": "保存先",
   "settings.worktreeLocationDescription": "新しい Worktree は {root}/<リポジトリ>/<worktree> に作成されます。既存の Worktree は移動されません。",
   "settings.categoryDevices": "デバイス",
-  "settings.searchDevices": ["モバイルアクセス", "スマートフォン", "iPhone", "ペアリング", "QR コード", "Tailscale", "ローカルネットワーク", "接続", "コンピュータ名", "通知", "プッシュ", "APNs"],
+  "settings.searchDevices": [
+    "モバイルアクセス",
+    "スマートフォン",
+    "iPhone",
+    "ペアリング",
+    "QR コード",
+    "Tailscale",
+    "ローカルネットワーク",
+    "接続",
+    "コンピュータ名",
+    "通知",
+    "プッシュ",
+    "APNs"
+  ],
   "shortcuts.groupTabs": "タブ",
   "shortcuts.groupView": "表示",
   "shortcuts.newTab": "新しいタブ",

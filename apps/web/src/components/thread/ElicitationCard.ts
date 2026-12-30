@@ -63,7 +63,10 @@ export const ElicitationCard = (h: H, state: ApprovalCardState, { server, messag
 const OpenPageLink = (h: H, state: ApprovalCardState, url: string) => {
   const label = t(state.language)("elicitation.openPage", { host: URL.parse(url)?.host ?? url });
   return state.disabled
-    ? Button(h, { props: { disabled: true } }).key("open").class(buttonClass("primary", "sm")).children(label)
+    ? Button(h, { props: { disabled: true } })
+        .key("open")
+        .class(buttonClass("primary", "sm"))
+        .children(label)
     : h.a
         .key("open")
         .attrs({ href: url, target: "_blank", rel: "noopener noreferrer" })
@@ -129,8 +132,7 @@ const FieldView = (h: H, f: FieldState) => {
           !required &&
             h.span.class("ml-2 text-xs font-normal text-tx-2").children(t(f.card.language)("elicitation.optional")),
         ),
-      description !== null &&
-        h.div.class("whitespace-pre-wrap", askInsetClass, askNoteClass).children(description),
+      description !== null && h.div.class("whitespace-pre-wrap", askInsetClass, askNoteClass).children(description),
       FieldControl(h, f),
       hints.length > 0 &&
         h.div.class("text-xs", askInsetClass, isInvalid ? "text-re-tx" : "text-tx-2").children(hints.join(" · ")),
@@ -182,21 +184,23 @@ const RadioOptions = (h: H, f: FieldState, options: ReadonlyArray<ElicitationOpt
     props: { value: f.values[0] ?? null, items: options.map(({ value }) => ({ value })), disabled: f.card.disabled },
     onEmit: { Picked: ({ value }) => updated(f, [value]) },
     view: (radios) =>
-      radios.root(h.div.attr("aria-label", f.field.label).class(optionsClass)).children(
-        options.map((option, i) =>
-          OptionRow(
-            h,
-            f,
-            option,
-            i,
-            radios
-              .radio({ element: h.button.class(radioClass), value: option.value })
-              .children(
-                radios.indicator({ element: h.span.class("rounded-full bg-cy size-1.75"), value: option.value }),
-              ),
+      radios
+        .root(h.div.attr("aria-label", f.field.label).class(optionsClass))
+        .children(
+          options.map((option, i) =>
+            OptionRow(
+              h,
+              f,
+              option,
+              i,
+              radios
+                .radio({ element: h.button.class(radioClass), value: option.value })
+                .children(
+                  radios.indicator({ element: h.span.class("rounded-full bg-cy size-1.75"), value: option.value }),
+                ),
+            ),
           ),
         ),
-      ),
   });
 
 const CheckboxOptions = (h: H, f: FieldState, options: ReadonlyArray<ElicitationOption>) =>

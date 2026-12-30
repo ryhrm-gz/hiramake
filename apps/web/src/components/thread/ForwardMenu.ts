@@ -80,13 +80,12 @@ export const ForwardMenu = Html.component({
         .children(
           ForwardIcon(h),
           open &&
-            h.span
-              .class("absolute inset-0 pointer-events-none")
-              .onMount(
-                ShowMenu({ id: h.id("menu"), menu: targetsMenu(h.queries.targets, h.props.ofLead !== true, lang) }).pipe(
-                  Mount.map((action) => ForwardMenuMessage.Acted({ action })),
-                ),
-              ),
+            h.span.class("absolute inset-0 pointer-events-none").onMount(
+              ShowMenu({
+                id: h.id("menu"),
+                menu: targetsMenu(h.queries.targets, h.props.ofLead !== true, lang),
+              }).pipe(Mount.map((action) => ForwardMenuMessage.Acted({ action }))),
+            ),
         ),
     });
   },

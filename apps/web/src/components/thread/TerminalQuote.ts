@@ -32,12 +32,14 @@ export const TerminalQuote = <M>(
     .attr("data-testid", "terminal-quote")
     .class("flex flex-col items-start gap-1.5 text-sm")
     .children(
-      h.span.class("inline-flex items-center gap-1.5 max-w-full text-xs text-tx-2").children(
-        h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(TerminalIcon(h)),
-        h.span
-          .class("min-w-0 truncate")
-          .children(terminals.find(({ name }) => name === terminal)?.title ?? t(language)("common.toolTerminal")),
-      ),
+      h.span
+        .class("inline-flex items-center gap-1.5 max-w-full text-xs text-tx-2")
+        .children(
+          h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(TerminalIcon(h)),
+          h.span
+            .class("min-w-0 truncate")
+            .children(terminals.find(({ name }) => name === terminal)?.title ?? t(language)("common.toolTerminal")),
+        ),
       h.blockquote
         .class("w-full font-mono text-xs leading-[1.4]", quoteClass)
         .children(
@@ -59,22 +61,22 @@ export const TerminalQuote = <M>(
  */
 const FoldedText = <M>(h: Html.H<M>, lines: ReadonlyArray<string>, language?: Language) => {
   const tr = t(language);
-  return h.div.class("group/quote").children(
-    h.pre
-      .class("overflow-hidden text-ellipsis group-has-[details[open]]/quote:hidden")
-      .children(lines.slice(0, PREVIEW_LINES).join("\n")),
-    h.details.children(
-      h.summary
-        .class("w-fit rounded-lg font-sans text-xs cursor-pointer hover:text-tx mt-1", focusRingClass)
-        .children(
-          h.span
-            .class("group-has-[details[open]]/quote:hidden")
-            .children(tr("thread.moreLines", { count: lines.length - PREVIEW_LINES })),
-          h.span
-            .class("hidden group-has-[details[open]]/quote:inline")
-            .children(tr("activity.collapse")),
-        ),
-      h.pre.class("max-h-60 overflow-y-auto mt-1 whitespace-pre-wrap wrap-anywhere").children(lines.join("\n")),
-    ),
-  );
+  return h.div
+    .class("group/quote")
+    .children(
+      h.pre
+        .class("overflow-hidden text-ellipsis group-has-[details[open]]/quote:hidden")
+        .children(lines.slice(0, PREVIEW_LINES).join("\n")),
+      h.details.children(
+        h.summary
+          .class("w-fit rounded-lg font-sans text-xs cursor-pointer hover:text-tx mt-1", focusRingClass)
+          .children(
+            h.span
+              .class("group-has-[details[open]]/quote:hidden")
+              .children(tr("thread.moreLines", { count: lines.length - PREVIEW_LINES })),
+            h.span.class("hidden group-has-[details[open]]/quote:inline").children(tr("activity.collapse")),
+          ),
+        h.pre.class("max-h-60 overflow-y-auto mt-1 whitespace-pre-wrap wrap-anywhere").children(lines.join("\n")),
+      ),
+    );
 };

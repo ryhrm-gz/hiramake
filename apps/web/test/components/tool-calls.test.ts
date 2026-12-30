@@ -166,12 +166,7 @@ test("ApprovalCard asks the questions of AskUserQuestion, and sends the answers"
 
     const card = Locator.testId("approval-question-card");
     const submitBtn = HtmlLocator.role("button", { name: "Submit Answer" });
-    s.expect(card)
-      .toExist()
-      .expect(Locator.text("const store = create()"))
-      .toExist()
-      .expect(submitBtn)
-      .toBeDisabled();
+    s.expect(card).toExist().expect(Locator.text("const store = create()")).toExist().expect(submitBtn).toBeDisabled();
 
     const storeGroup = "q-req-q-1-0";
     const feat = (index: number) => `q-req-q-1-1:${index}`;

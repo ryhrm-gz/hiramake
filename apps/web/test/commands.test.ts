@@ -105,7 +105,9 @@ describe("confirmations", () => {
     const everything = await ask({ threadCount: 2, deleteThreads: true, deleteBranch: true });
     expect(everything.message).toBe('Delete worktree "feat/login"?');
     expect(everything.detail).toContain("along with any uncommitted changes");
-    expect(everything.detail).toContain('Local branch "feat/login" will also be deleted, including any unmerged commits.');
+    expect(everything.detail).toContain(
+      'Local branch "feat/login" will also be deleted, including any unmerged commits.',
+    );
     expect(everything.detail).toContain("2 threads will also be deleted.");
 
     const merged = await ask({ threadCount: 2, deleteThreads: true, deleteBranch: true, merged: true });
@@ -166,7 +168,9 @@ describe("confirmations", () => {
     expect(changed.requests).toMatchObject([{ method: "GET", path: "/threads/t1/rewind" }]);
     expect(changed.message).toBe("Rewind to before this message?");
     expect(changed.detail).toContain("removed from the thread");
-    expect(changed.detail).toContain("3 files in the folder will be restored to their state when this message was sent");
+    expect(changed.detail).toContain(
+      "3 files in the folder will be restored to their state when this message was sent",
+    );
     expect(changed.detail).toContain("cannot be undone");
     expect((await ask(0)).detail).toContain("have not changed since this message was sent");
     expect((await ask(null)).detail).toContain("no checkpoint was recorded at that time");
@@ -346,8 +350,12 @@ describe("requests to the server", () => {
 
 test("formatApiError explains the server's errors", () => {
   expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }))).toContain("conflicts with main");
-  expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }))).toContain("Base branch for this worktree was not found");
-  expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }), "ja")).toContain("main と競合するため");
+  expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }))).toContain(
+    "Base branch for this worktree was not found",
+  );
+  expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }), "ja")).toContain(
+    "main と競合するため",
+  );
   expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }), "ja")).toContain("ベースブランチが見つかりません");
 });
 

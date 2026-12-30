@@ -206,7 +206,4 @@ const PlanStepRow = (h: H, { label, status }: PlanStep, index: number, language?
       "flex items-center gap-2.5 h-8 text-sm transition-colors duration-250 ease-smooth-out motion-reduce:transition-none",
       status === "running" ? "font-medium text-tx" : "text-tx-2",
     )
-    .children(
-      StepMark(h, status, language),
-      h.span.attr("title", label).class("min-w-0 truncate").children(label),
-    );
+    .children(StepMark(h, status, language), h.span.attr("title", label).class("min-w-0 truncate").children(label));

@@ -23,7 +23,9 @@ test("searchFiles finds a file by a part of its name, or by some of its letters,
   expect(found("server/git")[0]).toBe("apps/server/src/git/Git.ts");
   expect(found("readme")).toEqual(["README.md"]);
   // A name goes before the folder that all are in
-  expect(searchFiles(["apps/x.ts", "apps/web/src/App.ts"], "app").map(({ path }) => path)[0]).toBe("apps/web/src/App.ts");
+  expect(searchFiles(["apps/x.ts", "apps/web/src/App.ts"], "app").map(({ path }) => path)[0]).toBe(
+    "apps/web/src/App.ts",
+  );
   expect(found("zzz")).toEqual([]);
 });
 

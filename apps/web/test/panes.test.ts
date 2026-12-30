@@ -21,7 +21,15 @@ import {
   toolTitle,
   withoutLostThreads,
 } from "../src/components/app/lib/panes";
-import { makePane, makePanes, makeSplit, newThreadTab, threadBesideTools, threadTab, toolTab } from "../src/fixtures/panes";
+import {
+  makePane,
+  makePanes,
+  makeSplit,
+  newThreadTab,
+  threadBesideTools,
+  threadTab,
+  toolTab,
+} from "../src/fixtures/panes";
 import type { WorktreePanes } from "../src/state/OpenTabs";
 
 /** Each pane's tabs, with the shown one in brackets. */
@@ -84,7 +92,11 @@ test("a tab dropped on another pane joins its tabs, and at a side of one gets a 
 
   // Below one of two that are side by side, it shares only that one's room
   const three = dropTab(addTab(beside, "pane-0", toolTab("files")), "files", "pane-1", "bottom", "pane-2");
-  expect(rectsOf(three)).toEqual({ "pane-0": [0, 0, 0.5, 1], "pane-1": [0.5, 0, 0.5, 0.5], "pane-2": [0.5, 0.5, 0.5, 0.5] });
+  expect(rectsOf(three)).toEqual({
+    "pane-0": [0, 0, 0.5, 1],
+    "pane-1": [0.5, 0, 0.5, 0.5],
+    "pane-2": [0.5, 0.5, 0.5, 0.5],
+  });
 
   // Beside one of them it takes half of that one's, as another of the row
   const row = dropTab(addTab(beside, "pane-0", toolTab("files")), "files", "pane-1", "right", "pane-2");
@@ -140,7 +152,9 @@ test("a tool that is shown from elsewhere goes to a pane of tools, or to a new o
 
   // One pane with a tool in front takes the others
   const mixed = makePanes(makePane("pane-0", [threadTab("t1"), toolTab("changes")], "changes"));
-  expect(tabsOf(showTool(mixed, "files", "pane-1", { focus: true }))).toEqual({ "pane-0": ["t1", "changes", "[files]"] });
+  expect(tabsOf(showTool(mixed, "files", "pane-1", { focus: true }))).toEqual({
+    "pane-0": ["t1", "changes", "[files]"],
+  });
 });
 
 test("a file is shown beside the list it was picked in, where another file is already", () => {
@@ -207,12 +221,9 @@ test("a thread that is gone is closed in whatever worktree it is", () => {
 
 test("terminals are told apart by the order they were opened in", () => {
   const layout = threadBesideTools([threadTab("t1"), toolTab("terminal-7")], ["terminal-3", "files", "terminal-12"]);
-  expect((["terminal-3", "terminal-7", "terminal-12", "files"] as const).map((tool) => toolTitle(layout, tool))).toEqual([
-    "Terminal",
-    "Terminal 2",
-    "Terminal 3",
-    "Files",
-  ]);
+  expect(
+    (["terminal-3", "terminal-7", "terminal-12", "files"] as const).map((tool) => toolTitle(layout, tool)),
+  ).toEqual(["Terminal", "Terminal 2", "Terminal 3", "Files"]);
 });
 
 test("a phone has all of a project's and a worktree's tabs in one pane", () => {

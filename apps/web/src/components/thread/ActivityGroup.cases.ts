@@ -75,7 +75,11 @@ const steps = [
   toolCall("Bash", { command: "bun test" }, { status: "error", output: "1 fail", at: at(64) }),
   toolCall(
     "Edit",
-    { file_path: file("src/App.ts"), old_string: "fontWeight: 600,", new_string: 'fontWeight: 600,\noverflow: "hidden",' },
+    {
+      file_path: file("src/App.ts"),
+      old_string: "fontWeight: 600,",
+      new_string: 'fontWeight: 600,\noverflow: "hidden",',
+    },
     { output: "The file has been updated.", at: at(70) },
   ),
 ];

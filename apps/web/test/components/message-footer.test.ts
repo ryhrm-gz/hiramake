@@ -123,14 +123,28 @@ test("a message of the user has the time and a button that copies it, but no but
 
 test("the footer shows the time, and the turn's duration and cost but not that it completed", () =>
   Effect.gen(function* () {
-    const Item = TimelineItemView.pipe(Component.provide(Layer.merge(threadCommandsLayer, liveThreadsLayer(() => []))));
+    const Item = TimelineItemView.pipe(
+      Component.provide(
+        Layer.merge(
+          threadCommandsLayer,
+          liveThreadsLayer(() => []),
+        ),
+      ),
+    );
     const p = yield* HtmlPlay.make(Item, { ...props, item: assistantMessage("Done"), summary: turnSummary() });
     yield* p.expect(Locator.testId("message-footer")).toHaveText(/^\d{1,2}:\d{2}\s?[AP]M18\.4s\$0\.0421$/);
   }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise));
 
 test("the footer says how much changed in the folder during the turn", () =>
   Effect.gen(function* () {
-    const Item = TimelineItemView.pipe(Component.provide(Layer.merge(threadCommandsLayer, liveThreadsLayer(() => []))));
+    const Item = TimelineItemView.pipe(
+      Component.provide(
+        Layer.merge(
+          threadCommandsLayer,
+          liveThreadsLayer(() => []),
+        ),
+      ),
+    );
     const summary = turnSummary({ changes: { files: 3, additions: 42, deletions: 7 } });
     const p = yield* HtmlPlay.make(Item, { ...props, item: assistantMessage("Done"), summary });
     yield* p.expect(Locator.testId("message-footer")).toHaveText(/18\.4s\$0\.04213 files\+42-7$/);
@@ -139,7 +153,12 @@ test("the footer says how much changed in the folder during the turn", () =>
 test("a turn that did not complete still says so", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineItemView, { ...props, item: turnSummary({ status: "interrupted" }) });
-    s.expect(Locator.text("Interrupted")).toExist().props({ ...props, item: turnSummary() });
-    s.expect(Locator.text("Completed", { exact: false })).toBeAbsent().expect(Locator.text("18.4s")).toExist();
+    s.expect(Locator.text("Interrupted"))
+      .toExist()
+      .props({ ...props, item: turnSummary() });
+    s.expect(Locator.text("Completed", { exact: false }))
+      .toBeAbsent()
+      .expect(Locator.text("18.4s"))
+      .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });

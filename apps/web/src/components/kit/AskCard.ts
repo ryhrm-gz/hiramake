@@ -26,15 +26,11 @@ export const askNoteClass = "text-xs text-tx-2 wrap-anywhere";
 
 /** `span`: before the title, yellow while the card waits for the user. */
 export const AskMark = <M>(h: Html.H<M>, waits: boolean) =>
-  h.span
-    .class("shrink-0 inline-flex items-center h-lh", waits ? "text-ye" : "text-tx-3")
-    .children(QuestionIcon(h));
+  h.span.class("shrink-0 inline-flex items-center h-lh", waits ? "text-ye" : "text-tx-3").children(QuestionIcon(h));
 
 /** `header`: the mark, what is asked, and what the caller has at its end. */
 export const AskHeader = <M>(
   h: Html.H<M>,
   { title, waits, end }: { readonly title: string; readonly waits: boolean; readonly end?: View.Input<M> },
 ) =>
-  h.header
-    .class(askTitleClass)
-    .children(AskMark(h, waits), h.h3.class("min-w-0 wrap-anywhere").children(title), end);
+  h.header.class(askTitleClass).children(AskMark(h, waits), h.h3.class("min-w-0 wrap-anywhere").children(title), end);

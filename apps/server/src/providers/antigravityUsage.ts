@@ -22,7 +22,9 @@ export const usageCommand = (spawner: ChildProcessSpawner.ChildProcessSpawner["S
       stdin: "ignore",
     }),
   ).pipe(
-    Effect.mapError((err) => new UsageReadFailed({ message: serverMessages()("usage.agyExecFailed", { error: String(err) }) })),
+    Effect.mapError(
+      (err) => new UsageReadFailed({ message: serverMessages()("usage.agyExecFailed", { error: String(err) }) }),
+    ),
   );
 
 /** What hiramake reads of the answer. */

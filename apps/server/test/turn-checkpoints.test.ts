@@ -101,7 +101,9 @@ test("a turn that changed nothing says nothing, and a turn nobody kept is not fo
       yield* completed("turn-1");
       expect((yield* turns.changes({ threadId })).files).toEqual([]);
       expect((yield* Effect.flip(turns.changes({ threadId, turnId: "turn-9" })))._tag).toBe("TurnNotRecorded");
-      expect((yield* Effect.flip(turns.changes({ threadId, turnId: "../../heads/main" })))._tag).toBe("TurnNotRecorded");
+      expect((yield* Effect.flip(turns.changes({ threadId, turnId: "../../heads/main" })))._tag).toBe(
+        "TurnNotRecorded",
+      );
       const events = (yield* store.threadEvents(threadId, 0)).map(({ event }) => event._tag);
       expect(events).not.toContain("TurnFilesChanged");
     }),

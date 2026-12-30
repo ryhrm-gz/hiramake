@@ -71,8 +71,11 @@ export const shownPaneIds = (s: { readonly view: View.Node<any, any> }): Readonl
   Scene.children(s.view, PaneViewNoDeps).map((child) => (child.props as Component.Props<typeof PaneViewNoDeps>).id);
 
 /** The keys of a pane's tabs, in their order. */
-export const tabKeys = (s: { readonly view: View.Node<any, any> }, path: string, pane = "pane-0"): ReadonlyArray<string> =>
-  paneState(s, path, pane).tabs.map(({ key }) => key);
+export const tabKeys = (
+  s: { readonly view: View.Node<any, any> },
+  path: string,
+  pane = "pane-0",
+): ReadonlyArray<string> => paneState(s, path, pane).tabs.map(({ key }) => key);
 
 /** Something of the worktree is picked from the "+" of a pane's tabs. */
 export const pickTool = (kind: ToolKind) => PaneAction.PickedTool({ kind });
@@ -82,7 +85,10 @@ export const openedToolCall = (props: {
   readonly item: ToolCallItem;
   readonly provider: ProviderKind;
   readonly cwd: string;
-}) => Effect.map(HtmlScene.make(TimelineItemView, { ...props, mentionable: [] }), (s) => s.childEmit(Collapsible, pressedFold(true)));
+}) =>
+  Effect.map(HtmlScene.make(TimelineItemView, { ...props, mentionable: [] }), (s) =>
+    s.childEmit(Collapsible, pressedFold(true)),
+  );
 
 /** The user presses the line of a fold in the timeline, which is the only one in its scene. */
 export const pressedFold = (open: boolean) => CollapsibleEvents.Toggled({ open, reason: "trigger-press" });

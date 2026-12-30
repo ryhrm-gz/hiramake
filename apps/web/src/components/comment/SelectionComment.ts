@@ -96,17 +96,13 @@ export const SelectionComment = Html.component({
             )
             .children(CommentIcon(h), t(h.reads.lang)("comment.button")),
         shown === "form" &&
-          h.div
-            .class("absolute inset-0")
-            .onMount(
-              ShowCommentForm({
-                id: h.id("form"),
-                passage: titled(h.props.source, passage),
-                composer: h.props.composer,
-              }).pipe(
-                Mount.map((action) => SelectionCommentMessage.Acted({ action })),
-              ),
-            ),
+          h.div.class("absolute inset-0").onMount(
+            ShowCommentForm({
+              id: h.id("form"),
+              passage: titled(h.props.source, passage),
+              composer: h.props.composer,
+            }).pipe(Mount.map((action) => SelectionCommentMessage.Acted({ action }))),
+          ),
       ),
 });
 

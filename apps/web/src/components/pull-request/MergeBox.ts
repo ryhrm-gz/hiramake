@@ -65,7 +65,8 @@ export const MergeBox = (h: H, options: Options) => {
   function actions() {
     const { number, baseBranch, mergeState } = pullRequest;
     if (pullRequest.state === "merged") return [operation("removeWorktree", tr("pr.deleteWorktree"))];
-    if (mergeState === "conflicts") return [operation("resolveConflicts", gitOperationLabel("resolveConflicts", language))];
+    if (mergeState === "conflicts")
+      return [operation("resolveConflicts", gitOperationLabel("resolveConflicts", language))];
     if (pullRequest.isDraft) {
       return [SecondaryButton(h, tr("pr.markReady"), PullRequestPanelMessage.ClickedMarkReady({ number }), busy)];
     }

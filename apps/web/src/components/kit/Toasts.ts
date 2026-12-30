@@ -30,33 +30,37 @@ export const withToasts = <M, R>(h: Html.H<M>, content: View.Node<M, R>, languag
       h.div.class("contents").children(
         content,
         ToasterRelay(h, {}),
-        toasts.viewport(h.div.class("group/toasts fixed inset-auto end-4 bottom-[calc(var(--toast-lift)+16px)] z-100 w-80 outline-none")).children(
-          toasts.toasts.map((toast) =>
-            toasts.root({ element: h.div.class(toastClass), toast }).children(
-              toasts
-                .content({
-                  element: h.div.class(
-                    "flex-1 min-w-0 flex flex-col gap-0.5 group-not-data-expanded/toasts:data-behind:opacity-0",
+        toasts
+          .viewport(
+            h.div.class(
+              "group/toasts fixed inset-auto end-4 bottom-[calc(var(--toast-lift)+16px)] z-100 w-80 outline-none",
+            ),
+          )
+          .children(
+            toasts.toasts.map((toast) =>
+              toasts.root({ element: h.div.class(toastClass), toast }).children(
+                toasts
+                  .content({
+                    element: h.div.class(
+                      "flex-1 min-w-0 flex flex-col gap-0.5 group-not-data-expanded/toasts:data-behind:opacity-0",
+                    ),
+                    toast,
+                  })
+                  .children(
+                    toasts.title({ element: h.strong.class("text-sm font-semibold"), toast }).children(toast.title),
+                    toast.description !== undefined &&
+                      toasts
+                        .description({ element: h.p.class("text-xs text-tx-2 wrap-anywhere"), toast })
+                        .children(toast.description),
                   ),
-                  toast,
-                })
-                .children(
-                  toasts.title({ element: h.strong.class("text-sm font-semibold"), toast }).children(toast.title),
-                  toast.description !== undefined &&
-                    toasts
-                      .description({ element: h.p.class("text-xs text-tx-2 wrap-anywhere"), toast })
-                      .children(toast.description),
-                ),
-              toasts
-                .close({
-                  element: h.button
-                    .class(closeButtonClass())
-                    .attr("aria-label", t(language)("common.close")),
-                  toast,
-                })
-                .children(CloseIcon(h)),
+                toasts
+                  .close({
+                    element: h.button.class(closeButtonClass()).attr("aria-label", t(language)("common.close")),
+                    toast,
+                  })
+                  .children(CloseIcon(h)),
+              ),
             ),
           ),
-        ),
       ),
   });

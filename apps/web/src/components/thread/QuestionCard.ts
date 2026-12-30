@@ -91,14 +91,18 @@ const QuestionFieldset = (h: H, q: QuestionState) => {
     .key(q.groupName)
     .class("min-w-0", !isFirst && "mt-3")
     .children(
-      h.legend.class("w-full mb-1", isFirst ? askTitleClass : `text-sm font-medium ${askInsetClass}`).children(
-        isFirst && AskMark(h, true),
-        h.span.class("min-w-0 wrap-anywhere").children(
-          q.question.question,
-          q.question.multiSelect &&
-            h.span.class("ml-2 text-xs font-normal text-tx-2").children(t(q.card.language)("question.multiSelect")),
+      h.legend
+        .class("w-full mb-1", isFirst ? askTitleClass : `text-sm font-medium ${askInsetClass}`)
+        .children(
+          isFirst && AskMark(h, true),
+          h.span
+            .class("min-w-0 wrap-anywhere")
+            .children(
+              q.question.question,
+              q.question.multiSelect &&
+                h.span.class("ml-2 text-xs font-normal text-tx-2").children(t(q.card.language)("question.multiSelect")),
+            ),
         ),
-      ),
       q.question.multiSelect ? CheckboxOptions(h, q) : RadioOptions(h, q),
     );
 };
@@ -163,7 +167,9 @@ const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
         ),
         opt.preview !== null &&
           h.pre
-            .class("max-h-40 overflow-y-auto pl-8 pr-2 pb-2 font-mono text-xs text-tx-2 whitespace-pre-wrap wrap-anywhere")
+            .class(
+              "max-h-40 overflow-y-auto pl-8 pr-2 pb-2 font-mono text-xs text-tx-2 whitespace-pre-wrap wrap-anywhere",
+            )
             .children(h.code(opt.preview)),
       );
   }),

@@ -128,15 +128,13 @@ export const toElicitation = (request: ElicitationRequest): Elicitation | null =
     onSome: ({ properties = {}, required = [] }) => ({
       server,
       message,
-      fields: Object.entries(properties).map(
-        ([name, property]): ElicitationField => ({
-          name,
-          label: property.title ?? name,
-          description: property.description ?? null,
-          required: required.includes(name),
-          input: inputOf(property),
-        }),
-      ),
+      fields: Object.entries(properties).map(([name, property]): ElicitationField => ({
+        name,
+        label: property.title ?? name,
+        description: property.description ?? null,
+        required: required.includes(name),
+        input: inputOf(property),
+      })),
       url: null,
     }),
   });

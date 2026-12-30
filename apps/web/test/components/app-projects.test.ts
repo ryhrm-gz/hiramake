@@ -143,9 +143,7 @@ test("App makes a project from a form over the panes, and shows it once it is th
     expect(childProps(s, SidebarNoDeps).activePath).toBe(before);
     expect(shownPaneIds(s)).toEqual(panes);
     // It begins with the repository of the worktree that is shown
-    const repository = sampleWorkspace().repositories.get(
-      findWorktree(sampleWorkspace(), before!)!.repositoryId,
-    )!;
+    const repository = sampleWorkspace().repositories.get(findWorktree(sampleWorkspace(), before!)!.repositoryId)!;
     expect(childProps(s, ProjectFormNoDeps, "0")).toMatchObject({ current: [repository.repositoryId], added: null });
 
     // A repository that is added from the form leaves the user there, and is told to the form once it is on the list

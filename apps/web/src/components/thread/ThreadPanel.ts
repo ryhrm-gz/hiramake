@@ -3,7 +3,14 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
-import { AgentSettings, isAtWork, ProviderCatalogEntry, ThreadState, type UsageLine, type UsageStop } from "@hiramake/protocol";
+import {
+  AgentSettings,
+  isAtWork,
+  ProviderCatalogEntry,
+  ThreadState,
+  type UsageLine,
+  type UsageStop,
+} from "@hiramake/protocol";
 import { ComposerAgent, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { HiramakeClient } from "../../services/HiramakeClient";
@@ -145,7 +152,9 @@ const ThreadPanelDef = Html.component({
     approvals: Component.childMany<typeof ApprovalCardNoDeps, ThreadPanelMessage>(ApprovalCardNoDeps, {
       keys: pendingApprovals($.props).map(({ approval }) => approval.requestId),
       props: (requestId) => {
-        const { thread, approval } = pendingApprovals($.props).find(({ approval }) => approval.requestId === requestId)!;
+        const { thread, approval } = pendingApprovals($.props).find(
+          ({ approval }) => approval.requestId === requestId,
+        )!;
         return { threadId: thread.threadId, cwd: thread.cwd, approval, connected: $.props.connected };
       },
       onEmit: showErrors,
@@ -264,61 +273,62 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     const shownThread = `${delegate?.threadId ?? "own"}:${subagent ?? ""}`;
     const depth = (delegate === undefined ? 0 : 1) + (subagent === null ? 0 : 1);
     const paneClass = "flex-1 min-h-0 flex flex-col overflow-x-clip bg-bg";
-    return h.section.attr(THREAD_PANE, "").class(paneClass, threadPaneClass).children(
-      h.div
-        .key("threads")
-        .class("flex-1 min-h-0 flex flex-col")
-        .onMount(SlideThreads({ thread: shownThread, depth }))
-        .children(
-          h.div
-            .key("own")
-            .class(delegate === undefined ? "flex-1 min-h-0 flex flex-col" : "hidden")
-            .children(
+    return h.section
+      .attr(THREAD_PANE, "")
+      .class(paneClass, threadPaneClass)
+      .children(
+        h.div
+          .key("threads")
+          .class("flex-1 min-h-0 flex flex-col")
+          .onMount(SlideThreads({ thread: shownThread, depth }))
+          .children(
+            h.div
+              .key("own")
+              .class(delegate === undefined ? "flex-1 min-h-0 flex flex-col" : "hidden")
+              .children(
+                ThreadTimeline(h, {
+                  key: "own",
+                  props: {
+                    ...timelineProps(thread),
+                    subagent: delegate === undefined ? subagent : null,
+                    mentionable,
+                    threads,
+                    terminals,
+                    shown: delegate === undefined,
+                    rewindable:
+                      h.props.archived !== true &&
+                      h.props.connected &&
+                      !h.isRunning(ConfirmRewindThread) &&
+                      !h.isRunning(RewindThread),
+                    project: project?.timeline,
+                  },
+                  onEmit: timelineEvents,
+                }),
+              ),
+            delegate !== undefined &&
               ThreadTimeline(h, {
-                key: "own",
-                props: {
-                  ...timelineProps(thread),
-                  subagent: delegate === undefined ? subagent : null,
-                  mentionable,
-                  threads,
-                  terminals,
-                  shown: delegate === undefined,
-                  rewindable:
-                    h.props.archived !== true &&
-                    h.props.connected &&
-                    !h.isRunning(ConfirmRewindThread) &&
-                    !h.isRunning(RewindThread),
-                  project: project?.timeline,
-                },
+                key: `delegate:${delegate.threadId}`,
+                props: { ...timelineProps(delegate), subagent, mentionable, threads, terminals, shown: true },
                 onEmit: timelineEvents,
               }),
-            ),
-          delegate !== undefined &&
-            ThreadTimeline(h, {
-              key: `delegate:${delegate.threadId}`,
-              props: { ...timelineProps(delegate), subagent, mentionable, threads, terminals, shown: true },
-              onEmit: timelineEvents,
-            }),
-        ),
-      // Another thread brings its own cards at once, so each has a stack of its own.
-      h.div
-        .key(`cards:${shownThread}`)
-        .class("shrink-0 flex flex-col")
-        .onMount(MoveCards())
-        .children(
-          approvals.length > 0 &&
-            h.div
-              .key("approvals")
-              .attr(CARD, "")
-              .class("shrink-0 mb-2.5")
-              .children(
-                h.section
-                  .attr("aria-label", tr("approval.waitingLabel"))
-                  .class("max-h-[55vh] overflow-y-auto")
-                  .children(
-                    h.div
-                      .class("flex flex-col gap-2.5", threadColumnClass)
-                      .children(
+          ),
+        // Another thread brings its own cards at once, so each has a stack of its own.
+        h.div
+          .key(`cards:${shownThread}`)
+          .class("shrink-0 flex flex-col")
+          .onMount(MoveCards())
+          .children(
+            approvals.length > 0 &&
+              h.div
+                .key("approvals")
+                .attr(CARD, "")
+                .class("shrink-0 mb-2.5")
+                .children(
+                  h.section
+                    .attr("aria-label", tr("approval.waitingLabel"))
+                    .class("max-h-[55vh] overflow-y-auto")
+                    .children(
+                      h.div.class("flex flex-col gap-2.5", threadColumnClass).children(
                         approvals.map(({ thread: asker, approval }) =>
                           h.div
                             .key(approval.requestId)
@@ -330,77 +340,75 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
                             ),
                         ),
                       ),
-                  ),
-              ),
-          own &&
-            h.props.archived !== true &&
-            thread.queuedMessages.length > 0 &&
-            h.div
-              .key("queue")
-              .attr(CARD, "")
-              .class("shrink-0 mb-2.5", threadColumnClass)
-              .children(h.children.queue()),
-          model.error !== null &&
-            h.div
-              .key("error")
-              .attr(CARD, "")
-              .class("shrink-0 mb-2", threadColumnClass)
-              .children(ErrorAlert(h, model.error, ThreadPanelMessage.DismissedError(), lang)),
-          // Right before the composer, which it goes on behind.
-          own &&
-            ThreadPlan(h, {
-              key: "plan",
-              props: { threadId: thread.threadId, activeTurnId: thread.activeTurnId, open: model.planOpen },
-              onEmit: { Toggled: ({ open }) => ThreadPanelMessage.ToggledPlan({ open }) },
-            }),
-          own &&
-            h.props.archived !== true &&
-            thread.status === "idle" &&
-            atWork.length > 0 &&
-            DelegateWait(h, {
-              models: atWork.map((other) => mentionedName(mentionable, other)),
-              agent: modelDisplayName(thread.model, h.props.providerCatalog) ?? providerLabel(thread.provider),
-              disabled: stopping || !h.props.connected,
-              onStop: ThreadPanelMessage.ClickedStopDelegate({ threadId: null }),
-              language: lang,
-            }),
-          own &&
-            h.props.archived !== true &&
-            thread.usageStop !== null &&
-            !isToldByProject(project, thread.usageStop) &&
-            UsageStopCardNoDeps(h, {
-              key: "usage-stop",
-              props: {
-                threadId: thread.threadId,
-                provider: thread.provider,
-                model: thread.model,
-                stop: thread.usageStop,
-                atWork: isAtWork(thread),
-                connected: h.props.connected,
-              },
-              onEmit: showErrors,
-            }),
-          own &&
-            project !== null &&
-            hasProjectCard(project) &&
-            // What it works on now is above.
-            (project.paused !== null || thread.status === "idle") &&
-            ProjectCardNoDeps(h, { key: "project", props: project, onEmit: showErrors }),
-        ),
-      subagent !== null
-        ? SubagentNotice(h, lang)
-        : delegate !== undefined &&
-          DelegateNotice(h, delegate, {
-            model: mentionedName(mentionable, delegate),
-            atWork: atWork.includes(delegate),
-            disabled: stopping || !h.props.connected,
-            language: lang,
-          }),
-      own && (h.props.archived === true ? ArchivedNotice(h, lang) : h.children.composer()),
-      own &&
-        h.div
-          .class("shrink-0", threadColumnClass)
-          .children(
+                    ),
+                ),
+            own &&
+              h.props.archived !== true &&
+              thread.queuedMessages.length > 0 &&
+              h.div
+                .key("queue")
+                .attr(CARD, "")
+                .class("shrink-0 mb-2.5", threadColumnClass)
+                .children(h.children.queue()),
+            model.error !== null &&
+              h.div
+                .key("error")
+                .attr(CARD, "")
+                .class("shrink-0 mb-2", threadColumnClass)
+                .children(ErrorAlert(h, model.error, ThreadPanelMessage.DismissedError(), lang)),
+            // Right before the composer, which it goes on behind.
+            own &&
+              ThreadPlan(h, {
+                key: "plan",
+                props: { threadId: thread.threadId, activeTurnId: thread.activeTurnId, open: model.planOpen },
+                onEmit: { Toggled: ({ open }) => ThreadPanelMessage.ToggledPlan({ open }) },
+              }),
+            own &&
+              h.props.archived !== true &&
+              thread.status === "idle" &&
+              atWork.length > 0 &&
+              DelegateWait(h, {
+                models: atWork.map((other) => mentionedName(mentionable, other)),
+                agent: modelDisplayName(thread.model, h.props.providerCatalog) ?? providerLabel(thread.provider),
+                disabled: stopping || !h.props.connected,
+                onStop: ThreadPanelMessage.ClickedStopDelegate({ threadId: null }),
+                language: lang,
+              }),
+            own &&
+              h.props.archived !== true &&
+              thread.usageStop !== null &&
+              !isToldByProject(project, thread.usageStop) &&
+              UsageStopCardNoDeps(h, {
+                key: "usage-stop",
+                props: {
+                  threadId: thread.threadId,
+                  provider: thread.provider,
+                  model: thread.model,
+                  stop: thread.usageStop,
+                  atWork: isAtWork(thread),
+                  connected: h.props.connected,
+                },
+                onEmit: showErrors,
+              }),
+            own &&
+              project !== null &&
+              hasProjectCard(project) &&
+              // What it works on now is above.
+              (project.paused !== null || thread.status === "idle") &&
+              ProjectCardNoDeps(h, { key: "project", props: project, onEmit: showErrors }),
+          ),
+        subagent !== null
+          ? SubagentNotice(h, lang)
+          : delegate !== undefined &&
+              DelegateNotice(h, delegate, {
+                model: mentionedName(mentionable, delegate),
+                atWork: atWork.includes(delegate),
+                disabled: stopping || !h.props.connected,
+                language: lang,
+              }),
+        own && (h.props.archived === true ? ArchivedNotice(h, lang) : h.children.composer()),
+        own &&
+          h.div.class("shrink-0", threadColumnClass).children(
             h.props.archived === true
               ? ArchivedFooter(h, thread, h.props.providerCatalog, lang)
               : ThreadFooter(h, {
@@ -410,7 +418,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
                   path: project?.role === "lead" ? null : thread.cwd,
                 }),
           ),
-    );
+      );
   },
 });
 
@@ -454,7 +462,12 @@ const DelegateNotice = (
     atWork,
     disabled,
     language,
-  }: { readonly model: string; readonly atWork: boolean; readonly disabled: boolean; readonly language?: Language | undefined },
+  }: {
+    readonly model: string;
+    readonly atWork: boolean;
+    readonly disabled: boolean;
+    readonly language?: Language | undefined;
+  },
 ) => {
   const tr = t(language);
   const title = threadTitle(delegate, language);
@@ -469,22 +482,20 @@ const DelegateNotice = (
           ProviderLogo(h, delegate.provider, { size: "14px", label: providerLabel(delegate.provider) }),
           h.span.attr("title", title).class("min-w-0 truncate text-tx").children(title),
           h.span.class("shrink-0", subagentBadgeClass).children(model),
-          h.span
-            .class("ml-auto shrink-0 inline-flex gap-2")
-            .children(
-              atWork &&
-                Button(h, {
-                  props: { disabled },
-                  onPress: ThreadPanelMessage.ClickedStopDelegate({ threadId: delegate.threadId }),
-                })
-                  .key("stop")
-                  .class(buttonClass("secondary", "xs"))
-                  .children(tr("common.stop")),
-              Button(h, { onPress: ThreadPanelMessage.ReturnedToThread() })
-                .key("return")
+          h.span.class("ml-auto shrink-0 inline-flex gap-2").children(
+            atWork &&
+              Button(h, {
+                props: { disabled },
+                onPress: ThreadPanelMessage.ClickedStopDelegate({ threadId: delegate.threadId }),
+              })
+                .key("stop")
                 .class(buttonClass("secondary", "xs"))
-                .children(tr("thread.backToOriginal")),
-            ),
+                .children(tr("common.stop")),
+            Button(h, { onPress: ThreadPanelMessage.ReturnedToThread() })
+              .key("return")
+              .class(buttonClass("secondary", "xs"))
+              .children(tr("thread.backToOriginal")),
+          ),
         ),
     );
 };
@@ -513,10 +524,7 @@ const ArchivedNotice = (h: H, language?: Language) =>
   h.div
     .class("shrink-0", threadColumnClass)
     .children(
-      h.p
-        .attr("role", "note")
-        .class("py-3 px-4", noticeCardClass)
-        .children(t(language)("thread.archivedReadOnly")),
+      h.p.attr("role", "note").class("py-3 px-4", noticeCardClass).children(t(language)("thread.archivedReadOnly")),
     );
 
 /** `footer`: what an archived thread ran with, as it has neither a branch nor a composer any more. */

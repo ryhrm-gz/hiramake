@@ -99,9 +99,7 @@ export const UsageStopCardNoDeps = Html.component({
   update: {
     Ticked: ($, { now }) => $.evolve({ now }),
     ClickedClear: ($) =>
-      $.emit(UsageStopCardEvents.ClearedError()).run(
-        ClearUsageStop.make({ threadId: $.props.threadId }).pipe(settled),
-      ),
+      $.emit(UsageStopCardEvents.ClearedError()).run(ClearUsageStop.make({ threadId: $.props.threadId }).pipe(settled)),
     ClickedStopNow: ($) =>
       $.emit(UsageStopCardEvents.ClearedError()).run(
         InterruptThread.make({ threadId: $.props.threadId }).pipe(settled),
@@ -161,7 +159,12 @@ export const UsageStopCardNoDeps = Html.component({
       buttons: [
         button("continue", tr("usageStop.continueNow"), UsageStopCardMessage.ClickedContinue(), "secondary"),
         stop.resume
-          ? button("cancel", tr("usageStop.cancelResume"), UsageStopCardMessage.ClickedResume({ resume: false }), "secondary")
+          ? button(
+              "cancel",
+              tr("usageStop.cancelResume"),
+              UsageStopCardMessage.ClickedResume({ resume: false }),
+              "secondary",
+            )
           : button("resume", tr("usageStop.resume"), UsageStopCardMessage.ClickedResume({ resume: true }), "primary"),
       ],
       language: lang,
@@ -194,19 +197,22 @@ const Card = (
     readonly language?: Language | undefined;
   },
 ) =>
-  h.div.attr(CARD, "").class("shrink-0 flow-root", threadColumnClass).children(
-    h.section
-      .attr("aria-label", t(language)("usageStop.label"))
-      .class(onComposerCardClass)
-      .children(
-        h.div
-          .class("flex items-center gap-2 h-11 pl-4 pr-2.5 text-xs text-tx-2")
-          .children(
-            StopIcon(h).class("shrink-0", warns && "text-or"),
-            h.span.attr("title", title).class("min-w-0 truncate font-medium text-tx").children(title),
-            detail !== null &&
-              h.span.attr("title", detail).class("min-w-0 shrink-9999 truncate tabular-nums").children(detail),
-            h.span.class("ml-auto shrink-0 inline-flex items-center gap-1").children(buttons),
-          ),
-      ),
-  );
+  h.div
+    .attr(CARD, "")
+    .class("shrink-0 flow-root", threadColumnClass)
+    .children(
+      h.section
+        .attr("aria-label", t(language)("usageStop.label"))
+        .class(onComposerCardClass)
+        .children(
+          h.div
+            .class("flex items-center gap-2 h-11 pl-4 pr-2.5 text-xs text-tx-2")
+            .children(
+              StopIcon(h).class("shrink-0", warns && "text-or"),
+              h.span.attr("title", title).class("min-w-0 truncate font-medium text-tx").children(title),
+              detail !== null &&
+                h.span.attr("title", detail).class("min-w-0 shrink-9999 truncate tabular-nums").children(detail),
+              h.span.class("ml-auto shrink-0 inline-flex items-center gap-1").children(buttons),
+            ),
+        ),
+    );

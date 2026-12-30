@@ -11,7 +11,16 @@ import {
   validatePrompts,
   type LoadedLocales,
 } from "../generate";
-import { builtInPrompt, commonT, DEFAULT_LANGUAGE, isLanguage, LANGUAGES, resolveLanguage, serverT, webT } from "../src/index";
+import {
+  builtInPrompt,
+  commonT,
+  DEFAULT_LANGUAGE,
+  isLanguage,
+  LANGUAGES,
+  resolveLanguage,
+  serverT,
+  webT,
+} from "../src/index";
 
 describe("@hiramake/i18n", () => {
   test("generated TypeScript and Swift catalogs match locales/ (bun run i18n writes them)", async () => {

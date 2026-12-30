@@ -61,10 +61,7 @@ test("the repositories and the models in the fixture are the protocol's", () => 
 });
 
 test("the fixture has every choice of the protocol", () => {
-  const providers = ProviderKinds.map((provider) => [
-    provider,
-    { effortLevels: ProviderEffortLevels[provider] },
-  ]);
+  const providers = ProviderKinds.map((provider) => [provider, { effortLevels: ProviderEffortLevels[provider] }]);
   expect<unknown>(fixture.providers).toEqual(Object.fromEntries(providers));
 });
 

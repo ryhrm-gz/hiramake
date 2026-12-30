@@ -29,8 +29,18 @@ test("a list that is given whole is the plan as it was last given, also once not
   expect(planOf(first, second)).toEqual(["Step 1: done", "Step 2: running"]);
   expect(planOf(first, todos(["pending"], { status: "error" }))).toEqual(["Step 1: running", "Step 2: pending"]);
   expect(planOf(first, second, todos(["completed", "completed"]))).toEqual(["Step 1: done", "Step 2: done"]);
-  expect(isUnfinished([{ label: "Read", status: "done" }, { label: "Write", status: "pending" }])).toBe(true);
-  expect(isUnfinished([{ label: "Read", status: "done" }, { label: "Write", status: "skipped" }])).toBe(false);
+  expect(
+    isUnfinished([
+      { label: "Read", status: "done" },
+      { label: "Write", status: "pending" },
+    ]),
+  ).toBe(true);
+  expect(
+    isUnfinished([
+      { label: "Read", status: "done" },
+      { label: "Write", status: "skipped" },
+    ]),
+  ).toBe(false);
 });
 
 test("Antigravity's steps have ends of their own", () => {

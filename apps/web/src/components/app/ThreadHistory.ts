@@ -72,7 +72,11 @@ type H = Html.H<ThreadHistoryMessage>;
 export const buildThreadHistoryProps = (
   workspace: WorkspaceState,
   entry: WorktreeEntry,
-  { watchedThreads, language, ...state }: Pick<ThreadHistoryProps, "shownThreadId" | "canDelete"> & {
+  {
+    watchedThreads,
+    language,
+    ...state
+  }: Pick<ThreadHistoryProps, "shownThreadId" | "canDelete"> & {
     /** The thread the user has before them. */
     readonly watchedThreads: ReadonlyArray<string>;
     readonly language?: Language | undefined;
@@ -139,14 +143,12 @@ export const ThreadHistory = Html.component({
         items.length === 0
           ? CenterState(h, { text: tr("history.empty") })
           : now !== null &&
-              h.div
-                .class("flex-1 min-h-0 overflow-y-auto px-2 pb-2")
-                .children(
-                  // What is at work is so today, whenever it began.
-                  groupByDay(items, (item) => (item.running ? now : item.lastActiveAt), now, lang).map((group) =>
-                    HistoryGroup(h, group, { now, shownThreadId, canDelete, lang }),
-                  ),
+              h.div.class("flex-1 min-h-0 overflow-y-auto px-2 pb-2").children(
+                // What is at work is so today, whenever it began.
+                groupByDay(items, (item) => (item.running ? now : item.lastActiveAt), now, lang).map((group) =>
+                  HistoryGroup(h, group, { now, shownThreadId, canDelete, lang }),
                 ),
+              ),
       );
   },
 });
@@ -250,7 +252,10 @@ const DeleteThreadButton = (h: H, item: HistoryThreadItem, enabled: boolean, lan
     })
       .attr("aria-label", tr("history.deleteThreadNamed", { title: item.title }))
       .attr("data-delete", "")
-      .class(iconButtonClass(), "pointer-fine:absolute pointer-fine:right-1 pointer-fine:opacity-0 focus-visible:opacity-100 group-hover/thread:opacity-100")
+      .class(
+        iconButtonClass(),
+        "pointer-fine:absolute pointer-fine:right-1 pointer-fine:opacity-0 focus-visible:opacity-100 group-hover/thread:opacity-100",
+      )
       .children(TrashIcon(h)),
   });
 };

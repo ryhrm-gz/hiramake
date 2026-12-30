@@ -45,9 +45,14 @@ const repository = described(
 );
 const thread = described(Schema.NonEmptyString, "The ID of the thread");
 const agent = {
-  provider: Schema.optional(described(ProviderKind, "The agent to run (default `claude`). Leave it out unless the user names one")),
+  provider: Schema.optional(
+    described(ProviderKind, "The agent to run (default `claude`). Leave it out unless the user names one"),
+  ),
   model: Schema.optional(
-    described(Schema.NonEmptyString, "The ID of a model of `provider`, from `list_models`. Leave it out unless the user names one"),
+    described(
+      Schema.NonEmptyString,
+      "The ID of a model of `provider`, from `list_models`. Leave it out unless the user names one",
+    ),
   ),
   effort: Schema.optional(
     described(EffortLevel, "The reasoning effort of the model. Leave it out unless the user names one"),
@@ -106,7 +111,8 @@ const ListProjects = annotated(
 
 const ListModels = annotated(
   Tool.make("list_models", {
-    description: "Lists the agents that hiramake runs, with the models of each. Only needed when the user asks about models or names one.",
+    description:
+      "Lists the agents that hiramake runs, with the models of each. Only needed when the user asks about models or names one.",
     success: Schema.Struct({ agents: Schema.Array(CliModels) }),
     failure: HrmkError,
     dependencies: [...dependencies],
@@ -137,7 +143,12 @@ const ListThreads = annotated(
           "The repository's name, or the absolute path of its folder or of one of its worktrees. Leave it out for all repositories",
         ),
       ),
-      last: Schema.optional(described(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })), "The most threads to return (default 20)")),
+      last: Schema.optional(
+        described(
+          Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+          "The most threads to return (default 20)",
+        ),
+      ),
     }),
     success: Schema.Struct({ threads: Schema.Array(ThreadWithLink) }),
     failure: HrmkError,
@@ -168,7 +179,10 @@ const StartThread = annotated(
         ),
       ),
       branch: Schema.optional(
-        described(Schema.NonEmptyString, "The branch of the new worktree, only with `new_worktree`. Leave it out unless the user names one"),
+        described(
+          Schema.NonEmptyString,
+          "The branch of the new worktree, only with `new_worktree`. Leave it out unless the user names one",
+        ),
       ),
       ...agent,
     }),
@@ -280,7 +294,12 @@ const ReadThread = annotated(
       "Reads the most recent messages of a thread, in the order they were sent. With `activity` it also tells what the agent did in its last turn, or does right now, such as the commands it ran and the files it changed, but not what came out of that.",
     parameters: Schema.Struct({
       thread,
-      last: Schema.optional(described(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })), "The most messages to return (default 10)")),
+      last: Schema.optional(
+        described(
+          Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+          "The most messages to return (default 10)",
+        ),
+      ),
       activity: Schema.optional(described(Schema.Boolean, "Whether to tell what the agent did in its last turn")),
     }),
     success: Schema.Struct({
@@ -342,9 +361,7 @@ const CreateWorktree = annotated(
     parameters: Schema.Struct({
       repository,
       title: described(Schema.NonEmptyString, "What it is for, in a few words and in the user's language"),
-      branch: Schema.optional(
-        described(Schema.NonEmptyString, "Its branch. Leave it out unless the user names one"),
-      ),
+      branch: Schema.optional(described(Schema.NonEmptyString, "Its branch. Leave it out unless the user names one")),
     }),
     success: Schema.Struct({
       path: Schema.String,
@@ -415,14 +432,23 @@ const standing = ({ requests, ended, thread }: CliProgress, link: string) => {
     };
   }
   if (thread.status === "running") {
-    return { ...told, state: "running" as const, next: "The agent is still working. Call `wait_thread` again without ending your turn, unless the user asked you not to wait." };
+    return {
+      ...told,
+      state: "running" as const,
+      next: "The agent is still working. Call `wait_thread` again without ending your turn, unless the user asked you not to wait.",
+    };
   }
   if (ended === null) {
-    return { ...told, state: "idle" as const, next: "Nothing runs in the thread. If there is something for its agent to do, use `send_message`." };
+    return {
+      ...told,
+      state: "idle" as const,
+      next: "Nothing runs in the thread. If there is something for its agent to do, use `send_message`.",
+    };
   }
   const next = {
     completed: "The agent is done. Tell the user what came of it. For more, use `send_message`.",
-    interrupted: "The turn was stopped before it was done, which the user may have done in hiramake. Don't restart it unasked.",
+    interrupted:
+      "The turn was stopped before it was done, which the user may have done in hiramake. Don't restart it unasked.",
     error: "The turn failed. Tell the user why.",
   }[ended.status];
   return { ...told, state: ended.status, next };
@@ -447,7 +473,8 @@ const HiramakeToolsLive = (appId: string | undefined) =>
           const { clientCapabilities, getClient } = yield* McpSchema.McpServerClient;
           const { elicitation } = clientCapabilities;
           // Without a mode it is the form, the first one there was.
-          if (elicitation === undefined || (elicitation.form === undefined && elicitation.url !== undefined)) return null;
+          if (elicitation === undefined || (elicitation.form === undefined && elicitation.url !== undefined))
+            return null;
           const client = yield* getClient;
           // With a field to fill in, as an app may take a form without one for something it can accept by itself.
           const params = yield* Schema.decodeUnknownEffect(McpSchema.ElicitRequestFormParams)({
@@ -545,9 +572,9 @@ const HiramakeToolsLive = (appId: string | undefined) =>
         }),
         send_message: ({ thread, text, steer }) =>
           ask((connection) =>
-            connection.server.sendMessage({ params: { threadId: thread }, payload: { text, steer } }).pipe(
-              Effect.map(({ thread }) => ({ thread: withLink(connection, thread), next: WAIT_NEXT })),
-            ),
+            connection.server
+              .sendMessage({ params: { threadId: thread }, payload: { text, steer } })
+              .pipe(Effect.map(({ thread }) => ({ thread: withLink(connection, thread), next: WAIT_NEXT }))),
           ),
         run_git_action: Effect.fnUntraced(function* ({ key, action, thread, repository, ...agent }) {
           if ((thread === undefined) === (repository === undefined)) {

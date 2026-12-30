@@ -190,36 +190,38 @@ export const NewThreadPanelNoDeps = Html.component({
   view: (h, model) => {
     const lang = h.reads.lang;
     const { id, cwd, connected } = h.props;
-    return h.section
-      .attrs({ "aria-label": t(lang)("common.newThread"), [THREAD_PANE]: "" })
-      // As much room below as the pane's tabs take above, so that the column is in the middle of the pane.
-      .class("flex-1 min-h-0 overflow-y-auto flex flex-col pb-(--pane-head) bg-bg", threadPaneClass)
-      .children(
-        h.div.class(newThreadColumnClass, "py-6 flex flex-col gap-2").children(
-          model.error !== null && ErrorAlert(h, model.error, NewThreadPanelMessage.DismissedError(), lang),
-          // Keyed as the room itself is, for the alert that comes and goes before it.
-          h.div.key("composer").children(
-            ComposerRoom(h, id, {
-              variant: "start",
-              role: null,
-              cwd,
-              draft: model.draft,
-              ...modelsToStart(h.props, model, lang),
-              modelFixed: model.starting,
-              mentionable: mentionableModels(h.props.agentsSettings, h.props.providerCatalog),
-              threads: threadsNamedIn(model.draft.text, h.props.threads ?? []),
-              terminals: h.props.terminals ?? [],
-              context: null,
-              usageLines: [],
-              connected,
-              sending: model.starting,
-              turnStartedAt: null,
-              interrupting: false,
-            }),
-            ThreadFooter(h, { ...h.props, composer: id, path: cwd }),
+    return (
+      h.section
+        .attrs({ "aria-label": t(lang)("common.newThread"), [THREAD_PANE]: "" })
+        // As much room below as the pane's tabs take above, so that the column is in the middle of the pane.
+        .class("flex-1 min-h-0 overflow-y-auto flex flex-col pb-(--pane-head) bg-bg", threadPaneClass)
+        .children(
+          h.div.class(newThreadColumnClass, "py-6 flex flex-col gap-2").children(
+            model.error !== null && ErrorAlert(h, model.error, NewThreadPanelMessage.DismissedError(), lang),
+            // Keyed as the room itself is, for the alert that comes and goes before it.
+            h.div.key("composer").children(
+              ComposerRoom(h, id, {
+                variant: "start",
+                role: null,
+                cwd,
+                draft: model.draft,
+                ...modelsToStart(h.props, model, lang),
+                modelFixed: model.starting,
+                mentionable: mentionableModels(h.props.agentsSettings, h.props.providerCatalog),
+                threads: threadsNamedIn(model.draft.text, h.props.threads ?? []),
+                terminals: h.props.terminals ?? [],
+                context: null,
+                usageLines: [],
+                connected,
+                sending: model.starting,
+                turnStartedAt: null,
+                interrupting: false,
+              }),
+              ThreadFooter(h, { ...h.props, composer: id, path: cwd }),
+            ),
           ),
-        ),
-      );
+        )
+    );
   },
 });
 

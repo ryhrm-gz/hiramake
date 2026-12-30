@@ -13,9 +13,23 @@ import {
   ProviderKind,
   UsageLine,
 } from "@hiramake/protocol";
-import { ComposerAction, ComposerAgent, ComposerDraft, type ComposerState, TerminalName, ThreadName } from "@hiramake/protocol/window";
+import {
+  ComposerAction,
+  ComposerAgent,
+  ComposerDraft,
+  type ComposerState,
+  TerminalName,
+  ThreadName,
+} from "@hiramake/protocol/window";
 import { AppLocale } from "../../services/AppLanguage";
-import { type CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../services/Commands";
+import {
+  type CommandError,
+  InterruptThread,
+  SendFollowUp,
+  SendTurn,
+  SetEffort,
+  SetModel,
+} from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
 import { tellWritten } from "../../services/WrittenDrafts";
 import {

@@ -69,7 +69,11 @@ const server = Bun.serve({
     if (pathname === "/cli/threads/t1/messages") {
       if (request.method === "POST") return Response.json({ thread });
       const steps = [{ tool: "Bash", target: "bun test", status: "running", at: thread.lastActiveAt }];
-      return Response.json({ thread, messages: [], activity: search.includes("activity") ? { steps, omitted: 0 } : null });
+      return Response.json({
+        thread,
+        messages: [],
+        activity: search.includes("activity") ? { steps, omitted: 0 } : null,
+      });
     }
     if (pathname === "/cli/threads" && request.method === "POST") {
       return Response.json({ threadId: "t1", path: "/code/app" });
@@ -296,7 +300,10 @@ test("without a server it says so, as in a thread of hiramake, whose agent has h
   const gone = join(dir, "gone");
   mkdirSync(gone);
   writeFileSync(join(gone, MCP_ACCESS_FILE), JSON.stringify({ url: "http://127.0.0.1:9", token: "x", scheme: "x" }));
-  for (const args of [["--home", join(dir, "nowhere")], ["--home", gone]]) {
+  for (const args of [
+    ["--home", join(dir, "nowhere")],
+    ["--home", gone],
+  ]) {
     await withApp({ args }, async (call) => {
       expect(await call("list_repositories")).toMatchObject({
         isError: true,

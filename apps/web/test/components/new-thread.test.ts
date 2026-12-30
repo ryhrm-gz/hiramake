@@ -9,11 +9,7 @@ import { Locator, TestHost } from "effect/ui/testing";
 import { AppNoDeps } from "../../src/components/app/App";
 import { autoTabId } from "../../src/components/app/lib/panes";
 import { ShowGitButton } from "../../src/components/app/lib/windowParts";
-import {
-  CommandError,
-  StartGitAction,
-  StartThread,
-} from "../../src/services/Commands";
+import { CommandError, StartGitAction, StartThread } from "../../src/services/Commands";
 import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import { makeRepository, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
@@ -163,7 +159,9 @@ test("NewThreadPanel starts a thread for a git action with what is picked, once,
 
     s.props({ ...props, gitAction: null }).expectNone();
     act(typed("Next"));
-    s.props({ ...props, gitAction: "commit" }).expectExact(StartGitAction).keepPending(StartGitAction);
+    s.props({ ...props, gitAction: "commit" })
+      .expectExact(StartGitAction)
+      .keepPending(StartGitAction);
     act(ComposerAction.Submitted({ followUp: "steer" })).expectExact(StartGitAction);
     s.resolve(StartGitAction, { threadId: "t-git" }).emitted(
       NewThreadPanelEvents.Started({ threadId: "t-git", draftLeft: true }),
@@ -172,7 +170,9 @@ test("NewThreadPanel starts a thread for a git action with what is picked, once,
 
     // While the draft itself starts one, there is none to start for git.
     s.props({ ...props, gitAction: null });
-    act(ComposerAction.Submitted({ followUp: "steer" })).expectExact(StartThread).keepPending(StartThread);
+    act(ComposerAction.Submitted({ followUp: "steer" }))
+      .expectExact(StartThread)
+      .keepPending(StartThread);
     s.props({ ...props, gitAction: "commit" })
       .emitted(NewThreadPanelEvents.FailedGitAction())
       .expectExact(StartThread)
@@ -192,9 +192,13 @@ test("NewThreadPanel keeps the draft and its files when the thread does not star
     expect(s.pending[0]?.command.args).toMatchObject({
       initialMessage: { text: "First line", attachmentIds: ["id-a"] },
     });
-    s.fail(StartThread, new CommandError({ message: "Provider down" })).expect(alert).toHaveText(/Provider down/);
+    s.fail(StartThread, new CommandError({ message: "Provider down" }))
+      .expect(alert)
+      .toHaveText(/Provider down/);
     expect(shown().draft).toMatchObject({ text: "First line", attachments: [{ key: "a" }] });
-    s.click(HtmlLocator.role("button", { name: "Dismiss error" })).expect(alert).toBeAbsent();
+    s.click(HtmlLocator.role("button", { name: "Dismiss error" }))
+      .expect(alert)
+      .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

@@ -6,7 +6,13 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { AppNoDeps } from "../../src/components/app/App";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { ThreadPanel, ThreadPanelEvents } from "../../src/components/thread/ThreadPanel";
-import { FEAT_WORKTREE, FIXTURE_CWD, makeThread, sampleProviderCatalog, sampleWorkspace } from "../../src/fixtures/workspace";
+import {
+  FEAT_WORKTREE,
+  FIXTURE_CWD,
+  makeThread,
+  sampleProviderCatalog,
+  sampleWorkspace,
+} from "../../src/fixtures/workspace";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { AddPassageComment } from "../../src/services/PassageComments";
 import { makePane, makePanes, threadTab } from "../../src/fixtures/panes";

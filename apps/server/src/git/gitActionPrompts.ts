@@ -1,10 +1,4 @@
-import {
-  type GitAction,
-  type GitStatus,
-  hasConflicts,
-  type PullRequest,
-  type Settings,
-} from "@hiramake/protocol";
+import { type GitAction, type GitStatus, hasConflicts, type PullRequest, type Settings } from "@hiramake/protocol";
 import { serverMessages } from "../host/ServerLanguage";
 import { promptText } from "../providers/promptText";
 

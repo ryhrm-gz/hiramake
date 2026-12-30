@@ -40,9 +40,7 @@ export const projectMemosProps = (
   active,
   memos: project.memos,
   leadId: project.leadId,
-  authors: Object.fromEntries(
-    namedThreads(workspace, project).map(({ threadId, title }) => [threadId, title]),
-  ),
+  authors: Object.fromEntries(namedThreads(workspace, project).map(({ threadId, title }) => [threadId, title])),
 });
 
 export const projectSettingsProps = (

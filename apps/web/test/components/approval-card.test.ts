@@ -348,7 +348,13 @@ test("ApprovalCard sends what is filled in for an MCP server, once what it requi
     { value: "infra", label: "Infra" },
   ];
   const fields: Elicitation["fields"] = [
-    { name: "team", label: "Team", description: null, required: true, input: { _tag: "Choice", options, initial: null } },
+    {
+      name: "team",
+      label: "Team",
+      description: null,
+      required: true,
+      input: { _tag: "Choice", options, initial: null },
+    },
     {
       name: "tags",
       label: "Tags",
@@ -395,7 +401,10 @@ test("ApprovalCard sends what is filled in for an MCP server, once what it requi
 
 test("ApprovalCard lets the user allow or deny what an MCP server asks without a form", () => {
   Effect.gen(function* () {
-    for (const [name, decision] of [["Allow", "allow"], ["Deny", "deny"]] as const) {
+    for (const [name, decision] of [
+      ["Allow", "allow"],
+      ["Deny", "deny"],
+    ] as const) {
       const s = yield* HtmlScene.make(ApprovalCardNoDeps, asked({}));
       s.click(HtmlLocator.role("button", { name })).emitted(ApprovalCardEvents.ClearedError());
       expect(s.pending[0]?.command.args).toMatchObject({ decision, message: null });

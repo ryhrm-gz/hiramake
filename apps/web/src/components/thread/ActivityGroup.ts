@@ -92,33 +92,27 @@ export const ActivityGroup = Html.component({
         Settled: () => undefined,
       },
       view: (fold) =>
-        fold
-          .root(h.div.attrs({ "data-testid": "activity", [FOLD]: "" }).class("group/activity"))
-          .children(
-            fold
-              .trigger(h.button.ref(ActivityLine).class("px-2", foldLineClass))
-              .children(
-                active && LoadingIcon(h, { size: 14 }).class("text-cy"),
-                active && !open
-                  ? CurrentStep(h, items, cwd, lang)
-                  : ActivityTotals(h, items, {
-                      duration: active ? null : activityDuration(items, startedAt),
-                      leaving: active ? null : leaving,
-                      language: lang,
-                    }),
-                h.span.attr("aria-hidden", "true").class(chevronClass).children(ChevronIcon(h)),
-              ),
-            fold.panel(h.div.class(foldPanelClass))?.children(
-              h.div.class("flex flex-col gap-2 mt-2 ml-2 pl-1 border-l border-ui").children(
-                items
-                  .filter((item) => !isWithheldThought(item))
-                  .map((item) =>
-                    TimelineItemView(h, { key: item.id, props: { item, provider, cwd, mentionable: [] } }),
-                  ),
-                CollapseButton(h, lang),
-              ),
+        fold.root(h.div.attrs({ "data-testid": "activity", [FOLD]: "" }).class("group/activity")).children(
+          fold.trigger(h.button.ref(ActivityLine).class("px-2", foldLineClass)).children(
+            active && LoadingIcon(h, { size: 14 }).class("text-cy"),
+            active && !open
+              ? CurrentStep(h, items, cwd, lang)
+              : ActivityTotals(h, items, {
+                  duration: active ? null : activityDuration(items, startedAt),
+                  leaving: active ? null : leaving,
+                  language: lang,
+                }),
+            h.span.attr("aria-hidden", "true").class(chevronClass).children(ChevronIcon(h)),
+          ),
+          fold.panel(h.div.class(foldPanelClass))?.children(
+            h.div.class("flex flex-col gap-2 mt-2 ml-2 pl-1 border-l border-ui").children(
+              items
+                .filter((item) => !isWithheldThought(item))
+                .map((item) => TimelineItemView(h, { key: item.id, props: { item, provider, cwd, mentionable: [] } })),
+              CollapseButton(h, lang),
             ),
           ),
+        ),
     });
   },
 });
@@ -166,7 +160,8 @@ const ActivityTotals = <M>(
         .children(
           h.span.class("min-w-0").children(text),
           duration !== null && h.span.class("shrink-0 text-xs tabular-nums").children(duration),
-          failed > 0 && h.span.class("shrink-0 text-xs text-re-tx").children(tr("activity.failedCount", { count: failed })),
+          failed > 0 &&
+            h.span.class("shrink-0 text-xs text-re-tx").children(tr("activity.failedCount", { count: failed })),
         ),
       leaving !== null && LeavingText(h, leaving),
     );

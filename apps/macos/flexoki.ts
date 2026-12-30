@@ -21,7 +21,9 @@ export const flexokiColors = (css: string): string => {
   }).join("\n");
 };
 
-export const flexokiSwift = (css: string): string => `// Written by \`flexoki.ts\` from \`apps/web/src/styles/theme.css\`, which says what each color is for.
+export const flexokiSwift = (
+  css: string,
+): string => `// Written by \`flexoki.ts\` from \`apps/web/src/styles/theme.css\`, which says what each color is for.
 import SwiftUI
 
 enum Flexoki {

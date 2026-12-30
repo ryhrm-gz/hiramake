@@ -18,7 +18,9 @@ const plan = HtmlLocator.role("region", { name: "Plan" });
 const header = HtmlLocator.role("button", { name: /Working through plan/ });
 
 const todos = (...statuses: ReadonlyArray<string>) =>
-  toolCall("TodoWrite", { todos: ["Read", "Write", "Test"].map((content, index) => ({ content, status: statuses[index] })) });
+  toolCall("TodoWrite", {
+    todos: ["Read", "Write", "Test"].map((content, index) => ({ content, status: statuses[index] })),
+  });
 const steps = todos("completed", "in_progress", "pending");
 const done = todos("completed", "completed", "completed");
 

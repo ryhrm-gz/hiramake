@@ -9,10 +9,23 @@ import {
   ThreadComposerMessage,
   ThreadComposerNoDeps,
 } from "../../src/components/thread/Composer";
-import { addComment, clearDraft, editDraft, emptyDraft, messageToSend } from "../../src/components/thread/lib/composerDraft";
+import {
+  addComment,
+  clearDraft,
+  editDraft,
+  emptyDraft,
+  messageToSend,
+} from "../../src/components/thread/lib/composerDraft";
 import { SelectionComment, SelectionCommentEvents } from "../../src/components/comment/SelectionComment";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
-import { CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../src/services/Commands";
+import {
+  CommandError,
+  InterruptThread,
+  SendFollowUp,
+  SendTurn,
+  SetEffort,
+  SetModel,
+} from "../../src/services/Commands";
 import { shownComposer, typed } from "../composer";
 
 const uploaded = (name: string): Attachment => ({ id: `id-${name}`, name, mimeType: "", size: 1 });
@@ -104,7 +117,9 @@ test("ThreadComposer sends the draft, and clears it once it is sent", () =>
       act(typed("Inspect src/index.ts", 3));
       expect(shown().draft).toEqual({ ...emptyDraft, text: "Inspect src/index.ts", edit: 3 });
 
-      act(ComposerAction.Submitted({ followUp: "steer" })).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
+      act(ComposerAction.Submitted({ followUp: "steer" }))
+        .emitted(ThreadComposerEvents.ClearedError())
+        .expectExact(SendTurn);
       expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", message: { text: "Inspect src/index.ts" } });
       expect(shown().sending).toBe(true);
       s.resolve(SendTurn, { turnId: "turn-1" });
@@ -134,7 +149,9 @@ test("ThreadComposer sends files once they are uploaded, and says why one is not
         ThreadComposerEvents.Failed({ message: "too large" }),
       );
       expect(shown().draft.attachments).toEqual([{ key: "a", name: "a.log", attachment: uploaded("a.log") }]);
-      act(ComposerAction.Submitted({ followUp: "steer" })).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
+      act(ComposerAction.Submitted({ followUp: "steer" }))
+        .emitted(ThreadComposerEvents.ClearedError())
+        .expectExact(SendTurn);
       expect(s.pending[0]?.command.args).toMatchObject({ message: { text: "", attachmentIds: ["id-a.log"] } });
       s.resolve(SendTurn, { turnId: "turn-1" });
       expect(shown().draft.attachments).toEqual([]);
@@ -173,13 +190,15 @@ test("ThreadComposer takes a comment into the draft, and has the app send it", (
     Effect.gen(function* () {
       const { s, shown } = yield* makeScene();
       const passage = "It works.";
-      s.childEmit(SelectionComment, SelectionCommentEvents.Commented({ passage, comment: "Does it?", send: false })).emitted(
-        ThreadComposerEvents.Commented(),
-      );
+      s.childEmit(
+        SelectionComment,
+        SelectionCommentEvents.Commented({ passage, comment: "Does it?", send: false }),
+      ).emitted(ThreadComposerEvents.Commented());
       expect(shown().draft).toMatchObject({ text: "> It works.\n\nDoes it?", quotes: ["> It works."], submits: 0 });
-      s.childEmit(SelectionComment, SelectionCommentEvents.Commented({ passage, comment: "Show me", send: true })).emitted(
-        ThreadComposerEvents.Commented(),
-      );
+      s.childEmit(
+        SelectionComment,
+        SelectionCommentEvents.Commented({ passage, comment: "Show me", send: true }),
+      ).emitted(ThreadComposerEvents.Commented());
       s.expectNone();
       expect(shown().draft).toMatchObject({
         text: "> It works.\n\nDoes it?\n\n> It works.\n\nShow me",

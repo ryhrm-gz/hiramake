@@ -109,7 +109,9 @@ export class AgentCliService extends Context.Service<
         const update = Effect.fn("AgentCliService.update")((provider: ProviderKind) =>
           Effect.suspend((): Effect.Effect<AgentCliUpdate, ProviderUnavailable | AgentCliUpdateFailed> => {
             if (updating.has(provider)) {
-              return Effect.fail(new AgentCliUpdateFailed({ provider, message: serverMessages()("cli.updateInProgress") }));
+              return Effect.fail(
+                new AgentCliUpdateFailed({ provider, message: serverMessages()("cli.updateInProgress") }),
+              );
             }
             updating.add(provider);
             return updateNow(provider).pipe(

@@ -13,7 +13,14 @@ import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { threadCommandsLayer } from "../../src/fixtures/commands";
 import { gitLayer, makeGitStatus } from "../../src/fixtures/git";
 import { liveThreadsLayer } from "../../src/fixtures/live";
-import { approval, claudeProps, delegateTurn, FIXTURE_CWD, makeThread, userMessage } from "../../src/fixtures/workspace";
+import {
+  approval,
+  claudeProps,
+  delegateTurn,
+  FIXTURE_CWD,
+  makeThread,
+  userMessage,
+} from "../../src/fixtures/workspace";
 import { InterruptThread } from "../../src/services/Commands";
 import { childProps, hasChild, nth, threadPanelScene } from "./lib/scene";
 
@@ -49,7 +56,9 @@ test("a delegate's line says what it does right now, and it and its report open 
     yield* p.click(line(3));
     yield* p.expect(request).toExist();
     yield* p.expect(composer).toBeAbsent();
-    yield* p.expect(HtmlLocator.role("note")).toHaveText(/UI の文体を確認して修正Gemini 4 NeonStopBack to Original Thread/);
+    yield* p
+      .expect(HtmlLocator.role("note"))
+      .toHaveText(/UI の文体を確認して修正Gemini 4 NeonStopBack to Original Thread/);
 
     yield* p.click(HtmlLocator.role("button", { name: "Back to Original Thread" }));
     yield* p.expect(request).toBeAbsent();
@@ -88,7 +97,9 @@ test("a delegate asks in the thread it works for, and a comment on what it said 
     const delegates = [{ ...threads[0]!, cwd: "/elsewhere", pendingApprovals: [asks] }];
     const s = yield* threadPanelScene({ ...waiting, delegates });
     expect(childProps(s, ApprovalCardNoDeps, "req-d")).toMatchObject({ threadId: "d1", cwd: "/elsewhere" });
-    s.expect(HtmlLocator.role("region", { name: "Waiting for approval" })).toHaveText("Gemini 4 Neon · UI の文体を確認して修正");
+    s.expect(HtmlLocator.role("region", { name: "Waiting for approval" })).toHaveText(
+      "Gemini 4 Neon · UI の文体を確認して修正",
+    );
 
     s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedDelegate({ threadId: "d1" }));
     s.expectMount(SlideThreads({ thread: "d1:", depth: 1 })).expectMount(MoveCards());
@@ -103,7 +114,12 @@ test("a delegate asks in the thread it works for, and a comment on what it said 
 test("a message shows the models it names as chips, by their ids if they are not known", () => {
   Effect.gen(function* () {
     const text = "Then @model:antigravity/gemini-4-neon checks, and @model:claude/gone";
-    const props = { item: userMessage(text), provider: "claude", cwd: "/repo", mentionable: claudeProps.mentionable } as const;
+    const props = {
+      item: userMessage(text),
+      provider: "claude",
+      cwd: "/repo",
+      mentionable: claudeProps.mentionable,
+    } as const;
     const s = yield* HtmlScene.make(TimelineItemView, props);
     const chip = (index: number) => nth(Locator.testId("model-chip"), index);
     s.expect(chip(0)).toHaveText("@model:antigravity/gemini-4-neonGemini 4 Neon");

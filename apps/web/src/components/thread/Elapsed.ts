@@ -20,13 +20,14 @@ export const Elapsed = Html.component({
     Subscription.make(
       "clock",
       Stream.tick("1 second").pipe(
-        Stream.mapEffect(() => Effect.map(DateTime.now, (now) => ElapsedMessage.Ticked({ now: DateTime.formatIso(now) }))),
+        Stream.mapEffect(() =>
+          Effect.map(DateTime.now, (now) => ElapsedMessage.Ticked({ now: DateTime.formatIso(now) })),
+        ),
       ),
     ),
   ],
   update: {
     Ticked: ($, { now }) => $.evolve({ now }),
   },
-  view: (h, { now }) =>
-    h.span(now === null ? "" : durationLabel(Math.max(0, secondsBetween(h.props.since, now)))),
+  view: (h, { now }) => h.span(now === null ? "" : durationLabel(Math.max(0, secondsBetween(h.props.since, now)))),
 });

@@ -220,7 +220,10 @@ export class TerminalService extends Context.Service<
 
         const stat = yield* fs.stat(cwd).pipe(Effect.option);
         if (Option.isNone(stat) || stat.value.type !== "Directory") {
-          return yield* new TerminalCreationFailed({ cwd, message: serverMessages()("terminal.directoryMissing", { cwd }) });
+          return yield* new TerminalCreationFailed({
+            cwd,
+            message: serverMessages()("terminal.directoryMissing", { cwd }),
+          });
         }
 
         return cwd;
@@ -374,7 +377,10 @@ export class TerminalService extends Context.Service<
 
         const existing = sessions.get(terminalId);
         if (existing !== undefined && existing.run !== null) {
-          return yield* new TerminalCreationFailed({ cwd, message: serverMessages()("terminal.usedByRun", { terminalId }) });
+          return yield* new TerminalCreationFailed({
+            cwd,
+            message: serverMessages()("terminal.usedByRun", { terminalId }),
+          });
         }
         if (existing?.status === "running" && existing.cwd === cwd) return toTerminalInfo(existing);
         const others = [...sessions.values()].filter((s) => s !== existing && s.run === null);
@@ -552,7 +558,10 @@ export class TerminalService extends Context.Service<
               } else if (msg._tag === "Input") {
                 attached.proc.terminal?.write(msg.data);
               } else {
-                attached.size = { cols: clamp(msg.cols, MIN_COLS, MAX_COLS), rows: clamp(msg.rows, MIN_ROWS, MAX_ROWS) };
+                attached.size = {
+                  cols: clamp(msg.cols, MIN_COLS, MAX_COLS),
+                  rows: clamp(msg.rows, MIN_ROWS, MAX_ROWS),
+                };
                 attached.proc.terminal?.resize(attached.size.cols, attached.size.rows);
               }
             }

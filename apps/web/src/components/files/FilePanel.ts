@@ -44,7 +44,10 @@ const FolderIcon = defineIcon(folderSvg, { size: 14 });
 /** What happened to the file since the branch left its base branch, as far as that is read. */
 const changeOf = (
   file: string,
-  { status, branchChanges }: {
+  {
+    status,
+    branchChanges,
+  }: {
     readonly status: AsyncResult.AsyncResult<typeof WorktreeGitStatus.success.Type, unknown>;
     readonly branchChanges: AsyncResult.AsyncResult<typeof WorktreeGitBranchChanges.success.Type, unknown>;
   },
@@ -182,8 +185,7 @@ export const FilePanelNoDeps = FilePanelDef.make({
       $.run(ShowToast.make({ id: "copied-path", title: t()("app.copiedPath"), description: file })),
     FailedCopyPath: ($, { message }) => $.evolve({ copyError: message }),
     ClickedReference: ($, { file, lines }) => $.emit(FilePanelEvents.OpenedFile({ file, lines })),
-    Commented: ($, comment) =>
-      $.evolve({ picked: null, anchor: null }).emit(FilePanelEvents.Commented(comment)),
+    Commented: ($, comment) => $.evolve({ picked: null, anchor: null }).emit(FilePanelEvents.Commented(comment)),
   },
   view: (h, model) => {
     const lang = h.reads.lang;
@@ -191,8 +193,7 @@ export const FilePanelNoDeps = FilePanelDef.make({
     const { content } = h.queries;
     const { file, connected, composer } = h.props;
     const id = h.id("file");
-    const canPreview =
-      AsyncResult.isSuccess(content) && !content.value.binary && previewOf(content.value) !== null;
+    const canPreview = AsyncResult.isSuccess(content) && !content.value.binary && previewOf(content.value) !== null;
     return h.section
       .attrs({ id, "aria-label": file })
       .class("relative flex-1 min-h-0 flex flex-col overflow-hidden")
@@ -252,26 +253,24 @@ const FileHeader = (
         change !== undefined && !change.binary && LineStats(h, change),
         change !== undefined && change.kind !== "modified" && ChangeLabel(h, change.kind, language),
       ),
-    h.div
-      .class("shrink-0 flex items-center gap-0.5")
-      .children(
-        sourceShown !== null && SourceToggle(h, sourceShown, language),
-        withTip(h, {
-          key: "show-in-list",
-          label: showInList,
-          trigger: Button(h, { onPress: FilePanelMessage.ClickedShowInList() })
-            .attr("aria-label", showInList)
-            .class(iconButtonClass(), "shrink-0")
-            .children(FolderIcon(h)),
-        }),
-        CopyPathButton(h, FilePanelMessage.ClickedCopyPath(), language),
-        RefreshButton(h, {
-          disabled: !options.connected || options.refreshing,
-          refreshing: options.refreshing,
-          onPress: FilePanelMessage.ClickedRefresh(),
-          language,
-        }),
-      ),
+    h.div.class("shrink-0 flex items-center gap-0.5").children(
+      sourceShown !== null && SourceToggle(h, sourceShown, language),
+      withTip(h, {
+        key: "show-in-list",
+        label: showInList,
+        trigger: Button(h, { onPress: FilePanelMessage.ClickedShowInList() })
+          .attr("aria-label", showInList)
+          .class(iconButtonClass(), "shrink-0")
+          .children(FolderIcon(h)),
+      }),
+      CopyPathButton(h, FilePanelMessage.ClickedCopyPath(), language),
+      RefreshButton(h, {
+        disabled: !options.connected || options.refreshing,
+        refreshing: options.refreshing,
+        onPress: FilePanelMessage.ClickedRefresh(),
+        language,
+      }),
+    ),
   );
 };
 

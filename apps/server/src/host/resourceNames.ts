@@ -30,7 +30,8 @@ export const resourceNames = (
         .sort((a, b) => b.createdSeq - a.createdSeq)
         .map((worktree) => ({
           path: worktree.path,
-          label: worktree.title ?? (hasInitialBranch(worktree) ? serverMessages()("common.newWorktree") : worktree.branch),
+          label:
+            worktree.title ?? (hasInitialBranch(worktree) ? serverMessages()("common.newWorktree") : worktree.branch),
           repository: repositoryName(repository),
         })),
     ]),
@@ -42,7 +43,8 @@ export const resourceNames = (
         const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
         // The lead of a project works in the project's own folder.
         const isListed = repositoryId === null ? projectOf(workspace, thread) !== undefined : listed.has(repositoryId);
-        const path = repositoryId !== null && worktreeId === null ? listed.get(repositoryId)?.cwd : (worktree?.path ?? cwd);
+        const path =
+          repositoryId !== null && worktreeId === null ? listed.get(repositoryId)?.cwd : (worktree?.path ?? cwd);
         return {
           threadId,
           title: (title ?? serverMessages()("common.newThread")).toWellFormed(),

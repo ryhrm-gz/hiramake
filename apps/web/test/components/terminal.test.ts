@@ -64,7 +64,10 @@ test("App opens each terminal in a tab of its own, and ends it with the tab", ()
     const tabs = () => paneState(s, wtPath);
     inPane(pickTool("terminal"));
     running();
-    expect(tabs()).toMatchObject({ activeKey: "terminal-1", tabs: [{ key: auto }, { key: "terminal-1", title: "Terminal" }] });
+    expect(tabs()).toMatchObject({
+      activeKey: "terminal-1",
+      tabs: [{ key: auto }, { key: "terminal-1", title: "Terminal" }],
+    });
     expect(childProps(s, TerminalPanelNoDeps)).toEqual({
       terminalId: "terminal-1",
       cwd: wtPath,
@@ -75,7 +78,10 @@ test("App opens each terminal in a tab of its own, and ends it with the tab", ()
     });
 
     inPane(pickTool("terminal"));
-    expect(tabs()).toMatchObject({ activeKey: "terminal-2", tabs: [{}, {}, { key: "terminal-2", title: "Terminal 2" }] });
+    expect(tabs()).toMatchObject({
+      activeKey: "terminal-2",
+      tabs: [{}, {}, { key: "terminal-2", title: "Terminal 2" }],
+    });
     expect(childProps(s, TerminalPanelNoDeps).terminalId).toBe("terminal-2");
 
     // Closing a tab ends its shell; one that could not be ended has its tab back
@@ -84,7 +90,10 @@ test("App opens each terminal in a tab of its own, and ends it with the tab", ()
     expect(s.pending[0]?.command.args).toEqual({ terminalId: "terminal-1", cwd: wtPath });
     expect(tabKeys(s, wtPath)).toEqual([auto, "terminal-2"]);
     s.fail(CloseTerminal, new CommandError({ message: "still busy" })).resolve(SaveOpenTabs, Component.noop);
-    expect(tabs()).toMatchObject({ activeKey: "terminal-1", tabs: [{ key: auto }, { key: "terminal-2" }, { key: "terminal-1" }] });
+    expect(tabs()).toMatchObject({
+      activeKey: "terminal-1",
+      tabs: [{ key: auto }, { key: "terminal-2" }, { key: "terminal-1" }],
+    });
     expect(childProps(s, SidebarNoDeps).error).toBe("still busy");
     close();
     s.resolve(CloseTerminal, Component.noop);
@@ -117,7 +126,11 @@ test("the app's shortcut shows the terminal last shown, or a new one, and goes b
     // The first one gets a pane of its own, beside the composer
     toggleTerminal();
     running();
-    expect(paneState(s, wtPath, "pane-1")).toMatchObject({ activeKey: "terminal-1", focused: true, tabs: [{ key: "terminal-1" }] });
+    expect(paneState(s, wtPath, "pane-1")).toMatchObject({
+      activeKey: "terminal-1",
+      focused: true,
+      tabs: [{ key: "terminal-1" }],
+    });
     expect(childProps(s, TerminalPanelNoDeps).takesKeyboard).toBe(true);
     toggleTerminal();
     expect(paneState(s, wtPath)).toMatchObject({ activeKey: auto, focused: true });
@@ -264,7 +277,9 @@ test("TerminalPanel passes on a comment on what is selected in it, and offers no
       composer: "t1",
     });
     const comment = { passage: "@terminal:terminal-1\n1 fail", comment: "why?", send: false };
-    s.childEmit(SelectionComment, "comment", SelectionCommentEvents.Commented(comment)).emitted(TerminalPanelEvents.Commented(comment));
+    s.childEmit(SelectionComment, "comment", SelectionCommentEvents.Commented(comment)).emitted(
+      TerminalPanelEvents.Commented(comment),
+    );
     s.props({ ...terminalProps, composer: null });
     expect(hasChild(s, SelectionComment)).toBe(false);
   }).pipe(Effect.scoped, Effect.runSync);

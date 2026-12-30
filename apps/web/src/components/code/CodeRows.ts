@@ -62,7 +62,10 @@ const LineNumber = <M>(h: Html.H<M>, row: CodeRow, digits: number, picking: Line
   const { number } = row;
   const width = { width: `${digits}ch` };
   if (number === null || picking === undefined) {
-    return h.span.class(numberClass, row.numberClass).style(width).children(number === null ? "" : String(number));
+    return h.span
+      .class(numberClass, row.numberClass)
+      .style(width)
+      .children(number === null ? "" : String(number));
   }
   return h.button
     .attrs({

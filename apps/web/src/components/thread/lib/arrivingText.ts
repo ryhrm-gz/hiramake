@@ -53,9 +53,10 @@ export interface Arrival {
   /** How many ms what begins with the node waits; null for one that was there before the last piece. */
   readonly delayOf: (node: object) => number | null;
   /** The part of the node's text that is there, and the words after it that are on their way in. */
-  readonly partsOf: (
-    node: { readonly value: string },
-  ) => { readonly there: string; readonly words: ReadonlyArray<ArrivingWord> };
+  readonly partsOf: (node: { readonly value: string }) => {
+    readonly there: string;
+    readonly words: ReadonlyArray<ArrivingWord>;
+  };
 }
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });

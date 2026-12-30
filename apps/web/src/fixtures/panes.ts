@@ -47,4 +47,7 @@ export const threadBesideTools = (
   tools: ReadonlyArray<ToolTab>,
   options: { readonly active?: ToolTab; readonly focused?: string } = {},
 ): WorktreePanes =>
-  makePanes(makeSplit("row", [makePane("pane-0", thread), makePane("pane-1", tools.map(toolTab), options.active)]), options);
+  makePanes(
+    makeSplit("row", [makePane("pane-0", thread), makePane("pane-1", tools.map(toolTab), options.active)]),
+    options,
+  );

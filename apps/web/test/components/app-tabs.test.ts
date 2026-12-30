@@ -356,8 +356,11 @@ test("App closes the kept tabs of threads that are gone, but not of one that is 
     expect(paneState(s, gone)).toMatchObject({ tabs: [{ title: "New Thread" }] });
 
     // The server's event of a thread started there comes after its answer.
-    s.childEmit(NewThreadPanel, autoTabId(gone), NewThreadPanelEvents.Started({ threadId: "t-new", draftLeft: false }))
-      .resolve(SaveOpenTabs, Component.noop);
+    s.childEmit(
+      NewThreadPanel,
+      autoTabId(gone),
+      NewThreadPanelEvents.Started({ threadId: "t-new", draftLeft: false }),
+    ).resolve(SaveOpenTabs, Component.noop);
     expect(paneState(s, gone)).toMatchObject({ tabs: [{ key: "t-new", title: "Starting…" }] });
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -517,7 +520,16 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     ),
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
-  const quiet = { naming: false, tool: null, file: null, provider: null, running: false, approvals: 0, unread: false, failed: false };
+  const quiet = {
+    naming: false,
+    tool: null,
+    file: null,
+    provider: null,
+    running: false,
+    approvals: 0,
+    unread: false,
+    failed: false,
+  };
   const threadShown = ShowPane({
     id: "pane-0",
     state: {

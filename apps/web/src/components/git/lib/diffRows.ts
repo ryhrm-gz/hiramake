@@ -19,8 +19,7 @@ export type DiffRow =
 /** What git writes after a hunk's line numbers: the function or section the hunk is in. */
 const contextOf = (hunk: DiffHunk): string => hunk.header.replace(/^@@ .*? @@ ?/, "");
 
-const gapText = (lines: number, uiLanguage: Language): string =>
-  t(uiLanguage)("diff.unchangedLines", { count: lines });
+const gapText = (lines: number, uiLanguage: Language): string => t(uiLanguage)("diff.unchangedLines", { count: lines });
 
 /** Unchanged lines between the end of `previous` (or the file's start) and `hunk`. */
 const hiddenLines = (previous: DiffHunk | undefined, hunk: DiffHunk): number => {
@@ -126,7 +125,10 @@ export const textDiffRows = (
 };
 
 /** The same code, cut also where a changed part of the line begins or ends. */
-const markChanged = (code: CodeLine, segments: NonNullable<Extract<TextDiffRow, { _tag: "Line" }>["segments"]>): CodeLine => {
+const markChanged = (
+  code: CodeLine,
+  segments: NonNullable<Extract<TextDiffRow, { _tag: "Line" }>["segments"]>,
+): CodeLine => {
   const out: Array<CodeLine[number]> = [];
   let at = 0;
   let left = segments[0]?.text.length ?? 0;

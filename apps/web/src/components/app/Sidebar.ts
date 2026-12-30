@@ -71,8 +71,7 @@ const worktreeItem = (
     // How it stands in its project says whether there is anything to look at.
     ...(projectStatus === null ? {} : { unreadCount: 0, failedCount: 0 }),
     stopped: usageStopIn(threads),
-    hasSetup:
-      entry.worktreeId !== null && workspace.repositories.get(entry.repositoryId)?.commands.setup !== "",
+    hasSetup: entry.worktreeId !== null && workspace.repositories.get(entry.repositoryId)?.commands.setup !== "",
     setupStatus: entry.setup?.status ?? null,
     deleting: model.removingWorktrees.includes(entry.path),
     projectStatus,

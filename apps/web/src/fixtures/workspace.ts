@@ -37,8 +37,7 @@ export const FIXTURE_HOME = "/Users/me";
 export const FIXTURE_CWD = `${FIXTURE_HOME}/src/hiramake`;
 
 /** A fixed clock: `at(3)` is three seconds past the fixture epoch. */
-export const at = (seconds: number): string =>
-  new Date(Date.UTC(2026, 11, 13, 10) + seconds * 1000).toISOString();
+export const at = (seconds: number): string => new Date(Date.UTC(2026, 11, 13, 10) + seconds * 1000).toISOString();
 
 let nextId = 0;
 const id = (prefix: string): string => `${prefix}-${++nextId}`;
@@ -417,7 +416,11 @@ export const subagentTurn = (): ReadonlyArray<TimelineItem> => {
     }),
     start(
       "agent-history",
-      { description: "過去の似た変更を確認", subagent_type: "Explore", prompt: "タブの表示を変えた過去のコミットを探してください。" },
+      {
+        description: "過去の似た変更を確認",
+        subagent_type: "Explore",
+        prompt: "タブの表示を変えた過去のコミットを探してください。",
+      },
       { status: "completed", output: "4 か所を一緒に変えています。", at: at(54) },
     ),
     start(
@@ -425,7 +428,11 @@ export const subagentTurn = (): ReadonlyArray<TimelineItem> => {
       { description: "外部の資料を確認", prompt: "関連する資料を探してください。" },
       { status: "error", output: "ネットワークに接続できませんでした。", at: at(12) },
     ),
-    toolCall("Grep", { pattern: "WorktreeBranch", path: file("apps/web/src") }, { ...draws, output: "ThreadFooter.ts" }),
+    toolCall(
+      "Grep",
+      { pattern: "WorktreeBranch", path: file("apps/web/src") },
+      { ...draws, output: "ThreadFooter.ts" },
+    ),
     toolCall("Bash", { command: "git log --oneline -- WorktreeView.ts" }, { ...history, output: "2a6a87e" }),
     assistantMessage("描画は `ThreadFooter` の下段だけです。値の出どころを続けて確認します。", draws),
     assistantMessage("4 か所を一緒に変えています。", history),
@@ -472,7 +479,13 @@ export const delegateTurn = (): {
         ),
         assistantMessage("実装が終わりました。設定画面の文言から確認を任せます。"),
         line(done, "completed"),
-        { _tag: "DelegateReport", id: id("report"), turnId: "turn-1", report: { ...done, status: "completed" }, at: at(90) },
+        {
+          _tag: "DelegateReport",
+          id: id("report"),
+          turnId: "turn-1",
+          report: { ...done, status: "completed" },
+          at: at(90),
+        },
         assistantMessage("設定画面は問題ありませんでした。残りの確認を任せました。"),
         line({ ...docs, threadId: "d4" }, "error"),
         line({ ...docs, threadId: "d5" }, "interrupted"),
@@ -624,20 +637,9 @@ export const replayFrames = (): ReadonlyArray<ReplayFrame> => {
     frame("running", [user, think], true),
     frame("running", [user, think, runningTool]),
     frame("running", [user, think, doneTool]),
-    frame("running", [
-      user,
-      think,
-      doneTool,
-      reply(answer.slice(0, 12), 10, true),
-    ]),
+    frame("running", [user, think, doneTool, reply(answer.slice(0, 12), 10, true)]),
     frame("running", [user, think, doneTool, reply(answer, 11, true)]),
-    frame("idle", [
-      user,
-      think,
-      doneTool,
-      reply(answer, 12, false),
-      turnSummary({ turnId: "turn-r" }),
-    ]),
+    frame("idle", [user, think, doneTool, reply(answer, 12, false), turnSummary({ turnId: "turn-r" })]),
   ];
   return frames.map(({ thread, items }, i) => ({
     workspace: { ...base, lastSeq: base.lastSeq + i + 1, threads: new Map([...base.threads, [threadId, thread]]) },

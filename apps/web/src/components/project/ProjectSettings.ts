@@ -283,12 +283,15 @@ const PickSetting = (
     readonly onPick: (value: string) => ProjectSettingsMessage;
   },
 ) =>
-  h.div.key(key).class("flex items-center justify-between gap-3").children(
-    h.span
-      .class("min-w-0 flex flex-col gap-0.5")
-      .children(h.span.class("text-sm").children(label), h.span.class(fieldHintClass).children(hint)),
-    selectMenu(h, { key, label, value, options, disabled, fieldClass: "shrink-0", onPick }),
-  );
+  h.div
+    .key(key)
+    .class("flex items-center justify-between gap-3")
+    .children(
+      h.span
+        .class("min-w-0 flex flex-col gap-0.5")
+        .children(h.span.class("text-sm").children(label), h.span.class(fieldHintClass).children(hint)),
+      selectMenu(h, { key, label, value, options, disabled, fieldClass: "shrink-0", onPick }),
+    );
 
 /** `div`: how the threads start, and what the project does by itself. */
 const WorkSettings = (h: H, { settings, connected }: ProjectSettingsProps, language?: Language) => {

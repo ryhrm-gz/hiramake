@@ -59,10 +59,12 @@ export const MemoView = (h: H, { memo, versions, version }: ShownMemo, context: 
     });
   return [
     h.header.class(paneHeaderClass).children(
-      h.span.class("flex-1 min-w-0 flex items-center gap-1 -ml-1.5").children(
-        icon("back", tr("project.backToMemos"), BackIcon, ProjectMemosMessage.ClickedBack()),
-        h.h3.attr("title", shown.title).class("min-w-0 truncate text-sm font-medium").children(shown.title),
-      ),
+      h.span
+        .class("flex-1 min-w-0 flex items-center gap-1 -ml-1.5")
+        .children(
+          icon("back", tr("project.backToMemos"), BackIcon, ProjectMemosMessage.ClickedBack()),
+          h.h3.attr("title", shown.title).class("min-w-0 truncate text-sm font-medium").children(shown.title),
+        ),
       h.span.class("shrink-0 flex items-center gap-0.5").children(
         icon(
           "edit",

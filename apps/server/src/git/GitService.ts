@@ -362,7 +362,8 @@ export class GitService extends Context.Service<
         if (info.type !== "File") {
           return yield* new FileReadFailed({ path: cwd, file, message: serverMessages()("git.notRegularFile") });
         }
-        const imageType = Number(info.size) <= MAX_IMAGE_BYTES ? IMAGE_TYPES[path.extname(file).toLowerCase()] : undefined;
+        const imageType =
+          Number(info.size) <= MAX_IMAGE_BYTES ? IMAGE_TYPES[path.extname(file).toLowerCase()] : undefined;
         const chunks = yield* fs
           .stream(realFile, { bytesToRead: (imageType === undefined ? MAX_FILE_BYTES : MAX_IMAGE_BYTES) + 1 })
           .pipe(Stream.runCollect, Effect.mapError(failed));

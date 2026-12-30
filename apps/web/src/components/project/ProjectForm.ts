@@ -104,7 +104,9 @@ export const ProjectFormNoDeps = Html.component({
 }).make({
   init: () => ({ name: "", goal: "", picked: null, lead: defaultChoice, creating: false, error: null }),
   onPropsChange: ({ added }, previous) =>
-    added !== null && added !== previous.added ? ProjectFormMessage.AddedRepository({ repositoryId: added }) : undefined,
+    added !== null && added !== previous.added
+      ? ProjectFormMessage.AddedRepository({ repositoryId: added })
+      : undefined,
   update: {
     Acted: ($, { action }) => {
       // What is typed as the project is made is there again if that fails.

@@ -80,17 +80,15 @@ export const CutToolOutput = Html.component({
 });
 
 /** What a tool gave back, whole or cut. */
-export const ToolCallOutput = <M>(
-  h: Html.H<M>,
-  output: string,
-  { status, cut }: ToolCallItem,
-  language?: Language,
-) => {
+export const ToolCallOutput = <M>(h: Html.H<M>, output: string, { status, cut }: ToolCallItem, language?: Language) => {
   const isError = status === "error";
   return cut !== undefined
     ? CutToolOutput(h, { props: { output, cut, isError } })
     : h.div.children(
-        h.div.attr(UNQUOTED, "").class("mb-0.5").children(OutputLabel(h, isError, language)),
+        h.div
+          .attr(UNQUOTED, "")
+          .class("mb-0.5")
+          .children(OutputLabel(h, isError, language)),
         OutputText(h, { output, isError }, "preview", language),
       );
 };
@@ -117,19 +115,15 @@ const OutputText = <M>(
 ) => {
   const lang = language ?? currentLanguage();
   const tr = t(lang);
-  return h.pre
-    .class(codeBlockClass(isError ? "error" : "card"))
-    .children(
-      h.code(output),
-      cut !== undefined && [
-        h.div
-          .class("my-1.5 font-sans text-2xs text-tx-2")
-          .children(
-            tr(kind === "preview" ? "tool.omittedTail" : "tool.omittedTruncated", {
-              chars: cut.omittedChars.toLocaleString(localeTag(lang)),
-            }),
-          ),
-        h.code(cut.tail),
-      ],
-    );
+  return h.pre.class(codeBlockClass(isError ? "error" : "card")).children(
+    h.code(output),
+    cut !== undefined && [
+      h.div.class("my-1.5 font-sans text-2xs text-tx-2").children(
+        tr(kind === "preview" ? "tool.omittedTail" : "tool.omittedTruncated", {
+          chars: cut.omittedChars.toLocaleString(localeTag(lang)),
+        }),
+      ),
+      h.code(cut.tail),
+    ],
+  );
 };

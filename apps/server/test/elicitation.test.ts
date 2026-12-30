@@ -10,28 +10,31 @@ const form = (properties: Record<string, unknown>, required?: ReadonlyArray<stri
 const inputOf = (property: unknown) => toElicitation(form({ a: property }))?.fields[0]?.input;
 
 test("each type of field that MCP has becomes one the UI can show", () => {
-  expect(toElicitation(form({ team: { type: "string", title: "Team", description: "Whose" }, n: { type: "integer" } }, ["team"])))
-    .toEqual({
-      server: "linear",
-      message: "Fill in",
-      url: null,
-      fields: [
-        {
-          name: "team",
-          label: "Team",
-          description: "Whose",
-          required: true,
-          input: { _tag: "Text", format: null, minLength: null, maxLength: null, initial: null },
-        },
-        {
-          name: "n",
-          label: "n",
-          description: null,
-          required: false,
-          input: { _tag: "Number", integer: true, minimum: null, maximum: null, initial: null },
-        },
-      ],
-    });
+  expect(
+    toElicitation(
+      form({ team: { type: "string", title: "Team", description: "Whose" }, n: { type: "integer" } }, ["team"]),
+    ),
+  ).toEqual({
+    server: "linear",
+    message: "Fill in",
+    url: null,
+    fields: [
+      {
+        name: "team",
+        label: "Team",
+        description: "Whose",
+        required: true,
+        input: { _tag: "Text", format: null, minLength: null, maxLength: null, initial: null },
+      },
+      {
+        name: "n",
+        label: "n",
+        description: null,
+        required: false,
+        input: { _tag: "Number", integer: true, minimum: null, maximum: null, initial: null },
+      },
+    ],
+  });
   expect(inputOf({ type: "string", format: "email", minLength: 3, maxLength: 9, default: "a@b" })).toEqual({
     _tag: "Text",
     format: "email",

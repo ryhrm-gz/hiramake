@@ -136,7 +136,8 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
       // only what the column itself has grown by is left to slide.
       const resized = scroller.clientHeight - paneHeight;
       const reflowed = scroller.clientWidth !== paneWidth;
-      if (grew && !returning && !reflowed && !isFolding()) slide(top - (column.offsetTop - scroller.scrollTop) + resized);
+      if (grew && !returning && !reflowed && !isFolding())
+        slide(top - (column.offsetTop - scroller.scrollTop) + resized);
     }
     remember();
   };

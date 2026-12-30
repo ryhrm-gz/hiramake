@@ -64,7 +64,11 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       .toExist();
     // Not while the user has the thread before them.
     s.props(
-      buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-kept", canDelete: true, watchedThreads: ["t-kept"] }),
+      buildThreadHistoryProps(workspace, entry, {
+        shownThreadId: "t-kept",
+        canDelete: true,
+        watchedThreads: ["t-kept"],
+      }),
     )
       .expect(HtmlLocator.role("img", { name: "Unread" }))
       .toBeAbsent();
@@ -81,7 +85,9 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       .props(buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: false, watchedThreads: [] }))
       .expect(HtmlLocator.role("button", { name: "Delete thread Kept task" }))
       .toBeDisabled()
-      .props(buildThreadHistoryProps(makeWorkspace(), entry, { shownThreadId: null, canDelete: true, watchedThreads: [] }))
+      .props(
+        buildThreadHistoryProps(makeWorkspace(), entry, { shownThreadId: null, canDelete: true, watchedThreads: [] }),
+      )
       .expect(Locator.text("No threads in this worktree yet"))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);

@@ -121,5 +121,7 @@ const modelsOf = (offer: Offer, provider: ProviderKind, language?: Language): Re
   const visible = visibleModelsForProvider(catalog, offer.agentsSettings[provider]);
   if (visible.length > 0) return composerModels(visible, catalog);
   const tr = t(language);
-  return [{ value: "", label: offer.modelsLoading === true ? tr("common.loading") : tr("common.default"), resolved: null }];
+  return [
+    { value: "", label: offer.modelsLoading === true ? tr("common.loading") : tr("common.default"), resolved: null },
+  ];
 };

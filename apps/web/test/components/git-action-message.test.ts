@@ -48,9 +48,7 @@ test("a git action says which app it was sent from", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(GitActionMessage, { action: "commit", prompt });
     s.expect(Locator.testId("msg-role")).toHaveText("You");
-    s.props({ action: "commit", prompt, fromApp: "Codex" })
-      .expect(Locator.testId("msg-role"))
-      .toHaveText(/Codex/);
+    s.props({ action: "commit", prompt, fromApp: "Codex" }).expect(Locator.testId("msg-role")).toHaveText(/Codex/);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

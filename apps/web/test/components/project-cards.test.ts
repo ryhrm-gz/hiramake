@@ -45,7 +45,10 @@ test("ThreadProposal starts or skips what waits for the user, and opens what was
 });
 
 test("ThreadProposal starts all that are proposed with one button", () => {
-  const threads = [makeProjectThread({ itemId: "i-general" }), makeProjectThread({ itemId: "i-docs", title: "README" })];
+  const threads = [
+    makeProjectThread({ itemId: "i-general" }),
+    makeProjectThread({ itemId: "i-docs", title: "README" }),
+  ];
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ThreadProposalNoDeps, propsOf(sampleProject({ threads })));
     s.click(button("Start all")).expectExact(StartProjectThreads);
@@ -59,7 +62,9 @@ test("ThreadProposal starts all that are proposed with one button", () => {
       .expect(HtmlLocator.role("region", { name: "Proposed threads" }))
       .toHaveText(/Skipped/);
     // Nothing is left to do once the project is deleted
-    s.props({ note: "", threads: proposal.threads }).expect(button(/^(Start|Skip|Open)/)).toBeAbsent();
+    s.props({ note: "", threads: proposal.threads })
+      .expect(button(/^(Start|Skip|Open)/))
+      .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

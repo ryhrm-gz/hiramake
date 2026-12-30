@@ -65,7 +65,9 @@ const run = <A, E>(
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(testServer({ query: queryFn, worktreeRoot: join(dir, "worktrees"), ...(gh !== undefined ? { gh } : {}) })),
+    Effect.provide(
+      testServer({ query: queryFn, worktreeRoot: join(dir, "worktrees"), ...(gh !== undefined ? { gh } : {}) }),
+    ),
     Effect.runPromise,
   );
 
@@ -165,7 +167,10 @@ test("sends the prompt as the user has written it, with the variables filled in"
     Effect.gen(function* () {
       const { branch, path, startedBy, updateSettings } = yield* openWorktree(makeRepo());
       writeFileSync(join(path, "b.txt"), "new\n");
-      const custom = { from: "en", parts: { text: "Push `{branch}` to {remote}, not @{upstream} or {base_url}." } } as const;
+      const custom = {
+        from: "en",
+        parts: { text: "Push `{branch}` to {remote}, not @{upstream} or {base_url}." },
+      } as const;
       yield* updateSettings({ payload: { prompts: { commitAndPush: { choice: "custom", custom } } } });
       expect((yield* startedBy("commitAndPush")).prompt).toBe(
         `# Commit and Push\n\nPush \`${branch}\` to origin, not @{upstream} or {base_url}.`,

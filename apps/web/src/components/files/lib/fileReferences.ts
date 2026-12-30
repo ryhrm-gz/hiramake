@@ -53,7 +53,11 @@ const normalized = (path: string, directory: string): string | null => {
 };
 
 /** The one file that `path` can mean: with that whole path, or else the only one whose path ends so. */
-const findFile = (path: string, { files, root }: Pick<Worktree, "files" | "root">, directory: string): string | null => {
+const findFile = (
+  path: string,
+  { files, root }: Pick<Worktree, "files" | "root">,
+  directory: string,
+): string | null => {
   if (path === "" || path.endsWith("/")) return null;
   const { paths, byName } = indexOf(files);
   if (path.startsWith("/")) {

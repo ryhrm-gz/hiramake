@@ -12,7 +12,8 @@ const MAX_APP_NAME_CHARS = 40;
 
 /** What the user reads of the app that calls: the name of one hiramake knows, or what it calls itself. */
 const appName = (header: string | undefined): string => {
-  const decoded = header === undefined ? Option.none() : Result.getSuccess(Result.try(() => decodeURIComponent(header)));
+  const decoded =
+    header === undefined ? Option.none() : Result.getSuccess(Result.try(() => decodeURIComponent(header)));
   const said = Option.getOrElse(decoded, () => "")
     .replace(/[\s\p{Cc}]+/gu, " ")
     .trim();
@@ -83,13 +84,9 @@ const CliHandlers = HttpApiBuilder.group(
       waitThread: ({ params, query }) =>
         CurrentCaller.use((caller) => cli.waitThread(caller, params.threadId, query.seconds)),
       answerQuestion: ({ params, payload }) =>
-        CurrentCaller.use((caller) =>
-          cli.answerQuestion(caller, params.threadId, params.requestId, payload.answers),
-        ),
+        CurrentCaller.use((caller) => cli.answerQuestion(caller, params.threadId, params.requestId, payload.answers)),
       answerApproval: ({ params, payload }) =>
-        CurrentCaller.use((caller) =>
-          cli.answerApproval(caller, params.threadId, params.requestId, payload.decision),
-        ),
+        CurrentCaller.use((caller) => cli.answerApproval(caller, params.threadId, params.requestId, payload.decision)),
     });
   }),
 );

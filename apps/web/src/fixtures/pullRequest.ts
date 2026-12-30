@@ -32,11 +32,11 @@ export const makeCheck = (
   ...rest,
 });
 
-export const makeReview = (
-  author: string,
-  verdict: PullRequestReview["verdict"],
-  text: string,
-): PullRequestReview => ({ author, verdict, text });
+export const makeReview = (author: string, verdict: PullRequestReview["verdict"], text: string): PullRequestReview => ({
+  author,
+  verdict,
+  text,
+});
 
 /** An open pull request of the branch `feat`, which can be merged. */
 export const makePullRequest = (overrides: Partial<PullRequest> = {}): PullRequest => ({

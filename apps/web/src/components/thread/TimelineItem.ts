@@ -379,10 +379,7 @@ const UserMessage = <M>(
           .class("flex flex-wrap items-end gap-2 pt-1 pb-1.5")
           .children(
             item.attachments.map((attachment) =>
-              h.li
-                .key(attachment.id)
-                .class("max-w-full")
-                .children(AttachmentView(h, attachment)),
+              h.li.key(attachment.id).class("max-w-full").children(AttachmentView(h, attachment)),
             ),
           ),
       item.text !== "" &&
@@ -492,21 +489,21 @@ const SkillChip = <M>(h: Html.H<M>, name: string, provider: ProviderKind) =>
     .class(chipClass("skill"))
     .children(
       ProviderLogo(h, provider, { size: "12px" }),
-      h.span
-        .class(chipNameClass)
-        .children(h.span.class("text-[0px] leading-none").children("/"), name),
+      h.span.class(chipNameClass).children(h.span.class("text-[0px] leading-none").children("/"), name),
     );
 
 /** `div`: the bulb icon and the thought, marked while it streams. */
 const Thought = <M>(h: Html.H<M>, item: ThinkingItem, language?: Language) => {
   const tr = t(language);
-  return h.div.class("flex items-start gap-2 px-2 text-sm text-tx-2").children(
-    h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex h-5 items-center").children(ThoughtIcon(h)),
-    h.span.class("sr-only").children(tr("thread.thoughtProcess")),
-    item.text !== "" && h.div.class("min-w-0 leading-5 whitespace-pre-wrap wrap-anywhere").children(item.text),
-    item.streaming &&
-      h.span.class("ml-auto shrink-0 inline-flex h-5").children(RunningMark(h, tr("activity.thinkingRunning"))),
-  );
+  return h.div
+    .class("flex items-start gap-2 px-2 text-sm text-tx-2")
+    .children(
+      h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex h-5 items-center").children(ThoughtIcon(h)),
+      h.span.class("sr-only").children(tr("thread.thoughtProcess")),
+      item.text !== "" && h.div.class("min-w-0 leading-5 whitespace-pre-wrap wrap-anywhere").children(item.text),
+      item.streaming &&
+        h.span.class("ml-auto shrink-0 inline-flex h-5").children(RunningMark(h, tr("activity.thinkingRunning"))),
+    );
 };
 
 /** `article`: the agent's (or a subagent's) reply as Markdown, straight on the page, and its footer once it is written. */
@@ -646,14 +643,16 @@ const ToolCallBody = <M>(
   language?: Language,
 ) => {
   const sources = toolSources(item, parsed, cwd, language);
-  return h.div.class("flex flex-col gap-2 pt-1.5 pb-1 pl-5.5").children(
-    parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2").children(t(language)("thread.input")),
-    h.div
-      .attr(COMMENTABLE, sources.input)
-      .children(renderToolInput(h, { inputJson: item.inputJson, cwd, parsed, language })),
-    item.output !== null &&
-      h.div.attr(COMMENTABLE, sources.output).children(ToolCallOutput(h, item.output, item, language)),
-  );
+  return h.div
+    .class("flex flex-col gap-2 pt-1.5 pb-1 pl-5.5")
+    .children(
+      parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2").children(t(language)("thread.input")),
+      h.div
+        .attr(COMMENTABLE, sources.input)
+        .children(renderToolInput(h, { inputJson: item.inputJson, cwd, parsed, language })),
+      item.output !== null &&
+        h.div.attr(COMMENTABLE, sources.output).children(ToolCallOutput(h, item.output, item, language)),
+    );
 };
 
 /** Icon, what the call does and to what, line counts, then the chevron; the status only while it runs or once it failed. */
@@ -674,8 +673,7 @@ const ToolCallSummary = <M>(
         .attr("title", subject)
         .class("min-w-0 truncate")
         .children(subject),
-    parsed._tag === "Edit" &&
-      LineStats(h, { additions: parsed.totalAdditions, deletions: parsed.totalDeletions }),
+    parsed._tag === "Edit" && LineStats(h, { additions: parsed.totalAdditions, deletions: parsed.totalDeletions }),
     h.span.attr("aria-hidden", "true").class(foldChevronClass).children(ChevronIcon(h)),
     ToolCallStatus(h, item.status, language),
   ];
@@ -701,16 +699,20 @@ const ToolCallStatus = <M>(h: Html.H<M>, status: ToolCallItem["status"], languag
  * completed with a reply has its figures in the reply's `MessageFooter` instead.
  */
 const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem, language?: Language) =>
-  h.div.class("group/entry px-2 text-sm text-tx-2").children(
-    h.div.class("flex items-center gap-2.5 min-h-5").children(
-      item.status !== "completed" && h.span(turnStatusLabel(item.status, language)),
-      h.span
-        .class("inline-flex items-center gap-2.5 text-xs tabular-nums", shownOnEntryHoverClass)
-        .children(TurnFigures(h, item, language)),
-    ),
-    item.error !== null &&
-      h.p.attr("role", "alert").class("mt-2 py-2 px-3 wrap-anywhere", errorNoticeClass).children(item.error),
-  );
+  h.div
+    .class("group/entry px-2 text-sm text-tx-2")
+    .children(
+      h.div
+        .class("flex items-center gap-2.5 min-h-5")
+        .children(
+          item.status !== "completed" && h.span(turnStatusLabel(item.status, language)),
+          h.span
+            .class("inline-flex items-center gap-2.5 text-xs tabular-nums", shownOnEntryHoverClass)
+            .children(TurnFigures(h, item, language)),
+        ),
+      item.error !== null &&
+        h.p.attr("role", "alert").class("mt-2 py-2 px-3 wrap-anywhere", errorNoticeClass).children(item.error),
+    );
 
 const ErrorNotice = <M>(h: Html.H<M>, item: ErrorNoticeItem) =>
   h.div.attr("role", "alert").class("py-2 px-3 wrap-anywhere", errorNoticeClass).children(item.message);
@@ -720,11 +722,7 @@ const SessionRebuiltNotice = <M>(h: Html.H<M>, language?: Language) =>
   h.div.class("px-2 text-sm text-tx-2").children(t(language)("thread.sessionRebuilt"));
 
 /** `div`: a line for those that wait for the user to sign in, and one for each that failed. */
-const McpServersUnavailableNotice = <M>(
-  h: Html.H<M>,
-  { servers }: McpServersUnavailableItem,
-  language?: Language,
-) => {
+const McpServersUnavailableNotice = <M>(h: Html.H<M>, { servers }: McpServersUnavailableItem, language?: Language) => {
   const tr = t(language);
   const names = servers.filter(({ needsSignIn }) => needsSignIn).map(({ name }) => name);
   const failed = servers.filter(({ needsSignIn }) => !needsSignIn);
@@ -738,13 +736,15 @@ const McpServersUnavailableNotice = <M>(
 
 /** `div`: a line across the column, where the agent began to go by a summary. */
 const CompactedDivider = <M>(h: Html.H<M>, { beforeTokens, afterTokens }: ContextCompactedItem, language?: Language) =>
-  h.div.class("flex items-center gap-2.5 py-1 text-xs text-tx-2").children(
-    h.div.attr("aria-hidden", "true").class(dividerLineClass),
-    h.span(t(language)("thread.compacted")),
-    afterTokens !== null &&
-      h.span.class("tabular-nums").children(`${formatTokens(beforeTokens)} → ${formatTokens(afterTokens)}`),
-    h.div.attr("aria-hidden", "true").class(dividerLineClass),
-  );
+  h.div
+    .class("flex items-center gap-2.5 py-1 text-xs text-tx-2")
+    .children(
+      h.div.attr("aria-hidden", "true").class(dividerLineClass),
+      h.span(t(language)("thread.compacted")),
+      afterTokens !== null &&
+        h.span.class("tabular-nums").children(`${formatTokens(beforeTokens)} → ${formatTokens(afterTokens)}`),
+      h.div.attr("aria-hidden", "true").class(dividerLineClass),
+    );
 
 /** `div`: a line across the column, where the agent was told to stop on account of the user's plan, or to go on. */
 const UsageNoteDivider = <M>(h: Html.H<M>, { note }: UsageNoteItem, language?: Language) =>

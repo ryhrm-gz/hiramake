@@ -214,9 +214,7 @@ test("a worktree is created on the named branch, or with a thread that is told w
       const refused = yield* Effect.flip(cli.discardWorktree({ payload: { path: handedOver.path } }));
       expect(refused.message).toContain("has threads");
       commitFile(plain.path, "a.txt", "a");
-      expect((yield* Effect.flip(cli.discardWorktree({ payload: { path: plain.path } }))).message).toContain(
-        "commits",
-      );
+      expect((yield* Effect.flip(cli.discardWorktree({ payload: { path: plain.path } }))).message).toContain("commits");
       const unused = yield* cli.createWorktree({ payload: { title: "Nothing" } });
       yield* cli.discardWorktree({ payload: { path: unused.path } });
       expect(existsSync(unused.path)).toBe(false);
@@ -698,7 +696,10 @@ test("an agent has its own thread stop before the plan is used up, only as the u
       yield* until(isIdle(threadId));
       const other = yield* userThread(repo);
       yield* other.cli.sendMessage({ params: { threadId }, payload: { text: "Any news?" } });
-      const thread = Effect.map(EventStore.use(({ workspace }) => workspace), ({ threads }) => threads.get(threadId)!);
+      const thread = Effect.map(
+        EventStore.use(({ workspace }) => workspace),
+        ({ threads }) => threads.get(threadId)!,
+      );
       expect(yield* thread).toMatchObject({ status: "idle", queuedMessages: [{ text: "Any news?" }] });
       yield* service.steerTurn(threadId, { text: "", usage: { _tag: "Continued" } });
       yield* until(Effect.map(thread, ({ queuedMessages }) => queuedMessages.length === 0));
@@ -711,7 +712,10 @@ const appCliOf = Effect.fnUntraced(function* (app: string) {
   const { token } = (yield* CliAccess).app;
   return yield* HttpApiClient.make(CliApi, {
     transformClient: HttpClient.mapRequest((request) =>
-      request.pipe(HttpClientRequest.bearerToken(token), HttpClientRequest.setHeader(APP_HEADER, encodeURIComponent(app))),
+      request.pipe(
+        HttpClientRequest.bearerToken(token),
+        HttpClientRequest.setHeader(APP_HEADER, encodeURIComponent(app)),
+      ),
     ),
   });
 });
@@ -756,7 +760,11 @@ test("another app starts threads for the user, by the repository's name, in the 
 
       expect((yield* Effect.flip(cli.startThread({ payload: { text: "where?" } }))).message).toContain("repository");
       expect((yield* Effect.flip(cli.listWorktrees({ query: {} }))).message).toBe("Specify a repository");
-      expect((yield* Effect.flip(cli.setUsageStop({ payload: { lines: [{ window: "weekly", remaining: 5 }], resume: false } }))).message).toContain("Only the agent");
+      expect(
+        (yield* Effect.flip(
+          cli.setUsageStop({ payload: { lines: [{ window: "weekly", remaining: 5 }], resume: false } }),
+        )).message,
+      ).toContain("Only the agent");
     }),
   ));
 
@@ -860,7 +868,9 @@ test("another app has git actions carried out with the prompt of the user's sett
       const free = yield* userThread(repo);
       const toFree = { ...inThread, target: { _tag: "Thread", threadId: free.threadId } } as const;
       expect((yield* Effect.flip(cli.runGitAction({ payload: toFree }))).message).toContain("freer permission mode");
-      expect((yield* Effect.flip(free.cli.runGitAction({ payload: inThread }))).message).toContain("Only for agents in other apps");
+      expect((yield* Effect.flip(free.cli.runGitAction({ payload: inThread }))).message).toContain(
+        "Only for agents in other apps",
+      );
     }),
   ));
 
@@ -906,7 +916,10 @@ test("another app sees the threads of all repositories, and what an agent did in
       yield* cli.sendMessage({ params: { threadId }, payload: { text: "slow, but not that one", steer: true } });
       yield* until(Effect.sync(() => sessions[0]!.messages.length === 2));
       expect(sessions[0]!.messages[1]).toStartWith("slow, but not that one");
-      expect((yield* store.workspace).threads.get(threadId)).toMatchObject({ activeTurnId: turnId, queuedMessages: [] });
+      expect((yield* store.workspace).threads.get(threadId)).toMatchObject({
+        activeTurnId: turnId,
+        queuedMessages: [],
+      });
       yield* ends("2", false);
       yield* uses("4", "Edit", { file_path: "/a.ts" });
       yield* cli.stopThread({ params: { threadId } });
@@ -949,7 +962,9 @@ test("another app hears what an agent asks, and answers a question, but approval
       const params = { threadId, requestId: asked.requests[0]!.id };
       const wrong = yield* Effect.flip(cli.answerQuestion({ params, payload: { answers: { "Which?": "B" } } }));
       expect(wrong.message).toContain("Which one?");
-      expect((yield* Effect.flip(cli.answerApproval({ params, payload: { decision: "allow" } }))).message).toContain("question");
+      expect((yield* Effect.flip(cli.answerApproval({ params, payload: { decision: "allow" } }))).message).toContain(
+        "question",
+      );
       yield* cli.answerQuestion({ params, payload: { answers: { "Which one?": "B" } } });
       expect((yield* Effect.promise(() => answered)).updatedInput.answers).toEqual({ "Which one?": "B" });
 
