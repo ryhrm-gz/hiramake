@@ -1,13 +1,6 @@
+#if os(macOS)
 import Foundation
 import Security
-
-/// Where the server listens, and what it asks of every request.
-public struct ServerConnection: Sendable, Equatable {
-  public let url: String
-  /// The UI's page: the server's own, or in development that of the Rsbuild dev server.
-  public let webURL: String
-  public let token: String
-}
 
 /// The server as a child of the app (`apps/server/src/ManagedStart.ts` is the other end). It gets a new
 /// token on stdin, and ends when stdin closes, so it never outlives the app, not even one that crashed.
@@ -31,7 +24,7 @@ public final class ServerProcess: @unchecked Sendable {
   private let token = ServerProcess.randomToken()
 
   /// Guards all below.
-  private let queue = DispatchQueue(label: "app.hiramake.server")
+  private let queue = DispatchQueue(label: "com.hiramake.server")
   private var child: ChildProcess?
   private var lines: [String] = []
 
@@ -134,3 +127,4 @@ enum LineReader {
     if !rest.isEmpty { onLine(String(decoding: rest, as: UTF8.self)) }
   }
 }
+#endif

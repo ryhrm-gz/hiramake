@@ -26,6 +26,8 @@ import { CliHttpLive } from "./CliHttp";
 import { EventStreams } from "./EventStreams";
 import { LoginCodes } from "./LoginCodes";
 import { McpHttpLive } from "./McpHttp";
+import { callersToken } from "./RequestGuard";
+import { MobileAccess } from "../mobile/MobileAccess";
 import { MainWorktreeSync } from "../git/MainWorktreeSync";
 import { PullRequestService } from "../git/PullRequestService";
 import { ProjectMemos } from "../projects/ProjectMemos";
@@ -48,7 +50,11 @@ const LoginHandlers = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const codes = yield* LoginCodes;
     return handlers.handleAll({
-      createLoginCode: () => codes.create.pipe(Effect.map((code) => ({ code }))),
+      createLoginCode: () =>
+        callersToken.pipe(
+          Effect.flatMap(codes.create),
+          Effect.map((code) => ({ code })),
+        ),
       login: ({ payload }) => codes.redeem(payload.code).pipe(Effect.map((token) => ({ token }))),
     });
   }),
@@ -66,6 +72,7 @@ const HostHandlers = HttpApiBuilder.group(
       stopResources: ({ payload }) => resources.stop(payload),
       pickDirectory: () => host.pickDirectory.pipe(Effect.map((path) => ({ path }))),
       pickNewFolder: () => host.pickNewFolder.pipe(Effect.map((path) => ({ path }))),
+      listFolders: ({ query }) => host.listFolders(query.path),
       openInEditor: ({ payload }) => host.openInEditor(payload.path),
       openInTerminal: ({ payload }) => host.openInTerminal(payload.path),
       setLanguage: ({ payload }) => Effect.sync(() => setServerLanguage(payload.language)),
@@ -301,6 +308,37 @@ const TerminalsHandlers = HttpApiBuilder.group(
   }),
 );
 
+const MobileHandlers = HttpApiBuilder.group(
+  Api,
+  "mobile",
+  Effect.fn(function* (handlers) {
+    const mobile = yield* MobileAccess;
+    return handlers.handleAll({
+      getMobile: () => mobile.state,
+      updateMobile: ({ payload }) => mobile.update(payload),
+      startPairing: () => mobile.startPairing,
+      stopPairing: () => mobile.stopPairing,
+      renameDevice: ({ params, payload }) => mobile.renameDevice(params.deviceId, payload.name),
+      removeDevice: ({ params }) => mobile.removeDevice(params.deviceId),
+    });
+  }),
+);
+
+const DeviceHandlers = HttpApiBuilder.group(
+  Api,
+  "device",
+  Effect.fn(function* (handlers) {
+    const mobile = yield* MobileAccess;
+    return handlers.handleAll({
+      pair: ({ payload }) => mobile.pair(payload.code, payload.name),
+      getMobileHost: () => mobile.host,
+      setPushAddress: ({ payload }) =>
+        Effect.flatMap(callersToken, (token) => mobile.setPushAddress(token, payload)),
+      leave: () => Effect.flatMap(callersToken, mobile.leave),
+    });
+  }),
+);
+
 /**
  * GET /attachments/:id — the file, for an `<img>`. Its type comes from whoever uploaded it, so a browser
  * must neither guess another one nor run the file as a page.
@@ -479,6 +517,8 @@ export const HttpLive = Layer.mergeAll(
         GitHandlers,
         PullRequestsHandlers,
         TerminalsHandlers,
+        MobileHandlers,
+        DeviceHandlers,
       ),
     ),
   ),

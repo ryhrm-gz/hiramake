@@ -4,6 +4,8 @@ import { Mount } from "effect/ui";
 import { TERMINAL_READ_BYTES, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol";
 import { ServerConnection, signedSocketUrl } from "../../../services/ServerConnection";
 import { tellShownTerminal } from "./shownTerminals";
+import { onPhone } from "../../../services/device";
+import { scrollByTouch, withHeldControl } from "./terminalKeys";
 import { onColorSchemeChange, terminalTheme } from "./terminalTheme";
 import { takeKeyboard } from "../../app/lib/windowParts";
 
@@ -94,6 +96,8 @@ export const AttachTerminal = Mount.makeStream(
         term.loadAddon(fitAddon);
         term.loadAddon(webLinksAddon);
         term.open(node);
+        const touching = new AbortController();
+        if (onPhone()) scrollByTouch(node, touching.signal);
 
         const stopFollowingColorScheme = onColorSchemeChange(() => {
           term.options.theme = terminalTheme(node);
@@ -142,7 +146,7 @@ export const AttachTerminal = Mount.makeStream(
 
         const dataSub = term.onData((data) => {
           if (!exited && ws.readyState === WebSocket.OPEN) {
-            ws.send(encodeClientMessage({ _tag: "Input", data }));
+            ws.send(encodeClientMessage({ _tag: "Input", data: withHeldControl(term, data) }));
           }
         });
 
@@ -182,6 +186,7 @@ export const AttachTerminal = Mount.makeStream(
           Effect.sync(() => {
             if (rafId !== null) window.cancelAnimationFrame(rafId);
             ro.disconnect();
+            touching.abort();
             stopFollowingColorScheme();
             dataSub.dispose();
             ws.onopen = null;

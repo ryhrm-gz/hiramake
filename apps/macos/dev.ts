@@ -2,7 +2,8 @@
  * Runs the menu bar app from the sources until it quits, with its output in the terminal. It is a debug build in
  * `dist/hiramake-dev.app`, with data and a port of its own, and it follows changes to the sources:
  *
- * - The window shows the page of the Rsbuild dev server, which loads it again or replaces its styles.
+ * - The window shows the page of the Rsbuild dev server, which loads it again or replaces its styles. A phone gets a
+ *   built one, which it has to load again itself.
  * - `apps/server/src/main.ts` runs with `bun --watch`, which starts it anew. The page stays logged in.
  *
  * Only a change to the app itself needs this run again. `HIRAMAKE_HOME`, `HIRAMAKE_PORT` and
@@ -91,9 +92,9 @@ exec "${process.execPath}" --no-env-file --config=/dev/null "${join(here, "../cl
 ]);
 await Promise.all([server, hrmk].map((file) => chmod(file, 0o755)));
 // Another app than the built one, so that opening that does not bring up this.
-await $`plutil -replace CFBundleIdentifier -string app.hiramake.dev ${plist}`;
+await $`plutil -replace CFBundleIdentifier -string com.hiramake.dev ${plist}`;
 // Its links too, as the server names them in development (`main.ts`).
-await $`plutil -replace CFBundleURLTypes.0.CFBundleURLName -string app.hiramake.dev ${plist}`;
+await $`plutil -replace CFBundleURLTypes.0.CFBundleURLName -string com.hiramake.dev ${plist}`;
 await $`plutil -replace CFBundleURLTypes.0.CFBundleURLSchemes.0 -string hiramake-dev ${plist}`;
 // Its notifications, and its entry in the system's settings for them, are told from the built one's by the name.
 await $`plutil -replace CFBundleName -string ${"hiramake dev"} ${plist}`;
@@ -102,6 +103,13 @@ await $`plutil -replace CFBundleIconName -string AppIconDev ${plist}`;
 // The system lets only a signed app show notifications.
 await $`codesign --force --sign - ${server}`.quiet();
 await $`codesign --force --sign - ${join(contents, "..")}`.quiet();
+
+// For a phone, which can't reach the dev server. It takes the server it came from for its own.
+const phonePage = Bun.spawn(
+  [join(web, "node_modules/.bin/rsbuild"), "build", "--watch", "--dist-path", join(contents, "Resources/web")],
+  { cwd: web, env, stdio: ["ignore", "ignore", "inherit"] },
+);
+process.on("exit", () => phonePage.kill());
 
 const app = Bun.spawn([executable], { env, stdio: ["inherit", "inherit", "inherit"] });
 process.on("exit", () => app.kill());

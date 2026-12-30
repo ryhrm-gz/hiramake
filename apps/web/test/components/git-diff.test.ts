@@ -472,3 +472,40 @@ test("GitDiffPanelNoDeps reads a file's diff of the turn, not of the working tre
     ]);
   }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise);
 });
+
+test("on a phone the list of changed files stands in the place of the diff, until a file is picked", () => {
+  const before = globalThis.document;
+  Object.assign(globalThis, { document: { documentElement: { dataset: { device: "phone" } } } });
+  try {
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(GitDiffPanelNoDeps, {
+        path: "/repo",
+        connected: true,
+        active: true,
+        composer: "t1",
+        threadId: null,
+      });
+      const files = [stagedFile("src/staged.ts", "modified", 2, 1), untrackedFile("docs/notes.md", 1)];
+      s.loaded("status", makeGitStatus("/repo", { files })).keepPending("diff");
+      const toggle = HtmlLocator.role("button", { name: "File tree" });
+      s.expect(Locator.text("Loading diff…"))
+        .toExist()
+        .expect(toggle)
+        .toHaveAttribute("aria-expanded", "false")
+        .click(toggle)
+        .expect(Locator.text("Loading diff…"))
+        .toBeAbsent()
+        .childEmit(
+          DiffFileList,
+          "file-list",
+          DiffFileListEvents.SelectedFile({ file: "docs/notes.md", scope: "untracked" }),
+        )
+        .keepPending("diff")
+        .expect(Locator.text("Loading diff…"))
+        .toExist();
+      expect(hasChild(s, DiffFileList)).toBe(false);
+    }).pipe(Effect.scoped, Effect.runSync);
+  } finally {
+    Object.assign(globalThis, { document: before });
+  }
+});

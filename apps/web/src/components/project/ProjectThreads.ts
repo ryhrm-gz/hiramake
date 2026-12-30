@@ -244,7 +244,7 @@ const RowActions = (h: H, { itemId, title, status, threadId }: ProjectRow, { dis
   if (!canStart && !canDecline && !canComplete && !canReopen) return false;
   return h.span
     .class(
-      "absolute right-1.5 flex items-center gap-0.5 rounded-lg bg-bg-2 pl-1 opacity-0 group-hover/thread:opacity-100 group-focus-within/thread:opacity-100",
+      "absolute right-1.5 flex items-center gap-0.5 rounded-lg bg-bg-2 pl-1 pointer-fine:opacity-0 group-hover/thread:opacity-100 group-focus-within/thread:opacity-100",
     )
     .children(
       canDecline &&

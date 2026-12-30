@@ -5,6 +5,9 @@
 @import "./theme.css";
 @import "@xterm/xterm/css/xterm.css" layer(vendor);
 
+/* On the page that the app shows on a phone (`onPhone` in `services/device.ts`). */
+@custom-variant phone (&:is([data-device="phone"] *));
+
 @layer base {
   :root {
     /* The app sets its windows' appearance to the theme the user picked, which the page follows. */

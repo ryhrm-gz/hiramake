@@ -24,6 +24,7 @@ import cloudUploadSvg from "./svg/cloud-upload.svg" with { type: "text" };
 import codeSvg from "./svg/code.svg" with { type: "text" };
 import copySvg from "./svg/copy.svg" with { type: "text" };
 import cubeSvg from "./svg/cube.svg" with { type: "text" };
+import dotsSvg from "./svg/dots.svg" with { type: "text" };
 import fileSvg from "./svg/file.svg" with { type: "text" };
 import fileDiffSvg from "./svg/file-diff.svg" with { type: "text" };
 import flagSvg from "./svg/flag.svg" with { type: "text" };
@@ -48,11 +49,13 @@ import panelLeftSvg from "./svg/panel-left.svg" with { type: "text" };
 import panelRightSvg from "./svg/panel-right.svg" with { type: "text" };
 import panelRightExpandSvg from "./svg/panel-right-expand.svg" with { type: "text" };
 import pencilSvg from "./svg/pencil.svg" with { type: "text" };
+import phoneSvg from "./svg/phone.svg" with { type: "text" };
 import photoSvg from "./svg/photo.svg" with { type: "text" };
 import playSvg from "./svg/play.svg" with { type: "text" };
 import playCircleSvg from "./svg/play-circle.svg" with { type: "text" };
 import plusSvg from "./svg/plus.svg" with { type: "text" };
 import pulseSvg from "./svg/pulse.svg" with { type: "text" };
+import qrCodeSvg from "./svg/qr-code.svg" with { type: "text" };
 import questionSvg from "./svg/question.svg" with { type: "text" };
 import quoteSvg from "./svg/quote.svg" with { type: "text" };
 import refreshSvg from "./svg/refresh.svg" with { type: "text" };
@@ -113,6 +116,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "code", svg: codeSvg },
   { name: "copy", svg: copySvg },
   { name: "cube", svg: cubeSvg },
+  { name: "dots", svg: dotsSvg },
   { name: "file", svg: fileSvg },
   { name: "file-diff", svg: fileDiffSvg },
   { name: "flag", svg: flagSvg },
@@ -137,11 +141,13 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "panel-right", svg: panelRightSvg },
   { name: "panel-right-expand", svg: panelRightExpandSvg },
   { name: "pencil", svg: pencilSvg },
+  { name: "phone", svg: phoneSvg },
   { name: "photo", svg: photoSvg },
   { name: "play", svg: playSvg },
   { name: "play-circle", svg: playCircleSvg },
   { name: "plus", svg: plusSvg },
   { name: "pulse", svg: pulseSvg },
+  { name: "qr-code", svg: qrCodeSvg },
   { name: "question", svg: questionSvg },
   { name: "quote", svg: quoteSvg },
   { name: "refresh", svg: refreshSvg },

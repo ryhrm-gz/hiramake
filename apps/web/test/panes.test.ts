@@ -214,3 +214,15 @@ test("terminals are told apart by the order they were opened in", () => {
     "Files",
   ]);
 });
+
+test("a phone has all of a project's and a worktree's tabs in one pane", () => {
+  expect(tabsOf(effectivePanes({}, "/lead", "lead", true))).toEqual({
+    "pane-0": ["[lead]", "projectThreads", "projectMemos", "projectSettings"],
+  });
+  const thread = makePanes(makePane("pane-0", [threadTab("t1")], "t1"));
+  const changes = showTool(thread, "changes", "pane-1", { focus: true, phone: true });
+  expect(tabsOf(changes)).toEqual({ "pane-0": ["t1", "[changes]"] });
+  expect(tabsOf(showTool(selectTab(changes, "t1"), "file:a.ts", "pane-2", { focus: true, phone: true }))).toEqual({
+    "pane-0": ["t1", "changes", "[file:a.ts]"],
+  });
+});

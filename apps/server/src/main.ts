@@ -23,6 +23,9 @@ import { HostService } from "./host/HostService";
 import { ResourceMonitor } from "./host/ResourceMonitor";
 import { EventStreams } from "./http/EventStreams";
 import { LoginCodes } from "./http/LoginCodes";
+import { MobileAccess } from "./mobile/MobileAccess";
+import { MobileListener } from "./mobile/MobileListener";
+import { MobilePush } from "./mobile/MobilePush";
 import { MainBranchWatchLive } from "./git/MainBranchWatch";
 import { MainWorktreeSync } from "./git/MainWorktreeSync";
 import { PullRequestService } from "./git/PullRequestService";
@@ -71,6 +74,8 @@ const agyBin = process.env.HIRAMAKE_AGY_BIN ?? "agy";
 const webUrl = process.env.HIRAMAKE_WEB_URL;
 // Has a name of its own in the settings of other apps, or it would take the place of the built app.
 const isDevelopment = webUrl !== undefined;
+/** Of the links that open the app. */
+const scheme = isDevelopment ? "hiramake-dev" : "hiramake";
 // Set when hiramake was started from an app that runs Claude Code. Claude Code saves it with each session, and the Claude
 // app lists the sessions of apps it does not know, but not those of the Agent SDK, which names itself if this is unset.
 delete process.env.CLAUDE_CODE_ENTRYPOINT;
@@ -89,7 +94,7 @@ const ServicesLive = Layer.mergeAll(
     stateDir,
     isDefaultStateDir: process.env.HIRAMAKE_HOME === undefined,
     bin,
-    name: isDevelopment ? "hiramake-dev" : "hiramake",
+    name: scheme,
     home: homedir(),
     applications: ["/Applications", join(homedir(), "Applications")],
     commands: { claude: claudeBin, codex: "codex", cursor: "cursor-agent" },
@@ -129,6 +134,7 @@ const ServicesLive = Layer.mergeAll(
   Layer.provideMerge(AttachmentStore.layer(join(stateDir, "attachments"))),
   Layer.provideMerge(CliAccess.layer({ url: `http://${hostname}:${port}`, bin })),
   Layer.provide(Database.layer(join(stateDir, "state.sqlite")).pipe(Layer.orDie)),
+  Layer.provideMerge(MobileAccess.layer({ stateDir, port: port + 10, scheme })),
   Layer.provide(BunServices.layer),
 );
 
@@ -139,7 +145,7 @@ const serverLayer = (token: string) =>
     Layer.mergeAll(
       HttpLive,
       WebLive,
-      RequestGuard.layer({ token, webOrigin: webUrl === undefined ? undefined : new URL(webUrl).origin, hostname }),
+      RequestGuard.layer({ tokens: Effect.succeed([token]), webOrigin: webUrl === undefined ? undefined : new URL(webUrl).origin, hostname }),
     ),
     // The app shows the end of the output when the server fails, which each request's line would push out.
     { disableLogger: true },
@@ -151,15 +157,18 @@ const serverLayer = (token: string) =>
         yield* Effect.addFinalizer(() => Effect.andThen(terminals.closeAllSockets, streams.closeAll));
       }),
     ),
-    Layer.provide(ServicesLive),
     Layer.provide(EventStreams.layer),
+    // In development too the phone gets a built page: the dev server is for this machine alone.
+    Layer.merge(MobileListener.layer({ web: args.web })),
+    Layer.merge(MobilePush.layer),
+    Layer.provide(ServicesLive),
   );
 
 const program = Effect.gen(function* () {
   const { token, closed } = yield* readStart;
   yield* serverLayer(token).pipe(
     Layer.tap(() => HttpServer.addressFormattedWith((url) => reportReady(url, webUrl ?? url))),
-    Layer.provide(LoginCodes.layer(token)),
+    Layer.provide(LoginCodes.layer),
     // Not the default 20 seconds for open requests: the threads are only stopped after the wait, and the app does not
     // wait for longer than ten. A request that takes long is not cut off either, as one that waits for a teardown.
     Layer.provide(BunHttpServer.layer({ port, hostname, gracefulShutdownTimeout: "1 second", idleTimeout: 0 })),

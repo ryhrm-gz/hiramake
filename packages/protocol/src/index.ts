@@ -38,10 +38,12 @@ import {
   ProjectRole,
   ProjectState,
 } from "./projects";
+import { HostFolder, MobileHost, MobilePatch, MobileState, Paired, Pairing, PushAddress } from "./mobile";
 import { applyPromptSettingsUpdate, defaultPromptSettings, PromptSettings, PromptSettingsPatch } from "./prompts";
 
 export * from "./basics";
 export * from "./elicitation";
+export * from "./mobile";
 export * from "./projects";
 export * from "./prompts";
 export * from "./signedPath";
@@ -2350,6 +2352,20 @@ export class InvalidLoginCode extends Schema.TaggedError<InvalidLoginCode>()(
   { httpApiStatus: 403 },
 ) {}
 
+/** What the settings of the phones were to become can't be, as a key that is none; `message` tells the user why. */
+export class InvalidMobileSettings extends Schema.TaggedError<InvalidMobileSettings>()(
+  "InvalidMobileSettings",
+  { message: Schema.String },
+  { httpApiStatus: 400 },
+) {}
+
+/** The phone is not, or no longer, one that was let in. */
+export class DeviceNotFound extends Schema.TaggedError<DeviceNotFound>()(
+  "DeviceNotFound",
+  {},
+  { httpApiStatus: 404 },
+) {}
+
 export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
   "ProjectNotFound",
   { projectId: Schema.String },
@@ -3187,6 +3203,12 @@ class HostApi extends HttpApiGroup.make("host", { topLevel: true }).add(
     success: Schema.Struct({ path: Schema.NullOr(Schema.String) }),
     error: HostActionFailed,
   }),
+  /** The folders in `path`, or in the user's home folder. The phone has no dialog of this machine's. */
+  HttpApiEndpoint.get("listFolders", "/host/folders", {
+    query: { path: Schema.optional(Schema.NonEmptyString) },
+    success: HostFolder,
+    error: HostActionFailed,
+  }),
   HttpApiEndpoint.post("openInEditor", "/host/open-in-editor", {
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: HttpApiSchema.NoContent,
@@ -3204,6 +3226,47 @@ class HostApi extends HttpApiGroup.make("host", { topLevel: true }).add(
   }),
 ) {}
 
+/** Which phones may use this server. Only this machine is told, never a phone (`RequestGuard.ts`). */
+class MobileApi extends HttpApiGroup.make("mobile", { topLevel: true }).add(
+  HttpApiEndpoint.get("getMobile", "/mobile", { success: MobileState }),
+  HttpApiEndpoint.put("updateMobile", "/mobile", {
+    payload: MobilePatch,
+    success: MobileState,
+    error: InvalidMobileSettings,
+  }),
+  /** Makes a link that lets a phone in, in place of any before. */
+  HttpApiEndpoint.post("startPairing", "/mobile/pairing", { success: Pairing, error: InvalidMobileSettings }),
+  HttpApiEndpoint.delete("stopPairing", "/mobile/pairing", { success: HttpApiSchema.NoContent }),
+  HttpApiEndpoint.put("renameDevice", "/mobile/devices/:deviceId", {
+    params: { deviceId: Schema.String },
+    payload: Schema.Struct({ name: Schema.String }),
+    success: MobileState,
+    error: DeviceNotFound,
+  }),
+  /** Its token is no good from then on, and what it has open ends. */
+  HttpApiEndpoint.delete("removeDevice", "/mobile/devices/:deviceId", {
+    params: { deviceId: Schema.String },
+    success: MobileState,
+  }),
+) {}
+
+/** What a phone does for itself. All but `pair` go by the token it was given. */
+class DeviceApi extends HttpApiGroup.make("device", { topLevel: true }).add(
+  /** Trades the code of a link, once, for a token. A phone needs none for it. */
+  HttpApiEndpoint.post("pair", "/device/pair", {
+    payload: Schema.Struct({ code: Schema.String, name: Schema.String }),
+    success: Paired,
+    error: InvalidLoginCode,
+  }),
+  HttpApiEndpoint.get("getMobileHost", "/device/host", { success: MobileHost }),
+  HttpApiEndpoint.put("setPushAddress", "/device/push", {
+    payload: PushAddress,
+    success: HttpApiSchema.NoContent,
+    error: DeviceNotFound,
+  }),
+  HttpApiEndpoint.delete("leave", "/device", { success: HttpApiSchema.NoContent, error: DeviceNotFound }),
+) {}
+
 export class Api extends HttpApi.make("hiramake").add(
   LoginApi,
   HostApi,
@@ -3217,4 +3280,6 @@ export class Api extends HttpApi.make("hiramake").add(
   GitApi,
   PullRequestsApi,
   TerminalsApi,
+  MobileApi,
+  DeviceApi,
 ) {}

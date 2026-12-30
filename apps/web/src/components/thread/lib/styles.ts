@@ -70,9 +70,9 @@ export const chipClass = (tone: keyof typeof CHIP_TONES = "neutral"): string =>
 /** The name in a chip. It gives the chip its baseline, and its line is as high as the chip within its border. */
 export const chipNameClass = "self-baseline min-w-0 truncate leading-4.5";
 
-/** What an entry of the timeline (`group/entry`) shows only while the pointer or the keyboard is on it, or a menu of it is open. */
+/** What an entry of the timeline (`group/entry`) shows only while the pointer or the keyboard is on it, or a menu of it is open. A touch screen shows it always. */
 export const shownOnEntryHoverClass =
-  "opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/entry:opacity-100 has-focus-visible:opacity-100 has-aria-expanded:opacity-100";
+  "pointer-fine:opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/entry:opacity-100 has-focus-visible:opacity-100 has-aria-expanded:opacity-100";
 
 /** The line below a message with what can be done with it. Its room is always kept, so that nothing moves. */
 export const messageFooterClass = `flex items-center gap-2.5 -mb-2 text-xs text-tx-2 tabular-nums select-none ${shownOnEntryHoverClass}`;

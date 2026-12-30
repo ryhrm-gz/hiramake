@@ -7,6 +7,7 @@ import { type Language } from "@hiramake/i18n";
 import type { GitBranchChanges, GitStatus, GitTurnChanges } from "@hiramake/protocol";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { type CommandError, CopyText, failureMessage, ShowToast } from "../../services/Commands";
+import { onPhone } from "../../services/device";
 import {
   RefreshWorktreeGit,
   ThreadTurnChanges,
@@ -159,12 +160,13 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
   init: () => ({
     view: "uncommitted",
     selected: null,
-    treeOpen: true,
+    treeOpen: !onPhone(),
     copyError: null,
   }),
   update: {
     PickedView: ($, { view }) => $.evolve({ view, copyError: null }),
-    SelectedFile: ($, { file, scope }) => $.evolve({ selected: { file, scope }, copyError: null }),
+    SelectedFile: ($, { file, scope }) =>
+      $.evolve({ selected: { file, scope }, treeOpen: (open) => open && !onPhone(), copyError: null }),
     ToggledTree: ($) => $.evolve({ treeOpen: (open) => !open }),
     ClickedRefresh: ($) => $.evolve({ copyError: null }).run(RefreshWorktreeGit.make({ path: $.props.path })),
     ClickedCopyFilePath: ($, { file }) =>
@@ -259,7 +261,7 @@ const CleanTree = (h: H, { baseBranch, commitsAheadOfBase }: GitStatus, language
  * ```
  * div banner-warning (too many files to list)
  * div split
- * ├─ DiffPane
+ * ├─ DiffPane (on a phone only while the list is closed)
  * └─ h.children.fileList()
  * ```
  */
@@ -286,6 +288,7 @@ const changedFiles = GitDiffPanelDef.fragment(
         .class("flex-1 min-h-0 flex overflow-hidden")
         .children(
           active !== undefined &&
+            !(model.treeOpen && onPhone()) &&
             DiffPane(h, { active, copyError: model.copyError, diff: h.queries.diff, language: lang }),
           model.treeOpen && h.children.fileList(),
         ),

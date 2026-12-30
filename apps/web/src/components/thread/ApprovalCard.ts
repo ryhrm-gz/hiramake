@@ -208,7 +208,7 @@ const OptionHints = (h: H, options: ReadonlyArray<ApprovalOption>) => {
 const RawToggle = (h: H, { model }: ApprovalCardState) =>
   h.span
     .class(
-      "ml-auto shrink-0 -my-1 inline-flex opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/card:opacity-100 has-focus-visible:opacity-100 has-aria-expanded:opacity-100",
+      "ml-auto shrink-0 -my-1 inline-flex pointer-fine:opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/card:opacity-100 has-focus-visible:opacity-100 has-aria-expanded:opacity-100",
     )
     .children(
       withTip(h, {

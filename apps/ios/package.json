@@ -1,0 +1,12 @@
+{
+  "name": "@hiramake/ios",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "assets": "bun assets.ts",
+    "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@hiramake/macos": "workspace:*"
+  }
+}

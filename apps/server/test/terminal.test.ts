@@ -338,18 +338,19 @@ test("a terminal's WebSocket opens with a signed path, and not without one or fr
   const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-guard-"));
   try {
     const repo = makeTempGitRepo(baseDir);
-    const guard = { token: "the-token", webOrigin: "http://localhost:3000", hostname: "127.0.0.1" };
+    const token = "the-token";
+    const guard = { tokens: Effect.succeed([token]), webOrigin: "http://localhost:3000", hostname: "127.0.0.1" };
 
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api, {
-        transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(guard.token)),
+        transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(token)),
       });
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
       yield* client.addRepository({ payload: { cwd: repo } });
       const term = yield* client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: repo } });
       const path = `/terminals/${term.terminalId}/ws`;
-      const signed = yield* signPath(guard.token, path, "30 seconds");
+      const signed = yield* signPath(token, path, "30 seconds");
 
       const upgrade = (url: string, origin: string) =>
         Effect.promise(() =>

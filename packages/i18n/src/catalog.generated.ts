@@ -63,6 +63,12 @@ export interface CommonParams {
   readonly "common.toolRun": never;
   readonly "common.toolTerminal": never;
   readonly "common.waitingForServer": never;
+  readonly "notices.approval": never;
+  readonly "notices.checksFailed": never;
+  readonly "notices.checksPassed": never;
+  readonly "notices.completed": never;
+  readonly "notices.failed": never;
+  readonly "notices.question": never;
   readonly "repository.addExisting": never;
   readonly "repository.confirmInitGitDetail": { readonly outerNote: string | number };
   readonly "repository.confirmInitGitOuterNote": { readonly outerRepository: string | number };
@@ -122,6 +128,12 @@ export const COMMON_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.toolRun": "Run",
     "common.toolTerminal": "Terminal",
     "common.waitingForServer": "Waiting for server connection…",
+    "notices.approval": "Approval Required",
+    "notices.checksFailed": "CI Failed",
+    "notices.checksPassed": "CI Passed",
+    "notices.completed": "Completed",
+    "notices.failed": "Error",
+    "notices.question": "Question",
     "repository.addExisting": "Add Existing Folder…",
     "repository.confirmInitGitDetail": "Only Git repositories can be added. Initializing creates one empty commit and leaves existing files untouched and uncommitted.{outerNote}",
     "repository.confirmInitGitOuterNote": "\nThis folder is inside another Git repository ({outerRepository}). Continuing will create an independent Git repository inside it.",
@@ -186,6 +198,12 @@ export const COMMON_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "common.toolRun": "実行",
     "common.toolTerminal": "ターミナル",
     "common.waitingForServer": "サーバー接続を待機中…",
+    "notices.approval": "承認待ち",
+    "notices.checksFailed": "CI 失敗",
+    "notices.checksPassed": "CI 成功",
+    "notices.completed": "完了",
+    "notices.failed": "エラー",
+    "notices.question": "質問",
     "repository.addExisting": "既存のフォルダを追加…",
     "repository.confirmInitGitDetail": "追加するには Git リポジトリである必要があります。空のコミットを 1 つ作成しますが、フォルダ内のファイルは変更されず、未コミットのまま残ります。{outerNote}",
     "repository.confirmInitGitOuterNote": "\nこのフォルダは別の Git リポジトリ（{outerRepository}）の中にあります。このまま進めると、その中に独立した Git リポジトリが作成されます。",
@@ -528,6 +546,12 @@ export interface WebParams {
   readonly "history.removedTooltip": never;
   readonly "history.unread": never;
   readonly "history.waitingApproval": { readonly count: string | number };
+  readonly "notices.approval": never;
+  readonly "notices.checksFailed": never;
+  readonly "notices.checksPassed": never;
+  readonly "notices.completed": never;
+  readonly "notices.failed": never;
+  readonly "notices.question": never;
   readonly "pr.askAgentFixChecks": never;
   readonly "pr.askAgentReview": never;
   readonly "pr.cancelAutoMerge": never;
@@ -742,6 +766,12 @@ export interface WebParams {
   readonly "setup.running": never;
   readonly "setup.showOutput": never;
   readonly "terminal.disconnected": never;
+  readonly "terminal.hideKeyboard": never;
+  readonly "terminal.keyDown": never;
+  readonly "terminal.keyLeft": never;
+  readonly "terminal.keyRight": never;
+  readonly "terminal.keyUp": never;
+  readonly "terminal.keys": never;
   readonly "terminal.numbered": { readonly number: string | number };
   readonly "terminal.runTitle": { readonly name: string | number };
   readonly "terminal.starting": never;
@@ -1208,6 +1238,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "history.removedTooltip": "History of a deleted worktree (read-only)",
     "history.unread": "Unread",
     "history.waitingApproval": "Approval {count}",
+    "notices.approval": "Approval Required",
+    "notices.checksFailed": "CI Failed",
+    "notices.checksPassed": "CI Passed",
+    "notices.completed": "Completed",
+    "notices.failed": "Error",
+    "notices.question": "Question",
     "pr.askAgentFixChecks": "Ask Agent to Fix",
     "pr.askAgentReview": "Ask Agent to Address",
     "pr.cancelAutoMerge": "Cancel Auto-Merge",
@@ -1443,6 +1479,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "setup.running": "Setting up worktree…",
     "setup.showOutput": "Show output",
     "terminal.disconnected": "Disconnected from terminal.",
+    "terminal.hideKeyboard": "Hide Keyboard",
+    "terminal.keyDown": "Down",
+    "terminal.keyLeft": "Left",
+    "terminal.keyRight": "Right",
+    "terminal.keyUp": "Up",
+    "terminal.keys": "Keys",
     "terminal.numbered": "Terminal {number}",
     "terminal.runTitle": "Run: {name}",
     "terminal.starting": "Starting terminal…",
@@ -1916,6 +1958,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "history.removedTooltip": "削除された Worktree の履歴（読み取り専用）",
     "history.unread": "未読",
     "history.waitingApproval": "承認待ち {count}",
+    "notices.approval": "承認待ち",
+    "notices.checksFailed": "CI 失敗",
+    "notices.checksPassed": "CI 成功",
+    "notices.completed": "完了",
+    "notices.failed": "エラー",
+    "notices.question": "質問",
     "pr.askAgentFixChecks": "エージェントに修正を依頼",
     "pr.askAgentReview": "エージェントに対応を依頼",
     "pr.cancelAutoMerge": "自動マージを無効にする",
@@ -2144,6 +2192,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "setup.running": "Worktree をセットアップ中…",
     "setup.showOutput": "出力を表示",
     "terminal.disconnected": "ターミナルとの接続が切れました。",
+    "terminal.hideKeyboard": "キーボードを閉じる",
+    "terminal.keyDown": "下",
+    "terminal.keyLeft": "左",
+    "terminal.keyRight": "右",
+    "terminal.keyUp": "上",
+    "terminal.keys": "キー",
     "terminal.numbered": "ターミナル {number}",
     "terminal.runTitle": "実行: {name}",
     "terminal.starting": "ターミナルを起動中…",
@@ -2373,6 +2427,14 @@ export interface ServerParams {
   readonly "mcp.notInstalled": { readonly name: string | number };
   readonly "mcp.settingsUnreadable": { readonly path: string | number };
   readonly "mcp.untitledThread": never;
+  readonly "mobile.invalidPushKey": never;
+  readonly "mobile.portTaken": { readonly port: string | number };
+  readonly "notices.approval": never;
+  readonly "notices.checksFailed": never;
+  readonly "notices.checksPassed": never;
+  readonly "notices.completed": never;
+  readonly "notices.failed": never;
+  readonly "notices.question": never;
   readonly "notification.checksPassed": { readonly count: number };
   readonly "notification.reviewPlan": never;
   readonly "notification.usageStopped": { readonly percent: string | number; readonly window: string | number };
@@ -2546,6 +2608,14 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "mcp.notInstalled": "{name} was not found",
     "mcp.settingsUnreadable": "Could not read the settings file: {path}",
     "mcp.untitledThread": "Untitled",
+    "mobile.invalidPushKey": "Invalid APNs key. Key ID and Team ID must each be 10 alphanumeric characters.",
+    "mobile.portTaken": "Could not open port {port}.",
+    "notices.approval": "Approval Required",
+    "notices.checksFailed": "CI Failed",
+    "notices.checksPassed": "CI Passed",
+    "notices.completed": "Completed",
+    "notices.failed": "Error",
+    "notices.question": "Question",
     "notification.checksPassed": {
       "one": "{count} check passed",
       "other": "{count} checks passed"
@@ -2727,6 +2797,14 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "mcp.notInstalled": "{name} が見つかりません",
     "mcp.settingsUnreadable": "設定ファイルを読み取れませんでした: {path}",
     "mcp.untitledThread": "無題",
+    "mobile.invalidPushKey": "APNs キーが無効です。キー ID とチーム ID は 10 文字の英数字で入力してください。",
+    "mobile.portTaken": "ポート {port} を開けませんでした。",
+    "notices.approval": "承認待ち",
+    "notices.checksFailed": "CI 失敗",
+    "notices.checksPassed": "CI 成功",
+    "notices.completed": "完了",
+    "notices.failed": "エラー",
+    "notices.question": "質問",
     "notification.checksPassed": {
       "other": "{count} 件のチェックが成功しました"
     },

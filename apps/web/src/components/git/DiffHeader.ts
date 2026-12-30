@@ -42,7 +42,7 @@ export const DiffHeader = (
 ) =>
   h.header.class(paneHeaderClass).children(
     h.div
-      .class("min-w-0 flex items-center gap-2 text-xs")
+      .class("flex-1 min-w-0 flex items-center gap-2 text-xs")
       .children(
         ViewPicker(h, options.view, options.hasThread, options.status?.baseBranch ?? null, options.language),
         options.entries !== null && LineStats(h, totalStats(options.entries)),

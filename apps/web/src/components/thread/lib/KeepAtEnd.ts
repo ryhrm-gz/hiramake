@@ -1,10 +1,17 @@
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
+import { onPhone } from "../../../services/device";
 import { CARDS_CHANGED } from "./MoveCards";
 import { FOLD } from "./styles";
 
 /** How near its end a timeline that is scrolled down has to come for it to stay there again. */
 const NEAR_END = 32;
+
+/** For how long after the timeline has changed iOS may still put it back to where it was, in milliseconds. */
+const ECHO = 2000;
+
+/** For how long after a touch the timeline may still move by it, in milliseconds. */
+const FLICK = 1000;
 
 /** The time and curve of `risingEntriesClass`. */
 const SLIDE = { duration: 350, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
@@ -57,6 +64,10 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
   let paneWidth = 0;
   let paneHeight = 0;
 
+  /** When the timeline last had another size, and when a finger was last on it. */
+  let resizedAt = 0;
+  let touchedAt = Number.NEGATIVE_INFINITY;
+
   const distance = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
 
   const remember = () => {
@@ -98,7 +109,21 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
     column.style.marginTop = getComputedStyle(column).marginTop;
   };
 
+  /**
+   * On iOS another process scrolls, and what it says of the position may be from before the timeline grew. It would look
+   * as if the user had scrolled up.
+   */
+  const isEcho = () => {
+    const now = performance.now();
+    return onPhone() && following && now - resizedAt < ECHO && now - touchedAt > FLICK;
+  };
+
+  const onTouch = (event: TouchEvent) => {
+    touchedAt = event.touches.length > 0 ? Number.POSITIVE_INFINITY : performance.now();
+  };
+
   const onResize = () => {
+    resizedAt = performance.now();
     const returning = hidden;
     hidden = scroller.clientHeight === 0;
     if (hidden) return;
@@ -123,7 +148,8 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
       // The room that was held is out of view.
       if (column.style.marginTop !== "") goToEnd();
     } else if (scroller.scrollTop < scrollTop) {
-      hold();
+      if (isEcho()) goToEnd();
+      else hold();
     } else if (scroller.scrollTop > scrollTop && left <= NEAR_END) {
       following = true;
     }
@@ -156,12 +182,16 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
   const listening = new AbortController();
   const { signal } = listening;
   scroller.addEventListener("scroll", onScroll, { signal, passive: true });
+  for (const type of ["touchstart", "touchend", "touchcancel"] as const) {
+    scroller.addEventListener(type, onTouch, { signal, passive: true });
+  }
   scroller.addEventListener("click", onClick, { signal, capture: true });
   document.addEventListener("selectionchange", onSelect, { signal });
   document.addEventListener(CARDS_CHANGED, onCardsChanged, { signal });
 
   return {
     returnToEnd: () => {
+      resizedAt = performance.now();
       following = true;
       goToEnd();
       slide(top - (column.offsetTop - scroller.scrollTop));

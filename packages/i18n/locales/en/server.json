@@ -115,5 +115,7 @@
   "mcp.settingsUnreadable": "Could not read the settings file: {path}",
   "mcp.commandTimedOut": "The {name} command did not finish within 30 seconds",
   "mcp.commandFailed": "The {name} command failed with exit code {code}",
-  "mcp.notInstalled": "{name} was not found"
+  "mcp.notInstalled": "{name} was not found",
+  "mobile.portTaken": "Could not open port {port}.",
+  "mobile.invalidPushKey": "Invalid APNs key. Key ID and Team ID must each be 10 alphanumeric characters."
 }

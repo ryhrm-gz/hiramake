@@ -1,0 +1,58 @@
+{
+  "states": [
+    {
+      "enabled": true,
+      "status": "ready",
+      "error": null,
+      "computerName": "Mac mini",
+      "local": "192.168.1.20",
+      "tailscale": "100.64.0.9",
+      "notifyAfter": 2,
+      "pushKey": { "keyId": "ABCDE12345", "teamId": "TEAM123456" },
+      "devices": [
+        {
+          "deviceId": "d1",
+          "name": "iPhone 17",
+          "pairedAt": "2026-11-25T09:23:00.000Z",
+          "lastSeenAt": "2026-12-29T08:45:00.000Z"
+        }
+      ]
+    },
+    {
+      "enabled": true,
+      "status": "failed",
+      "error": "Could not open port 4110.",
+      "computerName": "Mac mini",
+      "local": null,
+      "tailscale": null,
+      "notifyAfter": null,
+      "pushKey": null,
+      "devices": []
+    }
+  ],
+  "changes": [
+    { "enabled": true },
+    { "computerName": "Home" },
+    { "notifyAfter": 5 },
+    { "notifyAfter": null },
+    { "pushKey": { "keyId": "ABCDE12345", "teamId": "TEAM123456", "key": "-----BEGIN PRIVATE KEY-----" } },
+    { "pushKey": null }
+  ],
+  "pairing": {
+    "link": "hiramake://pair?name=Mac%20mini&host=192.168.1.20&host=mac-mini.local&host=100.64.0.9&port=4110&key=abc-_&code=c0de",
+    "expiresAt": "2026-12-29T08:55:00.000Z"
+  },
+  "paired": { "deviceId": "d1", "token": "t0ken", "computerName": "Mac mini" },
+  "host": { "computerName": "Mac mini", "hosts": ["192.168.1.20", "mac-mini.local"] },
+  "push": {
+    "token": "00ff10ab00ff10ab",
+    "topic": "com.hiramake.ios",
+    "sandbox": true,
+    "kinds": ["approval", "question", "completed", "failed", "checksPassed", "checksFailed"]
+  },
+  "folder": {
+    "path": "/Users/me",
+    "parent": "/Users",
+    "folders": [{ "name": "code", "path": "/Users/me/code", "isRepository": false }]
+  }
+}

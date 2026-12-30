@@ -59,6 +59,8 @@ interface TestServices {
   readonly gh?: string;
   /** The other apps, and where their settings are. Without them none is installed, and the folders are empty ones. */
   readonly mcp?: Partial<McpConnectionsOptions>;
+  /** Where phones connect, if the test opens the port. */
+  readonly mobilePort?: number;
 }
 
 const unusedQuery = (() => {
@@ -137,7 +139,7 @@ export const testServices = (options: TestServices = {}) =>
     Layer.provideMerge(CliAccess.layer({ url: "http://127.0.0.1", bin: "/hrmk-bin" })),
     Layer.provideMerge(Database.layer(options.db ?? ":memory:")),
     Layer.provideMerge(Git.layer),
-    Layer.provideMerge(hostLayer),
+    Layer.provideMerge(hostLayer(options.mobilePort)),
     Layer.provideMerge(BunServices.layer),
   );
 

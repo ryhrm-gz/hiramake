@@ -30,7 +30,7 @@ const withServer = (
     HttpRouter.add("POST", "/login", route),
     HttpRouter.add("GET", "/cli/status", route),
     HttpRouter.add("POST", "/mcp", route),
-    RequestGuard.layer({ token: TOKEN, webOrigin, hostname }),
+    RequestGuard.layer({ tokens: Effect.succeed([TOKEN]), webOrigin, hostname }),
   );
   return Effect.gen(function* () {
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);

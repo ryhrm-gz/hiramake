@@ -1,0 +1,14 @@
+#include "Base.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = com.hiramake.ios
+HIRAMAKE_SCHEME = hiramake
+HIRAMAKE_PORT = 4120
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+APS_ENVIRONMENT = production
+
+SWIFT_COMPILATION_MODE = wholemodule
+SWIFT_OPTIMIZATION_LEVEL = -O
+DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
+VALIDATE_PRODUCT = YES
+
+#include? "Local.xcconfig"
