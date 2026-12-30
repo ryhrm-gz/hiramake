@@ -19,6 +19,8 @@ public final class ServerProcess: @unchecked Sendable {
   private let command: Command
   /// How long it may take to end its threads before it is killed, with everything it started.
   private let stopTimeout: TimeInterval
+  /// How long to wait for the rest of its output once it is gone, which something it started may keep open.
+  private let outputTimeout: TimeInterval
   private let language: AppLanguage
   private let onEvent: @MainActor @Sendable (Event) -> Void
   private let token = ServerProcess.randomToken()
@@ -31,11 +33,13 @@ public final class ServerProcess: @unchecked Sendable {
   public init(
     _ command: Command,
     stopTimeout: TimeInterval = 10,
+    outputTimeout: TimeInterval = 1,
     language: AppLanguage = .fallback,
     onEvent: @escaping @MainActor @Sendable (Event) -> Void
   ) {
     self.command = command
     self.stopTimeout = stopTimeout
+    self.outputTimeout = outputTimeout
     self.language = language
     self.onEvent = onEvent
   }
@@ -76,9 +80,8 @@ public final class ServerProcess: @unchecked Sendable {
       exit.cancel()
       let code = child.waitUntilExit()
       self.child = nil
-      // For the rest of its output, but not for as long as something it started keeps that open.
       DispatchQueue.global().async {
-        _ = drained.wait(timeout: .now() + 1)
+        _ = drained.wait(timeout: .now() + self.outputTimeout)
         self.queue.async {
           let s = self.language.strings.server
           let status = code.map { s.exitCode(code: "\($0)") } ?? s.terminatedBySignal

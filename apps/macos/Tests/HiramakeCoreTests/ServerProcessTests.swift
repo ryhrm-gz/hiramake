@@ -4,17 +4,21 @@ import Testing
 @testable import HiramakeCore
 
 /// Runs `script` in place of the server, and gives its events one after another.
-private func start(_ script: String, stopTimeout: TimeInterval = 10) -> (
+private func start(_ script: String, stopTimeout: TimeInterval = 10, outputTimeout: TimeInterval = 1) -> (
   server: ServerProcess, events: AsyncStream<ServerProcess.Event>.Iterator
 ) {
-  start(Command(executable: "/bin/sh", arguments: ["-c", script], environment: [:]), stopTimeout: stopTimeout)
+  start(
+    Command(executable: "/bin/sh", arguments: ["-c", script], environment: [:]), stopTimeout: stopTimeout,
+    outputTimeout: outputTimeout)
 }
 
-private func start(_ command: Command, stopTimeout: TimeInterval = 10) -> (
+private func start(_ command: Command, stopTimeout: TimeInterval = 10, outputTimeout: TimeInterval = 1) -> (
   server: ServerProcess, events: AsyncStream<ServerProcess.Event>.Iterator
 ) {
   let (stream, continuation) = AsyncStream.makeStream(of: ServerProcess.Event.self)
-  let server = ServerProcess(command, stopTimeout: stopTimeout) { continuation.yield($0) }
+  let server = ServerProcess(command, stopTimeout: stopTimeout, outputTimeout: outputTimeout) {
+    continuation.yield($0)
+  }
   server.start()
   return (server, stream.makeAsyncIterator())
 }
@@ -79,7 +83,7 @@ private func ends(_ pid: pid_t) async throws -> Bool {
   }
 
   @Test func doesNotWaitForWhatTheServerLeftRunning() async throws {
-    var (_, events) = start("/bin/sleep 5 & exit 1")
+    var (_, events) = start("/bin/sleep 5 & exit 1", outputTimeout: 0.1)
     let startedAt = Date()
     #expect(await events.next() == .ended(reason: "Exit code 1"))
     #expect(Date().timeIntervalSince(startedAt) < 4)
