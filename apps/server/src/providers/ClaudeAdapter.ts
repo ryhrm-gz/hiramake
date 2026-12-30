@@ -864,6 +864,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                     ...(effort ? { effort } : {}),
                     maxTurns: 1,
                     persistSession: false,
+                    // Nobody sees it, but a session without one has the model make one up, in a request of its own.
+                    title: "hiramake",
                     tools: [],
                     ...signInOnly,
                   },
