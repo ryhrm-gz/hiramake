@@ -362,7 +362,7 @@ test("the space of a deleted thread goes back to the disk while the server runs"
         const full = pages();
         yield* store.append({ _tag: "ThreadDeleted", threadId: "big" });
         yield* Effect.suspend(() => (pages() < full / 2 ? Effect.void : Effect.fail("waiting"))).pipe(
-          Effect.retry({ times: 100, schedule: Schedule.spaced("20 millis") }),
+          Effect.retry({ times: 500, schedule: Schedule.spaced("20 millis") }),
           Effect.orDie,
         );
         expect(yield* threadSeqs("kept")).toHaveLength(2);

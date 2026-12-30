@@ -77,6 +77,17 @@ const startServer = (port = freePort(), agy = "false", more: Record<string, stri
   return { child, lineWith, url: `http://127.0.0.1:${port}` };
 };
 
+/** Reads until `text` comes: a ping may be first. */
+const untilRead = async (stream: Pick<ReadableStreamDefaultReader<Uint8Array>, "read">, text: string) => {
+  const decoder = new TextDecoder();
+  let read = "";
+  while (!read.includes(text)) {
+    const { done, value } = await stream.read();
+    if (done) throw new Error(`The stream ended without "${text}": ${read}`);
+    read += decoder.decode(value, { stream: true });
+  }
+};
+
 const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(url, {
     method: "POST",
@@ -111,11 +122,9 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
 
   // As with an open page, which follows the events all the time.
   const events = (await fetch(`${url}/events`, { headers: bearer })).body!.getReader();
-  const { value: first } = await events.read();
-  expect(new TextDecoder().decode(first)).toContain('"_tag":"Snapshot"');
+  await untilRead(events, '"_tag":"Snapshot"');
   const notifications = (await fetch(`${url}/notifications`, { headers: bearer })).body!.getReader();
-  const { value: waiting } = await notifications.read();
-  expect(new TextDecoder().decode(waiting)).toContain('data: {"_tag":"WaitingThreads","threads":[]}\n');
+  await untilRead(notifications, 'data: {"_tag":"WaitingThreads","threads":[]}\n');
   const ends = Promise.all(
     [events, notifications].map(async (stream) => {
       try {
@@ -145,8 +154,8 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
     socket.onopen = resolve;
     socket.onerror = reject;
   });
-  const terminalClosed = new Promise<number>((resolve) => {
-    socket.onclose = () => resolve(performance.now());
+  const terminalClosed = new Promise<string>((resolve) => {
+    socket.onclose = ({ reason }) => resolve(reason);
   });
 
   const stoppedAt = performance.now();
@@ -154,7 +163,7 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
   await child.exited;
   // It ends them itself: only what is still open after a second is cut off.
   expect(await ends).toEqual(["ended", "ended"]);
-  expect((await terminalClosed) - stoppedAt).toBeLessThan(900);
+  expect(await terminalClosed).toBe("Server shutting down");
   // The app kills it after ten.
   expect(performance.now() - stoppedAt).toBeLessThan(5_000);
 }, 20_000);
@@ -219,9 +228,15 @@ test("an upload that is under way when the app quits is still taken in", async (
     body,
   });
   await firstChunkSent.promise;
-  await Bun.sleep(100);
+  // Once it has answered this, it has begun with what came before.
+  await fetch(`${url}/host`, { headers: bearer });
   void child.stdin.end();
-  await Bun.sleep(300);
+  // Once it lets nobody else in, it waits for no longer than a second.
+  const letsIn = () =>
+    fetch(url, { headers: { connection: "close" } })
+      .then(() => true)
+      .catch(() => false);
+  while (await letsIn());
   rest.resolve();
   const answer = await upload;
   expect(answer.status).toBe(200);

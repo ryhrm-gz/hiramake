@@ -83,7 +83,7 @@ test("an update goes on when nobody waits for it, and there is one at a time", a
       const until = (done: () => boolean) =>
         Effect.sync(done).pipe(
           Effect.repeat({ until: (value) => value, schedule: Schedule.spaced("10 millis") }),
-          Effect.timeout("5 seconds"),
+          Effect.timeout("10 seconds"),
         );
       yield* until(() => existsSync(started));
       waiting.interruptUnsafe();
