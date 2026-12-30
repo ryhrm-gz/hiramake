@@ -17,11 +17,9 @@ struct ToolbarView: View {
     GeometryReader { bar in
       let spans = spans(inBarOf: bar.size.width)
       ZStack(alignment: .leading) {
-        if spans.isEmpty {
-          // Without a repository there are no tabs. The window can be dragged by their place, which the toolbar's view
-          // keeps from the system.
-          Color.clear.contentShape(.rect).gesture(WindowDragGesture())
-        }
+        // The toolbar's view keeps drags from the system so tabs can move, so any bare space here drags the window
+        // itself.
+        Color.clear.contentShape(.rect).gesture(WindowDragGesture())
         ForEach(spans, id: \.pane.id) { span in
           HStack(spacing: 8) {
             PaneTabs(frame: frame, shortcuts: preferences.shortcuts, pane: span.pane, drag: drag)

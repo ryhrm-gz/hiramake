@@ -142,7 +142,8 @@ struct TabStrip<NewTab: View>: View {
       newTab
     }
     .frame(height: 36)
-    .background(.quaternary.opacity(0.7), in: .capsule)
+    // Let clicks on the strip's margins pass through to the toolbar's window drag.
+    .background { Capsule().fill(.quaternary.opacity(0.7)).allowsHitTesting(false) }
   }
 }
 
