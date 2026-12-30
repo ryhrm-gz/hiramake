@@ -92,7 +92,15 @@ export const ProjectThread = Schema.Struct({
   /** What its agent said of the work in the running turn, which counts once that is over. */
   declared: Schema.NullOr(Schema.Struct({ outcome: DeclaredOutcome, text: Schema.String })),
   /** How its last turn came out. Null while it works. */
-  report: Schema.NullOr(Schema.Struct({ outcome: ProjectOutcome, text: Schema.String, at: Schema.String })),
+  report: Schema.NullOr(
+    Schema.Struct({
+      outcome: ProjectOutcome,
+      text: Schema.String,
+      at: Schema.String,
+      /** It failed only to go on with the next message in its queue, which is still there. The text says why. */
+      unsent: Schema.optional(Schema.Literal(true)),
+    }),
+  ),
   /** One for each action at most, since anyone else wrote to it. */
   fixes: Schema.Array(ProjectFix),
   /** Why it is over: its changes were merged, it only had to report, or the user said so. */

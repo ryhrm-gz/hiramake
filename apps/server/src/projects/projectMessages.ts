@@ -43,9 +43,13 @@ const outcomes: Readonly<Record<ProjectOutcome, string>> = {
   stuck: "It tried to repair its pull request, but could not.",
 };
 
+const unsent =
+  "Its turn is over, but the next message in its queue could not be sent. That stays there until the user sends or removes it.";
+
 const resultText = ({ item, outcome, folder, branch, files }: ThreadResult): string => {
+  const isUnsent = item.report?.unsent === true;
   const facts = [
-    outcome === null ? "It is still at work." : outcomes[outcome],
+    outcome === null ? "It is still at work." : isUnsent ? unsent : outcomes[outcome],
     folder === null ? null : `Worktree: ${folder}`,
     branch === null ? null : `Branch: ${branch}`,
     files === null ? null : `Changed files: ${files}`,
@@ -53,7 +57,7 @@ const resultText = ({ item, outcome, folder, branch, files }: ThreadResult): str
   ].filter((fact) => fact !== null);
   const said = item.report?.text ?? "";
   return `<thread id="${item.itemId}" title=${JSON.stringify(item.title)}>
-${facts.join("\n")}${said === "" ? "" : `\n\nWhat it said last:\n${said}`}
+${facts.join("\n")}${said === "" ? "" : `\n\n${isUnsent ? "Why" : "What it said last"}:\n${said}`}
 </thread>`;
 };
 
