@@ -91,9 +91,9 @@ exec "${process.execPath}" --no-env-file --config=/dev/null "${join(here, "../cl
 ]);
 await Promise.all([server, hrmk].map((file) => chmod(file, 0o755)));
 // Another app than the built one, so that opening that does not bring up this.
-await $`plutil -replace CFBundleIdentifier -string app.hiramake.dev ${plist}`;
+await $`plutil -replace CFBundleIdentifier -string com.hiramake.dev ${plist}`;
 // Its links too, as the server names them in development (`main.ts`).
-await $`plutil -replace CFBundleURLTypes.0.CFBundleURLName -string app.hiramake.dev ${plist}`;
+await $`plutil -replace CFBundleURLTypes.0.CFBundleURLName -string com.hiramake.dev ${plist}`;
 await $`plutil -replace CFBundleURLTypes.0.CFBundleURLSchemes.0 -string hiramake-dev ${plist}`;
 // Its notifications, and its entry in the system's settings for them, are told from the built one's by the name.
 await $`plutil -replace CFBundleName -string ${"hiramake dev"} ${plist}`;

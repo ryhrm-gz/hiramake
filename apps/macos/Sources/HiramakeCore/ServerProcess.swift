@@ -31,7 +31,7 @@ public final class ServerProcess: @unchecked Sendable {
   private let token = ServerProcess.randomToken()
 
   /// Guards all below.
-  private let queue = DispatchQueue(label: "app.hiramake.server")
+  private let queue = DispatchQueue(label: "com.hiramake.server")
   private var child: ChildProcess?
   private var lines: [String] = []
 

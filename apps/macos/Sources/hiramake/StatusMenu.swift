@@ -20,7 +20,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
   private let onOpenThread: (String) -> Void
   private let countRunningThreads: () async -> Int?
 
-  private let isDev = Bundle.main.bundleIdentifier == "app.hiramake.dev"
+  private let isDev = Bundle.main.bundleIdentifier == "com.hiramake.dev"
   private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "hiramake"
 
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
