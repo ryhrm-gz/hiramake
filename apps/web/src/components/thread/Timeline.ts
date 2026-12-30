@@ -26,7 +26,7 @@ import { threadsNamedIn } from "./lib/threadNames";
 import { terminalsNamedIn } from "../terminal/lib/terminalNames";
 import { projectPartOf, TimelineProject } from "../project/lib/threadProject";
 import { TimelineItemView } from "./TimelineItem";
-import arrowDownSvg from "../icon/svg/arrow-down.svg" with { type: "text" };
+import arrowDownSvg from "@hiramake/design/icons/arrow-down.svg" with { type: "text" };
 
 const DownIcon = defineIcon(arrowDownSvg);
 

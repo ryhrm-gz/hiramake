@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { Checkbox } from "effect/ui/kit";
-import checkSvg from "../icon/svg/check.svg" with { type: "text" };
+import checkSvg from "@hiramake/design/icons/check.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 import { focusRingClass } from "./lib/styles";
 

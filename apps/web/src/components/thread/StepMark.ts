@@ -3,7 +3,7 @@ import { type Language } from "@hiramake/i18n";
 import { type TodoStatus, todoStatusLabel } from "../../parsers/ToolCallParser";
 import { CloseIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
-import checkSvg from "../icon/svg/check.svg" with { type: "text" };
+import checkSvg from "@hiramake/design/icons/check.svg" with { type: "text" };
 
 const DoneIcon = defineIcon(checkSvg, { size: 14 });
 

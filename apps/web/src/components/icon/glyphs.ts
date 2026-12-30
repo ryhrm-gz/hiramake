@@ -1,4 +1,4 @@
-import xSvg from "./svg/close.svg" with { type: "text" };
+import xSvg from "@hiramake/design/icons/close.svg" with { type: "text" };
 import { defineIcon } from "./Icon";
 
 /** The "×" of every button that closes, dismisses or removes something. */

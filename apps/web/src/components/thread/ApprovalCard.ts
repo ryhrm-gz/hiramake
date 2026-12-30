@@ -7,7 +7,7 @@ import { type ApprovalOption, type ApprovalOptionKind, PendingApproval } from "@
 import { type ParsedToolInput, parseToolInput } from "../../parsers/ToolCallParser";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { RespondToApproval } from "../../services/Commands";
-import bracesSvg from "../icon/svg/braces.svg" with { type: "text" };
+import bracesSvg from "@hiramake/design/icons/braces.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 import { askCardClass, AskHeader, askInsetClass, askNoteClass } from "../kit/AskCard";
 import { iconButtonClass } from "../kit/lib/styles";

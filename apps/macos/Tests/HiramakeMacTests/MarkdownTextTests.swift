@@ -1,6 +1,6 @@
 import Testing
 
-@testable import HiramakeCore
+@testable import HiramakeMac
 
 @Test func markdownReadsAsPlainText() {
   let reply = "## Cause\n\nThe **expiry** was not read.\n\n- `src/login.ts` checks it, see [the docs](https://example.com)\n1. Run it"

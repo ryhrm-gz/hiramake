@@ -13,9 +13,9 @@ import {
   StartProjectThreads,
 } from "../../services/ProjectCommands";
 import { paneErrorClass, paneHeaderClass } from "../files/lib/styles";
-import arrowBackSvg from "../icon/svg/arrow-back.svg" with { type: "text" };
-import checkSvg from "../icon/svg/check.svg" with { type: "text" };
-import playSvg from "../icon/svg/play.svg" with { type: "text" };
+import arrowBackSvg from "@hiramake/design/icons/arrow-back.svg" with { type: "text" };
+import checkSvg from "@hiramake/design/icons/check.svg" with { type: "text" };
+import playSvg from "@hiramake/design/icons/play.svg" with { type: "text" };
 import { defineIcon, type IconView } from "../icon/Icon";
 import { CloseIcon } from "../icon/glyphs";
 import { CenterState } from "../kit/CenterState";

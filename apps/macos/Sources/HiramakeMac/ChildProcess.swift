@@ -1,4 +1,3 @@
-#if os(macOS)
 import Darwin
 import Foundation
 
@@ -92,4 +91,3 @@ private struct PipeEnds {
     (read, write) = (ends[0], ends[1])
   }
 }
-#endif

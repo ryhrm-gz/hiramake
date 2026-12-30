@@ -24,8 +24,8 @@ import { agoLabel } from "../kit/lib/agoLabel";
 import { iconButtonClass, insetFocusRingClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { type DayGroup, groupByDay } from "./lib/dayGroups";
-import questionSvg from "../icon/svg/question.svg" with { type: "text" };
-import trashSvg from "../icon/svg/trash.svg" with { type: "text" };
+import questionSvg from "@hiramake/design/icons/question.svg" with { type: "text" };
+import trashSvg from "@hiramake/design/icons/trash.svg" with { type: "text" };
 
 const WaitingIcon = defineIcon(questionSvg, { size: 12 });
 const TrashIcon = defineIcon(trashSvg, { size: 14 });

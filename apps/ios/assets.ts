@@ -6,15 +6,13 @@
  */
 import { mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { flexokiColors } from "../macos/flexoki";
-import { iconsNamedIn } from "../macos/pageIcons";
+import { flexokiColors, iconsDir, iconsNamedIn, logosDir, themeCssPath } from "@hiramake/design";
 
 const here = import.meta.dir;
-const web = join(here, "../web/src");
 
 const flexokiSwift = (
   css: string,
-): string => `// Written by \`assets.ts\` from \`apps/web/src/styles/theme.css\`, which says what each color is for.
+): string => `// Written by \`assets.ts\` from \`packages/design/theme.css\`, which says what each color is for.
 import SwiftUI
 
 /// SwiftUI asks for a color on whatever thread it draws on, so none of this is the main actor's.
@@ -60,7 +58,7 @@ const launchColor = (css: string): string => {
 
 /** By their paths in `App`. */
 export const generatedFiles = async (): Promise<ReadonlyMap<string, string | Uint8Array>> => {
-  const css = await Bun.file(join(web, "styles/theme.css")).text();
+  const css = await Bun.file(themeCssPath).text();
   const icons = iconsNamedIn(await Bun.file(join(here, "App/Kit/PageIcon.swift")).text());
   const files = new Map<string, string | Uint8Array>([
     ["Kit/Flexoki.swift", flexokiSwift(css)],
@@ -69,15 +67,15 @@ export const generatedFiles = async (): Promise<ReadonlyMap<string, string | Uin
   ]);
   for (const name of icons) {
     const folder = `Assets.xcassets/icon-${name}.imageset`;
-    files.set(`${folder}/${name}.svg`, await Bun.file(join(web, `components/icon/svg/${name}.svg`)).text());
+    files.set(`${folder}/${name}.svg`, await Bun.file(join(iconsDir, `${name}.svg`)).text());
     files.set(
       `${folder}/Contents.json`,
       imageSet(`${name}.svg`, { "preserves-vector-representation": true, "template-rendering-intent": "template" }),
     );
   }
   const logos = {
-    "claude.svg": join(web, "components/icon/claude.svg"),
-    "antigravity.png": join(here, "../macos/Resources/antigravity.png"),
+    "claude.svg": join(logosDir, "claude.svg"),
+    "antigravity.png": join(logosDir, "antigravity.png"),
   };
   for (const [filename, path] of Object.entries(logos)) {
     const folder = `Assets.xcassets/${filename.split(".")[0]}.imageset`;

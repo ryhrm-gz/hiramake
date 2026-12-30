@@ -1,6 +1,6 @@
 # アイコン
 
-`apps/web/src/components/icon/svg` のアイコンの描き方。
+`packages/design/icons` のアイコンの描き方。
 
 ## 由来
 

@@ -1,5 +1,5 @@
-#if os(macOS)
 import Foundation
+import HiramakeCore
 import Security
 
 /// The server as a child of the app (`apps/server/src/ManagedStart.ts` is the other end). It gets a new
@@ -130,4 +130,3 @@ enum LineReader {
     if !rest.isEmpty { onLine(String(decoding: rest, as: UTF8.self)) }
   }
 }
-#endif

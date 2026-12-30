@@ -11,7 +11,7 @@ import { PassageComment } from "../../services/PassageComments";
 import { FollowSelection } from "./lib/FollowSelection";
 import { FollowTerminalSelection } from "./lib/FollowTerminalSelection";
 import { ShowCommentForm } from "./lib/ShowCommentForm";
-import messageSvg from "../icon/svg/message.svg" with { type: "text" };
+import messageSvg from "@hiramake/design/icons/message.svg" with { type: "text" };
 
 const CommentIcon = defineIcon(messageSvg, { size: 14 });
 

@@ -29,8 +29,8 @@ const draw = <Msg>(
 };
 
 /**
- * Draws an icon's file (one of `svg/`) inline. Defaults to `size = 16`, and to `aria-hidden="true"` unless a
- * non-empty `label` is provided.
+ * Draws an icon's file (`@hiramake/design/icons/*`) inline. Defaults to `size = 16`, and to `aria-hidden="true"` unless
+ * a non-empty `label` is provided.
  */
 export const Icon: <Msg>(h: Html.H<Msg>, svg: string, options?: IconOptions) => ReturnType<typeof draw<Msg>> = (
   h,

@@ -1,7 +1,6 @@
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
-
-const here = import.meta.dir;
+import { logosDir } from "@hiramake/design";
 
 /**
  * Puts each provider's logo into the app's `Resources`, by the provider's name. Antigravity's is the UI's SVG as WebKit
@@ -9,6 +8,6 @@ const here = import.meta.dir;
  */
 export const copyLogos = (resources: string) =>
   Promise.all([
-    cp(join(here, "../web/src/components/icon/claude.svg"), join(resources, "claude.svg")),
-    cp(join(here, "Resources/antigravity.png"), join(resources, "antigravity.png")),
+    cp(join(logosDir, "claude.svg"), join(resources, "claude.svg")),
+    cp(join(logosDir, "antigravity.png"), join(resources, "antigravity.png")),
   ]);

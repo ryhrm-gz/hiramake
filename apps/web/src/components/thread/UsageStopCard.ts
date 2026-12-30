@@ -20,7 +20,7 @@ import { buttonClass } from "../kit/lib/styles";
 import { CARD } from "./lib/MoveCards";
 import { onComposerCardClass, threadColumnClass } from "./lib/styles";
 import { timeUntil, usageWindowName } from "./lib/usageStop";
-import clockPauseSvg from "../icon/svg/clock-pause.svg" with { type: "text" };
+import clockPauseSvg from "@hiramake/design/icons/clock-pause.svg" with { type: "text" };
 
 const StopIcon = defineIcon(clockPauseSvg, { size: 14 });
 

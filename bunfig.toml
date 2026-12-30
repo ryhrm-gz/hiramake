@@ -11,7 +11,7 @@ ignorePatterns = [
   # Sent to agents as they are, so a blank line changes the prompt.
   "packages/i18n/locales/*/prompts/",
   # Written by Icon Composer.
-  "apps/macos/Resources/*.icon/",
+  "packages/design/app-icons/*.icon/",
 ]
 
 [lint]

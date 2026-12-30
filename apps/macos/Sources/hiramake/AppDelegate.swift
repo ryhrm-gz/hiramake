@@ -1,5 +1,6 @@
 import AppKit
 import HiramakeCore
+import HiramakeMac
 
 /// The app in the menu bar. It runs the server for as long as it runs itself, and shows the UI, which the server has, in
 /// its window. The settings and the resources have windows of their own.

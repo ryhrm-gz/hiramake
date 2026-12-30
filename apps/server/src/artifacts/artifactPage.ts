@@ -1,7 +1,7 @@
 import type { Language } from "@hiramake/i18n";
 import type { ArtifactResized } from "@hiramake/protocol/artifact";
 import { serverMessages } from "../host/ServerLanguage";
-import theme from "../../../web/src/styles/theme.css" with { type: "text" };
+import theme from "@hiramake/design/theme.css" with { type: "text" };
 import chart from "./chart.js" with { type: "text" };
 
 /**

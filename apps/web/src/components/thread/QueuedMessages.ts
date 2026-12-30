@@ -12,9 +12,9 @@ import { CloseIcon } from "../icon/glyphs";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { CARD } from "./lib/MoveCards";
-import arrowUpSvg from "../icon/svg/arrow-up.svg" with { type: "text" };
-import clockSvg from "../icon/svg/clock.svg" with { type: "text" };
-import clockPauseSvg from "../icon/svg/clock-pause.svg" with { type: "text" };
+import arrowUpSvg from "@hiramake/design/icons/arrow-up.svg" with { type: "text" };
+import clockSvg from "@hiramake/design/icons/clock.svg" with { type: "text" };
+import clockPauseSvg from "@hiramake/design/icons/clock-pause.svg" with { type: "text" };
 
 const SendIcon = defineIcon(arrowUpSvg, { size: 14 });
 const WaitingIcon = defineIcon(clockSvg, { size: 14 });

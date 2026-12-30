@@ -6,7 +6,7 @@ import { type Language } from "@hiramake/i18n";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { DeclineProjectThread, StartProjectThreads } from "../../services/ProjectCommands";
 import { ThreadsProposedItem } from "../../state/Timeline";
-import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
+import chevronRightSvg from "@hiramake/design/icons/chevron-right.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 import { askActionsClass, askCardClass, AskHeader, askInsetClass, askNoteClass } from "../kit/AskCard";
 import { buttonClass, focusRingClass } from "../kit/lib/styles";

@@ -1,0 +1,14 @@
+{
+  "name": "@hiramake/design",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./theme.css": "./theme.css",
+    "./icons/*": "./icons/*",
+    "./logos/*": "./logos/*"
+  },
+  "scripts": {
+    "typecheck": "bun check"
+  }
+}

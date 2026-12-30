@@ -12,8 +12,8 @@ import { secondsBetween } from "./lib/activity";
 import { agentLineClass } from "./lib/styles";
 import { subagentOf } from "./lib/subagents";
 import { StepText } from "./StepText";
-import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
-import sparklesSvg from "../icon/svg/sparkles.svg" with { type: "text" };
+import chevronRightSvg from "@hiramake/design/icons/chevron-right.svg" with { type: "text" };
+import sparklesSvg from "@hiramake/design/icons/sparkles.svg" with { type: "text" };
 
 const AgentIcon = defineIcon(sparklesSvg, { size: 14 });
 const OpenIcon = defineIcon(chevronRightSvg, { size: 12 });

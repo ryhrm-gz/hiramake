@@ -7,7 +7,7 @@ import { CODE_ROW_HEIGHT, codeLinesClass, CodeRowView, codeWidth } from "../code
 import { COMMENTABLE } from "../comment/lib/commentable";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
-import gitCommitSvg from "../icon/svg/git-commit.svg" with { type: "text" };
+import gitCommitSvg from "@hiramake/design/icons/git-commit.svg" with { type: "text" };
 import { insetFocusRingClass } from "../kit/lib/styles";
 import { FileHeadingView, type HeadingContext, paneWideClass, SectionHeadingView } from "./ChangeHeadings";
 import { type ChangesEnd, type ChangesNote, type ChangesRow, type ChangesRows, diffRowOf } from "./lib/changeRows";

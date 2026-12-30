@@ -1,6 +1,6 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import questionSvg from "../icon/svg/question.svg" with { type: "text" };
+import questionSvg from "@hiramake/design/icons/question.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 
 const QuestionIcon = defineIcon(questionSvg, { size: 14 });

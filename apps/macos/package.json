@@ -4,12 +4,11 @@
   "type": "module",
   "scripts": {
     "build": "bun build.ts",
-    "test": "swift test --test-product HiramakeCoreTests",
+    "test": "swift test --test-product HiramakeMacTests",
     "typecheck": "bun check"
   },
   "devDependencies": {
-    "@hiramake/i18n": "workspace:*",
-    "@hiramake/protocol": "workspace:*",
-    "effect": "catalog:"
+    "@hiramake/design": "workspace:*",
+    "@hiramake/i18n": "workspace:*"
   }
 }

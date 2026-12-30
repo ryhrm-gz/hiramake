@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import HiramakeCore
+@testable import HiramakeMac
 
 /// A shell that is the script `body`; what it was asked to run is in `$4`.
 private func withShell(_ body: String, _ use: (String) async throws -> Void) async throws {

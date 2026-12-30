@@ -2,7 +2,7 @@
 
 /* Scan the UI's own sources only (the workbench adds its folder in workbench.css). */
 @import "tailwindcss" source("..");
-@import "./theme.css";
+@import "@hiramake/design/theme.css";
 @import "@xterm/xterm/css/xterm.css" layer(vendor);
 
 /* On the page that the app shows on a phone (`onPhone` in `services/device.ts`). */

@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { parseSvg } from "../../parsers/SvgParser";
-import loadingSvg from "./svg/loading.svg" with { type: "text" };
+import loadingSvg from "@hiramake/design/icons/loading.svg" with { type: "text" };
 
 const { viewBox, fill, paths } = parseSvg(loadingSvg);
 

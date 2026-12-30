@@ -5,7 +5,7 @@ import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import settingsSvg from "../src/components/icon/svg/settings.svg" with { type: "text" };
+import settingsSvg from "@hiramake/design/icons/settings.svg" with { type: "text" };
 import { defineIcon, Icon, type IconOptions } from "../src/components/icon/Icon";
 import { ProviderLogo } from "../src/components/icon/ProviderLogo";
 

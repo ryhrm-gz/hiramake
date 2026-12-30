@@ -14,8 +14,8 @@ import { afterReveal, LeavingText, slitPlaceClass } from "../kit/SlitText";
 import { FOLD, foldChevronMotionClass, foldLineClass, foldPanelClass } from "./lib/styles";
 import { StepText } from "./StepText";
 import { TimelineItemView } from "./TimelineItem";
-import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
-import chevronUpSvg from "../icon/svg/chevron-up.svg" with { type: "text" };
+import chevronRightSvg from "@hiramake/design/icons/chevron-right.svg" with { type: "text" };
+import chevronUpSvg from "@hiramake/design/icons/chevron-up.svg" with { type: "text" };
 
 const ChevronIcon = defineIcon(chevronRightSvg, { size: 12 });
 const CollapseIcon = defineIcon(chevronUpSvg, { size: 14 });

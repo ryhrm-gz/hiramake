@@ -1,7 +1,7 @@
 import CoreGraphics
 import Testing
 
-@testable import HiramakeCore
+@testable import HiramakeMac
 
 @Test func theUnfoldedStripGoesOnStraightBelowTheStem() throws {
   let slices = PaperStrip(folds: 0).slices

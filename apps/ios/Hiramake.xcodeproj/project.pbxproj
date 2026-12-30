@@ -13,8 +13,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		A10000000000000000000004 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = AppIcon.icon; path = ../macos/Resources/AppIcon.icon; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000006 /* AppIconDev.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = AppIconDev.icon; path = ../macos/Resources/AppIconDev.icon; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000004 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = AppIcon.icon; path = ../../packages/design/app-icons/AppIcon.icon; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000006 /* AppIconDev.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = AppIconDev.icon; path = ../../packages/design/app-icons/AppIconDev.icon; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000007 /* hiramake.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = hiramake.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000008 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000009 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
@@ -120,7 +120,7 @@
 			mainGroup = A1000000000000000000000F;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				A10000000000000000000018 /* XCLocalSwiftPackageReference "../macos" */,
+				A10000000000000000000018 /* XCLocalSwiftPackageReference "../../packages/swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000011 /* Products */;
@@ -205,9 +205,9 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		A10000000000000000000018 /* XCLocalSwiftPackageReference "../macos" */ = {
+		A10000000000000000000018 /* XCLocalSwiftPackageReference "../../packages/swift" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ../macos;
+			relativePath = ../../packages/swift;
 		};
 /* End XCLocalSwiftPackageReference section */
 

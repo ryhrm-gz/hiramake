@@ -23,7 +23,7 @@
     "typecheck": "bun check -b",
     "prepare": "git config core.hooksPath .githooks",
     "test": "bun test --parallel=6",
-    "test:macos": "bun run --filter '@hiramake/macos' test"
+    "test:swift": "bun run --filter '@hiramake/swift' test && bun run --filter '@hiramake/macos' test"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",

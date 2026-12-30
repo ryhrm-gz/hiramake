@@ -1,5 +1,6 @@
 import AppKit
 import HiramakeCore
+import HiramakeMac
 import SwiftUI
 
 /// The window of the first settings. It is native, so it is there at once, while the server and the page still start.

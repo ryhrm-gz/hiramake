@@ -6,7 +6,7 @@ import { CopyPathButton } from "../files/PaneActions";
 import { PathLabel } from "../files/PathLabel";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
-import chevronDownSvg from "../icon/svg/chevron-down.svg" with { type: "text" };
+import chevronDownSvg from "@hiramake/design/icons/chevron-down.svg" with { type: "text" };
 import { checkbox } from "../kit/Check";
 import { agoLabel } from "../kit/lib/agoLabel";
 import { insetFocusRingClass } from "../kit/lib/styles";

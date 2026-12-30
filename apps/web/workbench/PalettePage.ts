@@ -283,7 +283,7 @@ export const PalettePage = Html.component({
               .class("text-tx-2")
               .children(
                 "Every color in ",
-                h.code.class("font-mono text-xs text-tx").children("src/styles/theme.css"),
+                h.code.class("font-mono text-xs text-tx").children("packages/design/theme.css"),
                 ", painted with the live variables. Edit the file and this page reloads.",
               ),
           ),

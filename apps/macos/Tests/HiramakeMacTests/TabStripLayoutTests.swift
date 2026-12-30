@@ -1,7 +1,7 @@
 import CoreGraphics
 import Testing
 
-@testable import HiramakeCore
+@testable import HiramakeMac
 
 struct TabStripLayoutTests {
   @Test func tabsShareTheRoomEvenly() {

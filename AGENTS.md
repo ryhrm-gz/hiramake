@@ -11,12 +11,14 @@
   - `cli/`: `hrmk` からの操作。呼び出し元ごとのトークン（`CliAccess`）、できることと断ること（`CliService`）、エージェントに `hrmk` を知らせる文（`agentInstructions.ts`）、ほかのアプリの MCP の設定への追加（`McpConnections.ts`）。
 - `apps/cli`: スレッドのエージェントとターミナルが使うコマンド `hrmk`。ほかのアプリのエージェントには、`hrmk mcp` が MCP のツールとして同じ API を見せる。先に `apps/cli/AGENTS.md` を読む。
 - `apps/web`: web で書いた部分。メニューバーアプリのウィンドウ（WKWebView）で開くページで、チャット・差分・ファイル・ターミナルを描く。開発でも同じで、ブラウザーでは開けない（サーバーとの接続とトークンの決まりは `apps/web/AGENTS.md`）。
-- `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`Window/`）で開く。サイドバーとツールバー（タブとボタン）はネイティブで、その状態はページが持つ。設定画面は SwiftUI で作ってある（`Settings/`。設定を足すときは先に `apps/macos/AGENTS.md` を読む）。アプリ全体の CPU とメモリを見るウィンドウは `Resources/`。初回だけ出る画面は `Onboarding/`。`HiramakeCore` は画面のない部分で、テストはここに書く。
-- `apps/ios`: iPhone のアプリ（SwiftUI）。自宅の Mac の hiramake とペアリングし、Mac のアプリと同じ操作をする。チャット・差分・ファイル・ターミナルは Mac と同じページを開き、画面のない部分は `HiramakeCore` を使う。先に `apps/ios/AGENTS.md` を読む。
-- `packages/protocol`: サーバーとクライアントが共有する API とイベント。`window.ts` は、ページとアプリのウィンドウの間のやりとり。`cli.ts` は、`hrmk` とサーバーの間の API。`artifact.ts` は、エージェントが返信の中に見せるページ（artifact）の決まり。
-- `packages/i18n`: アプリ全体（macOS・web・server）の文言カタログとコード生成（iPhone だけの文言は `ios.json`）。文言は `locales/<lang>/*.json`、エージェントに送る組み込みのプロンプトは `locales/<lang>/prompts/*.md` に置き、変更・言語追加時は `bun run i18n` で TypeScript カタログと `apps/macos/Sources/HiramakeCore` の `Strings.swift`・`BuiltInPrompts.swift` を再生成する（詳細は `packages/i18n/README.md`）。
+- `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`Window/`）で開く。サイドバーとツールバー（タブとボタン）はネイティブで、その状態はページが持つ。設定画面は SwiftUI で作ってある（`Settings/`。設定を足すときは先に `apps/macos/AGENTS.md` を読む）。アプリ全体の CPU とメモリを見るウィンドウは `Resources/`。初回だけ出る画面は `Onboarding/`。macOS 専用の画面のない部分（サーバー起動・タブやペインの配置計算など）は `HiramakeMac` に置き、テストは `HiramakeMacTests` に書く。
+- `apps/ios`: iPhone のアプリ（SwiftUI）。自宅の Mac の hiramake とペアリングし、Mac のアプリと同じ操作をする。チャット・差分・ファイル・ターミナルは Mac と同じページを開き、共通の画面のない部分は `packages/swift` の `HiramakeCore` を使う。先に `apps/ios/AGENTS.md` を読む。
+- `packages/protocol`: サーバーとクライアントが共有する API とイベント。`window.ts` は、ページとアプリのウィンドウの間のやりとり（型と `WindowBridge` の定数）。`cli.ts` は、`hrmk` とサーバーの間の API。`artifact.ts` は、エージェントが返信の中に見せるページ（artifact）の決まり。
+- `packages/i18n`: アプリ全体（macOS・web・server）の文言カタログとコード生成（iPhone だけの文言は `ios.json`）。文言は `locales/<lang>/*.json`、エージェントに送る組み込みのプロンプトは `locales/<lang>/prompts/*.md` に置き、変更・言語追加時は `bun run i18n` で TypeScript カタログと `packages/swift/Sources/HiramakeCore` の `Strings.swift`・`BuiltInPrompts.swift` を再生成する（詳細は `packages/i18n/README.md`）。
+- `packages/design`: web・server・macOS・iOS で共有する見た目とアセット。Flexoki テーマ（`theme.css`）、自前 SVG アイコン（`icons/`）、プロバイダロゴ（`logos/`）、アプリアイコン（`app-icons/`）、Swift 向けの生成ヘルパー（`src/`）。
+- `packages/swift`: macOS・iOS 共通の Swift パッケージ（`HiramakeCore`）。API クライアント・ウィンドウ枠の状態（`WindowFrame`）・WKWebView ブリッジ（`PageBridge`）・設定ストア・文言など画面のない共通部分と、その Swift テストおよび `packages/protocol` との整合テスト（`test/`）。
 
-`bun run dev` はソースから動かすメニューバーアプリ（`apps/macos/dev.ts`。データとポートは本番のアプリとは別で、UI とサーバーの変更は自動で反映され、Swift の変更だけは起動し直す）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift。`swift test` だけだと、テストの使わないアプリまでビルドする）。
+`bun run dev` はソースから動かすメニューバーアプリ（`apps/macos/dev.ts`。データとポートは本番のアプリとは別で、UI とサーバーの変更は自動で反映され、Swift の変更だけは起動し直す）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:swift`（`packages/swift` と `apps/macos` の Swift テスト。`apps/macos` で `swift test` だけだと、テストの使わないアプリまでビルドする）。
 
 書き方は `bun lint` と `bun fmt` でそろえる（設定は `bunfig.toml`）。コミットの前に `.githooks/pre-commit` が、ステージしたファイルに両方を実行する。
 
@@ -68,4 +70,4 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
 
 # アイコン
 
-ページとアプリのアイコンは自前のもので、`apps/web/src/components/icon/svg` にある。足すときや直すときは `draw-icons` スキルに従い、先に `ICONS.md` を読む。
+ページとアプリのアイコンは自前のもので、`packages/design/icons` にある。足すときや直すときは `draw-icons` スキルに従い、先に `ICONS.md` を読む。

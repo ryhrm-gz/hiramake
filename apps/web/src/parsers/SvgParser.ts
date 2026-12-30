@@ -1,4 +1,4 @@
-/** One of the app's icon files (`components/icon/svg`): paths in one color, on a canvas. */
+/** One of the app's icon files (`packages/design/icons`): paths in one color, on a canvas. */
 export interface ParsedSvg {
   readonly viewBox: string;
   readonly fill: string;

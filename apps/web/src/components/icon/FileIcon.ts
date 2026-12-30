@@ -1,11 +1,11 @@
 import type { FileKind } from "@hiramake/protocol/window";
 import type { Html } from "effect/ui/html";
-import fileCodeSvg from "./svg/code.svg" with { type: "text" };
-import bracesSvg from "./svg/braces.svg" with { type: "text" };
-import lockSvg from "./svg/lock.svg" with { type: "text" };
-import photoSvg from "./svg/photo.svg" with { type: "text" };
-import fileSvg from "./svg/file.svg" with { type: "text" };
-import settingsSvg from "./svg/settings.svg" with { type: "text" };
+import fileCodeSvg from "@hiramake/design/icons/code.svg" with { type: "text" };
+import bracesSvg from "@hiramake/design/icons/braces.svg" with { type: "text" };
+import lockSvg from "@hiramake/design/icons/lock.svg" with { type: "text" };
+import photoSvg from "@hiramake/design/icons/photo.svg" with { type: "text" };
+import fileSvg from "@hiramake/design/icons/file.svg" with { type: "text" };
+import settingsSvg from "@hiramake/design/icons/settings.svg" with { type: "text" };
 import { languageOf } from "../../parsers/CodeHighlighter";
 import { defineIcon, type IconView } from "./Icon";
 

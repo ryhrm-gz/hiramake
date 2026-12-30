@@ -2,11 +2,11 @@ import type { Language } from "@hiramake/i18n";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { t } from "../../services/AppLanguage";
-import chevronDownSvg from "../icon/svg/chevron-down.svg" with { type: "text" };
-import chevronLeftSvg from "../icon/svg/chevron-left.svg" with { type: "text" };
-import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
-import chevronUpSvg from "../icon/svg/chevron-up.svg" with { type: "text" };
-import keyboardSvg from "../icon/svg/keyboard.svg" with { type: "text" };
+import chevronDownSvg from "@hiramake/design/icons/chevron-down.svg" with { type: "text" };
+import chevronLeftSvg from "@hiramake/design/icons/chevron-left.svg" with { type: "text" };
+import chevronRightSvg from "@hiramake/design/icons/chevron-right.svg" with { type: "text" };
+import chevronUpSvg from "@hiramake/design/icons/chevron-up.svg" with { type: "text" };
+import keyboardSvg from "@hiramake/design/icons/keyboard.svg" with { type: "text" };
 import { Icon } from "../icon/Icon";
 import { PressTerminalKeys, type TerminalKey } from "./lib/terminalKeys";
 

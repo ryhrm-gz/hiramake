@@ -1,4 +1,5 @@
 import HiramakeCore
+import HiramakeMac
 import SwiftUI
 
 /// The `PaperStrip` in the colors of the app's icon, with its middle at `center`. All of it can be animated.

@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import type { ProjectThreadStatus } from "@hiramake/protocol";
-import questionSvg from "../icon/svg/question.svg" with { type: "text" };
+import questionSvg from "@hiramake/design/icons/question.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
 

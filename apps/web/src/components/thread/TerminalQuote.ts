@@ -5,7 +5,7 @@ import { defineIcon } from "../icon/Icon";
 import { focusRingClass } from "../kit/lib/styles";
 import type { Names } from "./MentionText";
 import { quoteClass } from "./lib/styles";
-import terminalSvg from "../icon/svg/terminal.svg" with { type: "text" };
+import terminalSvg from "@hiramake/design/icons/terminal.svg" with { type: "text" };
 
 const TerminalIcon = defineIcon(terminalSvg, { size: 12 });
 

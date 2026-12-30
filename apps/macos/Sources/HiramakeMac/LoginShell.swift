@@ -1,4 +1,3 @@
-#if os(macOS)
 import Darwin
 import Foundation
 
@@ -78,4 +77,3 @@ public enum LoginShell {
     return environment
   }
 }
-#endif

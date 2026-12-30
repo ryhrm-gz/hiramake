@@ -6,7 +6,7 @@ import { Button } from "effect/ui/kit";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { PassageComment } from "../../services/PassageComments";
 import { defineIcon } from "../icon/Icon";
-import messageSvg from "../icon/svg/message.svg" with { type: "text" };
+import messageSvg from "@hiramake/design/icons/message.svg" with { type: "text" };
 import { floatingButtonClass } from "../kit/lib/styles";
 import { ShowCommentForm } from "./lib/ShowCommentForm";
 

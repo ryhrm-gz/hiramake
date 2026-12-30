@@ -1,7 +1,9 @@
 import Foundation
 import Testing
 
-@testable import HiramakeCore
+import HiramakeCore
+
+@testable import HiramakeMac
 
 /// Runs `script` in place of the server, and gives its events one after another.
 private func start(_ script: String, stopTimeout: TimeInterval = 10, outputTimeout: TimeInterval = 1) -> (

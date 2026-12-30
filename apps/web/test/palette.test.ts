@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { themeCssPath } from "@hiramake/design";
 import { Effect } from "effect";
 import { HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
@@ -95,7 +96,7 @@ test("picks fills and text colors for the contrast table", () => {
   expect(names.filter((n) => isInk(token(n, "#ffffff")))).toEqual(["--color-tx-2", "--color-bl"]);
 });
 
-const css = await Bun.file(new URL("../src/styles/theme.css", import.meta.url)).text();
+const css = await Bun.file(themeCssPath).text();
 
 describe("theme.css", () => {
   const tokens = new Map(

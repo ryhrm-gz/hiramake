@@ -1,8 +1,8 @@
 /**
  * Validates `packages/i18n/locales/` and generates:
  *   1. `packages/i18n/src/catalog.generated.ts` (typed TypeScript catalogs for web, server, protocol)
- *   2. `apps/macos/Sources/HiramakeCore/Strings.swift` (typed Swift `AppLanguage` and `Strings` for macOS and iOS)
- *   3. `apps/macos/Sources/HiramakeCore/BuiltInPrompts.swift` (the built-in prompts, which the settings show)
+ *   2. `packages/swift/Sources/HiramakeCore/Strings.swift` (typed Swift `AppLanguage` and `Strings` for macOS and iOS)
+ *   3. `packages/swift/Sources/HiramakeCore/BuiltInPrompts.swift` (the built-in prompts, which the settings show)
  */
 import { basename, join } from "node:path";
 
@@ -96,8 +96,8 @@ const SWIFT_KEYWORDS = new Set([
 
 export const localesDir = join(import.meta.dir, "locales");
 export const tsTarget = join(import.meta.dir, "src/catalog.generated.ts");
-export const swiftTarget = join(import.meta.dir, "../../apps/macos/Sources/HiramakeCore/Strings.swift");
-export const promptsSwiftTarget = join(import.meta.dir, "../../apps/macos/Sources/HiramakeCore/BuiltInPrompts.swift");
+export const swiftTarget = join(import.meta.dir, "../swift/Sources/HiramakeCore/Strings.swift");
+export const promptsSwiftTarget = join(import.meta.dir, "../swift/Sources/HiramakeCore/BuiltInPrompts.swift");
 
 export const extractPlaceholders = (text: string): Array<string> => {
   const names = new Set<string>();

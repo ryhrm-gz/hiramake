@@ -3,7 +3,7 @@
 `src/` is the page the server serves, organized by layer and feature. `workbench/` is a page for development that shows its components, and `test/` has the tests (`test/components/` those that render). What `rsbuild build` makes goes to `dist/app`.
 
 - `index.ts` and `global.d.ts`: the page's entrypoint, which logs in and mounts the app, and ambient types.
-- `styles/`: the Tailwind entry and base styles (`global.css`) and the theme (`theme.css`).
+- `styles/`: the Tailwind entry and base styles (`global.css`); the Flexoki theme is in `packages/design/theme.css` (`@hiramake/design/theme.css`).
 - `services/`: Effect services (`Session`, `ServerConnection`, `HiramakeClient`, `HiramakeEvents`, `EventFeed`, `Commands`, `*Queries`).
 - `state/`: what views read from the workspace (`WorkspaceState.ts`; the state itself and `applyStoredEvent` are in `@hiramake/protocol`, shared with the server) and its live projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), the panes of each worktree and the tabs in them (`OpenTabs`, kept in `localStorage` by `services/OpenTabsStore.ts`), and which repositories are collapsed (`Layout`, by `services/LayoutStore.ts`).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`, and `CodeHighlighter`, which turns code into lines of scoped tokens with `lowlight`).
@@ -259,8 +259,8 @@ Keep each `view` short and the DOM easy to follow: split it into small named pie
 
 The views in `src` and `workbench` are styled with Tailwind CSS v4 utilities in `h.<tag>.class(...)`. `@rsbuild/plugin-tailwindcss` builds them; there is no `tailwind.config`, and components have no CSS files.
 
-- `src/styles/global.css` is the only stylesheet the app imports. It declares the layer order, imports Tailwind (scanning `src` only), `theme.css` and `@xterm/xterm/css/xterm.css` (in `@layer vendor`), and holds the document-level rules in `@layer base` (including the `[popover]` reset). The workbench imports `workbench/workbench.css` instead, which adds its own sources and drawing utilities.
-- `src/styles/theme.css` holds the `@theme`: colors, fonts, text sizes, shadows and easings. Text sizes are denser than Tailwind's (`text-base` is 14px, `text-sm` 13px, `text-xs` 12px, `text-2xs` 11px, `text-3xs` 10px) and set no line height. Spacing is Tailwind's (4px a step, quarter steps allowed: `py-1.75` is 7px).
+- `src/styles/global.css` is the only stylesheet the app imports. It declares the layer order, imports Tailwind (scanning `src` only), `@hiramake/design/theme.css` and `@xterm/xterm/css/xterm.css` (in `@layer vendor`), and holds the document-level rules in `@layer base` (including the `[popover]` reset). The workbench imports `workbench/workbench.css` instead, which adds its own sources and drawing utilities.
+- `packages/design/theme.css` holds the `@theme`: colors, fonts, text sizes, shadows and easings. Text sizes are denser than Tailwind's (`text-base` is 14px, `text-sm` 13px, `text-xs` 12px, `text-2xs` 11px, `text-3xs` 10px) and set no line height. Spacing is Tailwind's (4px a step, quarter steps allowed: `py-1.75` is 7px).
 - Write whole class names: Tailwind finds them by scanning the source, so never build one from parts (`` `bg-${tone}` ``). Map a variant to a complete string instead.
 - Never put two utilities for one property on one element: the stylesheet's order picks the winner, not the order in `class(...)`. Choose between them (`isActive ? "border-ui bg-bg-2" : "border-transparent"`) rather than adding an override. The same goes for variants that can hold at once: make them exclusive (`group-not-data-expanded/toasts:data-behind:opacity-0`).
 - Use the functions in `components/kit/lib/styles.ts` for buttons, icon buttons, inputs, select triggers and code blocks (`buttonClass("primary", "xs")`, `iconButtonClass()`); add a variant there when a caller needs a different look. Hoist a string used several times in one file to a `const xxxClass` in it, and one used by several files of a feature to its `lib/styles.ts`.
@@ -318,17 +318,17 @@ Build interactive controls with `effect/ui/kit` rather than raw elements with ha
 
 # Icons
 
-The icons are hiramake's own, a file each in `src/components/icon/svg`, and the app shows the same files. Before drawing or changing one, read `ICONS.md` in the repository's root. Use `Icon` and `defineIcon` from `src/components/icon/Icon.ts` to render them in the views.
+The icons are hiramake's own, a file each in `packages/design/icons` (`@hiramake/design/icons/*`), and the native apps show the same files. Before drawing or changing one, read `ICONS.md` in the repository's root. Use `Icon` and `defineIcon` from `src/components/icon/Icon.ts` to render them in the views.
 
 - Import them with ES import attributes (`with { type: "text" }`), so that they work in Rsbuild, Bun tests and TypeScript; never use `?raw`:
-  `import settingsSvg from "../icon/svg/settings.svg" with { type: "text" }`. Add a new one to the gallery in `Icon.cases.ts`.
+  `import settingsSvg from "@hiramake/design/icons/settings.svg" with { type: "text" }`. Add a new one to the gallery in `Icon.cases.ts`.
 - Render inline with `Icon(h, settingsSvg, { size, label })`, or name one at module scope with `const SettingsIcon = defineIcon(settingsSvg, defaults)` and call `SettingsIcon(h, options?)`.
 - `Icon` returns the `h.svg` builder directly, so chain `.class(...)` and `.style(...)` onto it. Icons inherit CSS `color` via `currentColor`.
 - Omit `label` for decorative icons (sets `aria-hidden="true"`), and pass `label` for standalone meaningful icons (sets `role="img"` and `aria-label`). Default `size` is `16` (accepts px numbers or CSS lengths such as `"1em"`).
 - Show what is under way with `LoadingIcon(h, { size })` (`icon/LoadingIcon.ts`), in `text-cy` where it stands for something that runs, never with a pulsing dot. It is still with reduced motion. A pane that loads has it from `LoadingState`. The app draws the same one in the sidebar, the tabs and the git button.
 - Draw a file with `FileIcon(h, name)` (`icon/FileIcon.ts`), which picks the icon by the name.
 - Use `CloseIcon` from `icon/glyphs.ts` for buttons that close something, rather than "×" text.
-- Draw a provider's logo with `ProviderLogo(h, provider, { size, label })` from `components/icon/ProviderLogo.ts`. These are not `Icon`s: they are brand-colored SVG files next to it, imported as URLs (no import attribute) and shown with `<img>`, so they do not follow `currentColor`. Both are the official files, byte for byte: `claude.svg` is "Claude Spark - Clay.svg" from the Anthropic press kit (https://www.anthropic.com/press-kit), and `antigravity.svg` is "Icon - full color" from https://antigravity.google/press. Do not edit, recolor, or minify them: both brands forbid altering their logos. Adjust how they sit in the UI with classes in `ProviderLogo.ts` instead (it crops the margin inside `antigravity.svg` with `object-view-box`).
+- Draw a provider's logo with `ProviderLogo(h, provider, { size, label })` from `components/icon/ProviderLogo.ts`. These are not `Icon`s: they are brand-colored SVG files in `packages/design/logos` (`@hiramake/design/logos/*`), imported as URLs (no import attribute) and shown with `<img>`, so they do not follow `currentColor`. Both are the official files, byte for byte: `claude.svg` is "Claude Spark - Clay.svg" from the Anthropic press kit (https://www.anthropic.com/press-kit), and `antigravity.svg` is "Icon - full color" from https://antigravity.google/press. Do not edit, recolor, or minify them: both brands forbid altering their logos. Adjust how they sit in the UI with classes in `ProviderLogo.ts` instead (it crops the margin inside `antigravity.svg` with `object-view-box`).
 
 # UI workbench (component cases)
 

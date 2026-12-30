@@ -18,9 +18,9 @@ import { focusRingClass } from "../kit/lib/styles";
 import { mentionedName } from "./lib/modelMenu";
 import { chipClass, chipNameClass, quoteClass } from "./lib/styles";
 import { renderReply } from "./MarkdownView";
-import arrowForwardSvg from "../icon/svg/arrow-forward.svg" with { type: "text" };
-import messageSvg from "../icon/svg/message.svg" with { type: "text" };
-import terminalSvg from "../icon/svg/terminal.svg" with { type: "text" };
+import arrowForwardSvg from "@hiramake/design/icons/arrow-forward.svg" with { type: "text" };
+import messageSvg from "@hiramake/design/icons/message.svg" with { type: "text" };
+import terminalSvg from "@hiramake/design/icons/terminal.svg" with { type: "text" };
 
 const ForwardIcon = defineIcon(arrowForwardSvg, { size: 12 });
 const ThreadIcon = defineIcon(messageSvg, { size: 12 });

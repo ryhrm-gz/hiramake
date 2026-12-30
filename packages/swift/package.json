@@ -1,0 +1,13 @@
+{
+  "name": "@hiramake/swift",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "swift test",
+    "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@hiramake/protocol": "workspace:*",
+    "effect": "catalog:"
+  }
+}

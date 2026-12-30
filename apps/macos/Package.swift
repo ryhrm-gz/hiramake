@@ -3,13 +3,21 @@ import PackageDescription
 
 let package = Package(
   name: "hiramake",
-  platforms: [.macOS(.v26), .iOS(.v26)],
-  // For the app on the phone (`apps/ios`).
-  products: [.library(name: "HiramakeCore", targets: ["HiramakeCore"])],
+  platforms: [.macOS(.v26)],
+  dependencies: [.package(path: "../../packages/swift")],
   targets: [
-    // What the app does without a screen, which the tests run.
-    .target(name: "HiramakeCore"),
-    .executableTarget(name: "hiramake", dependencies: ["HiramakeCore"]),
-    .testTarget(name: "HiramakeCoreTests", dependencies: ["HiramakeCore"], exclude: ["Fixtures"]),
+    // macOS-only headless logic, which the tests run without building the app.
+    .target(
+      name: "HiramakeMac",
+      dependencies: [.product(name: "HiramakeCore", package: "swift")]
+    ),
+    .executableTarget(
+      name: "hiramake",
+      dependencies: [.product(name: "HiramakeCore", package: "swift"), "HiramakeMac"]
+    ),
+    .testTarget(
+      name: "HiramakeMacTests",
+      dependencies: ["HiramakeMac", .product(name: "HiramakeCore", package: "swift")]
+    ),
   ]
 )

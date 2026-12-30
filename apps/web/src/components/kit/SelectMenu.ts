@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
-import chevronDownSvg from "../icon/svg/chevron-down.svg" with { type: "text" };
+import chevronDownSvg from "@hiramake/design/icons/chevron-down.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 import { menuItem, ShowMenu } from "./lib/ShowMenu";
 import { selectTriggerClass } from "./lib/styles";

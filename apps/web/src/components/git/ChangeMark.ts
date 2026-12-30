@@ -2,11 +2,11 @@ import type { Html } from "effect/ui/html";
 import { type Language } from "@hiramake/i18n";
 import type { GitFileChangeKind } from "@hiramake/protocol";
 import { t } from "../../services/AppLanguage";
-import squareArrowRightSvg from "../icon/svg/square-arrow-right.svg" with { type: "text" };
-import squareMinusSvg from "../icon/svg/square-minus.svg" with { type: "text" };
-import squarePlusSvg from "../icon/svg/square-plus.svg" with { type: "text" };
-import squareDotSvg from "../icon/svg/square-dot.svg" with { type: "text" };
-import alertSquareSvg from "../icon/svg/alert-square.svg" with { type: "text" };
+import squareArrowRightSvg from "@hiramake/design/icons/square-arrow-right.svg" with { type: "text" };
+import squareMinusSvg from "@hiramake/design/icons/square-minus.svg" with { type: "text" };
+import squarePlusSvg from "@hiramake/design/icons/square-plus.svg" with { type: "text" };
+import squareDotSvg from "@hiramake/design/icons/square-dot.svg" with { type: "text" };
+import alertSquareSvg from "@hiramake/design/icons/alert-square.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 
 const AddedIcon = defineIcon(squarePlusSvg, { size: 14 });

@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import gitBranchSvg from "../icon/svg/git-branch.svg" with { type: "text" };
+import gitBranchSvg from "@hiramake/design/icons/git-branch.svg" with { type: "text" };
 import { AppLocale, t } from "../../services/AppLanguage";
 import { WorktreeGitStatus } from "../../services/GitQueries";
 import { tildePath } from "../../state/WorkspaceState";

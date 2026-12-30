@@ -1,7 +1,7 @@
 import type { ProviderKind } from "@hiramake/protocol";
 import type { Html } from "effect/ui/html";
-import antigravityLogo from "./antigravity.svg";
-import claudeLogo from "./claude.svg";
+import antigravityLogo from "@hiramake/design/logos/antigravity.svg";
+import claudeLogo from "@hiramake/design/logos/claude.svg";
 
 /** Each provider's logo file, and the class its `<img>` needs. */
 const providerLogos: Readonly<Record<ProviderKind, { readonly src: string; readonly class: string }>> = {

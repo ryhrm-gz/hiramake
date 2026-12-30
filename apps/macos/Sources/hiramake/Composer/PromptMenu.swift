@@ -1,5 +1,6 @@
 import AppKit
 import HiramakeCore
+import HiramakeMac
 import SwiftUI
 
 /// The choices for what is being typed, lined up with the card, and the highlighted one in full beside its row. The

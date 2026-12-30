@@ -1,4 +1,4 @@
-// Written by `assets.ts` from `apps/web/src/styles/theme.css`, which says what each color is for.
+// Written by `assets.ts` from `packages/design/theme.css`, which says what each color is for.
 import SwiftUI
 
 /// SwiftUI asks for a color on whatever thread it draws on, so none of this is the main actor's.

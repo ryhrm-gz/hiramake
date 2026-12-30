@@ -9,7 +9,7 @@ import { defineIcon } from "../icon/Icon";
 import { edgeIconButtonClass } from "../kit/lib/styles";
 import { ShowGitPrompt } from "./lib/GitPromptMounts";
 import { userCardClass, userEntryClass } from "./lib/styles";
-import infoSvg from "../icon/svg/info.svg" with { type: "text" };
+import infoSvg from "@hiramake/design/icons/info.svg" with { type: "text" };
 
 const InfoIcon = defineIcon(infoSvg, { size: 16 });
 

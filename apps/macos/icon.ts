@@ -1,5 +1,6 @@
 import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { appIconsDir } from "@hiramake/design";
 import { $ } from "bun";
 
 const here = import.meta.dir;
@@ -25,12 +26,12 @@ const hashOf = async (icon: AppIconName, bundle: string): Promise<string> => {
 };
 
 /**
- * Compiles the Icon Composer bundle (`Resources/<icon>.icon`) into `Assets.car` and `<icon>.icns`, and answers with
- * their folder. `actool` takes seconds and leaves a daemon running, and the icons hardly ever change, so they are kept
- * in `dist/icons` until they do.
+ * Compiles the Icon Composer bundle (`packages/design/app-icons/<icon>.icon`) into `Assets.car` and `<icon>.icns`, and
+ * answers with their folder. `actool` takes seconds and leaves a daemon running, and the icons hardly ever change, so
+ * they are kept in `dist/icons` until they do.
  */
 const compiled = async (icon: AppIconName): Promise<string> => {
-  const bundle = join(here, "Resources", `${icon}.icon`);
+  const bundle = join(appIconsDir, `${icon}.icon`);
   const folder = join(here, "dist/icons", icon);
   const madeOf = Bun.file(`${folder}.sha256`);
   const hash = await hashOf(icon, bundle);

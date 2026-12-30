@@ -1,4 +1,5 @@
 import CoreGraphics
+import HiramakeCore
 
 /// Where a tab that is dragged out of its strip would land: among another pane's tabs, or at a side of a pane, in a new
 /// pane of its own.

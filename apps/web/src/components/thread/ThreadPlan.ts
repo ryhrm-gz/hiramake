@@ -15,7 +15,7 @@ import { activePlan, isUnfinished, type PlanStep } from "./lib/plan";
 import { ShowStep } from "./lib/ShowStep";
 import { onComposerCardClass, threadColumnClass } from "./lib/styles";
 import { StepMark } from "./StepMark";
-import chevronDownSvg from "../icon/svg/chevron-down.svg" with { type: "text" };
+import chevronDownSvg from "@hiramake/design/icons/chevron-down.svg" with { type: "text" };
 
 const ChevronIcon = defineIcon(chevronDownSvg, { size: 14 });
 

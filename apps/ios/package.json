@@ -7,6 +7,6 @@
     "typecheck": "bun check"
   },
   "devDependencies": {
-    "@hiramake/macos": "workspace:*"
+    "@hiramake/design": "workspace:*"
   }
 }

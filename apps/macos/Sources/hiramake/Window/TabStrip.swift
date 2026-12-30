@@ -1,5 +1,6 @@
 import AppKit
 import HiramakeCore
+import HiramakeMac
 import SwiftUI
 
 struct TabItem: Identifiable, Equatable {

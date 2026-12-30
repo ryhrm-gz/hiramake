@@ -74,22 +74,22 @@ import {
   userCardClass,
   userEntryClass,
 } from "./lib/styles";
-import arrowBackSvg from "../icon/svg/arrow-back.svg" with { type: "text" };
-import bulbSvg from "../icon/svg/bulb.svg" with { type: "text" };
-import questionSvg from "../icon/svg/question.svg" with { type: "text" };
-import pencilSvg from "../icon/svg/pencil.svg" with { type: "text" };
-import worldSvg from "../icon/svg/world.svg" with { type: "text" };
-import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
-import fileSvg from "../icon/svg/file.svg" with { type: "text" };
-import searchSvg from "../icon/svg/search.svg" with { type: "text" };
-import sparklesSvg from "../icon/svg/sparkles.svg" with { type: "text" };
-import photoSvg from "../icon/svg/photo.svg" with { type: "text" };
-import listCheckSvg from "../icon/svg/list-check.svg" with { type: "text" };
-import terminalSvg from "../icon/svg/terminal.svg" with { type: "text" };
-import toolSvg from "../icon/svg/tool.svg" with { type: "text" };
-import clockPauseSvg from "../icon/svg/clock-pause.svg" with { type: "text" };
-import playSvg from "../icon/svg/play.svg" with { type: "text" };
-import stackSvg from "../icon/svg/stack.svg" with { type: "text" };
+import arrowBackSvg from "@hiramake/design/icons/arrow-back.svg" with { type: "text" };
+import bulbSvg from "@hiramake/design/icons/bulb.svg" with { type: "text" };
+import questionSvg from "@hiramake/design/icons/question.svg" with { type: "text" };
+import pencilSvg from "@hiramake/design/icons/pencil.svg" with { type: "text" };
+import worldSvg from "@hiramake/design/icons/world.svg" with { type: "text" };
+import chevronRightSvg from "@hiramake/design/icons/chevron-right.svg" with { type: "text" };
+import fileSvg from "@hiramake/design/icons/file.svg" with { type: "text" };
+import searchSvg from "@hiramake/design/icons/search.svg" with { type: "text" };
+import sparklesSvg from "@hiramake/design/icons/sparkles.svg" with { type: "text" };
+import photoSvg from "@hiramake/design/icons/photo.svg" with { type: "text" };
+import listCheckSvg from "@hiramake/design/icons/list-check.svg" with { type: "text" };
+import terminalSvg from "@hiramake/design/icons/terminal.svg" with { type: "text" };
+import toolSvg from "@hiramake/design/icons/tool.svg" with { type: "text" };
+import clockPauseSvg from "@hiramake/design/icons/clock-pause.svg" with { type: "text" };
+import playSvg from "@hiramake/design/icons/play.svg" with { type: "text" };
+import stackSvg from "@hiramake/design/icons/stack.svg" with { type: "text" };
 
 const ChevronIcon = defineIcon(chevronRightSvg, { size: 12 });
 const ThoughtIcon = defineIcon(bulbSvg, { size: 14 });

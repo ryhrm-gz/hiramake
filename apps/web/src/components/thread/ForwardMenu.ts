@@ -12,7 +12,7 @@ import { defineIcon } from "../icon/Icon";
 import { menuItem, ShowMenu } from "../kit/lib/ShowMenu";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
-import arrowForwardSvg from "../icon/svg/arrow-forward.svg" with { type: "text" };
+import arrowForwardSvg from "@hiramake/design/icons/arrow-forward.svg" with { type: "text" };
 
 const ForwardIcon = defineIcon(arrowForwardSvg, { size: 14 });
 

@@ -7,7 +7,7 @@ import { CopyText, ShowToast } from "../../services/Commands";
 import { defineIcon } from "../icon/Icon";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
-import copySvg from "../icon/svg/copy.svg" with { type: "text" };
+import copySvg from "@hiramake/design/icons/copy.svg" with { type: "text" };
 
 const CopyIcon = defineIcon(copySvg, { size: 14 });
 
