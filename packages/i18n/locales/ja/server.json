@@ -114,5 +114,7 @@
   "mcp.settingsUnreadable": "設定ファイルを読み取れませんでした: {path}",
   "mcp.commandTimedOut": "{name} のコマンドが 30 秒以内に完了しませんでした",
   "mcp.commandFailed": "{name} のコマンドが終了コード {code} で失敗しました",
-  "mcp.notInstalled": "{name} が見つかりません"
+  "mcp.notInstalled": "{name} が見つかりません",
+  "mobile.portTaken": "ポート {port} を開けませんでした。",
+  "mobile.invalidPushKey": "APNs キーが無効です。キー ID とチーム ID は 10 文字の英数字で入力してください。"
 }

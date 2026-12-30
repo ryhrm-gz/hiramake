@@ -57,5 +57,11 @@
   "repository.errorSetupFailed": "リポジトリを追加できませんでした: {message}",
   "repository.confirmInitGitTitle": "「{name}」を Git リポジトリとして初期化しますか？",
   "repository.confirmInitGitDetail": "追加するには Git リポジトリである必要があります。空のコミットを 1 つ作成しますが、フォルダ内のファイルは変更されず、未コミットのまま残ります。{outerNote}",
-  "repository.confirmInitGitOuterNote": "\nこのフォルダは別の Git リポジトリ（{outerRepository}）の中にあります。このまま進めると、その中に独立した Git リポジトリが作成されます。"
+  "repository.confirmInitGitOuterNote": "\nこのフォルダは別の Git リポジトリ（{outerRepository}）の中にあります。このまま進めると、その中に独立した Git リポジトリが作成されます。",
+  "notices.approval": "承認待ち",
+  "notices.question": "質問",
+  "notices.completed": "完了",
+  "notices.failed": "エラー",
+  "notices.checksPassed": "CI 成功",
+  "notices.checksFailed": "CI 失敗"
 }

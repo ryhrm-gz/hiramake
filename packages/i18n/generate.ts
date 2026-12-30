@@ -1,7 +1,7 @@
 /**
  * Validates `packages/i18n/locales/` and generates:
  *   1. `packages/i18n/src/catalog.generated.ts` (typed TypeScript catalogs for web, server, protocol)
- *   2. `apps/macos/Sources/HiramakeCore/Strings.swift` (typed Swift `AppLanguage` and `Strings` for macOS)
+ *   2. `apps/macos/Sources/HiramakeCore/Strings.swift` (typed Swift `AppLanguage` and `Strings` for macOS and iOS)
  *   3. `apps/macos/Sources/HiramakeCore/BuiltInPrompts.swift` (the built-in prompts, which the settings show)
  */
 import { basename, join } from "node:path";
@@ -18,7 +18,7 @@ export interface LanguageMeta {
 
 export type PluralEntry = Partial<Record<PluralCategory, string>> & { readonly other: string };
 export type CatalogEntry = string | PluralEntry | ReadonlyArray<string>;
-export type Namespace = "common" | "macos" | "web" | "server";
+export type Namespace = "common" | "macos" | "ios" | "web" | "server";
 export type LocaleCatalog = Record<Namespace, Record<string, CatalogEntry>>;
 
 /** The text of each part of the built-in prompts, by `<prompt>.<part>`. */
@@ -30,7 +30,7 @@ export interface LoadedLocales {
   readonly prompts: Record<string, PromptCatalog>;
 }
 
-const NAMESPACES: ReadonlyArray<Namespace> = ["common", "macos", "web", "server"];
+const NAMESPACES: ReadonlyArray<Namespace> = ["common", "macos", "ios", "web", "server"];
 const PLURAL_CATEGORIES: ReadonlySet<string> = new Set<PluralCategory>(["zero", "one", "two", "few", "many", "other"]);
 const PLURAL_RULES: ReadonlySet<string> = new Set<PluralRule>(["one-other", "other-only", "one-other-zero", "slavic"]);
 const KEY_PATTERN = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
@@ -125,12 +125,17 @@ export const validateLocales = (loaded: LoadedLocales): void => {
 
   const base = catalogs.en!;
   // Ensure no key collisions between `common` and any specific namespace
-  for (const ns of ["macos", "web", "server"] as const) {
+  for (const ns of ["macos", "ios", "web", "server"] as const) {
     for (const key of Object.keys(base[ns])) {
       if (key in base.common) {
         throw new Error(`[i18n] Key "${key}" exists in both common.json and ${ns}.json`);
       }
     }
+  }
+
+  // The apps have both in one place (`swiftCatalog`).
+  for (const key of Object.keys(base.ios)) {
+    if (key in base.macos) throw new Error(`[i18n] Key "${key}" exists in both macos.json and ios.json`);
   }
 
   for (const { code } of languages) {
@@ -395,9 +400,16 @@ ${cases.join("\n")}
   }`;
 };
 
+/** What the two apps have in Swift. */
+const swiftCatalog = ({ common, macos, ios }: LocaleCatalog): Record<string, CatalogEntry> => ({
+  ...common,
+  ...macos,
+  ...ios,
+});
+
 export const generateStringsSwift = (loaded: LoadedLocales): string => {
   const { languages, catalogs } = loaded;
-  const mergedBase: Record<string, CatalogEntry> = { ...catalogs.en!.common, ...catalogs.en!.macos };
+  const mergedBase: Record<string, CatalogEntry> = swiftCatalog(catalogs.en!);
 
   // Group keys by section (part before ".")
   const sections = new Map<string, Array<string>>();
@@ -431,7 +443,7 @@ export const generateStringsSwift = (loaded: LoadedLocales): string => {
 
       if (kind === "list") {
         const cases = languages.map(({ code }) => {
-          const vals = (catalogs[code]!.common[key] ?? catalogs[code]!.macos[key]) as ReadonlyArray<string>;
+          const vals = swiftCatalog(catalogs[code]!)[key] as ReadonlyArray<string>;
           const items = vals.map((v) => swiftStringLiteral(v, new Set())).join(", ");
           return `      case .${swiftCaseName(code)}: [${items}]`;
         });
@@ -446,7 +458,7 @@ ${cases.join("\n")}
         const params = extractPlaceholders(baseEntry as string);
         const paramSet = new Set(params);
         const cases = languages.map(({ code }) => {
-          const val = (catalogs[code]!.common[key] ?? catalogs[code]!.macos[key]) as string;
+          const val = swiftCatalog(catalogs[code]!)[key] as string;
           return `      case .${swiftCaseName(code)}: ${swiftStringLiteral(val, paramSet)}`;
         });
         if (params.length === 0) {
@@ -470,7 +482,7 @@ ${cases.join("\n")}
       const otherParams = params.filter((p) => p !== "count");
       const sig = ["count: Int", ...otherParams.map((p) => `${swiftIdent(p)}: String`)].join(", ");
       const cases = languages.map(({ code }) => {
-        const entry = (catalogs[code]!.common[key] ?? catalogs[code]!.macos[key]) as PluralEntry;
+        const entry = swiftCatalog(catalogs[code]!)[key] as PluralEntry;
         const cats = (Object.keys(entry) as Array<PluralCategory>).filter((c) => c !== "other").sort();
         if (cats.length === 0) {
           return `      case .${swiftCaseName(code)}: ${swiftStringLiteral(entry.other, paramSet)}`;

@@ -60,5 +60,11 @@
   "repository.errorSetupFailed": "Could not add repository: {message}",
   "repository.confirmInitGitTitle": "Initialize \"{name}\" as a Git repository?",
   "repository.confirmInitGitDetail": "Only Git repositories can be added. Initializing creates one empty commit and leaves existing files untouched and uncommitted.{outerNote}",
-  "repository.confirmInitGitOuterNote": "\nThis folder is inside another Git repository ({outerRepository}). Continuing will create an independent Git repository inside it."
+  "repository.confirmInitGitOuterNote": "\nThis folder is inside another Git repository ({outerRepository}). Continuing will create an independent Git repository inside it.",
+  "notices.approval": "Approval Required",
+  "notices.question": "Question",
+  "notices.completed": "Completed",
+  "notices.failed": "Error",
+  "notices.checksPassed": "CI Passed",
+  "notices.checksFailed": "CI Failed"
 }

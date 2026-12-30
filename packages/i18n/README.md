@@ -14,7 +14,7 @@ Single source of truth for all user-facing strings in hiramake (macOS Swift app,
    }
    ```
    Supported `pluralRule` values for Swift: `"one-other"`, `"other-only"`, `"one-other-zero"`, `"slavic"`.
-2. Copy `locales/en/` to `locales/<code/>` (`common.json`, `macos.json`, `web.json`, `server.json`, and the prompts in `prompts/`) and translate every value, keeping `{placeholder}` names intact.
+2. Copy `locales/en/` to `locales/<code/>` (`common.json`, `macos.json`, `ios.json`, `web.json`, `server.json`, and the prompts in `prompts/`) and translate every value, keeping `{placeholder}` names intact.
    - Plural entries use CLDR categories (`zero`, `one`, `two`, `few`, `many`, `other`; `"other"` is required).
    - Array entries are lists of strings (such as Settings search terms).
 3. Run `bun run i18n` to regenerate `src/catalog.generated.ts` and, in `apps/macos/Sources/HiramakeCore`, `Strings.swift` and `BuiltInPrompts.swift`, then verify with `bun run test` and `bun run test:macos`.

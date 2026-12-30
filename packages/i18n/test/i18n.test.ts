@@ -58,8 +58,8 @@ describe("@hiramake/i18n", () => {
         { code: "ja", name: "日本語", locale: "ja-JP", pluralRule: "other-only" },
       ],
       catalogs: {
-        en: { common: { "app.hi": "Hello {name}" }, macos: {}, web: {}, server: {} },
-        ja: { common: { "app.hi": "こんにちは {name}" }, macos: {}, web: {}, server: {} },
+        en: { common: { "app.hi": "Hello {name}" }, macos: {}, ios: {}, web: {}, server: {} },
+        ja: { common: { "app.hi": "こんにちは {name}" }, macos: {}, ios: {}, web: {}, server: {} },
       },
       prompts: {},
     };
@@ -69,7 +69,7 @@ describe("@hiramake/i18n", () => {
       ...valid,
       catalogs: {
         ...valid.catalogs,
-        ja: { common: {}, macos: {}, web: {}, server: {} },
+        ja: { common: {}, macos: {}, ios: {}, web: {}, server: {} },
       },
     };
     expect(() => validateLocales(missingKey)).toThrow("Missing keys");
@@ -78,7 +78,7 @@ describe("@hiramake/i18n", () => {
       ...valid,
       catalogs: {
         ...valid.catalogs,
-        ja: { common: { "app.hi": "こんにちは {who}" }, macos: {}, web: {}, server: {} },
+        ja: { common: { "app.hi": "こんにちは {who}" }, macos: {}, ios: {}, web: {}, server: {} },
       },
     };
     expect(() => validateLocales(badPlaceholder)).toThrow("Placeholder mismatch");

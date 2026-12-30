@@ -65,11 +65,13 @@ public struct Strings: Sendable {
   public var common: Common { Common(language) }
   public var composer: Composer { Composer(language) }
   public var context: Context { Context(language) }
+  public var devices: Devices { Devices(language) }
   public var git: Git { Git(language) }
   public var menu: Menu { Menu(language) }
   public var modelPicker: ModelPicker { ModelPicker(language) }
   public var notices: Notices { Notices(language) }
   public var onboarding: Onboarding { Onboarding(language) }
+  public var phone: Phone { Phone(language) }
   public var preferences: Preferences { Preferences(language) }
   public var projectForm: ProjectForm { ProjectForm(language) }
   public var prompts: Prompts { Prompts(language) }
@@ -789,6 +791,302 @@ public struct Strings: Sendable {
     }
   }
 
+  public struct Devices: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var computerName: String {
+      switch _language {
+      case .en: "Computer Name"
+      case .ja: "コンピュータ名"
+      }
+    }
+
+    public var connection: String {
+      switch _language {
+      case .en: "Connection"
+      case .ja: "接続"
+      }
+    }
+
+    public var connectionBoth: String {
+      switch _language {
+      case .en: "Local and remote"
+      case .ja: "ローカルとリモート"
+      }
+    }
+
+    public var connectionHeading: String {
+      switch _language {
+      case .en: "Connection & Notifications"
+      case .ja: "接続と通知"
+      }
+    }
+
+    public var connectionLocal: String {
+      switch _language {
+      case .en: "Local"
+      case .ja: "ローカル"
+      }
+    }
+
+    public var connectionNone: String {
+      switch _language {
+      case .en: "Not connected"
+      case .ja: "未接続"
+      }
+    }
+
+    public var connectionRemote: String {
+      switch _language {
+      case .en: "Remote"
+      case .ja: "リモート"
+      }
+    }
+
+    public var copied: String {
+      switch _language {
+      case .en: "Copied"
+      case .ja: "コピーしました"
+      }
+    }
+
+    public var copyLink: String {
+      switch _language {
+      case .en: "Copy Pairing Link"
+      case .ja: "ペアリングリンクをコピー"
+      }
+    }
+
+    public var deviceName: String {
+      switch _language {
+      case .en: "Device Name"
+      case .ja: "デバイス名"
+      }
+    }
+
+    public var failed: String {
+      switch _language {
+      case .en: "Error"
+      case .ja: "エラー"
+      }
+    }
+
+    public func lastSeen(time: String) -> String {
+      switch _language {
+      case .en: "Last seen: \(time)"
+      case .ja: "最終接続: \(time)"
+      }
+    }
+
+    public var localNetwork: String {
+      switch _language {
+      case .en: "Local Network"
+      case .ja: "ローカルネットワーク"
+      }
+    }
+
+    public var localNetworkMissing: String {
+      switch _language {
+      case .en: "Connect to Wi-Fi or Ethernet."
+      case .ja: "Wi-Fi または Ethernet に接続してください。"
+      }
+    }
+
+    public var mobileAccess: String {
+      switch _language {
+      case .en: "Mobile Access"
+      case .ja: "モバイルアクセス"
+      }
+    }
+
+    public var newCode: String {
+      switch _language {
+      case .en: "New Code"
+      case .ja: "新しいコード"
+      }
+    }
+
+    public var notify: String {
+      switch _language {
+      case .en: "Phone Notifications"
+      case .ja: "スマートフォンへの通知"
+      }
+    }
+
+    public func notifyAfter(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "After \(count) minute away"
+        default: "After \(count) minutes away"
+        }
+      case .ja: "離席から \(count) 分後"
+      }
+    }
+
+    public var notifyNow: String {
+      switch _language {
+      case .en: "Immediately"
+      case .ja: "すぐに"
+      }
+    }
+
+    public var notifyOff: String {
+      switch _language {
+      case .en: "Off"
+      case .ja: "オフ"
+      }
+    }
+
+    public var notifyWhen: String {
+      switch _language {
+      case .en: "When to Notify"
+      case .ja: "通知するタイミング"
+      }
+    }
+
+    public var pair: String {
+      switch _language {
+      case .en: "Pair Phone"
+      case .ja: "スマートフォンをペアリング"
+      }
+    }
+
+    public var pairCode: String {
+      switch _language {
+      case .en: "Pairing QR code"
+      case .ja: "ペアリング用の QR コード"
+      }
+    }
+
+    public var pairExpired: String {
+      switch _language {
+      case .en: "This code has expired."
+      case .ja: "期限切れです。"
+      }
+    }
+
+    public func pairExpires(time: String) -> String {
+      switch _language {
+      case .en: "Valid once. Expires in \(time)."
+      case .ja: "1 回だけ使えます。あと \(time) で期限切れになります。"
+      }
+    }
+
+    public var pairHint: String {
+      switch _language {
+      case .en: "Open hiramake on your phone and scan this code."
+      case .ja: "スマートフォンで hiramake を開き、このコードをスキャンしてください。"
+      }
+    }
+
+    public func pairedAt(time: String) -> String {
+      switch _language {
+      case .en: "Paired: \(time)"
+      case .ja: "ペアリング: \(time)"
+      }
+    }
+
+    public var pushKey: String {
+      switch _language {
+      case .en: "APNs Key"
+      case .ja: "APNs キー"
+      }
+    }
+
+    public var pushKeyAdd: String {
+      switch _language {
+      case .en: "Add…"
+      case .ja: "追加…"
+      }
+    }
+
+    public var pushKeyHint: String {
+      switch _language {
+      case .en: "To receive notifications while the phone app is closed, you need an APNs key (.p8) from Apple Developer."
+      case .ja: "スマートフォンのアプリを閉じている間も通知を受け取るには、Apple Developer の APNs キー（.p8）が必要です。"
+      }
+    }
+
+    public var pushKeyId: String {
+      switch _language {
+      case .en: "Key ID"
+      case .ja: "キー ID"
+      }
+    }
+
+    public var pushKeyUnreadable: String {
+      switch _language {
+      case .en: "Could not read the key file."
+      case .ja: "キーファイルを読み込めませんでした。"
+      }
+    }
+
+    public var pushTeamId: String {
+      switch _language {
+      case .en: "Team ID"
+      case .ja: "チーム ID"
+      }
+    }
+
+    public var ready: String {
+      switch _language {
+      case .en: "Ready"
+      case .ja: "準備完了"
+      }
+    }
+
+    public var removeMessage: String {
+      switch _language {
+      case .en: "You'll need to pair this device again to reconnect."
+      case .ja: "もう一度接続するには、ペアリングし直す必要があります。"
+      }
+    }
+
+    public func removeTitle(name: String) -> String {
+      switch _language {
+      case .en: "Remove \"\(name)\"?"
+      case .ja: "「\(name)」を削除しますか？"
+      }
+    }
+
+    public var rename: String {
+      switch _language {
+      case .en: "Rename"
+      case .ja: "名前を変更"
+      }
+    }
+
+    public var save: String {
+      switch _language {
+      case .en: "Save"
+      case .ja: "保存"
+      }
+    }
+
+    public var starting: String {
+      switch _language {
+      case .en: "Starting…"
+      case .ja: "準備中…"
+      }
+    }
+
+    public var tailscaleHint: String {
+      switch _language {
+      case .en: "Your phone must be on the same Tailscale network."
+      case .ja: "スマートフォンも同じ Tailscale ネットワークに接続している必要があります。"
+      }
+    }
+
+    public var tailscaleMissing: String {
+      switch _language {
+      case .en: "To connect remotely, sign in to Tailscale on this Mac and your phone."
+      case .ja: "外出先から接続するには、この Mac とスマートフォンで Tailscale にサインインしてください。"
+      }
+    }
+  }
+
   public struct Git: Sendable {
     let _language: AppLanguage
     init(_ language: AppLanguage) { self._language = language }
@@ -1230,6 +1528,274 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Welcome to hiramake"
       case .ja: "hiramake へようこそ"
+      }
+    }
+  }
+
+  public struct Phone: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var actions: String {
+      switch _language {
+      case .en: "More Actions"
+      case .ja: "その他の操作"
+      }
+    }
+
+    public var add: String {
+      switch _language {
+      case .en: "Add"
+      case .ja: "追加"
+      }
+    }
+
+    public var addFolder: String {
+      switch _language {
+      case .en: "Add This Folder"
+      case .ja: "このフォルダを追加"
+      }
+    }
+
+    public var cameraDenied: String {
+      switch _language {
+      case .en: "Camera access is disabled"
+      case .ja: "カメラを使用できません"
+      }
+    }
+
+    public var cameraDeniedHint: String {
+      switch _language {
+      case .en: "Allow camera access for hiramake in Settings."
+      case .ja: "「設定」で hiramake のカメラへのアクセスを許可してください。"
+      }
+    }
+
+    public var chooseFiles: String {
+      switch _language {
+      case .en: "Choose Files"
+      case .ja: "ファイルを選択"
+      }
+    }
+
+    public var chooseFolder: String {
+      switch _language {
+      case .en: "Choose Folder"
+      case .ja: "フォルダを選択"
+      }
+    }
+
+    public var choosePhotos: String {
+      switch _language {
+      case .en: "Choose Photos"
+      case .ja: "写真を選択"
+      }
+    }
+
+    public var codeUsed: String {
+      switch _language {
+      case .en: "This code has already been used or has expired. Generate a new one on your Mac."
+      case .ja: "コードが使用済みか期限切れです。Mac で新しいコードを表示してください。"
+      }
+    }
+
+    public var connectedTo: String {
+      switch _language {
+      case .en: "Connected to"
+      case .ja: "接続先"
+      }
+    }
+
+    public func connecting(name: String) -> String {
+      switch _language {
+      case .en: "Connecting to \(name)…"
+      case .ja: "\(name) に接続中…"
+      }
+    }
+
+    public var createHere: String {
+      switch _language {
+      case .en: "Create Here"
+      case .ja: "ここに作成"
+      }
+    }
+
+    public var done: String {
+      switch _language {
+      case .en: "Done"
+      case .ja: "完了"
+      }
+    }
+
+    public var hideKeyboard: String {
+      switch _language {
+      case .en: "Hide Keyboard"
+      case .ja: "キーボードを閉じる"
+      }
+    }
+
+    public var initGit: String {
+      switch _language {
+      case .en: "Initialize and Add"
+      case .ja: "初期化して追加"
+      }
+    }
+
+    public var invalidLink: String {
+      switch _language {
+      case .en: "This is not a valid pairing link."
+      case .ja: "ペアリングリンクが正しくありません。"
+      }
+    }
+
+    public var noFolders: String {
+      switch _language {
+      case .en: "No folders"
+      case .ja: "フォルダはありません"
+      }
+    }
+
+    public var noRepositories: String {
+      switch _language {
+      case .en: "No repositories yet"
+      case .ja: "リポジトリがまだありません"
+      }
+    }
+
+    public var notificationsDenied: String {
+      switch _language {
+      case .en: "Notifications are disabled"
+      case .ja: "通知が許可されていません"
+      }
+    }
+
+    public var openSettings: String {
+      switch _language {
+      case .en: "Open Settings"
+      case .ja: "設定を開く"
+      }
+    }
+
+    public var openTool: String {
+      switch _language {
+      case .en: "Open"
+      case .ja: "開く"
+      }
+    }
+
+    public var pairFailed: String {
+      switch _language {
+      case .en: "Could not pair"
+      case .ja: "ペアリングできませんでした"
+      }
+    }
+
+    public var pairing: String {
+      switch _language {
+      case .en: "Pairing…"
+      case .ja: "ペアリング中…"
+      }
+    }
+
+    public var parentFolder: String {
+      switch _language {
+      case .en: "Parent Folder"
+      case .ja: "上のフォルダ"
+      }
+    }
+
+    public var pasteLink: String {
+      switch _language {
+      case .en: "Paste Pairing Link"
+      case .ja: "ペアリングリンクをペースト"
+      }
+    }
+
+    public var scan: String {
+      switch _language {
+      case .en: "Scan QR Code"
+      case .ja: "QR コードをスキャン"
+      }
+    }
+
+    public var scanHint: String {
+      switch _language {
+      case .en: "Open Settings > Devices in hiramake on your Mac to show a code."
+      case .ja: "Mac の hiramake で「設定」>「デバイス」を開き、コードを表示してください。"
+      }
+    }
+
+    public var tabs: String {
+      switch _language {
+      case .en: "Tabs"
+      case .ja: "タブ"
+      }
+    }
+
+    public var takePhoto: String {
+      switch _language {
+      case .en: "Take Photo"
+      case .ja: "写真を撮る"
+      }
+    }
+
+    public var unpair: String {
+      switch _language {
+      case .en: "Unpair"
+      case .ja: "ペアリングを解除"
+      }
+    }
+
+    public var unpairConfirm: String {
+      switch _language {
+      case .en: "Unpair"
+      case .ja: "解除"
+      }
+    }
+
+    public func unpairTitle(name: String) -> String {
+      switch _language {
+      case .en: "Unpair from \(name)?"
+      case .ja: "\(name) とのペアリングを解除しますか？"
+      }
+    }
+
+    public var unpaired: String {
+      switch _language {
+      case .en: "This phone was unpaired"
+      case .ja: "ペアリングが解除されました"
+      }
+    }
+
+    public var unpairedHint: String {
+      switch _language {
+      case .en: "Pair again to continue."
+      case .ja: "続けるには、もう一度ペアリングしてください。"
+      }
+    }
+
+    public func unreachable(name: String) -> String {
+      switch _language {
+      case .en: "Cannot connect to \(name)"
+      case .ja: "\(name) に接続できません"
+      }
+    }
+
+    public var unreachableHint: String {
+      switch _language {
+      case .en: "Make sure hiramake is running on your Mac and both devices are on the same local or Tailscale network."
+      case .ja: "Mac で hiramake が起動しており、同じローカルネットワークか Tailscale ネットワークに接続していることを確認してください。"
+      }
+    }
+
+    public func waitingCount(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) waiting for approval"
+        default: "\(count) waiting for approval"
+        }
+      case .ja: "承認待ち \(count) 件"
       }
     }
   }
@@ -2506,6 +3072,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public var categoryDevices: String {
+      switch _language {
+      case .en: "Devices"
+      case .ja: "デバイス"
+      }
+    }
+
     public var categoryGeneral: String {
       switch _language {
       case .en: "General"
@@ -3056,6 +3629,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: ["Agent", "Claude", "Antigravity", "Permission Mode", "Default Model", "Effort", "Model", "Naming Model", "Name", "Tab Name", "Worktree Name", "Thread", "Title", "Branch Name", "CLI", "Version", "Update"]
       case .ja: ["エージェント", "Claude", "Antigravity", "権限モード", "デフォルトモデル", "推論レベル", "Effort", "モデル", "自動命名モデル", "命名モデル", "名前", "タブ名", "Worktree 名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新"]
+      }
+    }
+
+    public var searchDevices: [String] {
+      switch _language {
+      case .en: ["Mobile Access", "Phone", "iPhone", "Pair", "QR Code", "Tailscale", "Local Network", "Connection", "Computer Name", "Notifications", "Push", "APNs"]
+      case .ja: ["モバイルアクセス", "スマートフォン", "iPhone", "ペアリング", "QR コード", "Tailscale", "ローカルネットワーク", "接続", "コンピュータ名", "通知", "プッシュ", "APNs"]
       }
     }
 
