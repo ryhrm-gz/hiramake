@@ -281,13 +281,6 @@ export class ProjectRunner extends Context.Service<
         }
       });
 
-      /** Whether anything was ever committed in the worktree. */
-      const hasCommitted = ({ cwd }: ThreadState) =>
-        git.run(cwd, ["reflog", "--format=%H", "HEAD"], { readOnly: true }).pipe(
-          Effect.map(({ stdout }) => new Set(stdout.split("\n").filter(Boolean)).size > 1),
-          Effect.orElseSucceed(() => false),
-        );
-
       /** Where a repository's branches are, here and as last seen on its remotes, and where each is checked out. */
       const branchesOf = Effect.fnUntraced(
         function* (repositoryId: string) {
@@ -336,7 +329,8 @@ export class ProjectRunner extends Context.Service<
         if (item.report?.outcome !== "review") return null;
         if (yield* isUnmerged(item.report, thread, yield* branches)) return null;
         // The user merged it here, or else threw it away.
-        return (yield* hasCommitted(thread)) ? ("merged" as const) : ("user" as const);
+        const committed = yield* git.hasCommitted(thread.cwd).pipe(Effect.orElseSucceed(() => false));
+        return committed ? ("merged" as const) : ("user" as const);
       });
 
       const completeMerged = Effect.fnUntraced(function* (project: ProjectState) {

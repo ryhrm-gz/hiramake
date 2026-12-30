@@ -14,6 +14,9 @@ import { collectOutput, type CommandOutput } from "../host/collectOutput";
 
 const MAX_DIFF_BYTES = 256 * 1024;
 export const MAX_STATUS_FILES = 500;
+/** What the reflog says of a step to a commit that was there already, in place of one that made it. */
+const ONLY_MOVED =
+  /^(reset|checkout|Branch): |^(merge|pull)\b.*: Fast-forward$|^(rebase|pull)\b.* \((start|finish|abort)\): /;
 
 /** Files that git mostly ignores, but that the user edits, in any folder. */
 const ENV_FILES = [".env", ".env.*", ".dev.vars", ".dev.vars.*"].map((name) => `:(glob)**/${name}`);
@@ -359,6 +362,8 @@ export class Git extends Context.Service<
     renameBranch(repoCwd: string, from: string, to: string): Effect.Effect<void, GitError>;
     /** Whether `cwd`'s HEAD or `branch` has commits that no other branch, remote branch or tag has. */
     hasOwnCommits(cwd: string, branch: string): Effect.Effect<boolean, GitError>;
+    /** Whether anything was ever committed in the worktree at `cwd`, and not only taken in from another branch. */
+    hasCommitted(cwd: string): Effect.Effect<boolean, GitError>;
     /** Force-deletes a local branch, unmerged commits included. */
     deleteBranch(repoCwd: string, branch: string): Effect.Effect<void, GitError>;
     /** Forgets worktrees whose folders no longer exist. */
@@ -675,6 +680,11 @@ export class Git extends Context.Service<
         ]);
         return stdout.trim() !== "";
       });
+
+      const hasCommitted = (cwd: string) =>
+        Effect.map(readChecked(cwd, ["reflog", "--format=%gs", "HEAD"]), (stdout) =>
+          stdout.split("\n").some((step) => step !== "" && !ONLY_MOVED.test(step)),
+        );
 
       const numstat = (cwd: string, flags: ReadonlyArray<string>) =>
         Effect.map(
@@ -1208,6 +1218,7 @@ export class Git extends Context.Service<
         removeWorktree,
         renameBranch,
         hasOwnCommits,
+        hasCommitted,
         deleteBranch,
         pruneWorktrees,
         status,

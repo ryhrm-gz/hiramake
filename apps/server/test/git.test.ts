@@ -682,6 +682,28 @@ test("whether a working tree differs from a commit is known without the files", 
     }),
   ));
 
+test("what a worktree only took in was not committed in it, whichever way it came", () =>
+  withGit((git, repo) =>
+    Effect.gen(function* () {
+      const path = join(repo, "..", "worktree");
+      const later = () => runGit(repo, "commit", "-q", "--allow-empty", "-m", "later");
+      yield* git.addWorktree({ repoCwd: repo, path, branch: "feat", baseBranch: "main" });
+      later();
+      runGit(path, "merge", "-q", "main");
+      later();
+      runGit(path, "rebase", "-q", "main");
+      later();
+      runGit(path, "reset", "-q", "--hard", "main");
+      yield* git.renameBranch(repo, "feat", "feat/login");
+      expect(yield* git.hasCommitted(path)).toBe(false);
+
+      runGit(path, "commit", "-q", "--allow-empty", "-m", "work");
+      expect(yield* git.hasCommitted(path)).toBe(true);
+      runGit(repo, "merge", "-q", "feat/login");
+      expect(yield* git.hasCommitted(path)).toBe(true);
+    }),
+  ));
+
 test("currentBranch is the branch's name also where a tag has the same, and none for a detached HEAD", () =>
   withGit((git, repo) =>
     Effect.gen(function* () {
