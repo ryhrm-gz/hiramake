@@ -25,9 +25,33 @@ const hrmk = join(contents, "Resources/bin/hrmk");
 await rm(app, { recursive: true, force: true });
 await Promise.all(["MacOS", "Helpers", "Resources/bin"].map((dir) => mkdir(join(contents, dir), { recursive: true })));
 
-const [built] = await Promise.all([
+/**
+ * Compiles the server into `dist/server`, or leaves the last one there if nothing that goes into it has changed:
+ * finding that out takes a tenth of the time, and a fortieth of the CPU.
+ */
+const compileServer = async (): Promise<string> => {
+  const entry = join(here, "server.ts");
+  const executable = join(here, "dist/server/hiramake-server");
+  const madeOf = Bun.file(`${executable}.sha256`);
+  const { metafile, outputs } = await Bun.build({ entrypoints: [entry], target: "bun", metafile: true });
+  const hash = new Bun.CryptoHasher("sha256").update(Bun.revision);
+  for (const file of Object.keys(metafile!.inputs)) hash.update(await Bun.file(file).bytes());
+  // What it is made into tells of all else, as how the names of packages were resolved.
+  for (const output of outputs) hash.update(await output.arrayBuffer());
+  const now = hash.digest("hex");
+  if ((await Bun.file(executable).exists()) && (await madeOf.exists()) && (await madeOf.text()) === now)
+    return executable;
+
+  await rm(madeOf.name!, { force: true });
+  await $`bun compile --outfile ${executable} ${entry}`.quiet();
+  // Last, so that one that was broken off is made again.
+  await Bun.write(madeOf, now);
+  return executable;
+};
+
+const [built, compiled] = await Promise.all([
   buildSwift("release"),
-  $`bun compile --outfile ${server} ${join(here, "server.ts")}`.quiet(),
+  compileServer(),
   // Without what an earlier build left: everything in the folder goes into the app.
   $`rm -rf dist/app && bun run build`.cwd(join(here, "../web")).quiet(),
 ]);
@@ -38,6 +62,7 @@ await Promise.all([
   copyPageIcons(join(contents, "Resources")),
   compileIcons("AppIcon", join(contents, "Resources")),
   cp(built, join(contents, "MacOS/hiramake")),
+  cp(compiled, server),
   cp(join(here, "../web/dist/app"), join(contents, "Resources/web"), { recursive: true }),
   // It runs in the user's repositories. What is compiled reads no `.env` or `bunfig.toml` there.
   Bun.write(
