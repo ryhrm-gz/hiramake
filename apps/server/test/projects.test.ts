@@ -683,6 +683,35 @@ test("the server looks at a project now and then, and tells only what is new", (
     }),
   ));
 
+test("what happens in the user's own threads does not have the server look at a project", () =>
+  run(
+    Effect.fnUntraced(function* (claude, clock) {
+      const repo = makeRepo();
+      const p = yield* makeProject(claude, repo, { settings: { patrol: "fourHours" } });
+      yield* p.propose("Header");
+      yield* p.leadSays("Shall I?");
+      const { threadId } = yield* p.client.startThread({
+        payload: { cwd: repo, provider: "claude", initialMessage: { text: "Go" } },
+      });
+      const status = Effect.map(p.store.workspace, ({ threads }) => threads.get(threadId)?.status);
+      yield* p.until(
+        "its message",
+        Effect.sync(() => claude.at(repo).messages.length === 1),
+      );
+      // With the next look, the project's patrol is due.
+      clock.pass(5 * 60 * 60 * 1000);
+      claude.at(repo).say("Done");
+      yield* p.until(
+        "the end of its turn",
+        Effect.map(status, (now) => now === "idle"),
+      );
+      yield* p.settled;
+      expect((yield* p.project).patrol.at).toBeNull();
+      yield* p.look;
+      yield* p.untilProject("a look", ({ patrol }) => patrol.at !== null);
+    }),
+  ));
+
 test("the lead hears of a thread that takes long, and again later", () =>
   run(
     Effect.fnUntraced(function* (claude, clock) {

@@ -9,7 +9,9 @@ import {
   type ProjectThreadChange,
   projectThreadStatus,
   type PullRequest,
+  type PullRequestUpdated,
   type ThreadState,
+  type WorkspaceState,
 } from "@hiramake/protocol";
 import { permissionModeOf, ProviderService, type SendError } from "../providers/ProviderService";
 import { UsageStops } from "../providers/UsageStops";
@@ -55,6 +57,31 @@ const TELLING: ReadonlySet<AppEvent["_tag"]> = new Set<AppEvent["_tag"]>([
   "ProjectUpdated",
   "ProjectPaused",
 ]);
+
+/** The projects that `event` may leave something to do in. Each look asks git about every thread that is to be merged. */
+const concerned = (
+  { projects, threads }: Pick<WorkspaceState, "projects" | "threads">,
+  event: AppEvent | PullRequestUpdated,
+): Iterable<string> => {
+  const having = (isMeant: (thread: ThreadState) => boolean) =>
+    [...threads.values()].flatMap((thread) =>
+      thread.project !== null && isMeant(thread) ? [thread.project.projectId] : [],
+    );
+  switch (event._tag) {
+    case "TurnCompleted":
+    case "DelegateEnded":
+      return having(({ threadId }) => threadId === event.threadId);
+    case "PullRequestUpdated":
+      return having(({ cwd }) => cwd === event.path);
+    case "ProjectThreadChanged":
+    case "ProjectUpdated":
+    case "ProjectPaused":
+      return [event.projectId];
+    // Whose threads those were, or did some work for, is not known any more.
+    default:
+      return projects.keys();
+  }
+};
 
 const iso = (millis: number): string => new Date(millis).toISOString();
 
@@ -242,7 +269,8 @@ export class ProjectRunner extends Context.Service<
         if (worktree?.removed === true) return "user" as const;
         if ((yield* pullRequestOf(thread))?.state === "merged") return "merged" as const;
         if (item.report?.outcome !== "review") return null;
-        if ((yield* changedFiles(thread)) !== 0) return null;
+        // Where that can't be told, it stays with the user.
+        if (yield* gitService.hasBranchChanges(thread.cwd).pipe(Effect.orElseSucceed(() => true))) return null;
         // The user merged it here, or else threw it away.
         return (yield* hasCommitted(thread)) ? ("merged" as const) : ("user" as const);
       });
@@ -494,17 +522,19 @@ export class ProjectRunner extends Context.Service<
             step: () => {},
           }).pipe(Effect.forkIn(scope), Effect.asVoid);
         });
-      const lookAtAll = Effect.flatMap(store.workspace, ({ projects }) =>
-        Effect.forEach(projects.keys(), look, { discard: true }),
-      );
+      const lookAt = (projectIds: (workspace: WorkspaceState) => Iterable<string>) =>
+        Effect.flatMap(store.workspace, (workspace) => Effect.forEach(projectIds(workspace), look, { discard: true }));
 
       const events = store.live.pipe(Stream.filter(({ event }) => TELLING.has(event._tag)));
-      yield* Stream.mergeAll<unknown, never, never>([events, pullRequests.updates], { concurrency: "unbounded" }).pipe(
-        Stream.runForEach(() => lookAtAll),
+      yield* Stream.merge(
+        Stream.map(events, ({ event }) => event),
+        pullRequests.updates,
+      ).pipe(
+        Stream.runForEach((event) => lookAt((workspace) => concerned(workspace, event))),
         Effect.forkScoped({ startImmediately: true }),
       );
       yield* Stream.tick(LOOK_EVERY).pipe(
-        Stream.runForEach(() => lookAtAll),
+        Stream.runForEach(() => lookAt(({ projects }) => projects.keys())),
         Effect.forkScoped,
       );
 

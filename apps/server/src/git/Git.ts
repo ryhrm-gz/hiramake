@@ -362,6 +362,8 @@ export class Git extends Context.Service<
     ): Effect.Effect<GitStatus, GitError>;
     /** Files of `cwd`'s working tree that differ from `commit`, then untracked ones, which have no line counts. */
     changesSince(cwd: string, commit: string): Effect.Effect<ReadonlyArray<GitBranchFile>, GitError>;
+    /** Whether there are any. */
+    hasChangesSince(cwd: string, commit: string): Effect.Effect<boolean, GitError>;
     /** The commit that is checked out in `cwd`. */
     head(cwd: string): Effect.Effect<string, GitError>;
     /** What is in `cwd`'s working tree now. Neither the working tree nor a branch is changed. */
@@ -878,6 +880,14 @@ export class Git extends Context.Service<
         ];
       });
 
+      const hasChangesSince = Effect.fn("Git.hasChangesSince")(function* (cwd: string, commit: string) {
+        const args = ["diff", "--quiet", "--no-ext-diff", commit, "--"];
+        const result = yield* run(cwd, args, { readOnly: true });
+        if (result.exitCode === 1) return true;
+        yield* check(args)(result);
+        return (yield* lsFiles(cwd, ["--others", "--exclude-standard"])).length > 0;
+      });
+
       const head = (cwd: string) =>
         Effect.map(readChecked(cwd, ["rev-parse", "--verify", "HEAD^{commit}"]), (stdout) => stdout.trim());
 
@@ -1237,6 +1247,7 @@ export class Git extends Context.Service<
         pruneWorktrees,
         status,
         changesSince,
+        hasChangesSince,
         head,
         snapshot,
         changesSinceSnapshot,
