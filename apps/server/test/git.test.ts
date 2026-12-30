@@ -16,7 +16,7 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Schedule } from "effect";
 import { HttpApiClient } from "effect/http-api";
 import { Api } from "@hiramake/protocol";
-import { decodeTruncated, Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status } from "../src/git/Git";
+import { decodeTruncated, Git, parseChangesZ, parseNumstatZ, parsePorcelainV2Status } from "../src/git/Git";
 import { MAX_FILE_BYTES, MAX_IMAGE_BYTES } from "../src/git/GitService";
 import { WorktreeNameGenerator } from "../src/repositories/WorktreeService";
 import { git as runGit, initRepo, setUser } from "./repo";
@@ -104,12 +104,16 @@ test("parseNumstatZ parses normal, -z rename, and binary entries", () => {
   expect(stats.size).toBe(3);
 });
 
-test("parseNameStatusZ parses changes and renames", () => {
-  expect(parseNameStatusZ("")).toEqual([]);
-  expect(parseNameStatusZ(["M", "src/a b.ts", "R087", "old.ts", "new.ts", "D", "gone.ts", ""].join("\0"))).toEqual([
-    { path: "src/a b.ts", origPath: null, kind: "modified" },
-    { path: "new.ts", origPath: "old.ts", kind: "renamed" },
-    { path: "gone.ts", origPath: null, kind: "deleted" },
+test("parseChangesZ joins how files changed with the lines of each", () => {
+  expect(parseChangesZ("")).toEqual([]);
+  const raw = (status: string) => `:100644 100644 abc1234 def5678 ${status}`;
+  const changes = [raw("M"), "src/a b.ts", raw("R087"), "old.ts", "new.ts", raw("D"), "gone.png", raw("T"), "link"];
+  const lines = ["12\t3\tsrc/a b.ts", "1\t0\t", "old.ts", "new.ts", "-\t-\tgone.png", ""];
+  expect(parseChangesZ([...changes, ...lines].join("\0"))).toEqual([
+    { path: "src/a b.ts", origPath: null, kind: "modified", additions: 12, deletions: 3, binary: false },
+    { path: "new.ts", origPath: "old.ts", kind: "renamed", additions: 1, deletions: 0, binary: false },
+    { path: "gone.png", origPath: null, kind: "deleted", additions: null, deletions: null, binary: true },
+    { path: "link", origPath: null, kind: "typechange", additions: null, deletions: null, binary: false },
   ]);
 });
 

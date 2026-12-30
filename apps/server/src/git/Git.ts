@@ -210,20 +210,24 @@ export function parseNumstatZ(stdout: string): Map<string, GitNumstatEntry> {
   return stats;
 }
 
-/** Parses `git -c core.quotepath=false diff --name-status -z` output. */
-export function parseNameStatusZ(
-  stdout: string,
-): ReadonlyArray<{ readonly path: string; readonly origPath: string | null; readonly kind: GitFileChangeKind }> {
+/** Parses `git diff --raw --numstat -z` output, which tells how each file changed, and then the lines of each. */
+export function parseChangesZ(stdout: string): ReadonlyArray<GitBranchFile> {
   const files: Array<{ path: string; origPath: string | null; kind: GitFileChangeKind }> = [];
   const tokens = stdout.split("\0");
-  for (let i = 0; i + 1 < tokens.length;) {
-    const kind = mapChangeChar(tokens[i++]![0] ?? "") ?? "modified";
+  let i = 0;
+  while (tokens[i]?.startsWith(":")) {
+    // `:<mode> <mode> <object> <object> <status>`
+    const kind = mapChangeChar(tokens[i++]!.split(" ")[4]?.[0] ?? "") ?? "modified";
     // Renames/copies emit `R<score>\0<origPath>\0<newPath>\0`.
     const origPath = kind === "renamed" || kind === "copied" ? (tokens[i++] ?? null) : null;
     const path = tokens[i++];
     if (path !== undefined && path !== "") files.push({ path, origPath, kind });
   }
-  return files;
+  const stats = parseNumstatZ(tokens.slice(i).join("\0"));
+  return files.map((file) => {
+    const { additions = null, deletions = null, binary = false } = stats.get(file.path) ?? {};
+    return { ...file, additions, deletions, binary };
+  });
 }
 
 /** Decodes at most `maxBytes` of UTF-8 text without splitting multi-byte characters or lines. */
@@ -652,6 +656,33 @@ export class Git extends Context.Service<
           parseNumstatZ,
         );
 
+      /** The tracked files that differ between the commits, or between the only one and the working tree. */
+      const trackedChanges = (cwd: string, ...commits: ReadonlyArray<string>) =>
+        Effect.map(
+          readChecked(cwd, [
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--raw",
+            "--numstat",
+            "-z",
+            "--no-ext-diff",
+            "-M",
+            ...commits,
+            "--",
+          ]),
+          parseChangesZ,
+        );
+
+      const untrackedChange = (path: string): GitBranchFile => ({
+        path,
+        origPath: null,
+        kind: "untracked",
+        additions: null,
+        deletions: null,
+        binary: false,
+      });
+
       /** The remote git pushes `branch` to: the configured one, else `origin` or the only one there is. */
       const pushRemote = Effect.fnUntraced(function* (cwd: string, branch: string) {
         const [list, configured] = yield* Effect.all(
@@ -851,43 +882,11 @@ export class Git extends Context.Service<
         );
 
       const changesSince = Effect.fn("Git.changesSince")(function* (cwd: string, commit: string) {
-        const [tracked, stats, untracked] = yield* Effect.all(
-          [
-            readChecked(cwd, [
-              "-c",
-              "core.quotepath=false",
-              "diff",
-              "--name-status",
-              "-z",
-              "--no-ext-diff",
-              "-M",
-              commit,
-              "--",
-            ]).pipe(Effect.map(parseNameStatusZ)),
-            numstat(cwd, ["-M", commit, "--"]),
-            lsFiles(cwd, ["--others", "--exclude-standard"]),
-          ],
+        const [tracked, untracked] = yield* Effect.all(
+          [trackedChanges(cwd, commit), lsFiles(cwd, ["--others", "--exclude-standard"])],
           { concurrency: "unbounded" },
         );
-        return [
-          ...tracked.map((file): GitBranchFile => {
-            const stat = stats.get(file.path);
-            return {
-              ...file,
-              additions: stat?.additions ?? null,
-              deletions: stat?.deletions ?? null,
-              binary: stat?.binary ?? false,
-            };
-          }),
-          ...untracked.map((path): GitBranchFile => ({
-            path,
-            origPath: null,
-            kind: "untracked",
-            additions: null,
-            deletions: null,
-            binary: false,
-          })),
-        ];
+        return [...tracked, ...untracked.map(untrackedChange)];
       });
 
       const hasChangesSince = Effect.fn("Git.hasChangesSince")(function* (cwd: string, commit: string) {
@@ -919,77 +918,14 @@ export class Git extends Context.Service<
         before: WorkingTreeSnapshot,
       ) {
         const now = yield* snapshot(cwd);
-        const [tracked, stats] = yield* Effect.all(
-          [
-            readChecked(cwd, [
-              "-c",
-              "core.quotepath=false",
-              "diff",
-              "--name-status",
-              "-z",
-              "--no-ext-diff",
-              "-M",
-              before.commit,
-              now.commit,
-              "--",
-            ]).pipe(Effect.map(parseNameStatusZ)),
-            numstat(cwd, ["-M", before.commit, now.commit, "--"]),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const tracked = yield* trackedChanges(cwd, before.commit, now.commit);
         const known = new Set(before.untracked);
-        return [
-          ...tracked.map((file): GitBranchFile => {
-            const stat = stats.get(file.path);
-            return {
-              ...file,
-              additions: stat?.additions ?? null,
-              deletions: stat?.deletions ?? null,
-              binary: stat?.binary ?? false,
-            };
-          }),
-          ...now.untracked
-            .filter((path) => !known.has(path))
-            .map((path): GitBranchFile => ({
-              path,
-              origPath: null,
-              kind: "untracked",
-              additions: null,
-              deletions: null,
-              binary: false,
-            })),
-        ];
+        return [...tracked, ...now.untracked.filter((path) => !known.has(path)).map(untrackedChange)];
       });
 
-      const changesBetween = Effect.fn("Git.changesBetween")(function* (cwd: string, from: string, to: string) {
-        const [files, stats] = yield* Effect.all(
-          [
-            readChecked(cwd, [
-              "-c",
-              "core.quotepath=false",
-              "diff",
-              "--name-status",
-              "-z",
-              "--no-ext-diff",
-              "-M",
-              from,
-              to,
-              "--",
-            ]).pipe(Effect.map(parseNameStatusZ)),
-            numstat(cwd, ["-M", from, to, "--"]),
-          ],
-          { concurrency: "unbounded" },
-        );
-        return files.map((file): GitBranchFile => {
-          const stat = stats.get(file.path);
-          return {
-            ...file,
-            additions: stat?.additions ?? null,
-            deletions: stat?.deletions ?? null,
-            binary: stat?.binary ?? false,
-          };
-        });
-      });
+      const changesBetween = Effect.fn("Git.changesBetween")((cwd: string, from: string, to: string) =>
+        trackedChanges(cwd, from, to),
+      );
 
       /**
        * Runs `use` with an index of its own that has all of `cwd`'s working tree, and the tree that is. It starts as a
