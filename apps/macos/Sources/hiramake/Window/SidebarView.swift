@@ -25,7 +25,7 @@ struct SidebarView: View {
           }
           SidebarHeading(title: preferences.language.strings.sidebar.repositories)
           if let state, !state.repositories.isEmpty {
-            VStack(spacing: 12) {
+            VStack(spacing: 1) {
               ForEach(state.repositories) { RepositoryGroup(frame: frame, state: state, repository: $0) }
             }
           } else {
@@ -157,9 +157,9 @@ private struct RepositoryGroup: View {
 
   var body: some View {
     let language = preferences.language
-    VStack(spacing: 1) {
+    VStack(spacing: 0) {
       RepositoryRow(frame: frame, state: state.row(of: repository), language: language).equatable()
-      if !repository.collapsed {
+      Folding(isOpen: !repository.collapsed) {
         VStack(spacing: 1) {
           ForEach(repository.worktrees) {
             WorktreeRow(
@@ -168,11 +168,58 @@ private struct RepositoryGroup: View {
             ).equatable()
           }
         }
-        .transition(.opacity)
+        .padding(.top, 1)
+        // Sets them off from the next repository. Folded ones are as close together as any rows.
+        .padding(.bottom, 11)
       }
     }
-    .clipped()
-    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.25), value: repository.collapsed)
+    .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: repository.collapsed)
+  }
+}
+
+/// Uncovers its content from the top, and has none while it is closed. Its height is worked out anew in each frame, so
+/// what is below moves along with its edge.
+@Animatable
+private struct Folding<Content: View>: View {
+  /// From 0, closed, to 1.
+  private var openness: Double
+  @AnimatableIgnored private let isOpen: Bool
+  @AnimatableIgnored private let content: Content
+
+  init(isOpen: Bool, @ViewBuilder content: () -> Content) {
+    openness = isOpen ? 1 : 0
+    self.isOpen = isOpen
+    self.content = content()
+  }
+
+  var body: some View {
+    // Made before it starts to open, or the first frames would be lost to that.
+    if isOpen || openness > 0 {
+      FoldingLayout(openness: openness) { content }
+        .clipped()
+        .opacity(openness)
+        // It comes and goes without a height, so there is nothing to fade besides.
+        .transition(.identity)
+    }
+  }
+}
+
+private struct FoldingLayout: Layout {
+  let openness: Double
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let size = contentSize(subviews, width: proposal.width)
+    return CGSize(width: size.width, height: size.height * openness)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let size = contentSize(subviews, width: bounds.width)
+    for subview in subviews { subview.place(at: bounds.origin, proposal: ProposedViewSize(size)) }
+  }
+
+  /// All of it, however far it is open.
+  private func contentSize(_ subviews: Subviews, width: CGFloat?) -> CGSize {
+    subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
   }
 }
 
