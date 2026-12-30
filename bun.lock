@@ -17,6 +17,12 @@
         "effect": "catalog:",
       },
     },
+    "apps/ios": {
+      "name": "@hiramake/ios",
+      "devDependencies": {
+        "@hiramake/macos": "workspace:*",
+      },
+    },
     "apps/macos": {
       "name": "@hiramake/macos",
       "devDependencies": {
@@ -111,6 +117,8 @@
     "@hiramake/cli": ["@hiramake/cli@workspace:apps/cli"],
 
     "@hiramake/i18n": ["@hiramake/i18n@workspace:packages/i18n"],
+
+    "@hiramake/ios": ["@hiramake/ios@workspace:apps/ios"],
 
     "@hiramake/macos": ["@hiramake/macos@workspace:apps/macos"],
 

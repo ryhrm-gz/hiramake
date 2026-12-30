@@ -1,0 +1,16 @@
+// The app of `bun run dev`: next to the released one, with an address and data of its own.
+#include "Base.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = com.hiramake.ios.dev
+HIRAMAKE_SCHEME = hiramake-dev
+HIRAMAKE_PORT = 4121
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIconDev
+APS_ENVIRONMENT = development
+
+ONLY_ACTIVE_ARCH = YES
+ENABLE_TESTABILITY = YES
+SWIFT_OPTIMIZATION_LEVEL = -Onone
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG
+DEBUG_INFORMATION_FORMAT = dwarf
+
+#include? "Local.xcconfig"
