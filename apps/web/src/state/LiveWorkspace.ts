@@ -33,6 +33,20 @@ type GitChange = { readonly path: string } | "anywhere";
  */
 const GIT_REFRESH_WINDOW = "300 millis";
 
+/** Waits until the page can be seen, which it can't while its window is closed, minimized or behind others. */
+const untilVisible = Effect.gen(function* () {
+  const visibility = yield* Query.Visibility;
+  yield* Effect.callback<void>((resume) => {
+    if (visibility.get()) return resume(Effect.void);
+    const stop = visibility.subscribe((isVisible) => {
+      if (!isVisible) return;
+      stop();
+      resume(Effect.void);
+    });
+    return Effect.sync(stop);
+  });
+});
+
 /** The tools that run now, by thread and tool use id, with their names. */
 export type RunningTools = Map<string, string>;
 
@@ -183,6 +197,8 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("hiramak
               }),
             );
             const gitRefreshes = Stream.fromQueue(gitChanges).pipe(
+              // Agents work for hours without anyone looking, and all that was missed takes one read of each worktree.
+              Stream.tap(() => untilVisible),
               Stream.groupedWithin(Number.POSITIVE_INFINITY, GIT_REFRESH_WINDOW),
               Stream.mapEffect(invalidateGit),
               Stream.drain,
