@@ -7,18 +7,12 @@ import { AppNoDeps } from "../../src/components/app/App";
 import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { PaneViewNoDeps } from "../../src/components/app/PaneView";
-import {
-  makeRepository,
-  makeThread,
-  makeWorkspace,
-  makeWorktree,
-  sampleProviderCatalog,
-} from "../../src/fixtures/workspace";
+import { makeRepository, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
 import { CommandError, MarkThreadRead } from "../../src/services/Commands";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { makePane, makePanes, threadTab } from "../../src/fixtures/panes";
 import { noOpenTabs } from "../../src/state/OpenTabs";
-import { childProps, paneKey, paneState } from "./lib/scene";
+import { childProps, loadedModels, paneKey, paneState } from "./lib/scene";
 
 const app = "/code/app";
 const feature = "/wt/feature";
@@ -50,9 +44,7 @@ const openTabs = {
 test("App marks the unread threads, and reads the one shown once the window is in front", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, { openTabs });
-    s.loaded("workspace", workspaceWith(1, "t1", "t2", "t3")).loaded("providerModels", {
-      providers: sampleProviderCatalog,
-    });
+    s.loaded("workspace", workspaceWith(1, "t1", "t2", "t3")).loadedMany("providerModels", loadedModels);
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: app }));
     /** Of the repository, and of each of its worktrees. */
     const counts = () => {

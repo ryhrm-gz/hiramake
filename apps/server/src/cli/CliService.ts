@@ -672,8 +672,7 @@ export class CliService extends Context.Service<
 
       /** Fails for a model that the provider does not have, if it can tell which it has. */
       const checkModel = Effect.fnUntraced(function* (to: ModelMention) {
-        const { providers: catalog } = yield* providers.listProviderModels();
-        const models = catalog.find(({ provider }) => provider === to.provider)?.models ?? [];
+        const { models } = yield* providers.getProviderModels(to.provider);
         if (models.length === 0 || models.some(({ id }) => id === to.model)) return;
         const known = models.map(({ id }) => formatModelMention({ provider: to.provider, model: id })).join(", ");
         return yield* failed(`Model not found: ${formatModelMention(to)}. Available: ${known}`);

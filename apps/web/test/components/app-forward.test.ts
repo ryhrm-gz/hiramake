@@ -6,18 +6,12 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { AppNoDeps } from "../../src/components/app/App";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { ThreadPanel, ThreadPanelEvents } from "../../src/components/thread/ThreadPanel";
-import {
-  FEAT_WORKTREE,
-  FIXTURE_CWD,
-  makeThread,
-  sampleProviderCatalog,
-  sampleWorkspace,
-} from "../../src/fixtures/workspace";
+import { FEAT_WORKTREE, FIXTURE_CWD, makeThread, sampleWorkspace } from "../../src/fixtures/workspace";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { AddPassageComment } from "../../src/services/PassageComments";
 import { makePane, makePanes, threadTab } from "../../src/fixtures/panes";
 import { noOpenTabs } from "../../src/state/OpenTabs";
-import { paneState } from "./lib/scene";
+import { loadedModels, paneState } from "./lib/scene";
 
 /** The app with the thread of the repository's folder on screen, and one of its delegates there too. */
 const makeScene = Effect.fnUntraced(function* () {
@@ -31,9 +25,9 @@ const makeScene = Effect.fnUntraced(function* () {
   const s = yield* HtmlScene.make(AppNoDeps, {
     openTabs: { ...noOpenTabs, panes: { [FIXTURE_CWD]: makePanes(makePane("pane-0", [threadTab("t-main")])) } },
   });
-  s.loaded("workspace", { ...workspace, threads: new Map([...workspace.threads, ["d1", delegate]]) }).loaded(
+  s.loaded("workspace", { ...workspace, threads: new Map([...workspace.threads, ["d1", delegate]]) }).loadedMany(
     "providerModels",
-    { providers: sampleProviderCatalog },
+    loadedModels,
   );
   s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: FIXTURE_CWD }));
   return s;

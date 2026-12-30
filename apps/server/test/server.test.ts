@@ -1814,9 +1814,28 @@ test("provider models endpoint caches successful fetches and refreshProviderMode
     const refreshed = yield* client.refreshProviderModels({});
     expect(fetchCount).toBe(2);
     expect(refreshed.providers.find((p) => p.provider === "claude")?.models[0]?.description).toBe("Fetch #2");
+
+    // Which is what one who asks for that agent alone gets.
+    const claude = yield* client.getProviderModels({ params: { provider: "claude" } });
+    expect(claude).toEqual(refreshed.providers.find((p) => p.provider === "claude")!);
+    expect(fetchCount).toBe(2);
   });
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: spyQuery }))));
+});
+
+test("the models of an agent are there while another never answers", async () => {
+  await Effect.gen(function* () {
+    const client = yield* HttpApiClient.make(Api);
+    const all = yield* Effect.forkScoped(client.listProviderModels({}));
+    const claude = yield* client.getProviderModels({ params: { provider: "claude" } });
+    expect(claude).toMatchObject({ provider: "claude", error: null, defaultModelId: "default" });
+    expect(all.pollUnsafe()).toBeUndefined();
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(testServer({ query: makeFakeQuery(), acp: () => Effect.never })),
+    Effect.runPromise,
+  );
 });
 
 test("setModel and setEffort update an active thread, are refused in a running turn and an archived thread, and hold across a resume", async () => {

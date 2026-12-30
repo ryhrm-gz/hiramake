@@ -2930,6 +2930,11 @@ class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: true }).ad
   HttpApiEndpoint.post("refreshProviderModels", "/providers/models/refresh", {
     success: ProviderModelsResponse,
   }),
+  /** Those of one agent, which wait for no other: each agent is started for them, and one may hang. */
+  HttpApiEndpoint.get("getProviderModels", "/providers/:provider/models", {
+    params: { provider: ProviderKind },
+    success: ProviderCatalogEntry,
+  }),
   HttpApiEndpoint.get("listProviderSkills", "/providers/:provider/skills", {
     params: { provider: ProviderKind },
     query: {

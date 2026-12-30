@@ -70,7 +70,8 @@ const NewThreadPanelProps = Schema.Struct({
   gitAction: Schema.optional(Schema.NullOr(GitAction)),
   agentsSettings: AgentSettingsMap,
   providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
-  modelsLoading: Schema.optional(Schema.Boolean),
+  /** The agents whose models are being read. */
+  modelsLoading: Schema.optional(Schema.Array(ProviderKind)),
   /** The threads that the draft can name. */
   threads: Schema.optional(Schema.Array(ThreadName)),
   /** The terminals that the draft can name. */

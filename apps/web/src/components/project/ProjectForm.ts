@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { Command, Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { type Language } from "@hiramake/i18n";
-import { AgentSettingsMap, ModelChoice, ProviderCatalogEntry } from "@hiramake/protocol";
+import { AgentSettingsMap, ModelChoice, ProviderCatalogEntry, ProviderKind } from "@hiramake/protocol";
 import { ProjectFormAction, type ProjectFormState } from "@hiramake/protocol/window";
 import { AppLocale } from "../../services/AppLanguage";
 import { CreateProject } from "../../services/ProjectCommands";
@@ -45,7 +45,8 @@ const ProjectFormProps = Schema.Struct({
   added: Schema.NullOr(Schema.String),
   agentsSettings: AgentSettingsMap,
   providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
-  modelsLoading: Schema.optional(Schema.Boolean),
+  /** The agents whose models are being read. */
+  modelsLoading: Schema.optional(Schema.Array(ProviderKind)),
   connected: Schema.Boolean,
 });
 type ProjectFormProps = typeof ProjectFormProps.Type;

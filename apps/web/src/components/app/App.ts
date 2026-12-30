@@ -11,6 +11,7 @@ import {
   placeAt,
   projectAt,
   type ProjectState,
+  ProviderKinds,
   repositoryName,
   type RunName,
   runNameOf,
@@ -218,7 +219,7 @@ const AppDef = Html.component({
   reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     workspace: { query: LiveWorkspace, args: () => ({}) },
-    providerModels: { query: ProviderModels, args: () => ({}) },
+    providerModels: { queryMany: ProviderModels, args: () => ProviderKinds.map((provider) => ({ provider })) },
     /** Those of the shown worktree, which a message in it can name. */
     terminals: {
       query: WorktreeTerminals,
@@ -250,11 +251,13 @@ const AppDef = Html.component({
     }
     const workspace = workspaceResult.value;
     const connected = !workspaceResult.waiting;
-    const providerModelsResult = $.queries.providerModels;
-    const providerCatalog = AsyncResult.isSuccess(providerModelsResult)
-      ? providerModelsResult.value.providers
-      : undefined;
-    const modelsLoading = AsyncResult.isInitial(providerModelsResult) || providerModelsResult.waiting;
+    // Only of the agents that have answered.
+    const providerCatalog = $.queries.providerModels.flatMap(({ result }) =>
+      AsyncResult.isSuccess(result) ? [result.value] : [],
+    );
+    const modelsLoading = $.queries.providerModels.flatMap(({ args, result }) =>
+      result.waiting ? [args.provider] : [],
+    );
     const mentionable = mentionableModels(workspace.settings.agents, providerCatalog);
     const threads = threadNames(workspace);
     const current = resolvePlace($.model, workspace);
@@ -309,7 +312,7 @@ const AppDef = Html.component({
             archived: isThreadArchived(workspace, thread),
             agentSettings: workspace.settings.agents[thread.provider],
             providerCatalog: catalogForProvider(providerCatalog, thread.provider) ?? null,
-            modelsLoading,
+            modelsLoading: modelsLoading.includes(thread.provider),
             mentionable,
             threads,
             terminals: terminalsOf(worktreeOf(workspace, thread)?.path),

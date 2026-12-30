@@ -18,16 +18,10 @@ import {
   RemoveWorktree,
   WorktreeRemovalResult,
 } from "../../src/services/Commands";
-import {
-  makeRepository,
-  makeThread,
-  makeWorkspace,
-  makeWorktree,
-  sampleProviderCatalog,
-} from "../../src/fixtures/workspace";
+import { makeRepository, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
-import { childProps, paneKey, paneState } from "./lib/scene";
+import { childProps, loadedModels, paneKey, paneState } from "./lib/scene";
 
 const removed = WorktreeRemovalResult.Removed({ branchError: null });
 
@@ -51,7 +45,7 @@ test("App deletes a worktree after confirmation and falls back to the repository
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
 
-    s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
+    s.loaded("workspace", workspace).loadedMany("providerModels", loadedModels);
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/wt/feat");
 
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" })).expectExact(
@@ -112,7 +106,7 @@ test("App shows a worktree deletion failure and keeps the worktree, with its ban
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)
-      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .loadedMany("providerModels", loadedModels)
       .childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: "/Users/me/wt/feat" }))
       .childEmit(WorktreeSetupBannerNoDeps, banner, WorktreeSetupBannerEvents.ClickedDismiss())
       .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }));
@@ -145,7 +139,7 @@ test("App goes on waiting for a new worktree while another one is removed", () =
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)
-      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .loadedMany("providerModels", loadedModels)
       .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path }))
       .resolve(ConfirmRemoveWorktree, true)
       .keepPending(RemoveWorktree)
@@ -171,7 +165,7 @@ test("App reports a branch that could not be deleted after removing its worktree
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)
-      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .loadedMany("providerModels", loadedModels)
       .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }));
     expect(s.pending[0]?.command.args).toMatchObject({ deleteBranch: false });
     s.resolve(ConfirmRemoveWorktree, true)
@@ -202,7 +196,7 @@ const workspaceWithNewWorktree = (threads: ReadonlyArray<ThreadState> = []) =>
 const closeLastTab = Effect.fnUntraced(function* (workspace: WorkspaceState, path: string) {
   const s = yield* HtmlScene.make(AppNoDeps, {});
   s.loaded("workspace", workspace)
-    .loaded("providerModels", { providers: sampleProviderCatalog })
+    .loadedMany("providerModels", loadedModels)
     .childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path }))
     .childEmit(PaneViewNoDeps, paneKey(path), PaneAction.ClosedTab({ key: `auto:${path}` }))
     .resolve(SaveOpenTabs, Component.noop);

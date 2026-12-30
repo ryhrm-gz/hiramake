@@ -56,6 +56,7 @@ import { WindowInFront } from "../services/WindowInFront";
 import { LiveUsage, ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
 import { AddPassageComment } from "../services/PassageComments";
 import { ForwardTargets } from "../services/ThreadQueries";
+import { catalogForProvider } from "../state/WorkspaceState";
 import { artifactsLayer } from "./artifacts";
 import { attachmentsLayer } from "./attachments";
 import { fileQueriesLayer } from "./files";
@@ -183,8 +184,12 @@ export const startThreadFailingLayer = (message: string) =>
 
 // --- Provider models -------------------------------------------------------
 
-export const providerModelsLayer = (providers: ReadonlyArray<ProviderCatalogEntry>) =>
-  ProviderModels.toLayer(() => Effect.succeed({ providers }));
+/** The agents that `catalog` leaves out never answer. */
+export const providerModelsLayer = (catalog: ReadonlyArray<ProviderCatalogEntry>) =>
+  ProviderModels.toLayer(({ provider }) => {
+    const entry = catalogForProvider(catalog, provider);
+    return entry === undefined ? Effect.never : Effect.succeed(entry);
+  });
 
 /** The app around the page does nothing: no thread or pull request is picked in it, and its window never comes to the front. */
 export const quietAppLayer = Layer.mergeAll(

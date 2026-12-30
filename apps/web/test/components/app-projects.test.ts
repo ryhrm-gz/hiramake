@@ -14,7 +14,7 @@ import { ProjectSettingsEvents, ProjectSettingsNoDeps } from "../../src/componen
 import { ProjectThreadsEvents, ProjectThreadsNoDeps } from "../../src/components/project/ProjectThreads";
 import { ThreadPanel } from "../../src/components/thread/ThreadPanel";
 import { PROJECT_FOLDER, sampleProject, sampleProjectWorkspace } from "../../src/fixtures/projects";
-import { FIXTURE_CWD, sampleProviderCatalog, sampleWorkspace } from "../../src/fixtures/workspace";
+import { FIXTURE_CWD, sampleWorkspace } from "../../src/fixtures/workspace";
 import { findWorktree } from "../../src/state/WorkspaceState";
 import { AddRepository, AddRepositoryResult, CommandError, PickDirectory } from "../../src/services/Commands";
 import { SaveLayout } from "../../src/services/LayoutStore";
@@ -26,13 +26,13 @@ import {
   ResumeProject,
   UpdateProject,
 } from "../../src/services/ProjectCommands";
-import { childProps, hasChild, paneKey, paneState, pickTool, shownPaneIds, tabKeys } from "./lib/scene";
+import { childProps, hasChild, loadedModels, paneKey, paneState, pickTool, shownPaneIds, tabKeys } from "./lib/scene";
 
 const project = sampleProject();
 const workspace = sampleProjectWorkspace(project);
 
 const app = Effect.map(HtmlScene.make(AppNoDeps, {}), (s) =>
-  s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog }),
+  s.loaded("workspace", workspace).loadedMany("providerModels", loadedModels),
 );
 /** The App with the project before the user. */
 const projectApp = Effect.map(app, (s) =>
@@ -135,7 +135,7 @@ test("App starts in the project of the newest thread, not in the worktree of tha
 test("App makes a project from a form over the panes, and shows it once it is there", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
-    s.loaded("workspace", sampleWorkspace()).loaded("providerModels", { providers: sampleProviderCatalog });
+    s.loaded("workspace", sampleWorkspace()).loadedMany("providerModels", loadedModels);
     const before = childProps(s, SidebarNoDeps).activePath;
     const panes = shownPaneIds(s);
     expect(hasChild(s, ProjectFormNoDeps)).toBe(false);
@@ -229,7 +229,7 @@ test("App deletes a project once the user agrees, and its worktrees are with the
 test("App has the sidebar offer no project while there is no repository to make one for", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
-    s.loaded("workspace", emptyWorkspace).loaded("providerModels", { providers: sampleProviderCatalog });
+    s.loaded("workspace", emptyWorkspace).loadedMany("providerModels", loadedModels);
     expect(childProps(s, SidebarNoDeps)).toMatchObject({ projects: [], repositories: [] });
   }).pipe(Effect.scoped, Effect.runSync);
 });

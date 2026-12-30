@@ -8,8 +8,8 @@ import { WorktreeSetupBannerEvents, WorktreeSetupBannerNoDeps } from "../../src/
 import { AppNoDeps } from "../../src/components/app/App";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { CommandError, RunWorktreeSetup } from "../../src/services/Commands";
-import { makeRepository, makeWorkspace, makeWorktree, sampleProviderCatalog } from "../../src/fixtures/workspace";
-import { childProps } from "./lib/scene";
+import { makeRepository, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
+import { childProps, loadedModels } from "./lib/scene";
 
 test("WorktreeSetupBanner shows running and failed setups, stays quiet when completed, and emits rerun/dismiss", () => {
   Effect.gen(function* () {
@@ -82,7 +82,7 @@ test("App runs a worktree's setup again, and hides its failure until it is run o
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)
-      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .loadedMany("providerModels", loadedModels)
       .childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path }));
     const key = `setup-banner:${path}`;
     const banner = () => childProps(s, WorktreeSetupBannerNoDeps, key);

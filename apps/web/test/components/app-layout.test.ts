@@ -8,13 +8,7 @@ import { GitButtonNoDeps } from "../../src/components/app/GitButton";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { CommandError, CopyText, OpenInEditor, OpenInTerminal, ShowToast } from "../../src/services/Commands";
 import { newThreadTab, threadBesideTools } from "../../src/fixtures/panes";
-import {
-  makeRepository,
-  makeThread,
-  makeWorkspace,
-  makeWorktree,
-  sampleProviderCatalog,
-} from "../../src/fixtures/workspace";
+import { makeRepository, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { RefreshAllPullRequests, RefreshPullRequest } from "../../src/services/PullRequestQueries";
 import { PullMainWorktrees, RefreshAllWorktreeGit } from "../../src/services/GitQueries";
@@ -24,7 +18,7 @@ import { loadLayout, SaveLayout } from "../../src/services/LayoutStore";
 import { defaultLayout, type Layout } from "../../src/state/Layout";
 import { noOpenTabs } from "../../src/state/OpenTabs";
 import { withSaved } from "../globals";
-import { childProps, hasChild, paneState, tabKeys, worktreeChildren } from "./lib/scene";
+import { childProps, hasChild, loadedModels, paneState, tabKeys, worktreeChildren } from "./lib/scene";
 
 test("loadLayout starts with the default layout when none is saved or it doesn't parse", () => {
   const layout: Layout = { collapsedRepositories: ["/repo"] };
@@ -51,7 +45,7 @@ test("App starts in the saved layout, with the saved tabs in their panes", () =>
       "workspace",
       makeWorkspace({ lastSeq: 1, repositories: new Map([[path, makeRepository(path, { addedSeq: 1 })]]) }),
     )
-      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .loadedMany("providerModels", loadedModels)
       .loaded("terminals", []);
     expect(childProps(s, SidebarNoDeps).repositories[0]?.collapsed).toBe(true);
     expect(tabKeys(s, path)).toEqual(["new-1"]);
@@ -98,7 +92,7 @@ test("App triggers external editor, terminal, and copy path actions, and reads a
     const s = yield* HtmlScene.make(AppNoDeps, {});
 
     s.loaded("workspace", workspace)
-      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .loadedMany("providerModels", loadedModels)
       .expectBound({ newThreads: [`auto:${wtPath}`], ...worktreeChildren(wtPath) });
     expect(childProps(s, SidebarNoDeps).activePath).toBe(wtPath);
     expect(paneState(s, wtPath)).toMatchObject({ activeKey: `auto:${wtPath}`, focused: true, top: true, alone: true });

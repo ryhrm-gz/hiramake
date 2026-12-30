@@ -21,17 +21,11 @@ import {
   RemoveRepository,
   RenameRepository,
 } from "../../src/services/Commands";
-import {
-  makeRepository,
-  makeThread,
-  makeWorkspace,
-  makeWorktree,
-  sampleProviderCatalog,
-} from "../../src/fixtures/workspace";
+import { makeRepository, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { defaultLayout } from "../../src/state/Layout";
-import { childProps, paneState, worktreeChildren } from "./lib/scene";
+import { childProps, loadedModels, paneState, worktreeChildren } from "./lib/scene";
 
 const createButton = HtmlLocator.role("button", { name: "Create Repository…" });
 const addExistingButton = HtmlLocator.role("button", { name: "Add Existing Folder…" });
@@ -39,7 +33,7 @@ const addExistingButton = HtmlLocator.role("button", { name: "Add Existing Folde
 /** The App without a repository, and with a server. */
 const emptyApp = Effect.gen(function* () {
   const s = yield* HtmlScene.make(AppNoDeps, {});
-  return s.loaded("workspace", emptyWorkspace).loaded("providerModels", { providers: sampleProviderCatalog });
+  return s.loaded("workspace", emptyWorkspace).loadedMany("providerModels", loadedModels);
 });
 
 test("App shows empty state when connected with no repositories, and adds a repository via folder picker", () => {
@@ -177,7 +171,7 @@ test("App lists worktrees under repositories, creates one with '+', collapses, a
     const s = yield* HtmlScene.make(AppNoDeps, {});
 
     // The worktree with the most recent thread is shown first
-    s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
+    s.loaded("workspace", workspace).loadedMany("providerModels", loadedModels);
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
       activePath: "/Users/me/hiramake/hiramake/k3j9x2",
       repositories: [
@@ -281,7 +275,7 @@ test("App renames a repository, and goes by its new name from then on", () => {
     makeWorkspace({ lastSeq: name === null ? 1 : 2, repositories: new Map([[cwd, makeRepository(cwd, { name })]]) });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
-    s.loaded("workspace", named(null)).loaded("providerModels", { providers: sampleProviderCatalog });
+    s.loaded("workspace", named(null)).loadedMany("providerModels", loadedModels);
     expect(childProps(s, SidebarNoDeps).repositories[0]?.name).toBe("hiramake");
 
     s.childEmit(SidebarNoDeps, SidebarAction.RenamedRepository({ cwd, name: "ADE" })).expectExact(RenameRepository);
@@ -305,7 +299,7 @@ test("App shows a worktree creation failure in the sidebar", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)
-      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .loadedMany("providerModels", loadedModels)
       .childEmit(SidebarNoDeps, SidebarAction.ClickedCreateWorktree({ repositoryCwd: "/Users/me/hiramake" }))
       .fail(
         CreateWorktree,
@@ -322,7 +316,7 @@ test("App gives a repository the icon that is picked in the sidebar", () => {
     makeWorkspace({ lastSeq: icon === null ? 1 : 2, repositories: new Map([[cwd, makeRepository(cwd, { icon })]]) });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
-    s.loaded("workspace", withIcon(null)).loaded("providerModels", { providers: sampleProviderCatalog });
+    s.loaded("workspace", withIcon(null)).loadedMany("providerModels", loadedModels);
     expect(childProps(s, SidebarNoDeps).repositories[0]?.icon).toBeNull();
 
     s.childEmit(SidebarNoDeps, SidebarAction.PickedRepositoryIcon({ cwd, icon: "🚀" })).expectExact(
