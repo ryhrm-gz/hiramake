@@ -159,6 +159,7 @@ test("an agent gets hrmk with a token of its own, which opens nothing but the en
       expect(env.PATH).toStartWith("/hrmk-bin:");
       expect(env.HOME).toBe(process.env.HOME);
       expect(env.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBe("1");
+      expect(env.CLAUDE_CODE_STREAM_EVENT_HOLD_MS).toBe("100");
       expect(env[CLI_ENV.url]).toBe("http://127.0.0.1");
       expect(env[CLI_ENV.token]).toMatch(/^[0-9a-f]{64}$/);
       expect(systemPrompt).toMatchObject({ type: "preset", preset: "claude_code" });

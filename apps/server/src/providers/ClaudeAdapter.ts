@@ -659,8 +659,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               additionalDirectories: [attachmentsDirectory, ...(project?.directories ?? [])],
               // Newer models get no tools to keep a plan with, unless asked for; the page shows what they put in it.
               // The session's state tells when a turn is over, which its result does not with subagents in the background.
+              // A reply comes in pieces of a few characters, each an event to store, to send and to draw. Claude Code
+              // holds them for up to 100 ms and joins them, which the page lets come in just as evenly.
               env: {
                 CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
+                CLAUDE_CODE_STREAM_EVENT_HOLD_MS: "100",
                 ...process.env,
                 CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
                 ...(shellScript === undefined ? {} : { CLAUDE_ENV_FILE: shellScript }),
