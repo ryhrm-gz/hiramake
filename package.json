@@ -20,7 +20,7 @@
     "workbench": "bun run --filter '@hiramake/web' workbench",
     "build": "bun run --filter '@hiramake/macos' build",
     "start": "open apps/macos/dist/hiramake.app",
-    "typecheck": "bun run --filter '*' typecheck",
+    "typecheck": "bun check -b",
     "prepare": "git config core.hooksPath .githooks",
     "test": "bun test --parallel --timeout=15000",
     "test:macos": "bun run --filter '@hiramake/macos' test"
