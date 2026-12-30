@@ -1,9 +1,9 @@
-import { Context, Effect, FileSystem, Layer, Path, Schema, Semaphore, Stream } from "effect";
+import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Path, Schema, Semaphore, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { serverMessages } from "../host/ServerLanguage";
 import type {
   GitBranchFile,
-  GitDiffScope,
+  GitComparedFile,
   GitFileChangeKind,
   GitFileDiff,
   GitFileStatus,
@@ -14,6 +14,9 @@ import { collectOutput, type CommandOutput } from "../host/collectOutput";
 
 const MAX_DIFF_BYTES = 256 * 1024;
 export const MAX_STATUS_FILES = 500;
+/** The changed lines that a comparison of many files has patches for, of one file and of all of them. */
+const MAX_FILE_PATCH_LINES = 3000;
+const MAX_PATCH_LINES = 20_000;
 /** What the reflog says of a step to a commit that was there already, in place of one that made it. */
 const ONLY_MOVED =
   /^(reset|checkout|Branch): |^(merge|pull)\b.*: Fast-forward$|^(rebase|pull)\b.* \((start|finish|abort)\): /;
@@ -247,6 +250,15 @@ export function decodeTruncated(buf: Buffer, maxBytes: number): { readonly text:
   return { text: lastNewline > 0 ? text.slice(0, lastNewline + 1) : text, truncated: true };
 }
 
+/** The patches of the files in `git diff --patch` output. The lines of a file never begin as the next one does. */
+export const splitPatches = (stdout: string): ReadonlyArray<string> =>
+  stdout === ""
+    ? []
+    : stdout.split("\ndiff --git ").map((patch, i, all) => {
+        const text = i === 0 ? patch : `diff --git ${patch}`;
+        return i === all.length - 1 ? text : `${text}\n`;
+      });
+
 const isBinaryDiffOutput = (raw: string): boolean =>
   /^Binary files .* differ$/m.test(raw) || /^GIT binary patch$/m.test(raw);
 
@@ -299,6 +311,18 @@ export interface WorkingTreeSnapshot {
   readonly commit: string;
   readonly untracked: ReadonlyArray<string>;
 }
+
+/** A commit, and what it was made from: its parent or, for a merge, what git alone makes of its parents. */
+interface CommitMade {
+  readonly oid: string;
+  readonly from: string;
+  readonly subject: string;
+  /** When it was committed, as ISO 8601. */
+  readonly at: string;
+}
+
+/** A file in a tree, as git names it there: its mode and its object. */
+export type TreeEntry = string;
 
 /** What macOS has in the place of git: it looks up the one of the chosen developer tools, and starts that. */
 const STAND_IN = "/usr/bin/git";
@@ -409,15 +433,50 @@ export class Git extends Context.Service<
     deleteRefs(cwd: string, refs: ReadonlyArray<string>): Effect.Effect<void, GitError>;
     /** Files that differ between the commits `from` and `to`. */
     changesBetween(cwd: string, from: string, to: string): Effect.Effect<ReadonlyArray<GitBranchFile>, GitError>;
+    /**
+     * The files that differ between the commits or trees `from` and `to`, with their patches, or only those of `files`. A
+     * file among many whose patch is large has none, and one that is compared alone always has.
+     */
+    compare(input: {
+      readonly cwd: string;
+      readonly from: string;
+      readonly to: string;
+      readonly files?: ReadonlyArray<Pick<GitBranchFile, "path" | "origPath">> | undefined;
+    }): Effect.Effect<{ readonly files: ReadonlyArray<GitComparedFile>; readonly totalFiles: number }, GitError>;
+    /**
+     * The commits of `cwd`'s HEAD that are neither in the branch `without.branch`, here or on a remote, nor in any of
+     * the remote `without.remote`, the newest first.
+     */
+    commits(
+      cwd: string,
+      without: { readonly branch?: string | undefined; readonly remote?: string | undefined },
+      limit: number,
+    ): Effect.Effect<ReadonlyArray<CommitMade>, GitError>;
+    /** The tree of what is in `cwd`'s working tree now, untracked files included and ignored ones not. */
+    workingTree(cwd: string): Effect.Effect<string, GitError>;
+    /** The tree without a file. */
+    emptyTree(cwd: string): Effect.Effect<string, GitError>;
+    /** The tree that `name` stands for, or undefined if there is no such thing. */
+    resolveTree(cwd: string, name: string): Effect.Effect<string | undefined, GitError>;
+    /** The trees of the commits that the refs below `prefix` name. */
+    refTrees(cwd: string, prefix: string): Effect.Effect<ReadonlyMap<string, string>, GitError>;
+    /** The files of `tree` by their paths, or those of `paths` that it has. With `folders`, its folders too. */
+    treeEntries(
+      cwd: string,
+      tree: string,
+      options?: { readonly paths?: ReadonlyArray<string>; readonly folders?: boolean },
+    ): Effect.Effect<ReadonlyMap<string, TreeEntry>, GitError>;
+    /** The tree of these files, none of which may be where another has a folder. */
+    makeTree(cwd: string, files: ReadonlyMap<string, TreeEntry>): Effect.Effect<string, GitError>;
+    /** The content of `file` in the commit or tree `at`, or undefined where it has no such file. */
+    fileAt(cwd: string, at: string, file: string): Effect.Effect<string | undefined, GitError>;
+    /** How `file` of the working tree differs from the commit `since`, or from nothing if it is `untracked`. */
     diff(input: {
       readonly cwd: string;
       readonly file: string;
       /** A renamed file's earlier path. */
       readonly origPath?: string | undefined;
-      /** With `until`, what differs between the two commits, and else between `since` and the working tree. */
-      readonly scope:
-        | Exclude<GitDiffScope, "uncommitted" | "branch" | "turn">
-        | { readonly since: string; readonly until?: string | undefined };
+      readonly scope: "untracked" | { readonly since: string };
     }): Effect.Effect<Omit<GitFileDiff, "scope">, GitError>;
     /** Files in `cwd`'s working tree, tracked or not, except ignored ones other than `.env` and `.dev.vars`. */
     listFiles(cwd: string): Effect.Effect<ReadonlyArray<string>, GitError>;
@@ -692,10 +751,11 @@ export class Git extends Context.Service<
           parseNumstatZ,
         );
 
-      /** The tracked files that differ between the commits, or between the only one and the working tree. */
-      const trackedChanges = (cwd: string, ...commits: ReadonlyArray<string>) =>
+      /** The tracked files that differ between the commits, or between the only one and the working tree, or those of `paths`. */
+      const trackedChanges = (cwd: string, commits: ReadonlyArray<string>, paths: ReadonlyArray<string> = []) =>
         Effect.map(
           readChecked(cwd, [
+            "--literal-pathspecs",
             "-c",
             "core.quotepath=false",
             "diff",
@@ -706,6 +766,7 @@ export class Git extends Context.Service<
             "-M",
             ...commits,
             "--",
+            ...paths,
           ]),
           parseChangesZ,
         );
@@ -854,13 +915,212 @@ export class Git extends Context.Service<
         } satisfies GitStatus;
       });
 
+      const patchFlags = [
+        "-M",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+      ] as const;
+
+      const compare = Effect.fn("Git.compare")(function* (input: {
+        readonly cwd: string;
+        readonly from: string;
+        readonly to: string;
+        readonly files?: ReadonlyArray<Pick<GitBranchFile, "path" | "origPath">> | undefined;
+      }) {
+        const { cwd, from, to } = input;
+        const pathsOf = (files: ReadonlyArray<Pick<GitBranchFile, "path" | "origPath">>) =>
+          files.flatMap(({ path, origPath }) => (origPath === null ? [path] : [origPath, path]));
+        if (input.files?.length === 0) return { files: [], totalFiles: 0 };
+        const all = yield* trackedChanges(cwd, [from, to], input.files && pathsOf(input.files));
+        const files = all.slice(0, MAX_STATUS_FILES);
+        let left = MAX_PATCH_LINES;
+        const withPatch = files.filter((file) => {
+          if (file.binary) return false;
+          const lines = (file.additions ?? 0) + (file.deletions ?? 0);
+          if (input.files?.length !== 1 && (lines > MAX_FILE_PATCH_LINES || lines > left)) return false;
+          left -= lines;
+          return true;
+        });
+        const stdout =
+          withPatch.length === 0
+            ? ""
+            : yield* readChecked(cwd, [
+                // Else `app/[id]/page.ts` is a pattern, which also stands for other files.
+                "--literal-pathspecs",
+                "-c",
+                "core.quotepath=false",
+                "diff",
+                ...patchFlags,
+                from,
+                to,
+                "--",
+                ...(withPatch.length === all.length && input.files === undefined ? [] : pathsOf(withPatch)),
+              ]);
+        // They come in the order of the files. Of one that became a link, there is a patch for each of the two.
+        const patches = splitPatches(stdout);
+        const isWhole =
+          patches.length === withPatch.reduce((sum, { kind }) => sum + (kind === "typechange" ? 2 : 1), 0);
+        let next = 0;
+        const patchOf = new Map(
+          withPatch.map((file) => {
+            const start = next;
+            next += file.kind === "typechange" ? 2 : 1;
+            return [file, patches.slice(start, next).join("")];
+          }),
+        );
+        return {
+          files: files.map((file): GitComparedFile => {
+            if (file.binary) return { ...file, patch: "", truncated: false };
+            const patch = isWhole ? patchOf.get(file) : undefined;
+            if (patch === undefined) return { ...file, patch: null, truncated: false };
+            const { text, truncated } = decodeTruncated(Buffer.from(patch, "utf8"), MAX_DIFF_BYTES);
+            return { ...file, patch: text, truncated };
+          }),
+          totalFiles: all.length,
+        };
+      });
+
+      const commits = Effect.fn("Git.commits")(function* (
+        cwd: string,
+        without: { readonly branch?: string | undefined; readonly remote?: string | undefined },
+        limit: number,
+      ) {
+        const left = [
+          ...(without.branch === undefined
+            ? []
+            : [`refs/heads/${without.branch}`, ...(yield* remoteRefsOf(cwd, without.branch))]),
+          ...(without.remote === undefined ? [] : [`--remotes=${without.remote}`]),
+        ];
+        const stdout = yield* readChecked(cwd, [
+          "log",
+          "-z",
+          "--no-show-signature",
+          "--format=%H%x00%P%x00%cI%x00%s",
+          `--max-count=${limit}`,
+          "HEAD",
+          ...(left.length === 0 ? [] : ["--not", ...left]),
+          "--",
+        ]);
+        const fields = stdout.split("\0");
+        const made = Array.from({ length: Math.floor(fields.length / 4) }, (_, i) => fields.slice(i * 4, i * 4 + 4));
+        return yield* Effect.forEach(
+          made,
+          ([oid = "", parents = "", at = "", subject = ""]) =>
+            Effect.map(madeFrom(cwd, parents.split(" ").filter(Boolean)), (from): CommitMade => ({
+              oid,
+              from,
+              subject,
+              at,
+            })),
+          { concurrency: 4 },
+        );
+      });
+
+      /** What a commit with these parents was made from. What a merge brings is not its own, but how it settled conflicts is. */
+      const madeFrom = Effect.fnUntraced(function* (cwd: string, parents: ReadonlyArray<string>) {
+        const [first, second] = parents;
+        if (first === undefined) return yield* emptyTree(cwd);
+        if (second === undefined || parents.length > 2) return first;
+        return (yield* Cache.get(merges, { cwd, first, second })) ?? first;
+      });
+
+      /** The tree that merging two commits gives by itself. Nothing holds on to it, so it is made again before git drops it. */
+      const merges = yield* Cache.makeWith(
+        ({ cwd, first, second }: { readonly cwd: string; readonly first: string; readonly second: string }) =>
+          run(cwd, ["merge-tree", "--write-tree", "--no-messages", "--name-only", first, second], {
+            readOnly: true,
+          }).pipe(Effect.map(({ stdout }) => /^[0-9a-f]{40,64}$/.exec(stdout.split("\n", 1)[0] ?? "")?.[0])),
+        {
+          capacity: 1000,
+          timeToLive: (exit) => (Exit.isSuccess(exit) && exit.value !== undefined ? Duration.days(1) : Duration.zero),
+        },
+      );
+
+      // Git knows it without having it, so it is never dropped.
+      const emptyTrees = yield* Cache.makeWith(
+        (cwd: string) =>
+          runGit(["mktree"], { cwd, stdin: Stream.empty }).pipe(
+            Effect.tap(check(["mktree"])),
+            Effect.map(({ stdout }) => stdout.trim()),
+          ),
+        { capacity: 1000, timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero) },
+      );
+      const emptyTree = (cwd: string) => Cache.get(emptyTrees, cwd);
+
+      const resolveTree = (cwd: string, name: string) =>
+        run(cwd, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${name}^{tree}`], { readOnly: true }).pipe(
+          Effect.map((r) => (r.exitCode === 0 ? r.stdout.trim() : undefined)),
+        );
+
+      const refTrees = (cwd: string, prefix: string) =>
+        Effect.map(
+          readChecked(cwd, ["for-each-ref", "--format=%(refname) %(tree)", prefix]),
+          (stdout) =>
+            new Map(
+              stdout.split("\n").flatMap((line) => {
+                const [ref = "", tree = ""] = line.split(" ");
+                return tree === "" ? [] : [[ref, tree] as const];
+              }),
+            ),
+        );
+
+      const treeEntries = Effect.fn("Git.treeEntries")(function* (
+        cwd: string,
+        tree: string,
+        { paths, folders = false }: { readonly paths?: ReadonlyArray<string>; readonly folders?: boolean } = {},
+      ) {
+        if (paths?.length === 0) return new Map<string, TreeEntry>();
+        // `<mode> <type> <object>\t<path>`
+        const stdout = yield* readChecked(cwd, [
+          "--literal-pathspecs",
+          "ls-tree",
+          "-r",
+          ...(folders ? ["-t"] : []),
+          "-z",
+          "--full-tree",
+          tree,
+          "--",
+          ...(paths ?? []),
+        ]);
+        return new Map(
+          stdout.split("\0").flatMap((line) => {
+            const [entry = "", path] = [line.slice(0, line.indexOf("\t")), line.slice(line.indexOf("\t") + 1)];
+            const [mode = "", , oid = ""] = entry.split(" ");
+            return oid === "" ? [] : [[path, `${mode} ${oid}`] as const];
+          }),
+        );
+      });
+
+      const makeTree = Effect.fn("Git.makeTree")(function* (cwd: string, files: ReadonlyMap<string, TreeEntry>) {
+        const directory = yield* fs
+          .makeTempDirectoryScoped({ prefix: "hiramake-index-" })
+          .pipe(Effect.mapError((err) => new GitError({ message: err.message })));
+        const env = { GIT_INDEX_FILE: path.join(directory, "index") };
+        const write = Effect.fnUntraced(function* (args: ReadonlyArray<string>, stdin = "") {
+          const result = yield* runGit(args, { cwd, env, stdin: Stream.make(new TextEncoder().encode(stdin)) });
+          yield* check(args)(result);
+          return result.stdout.trim();
+        });
+        const lines = Array.from(files, ([file, entry]) => `${entry}\t${file}\0`);
+        yield* write(["update-index", "--add", "-z", "--index-info"], lines.join(""));
+        return yield* write(["write-tree"]);
+      }, Effect.scoped);
+
+      const fileAt = Effect.fn("Git.fileAt")(function* (cwd: string, at: string, file: string) {
+        const object = [...(yield* treeEntries(cwd, at, { paths: [file] }))]
+          .find(([path]) => path === file)?.[1]
+          .split(" ")[1];
+        return object === undefined ? undefined : yield* readChecked(cwd, ["cat-file", "blob", object]);
+      });
+
       const diff = Effect.fn("Git.diff")(function* (input: {
         readonly cwd: string;
         readonly file: string;
         readonly origPath?: string | undefined;
-        readonly scope:
-          | Exclude<GitDiffScope, "uncommitted" | "branch" | "turn">
-          | { readonly since: string; readonly until?: string | undefined };
+        readonly scope: "untracked" | { readonly since: string };
       }) {
         const args =
           input.scope === "untracked"
@@ -882,16 +1142,8 @@ export class Git extends Context.Service<
                 "-c",
                 "core.quotepath=false",
                 "diff",
-                ...(input.scope === "staged" ? ["--cached"] : []),
-                "-M",
-                "--no-color",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--src-prefix=a/",
-                "--dst-prefix=b/",
-                ...(typeof input.scope === "object"
-                  ? [input.scope.since, ...(input.scope.until !== undefined ? [input.scope.until] : [])]
-                  : []),
+                ...patchFlags,
+                input.scope.since,
                 "--",
                 ...(input.origPath !== undefined ? [input.origPath] : []),
                 input.file,
@@ -919,7 +1171,7 @@ export class Git extends Context.Service<
 
       const changesSince = Effect.fn("Git.changesSince")(function* (cwd: string, commit: string) {
         const [tracked, untracked] = yield* Effect.all(
-          [trackedChanges(cwd, commit), lsFiles(cwd, ["--others", "--exclude-standard"])],
+          [trackedChanges(cwd, [commit]), lsFiles(cwd, ["--others", "--exclude-standard"])],
           { concurrency: "unbounded" },
         );
         return [...tracked, ...untracked.map(untrackedChange)];
@@ -954,14 +1206,23 @@ export class Git extends Context.Service<
         before: WorkingTreeSnapshot,
       ) {
         const now = yield* snapshot(cwd);
-        const tracked = yield* trackedChanges(cwd, before.commit, now.commit);
+        const tracked = yield* trackedChanges(cwd, [before.commit, now.commit]);
         const known = new Set(before.untracked);
         return [...tracked, ...now.untracked.filter((path) => !known.has(path)).map(untrackedChange)];
       });
 
       const changesBetween = Effect.fn("Git.changesBetween")((cwd: string, from: string, to: string) =>
-        trackedChanges(cwd, from, to),
+        trackedChanges(cwd, [from, to]),
       );
+
+      /** Where git keeps the index of the repository or worktree at `cwd`. Git would say it too, at the cost of a process. */
+      const ownIndexOf = (cwd: string) =>
+        fs.readFileString(path.join(cwd, ".git")).pipe(
+          // It is a folder but in a worktree or submodule, where it names the folder.
+          Effect.map((link) => /^gitdir: (.+)/.exec(link)?.[1] ?? ".git"),
+          Effect.orElseSucceed(() => ".git"),
+          Effect.map((gitDir) => path.join(path.resolve(cwd, gitDir), "index")),
+        );
 
       /**
        * Runs `use` with an index of its own that has all of `cwd`'s working tree, and the tree that is. It starts as a
@@ -976,10 +1237,7 @@ export class Git extends Context.Service<
           .makeTempDirectoryScoped({ prefix: "hiramake-index-" })
           .pipe(Effect.mapError(failed));
         const index = path.join(directory, "index");
-        const own = (yield* readChecked(cwd, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).replace(
-          /\n$/,
-          "",
-        );
+        const own = yield* ownIndexOf(cwd);
         // A repository without a commit or anything staged has none yet.
         if (yield* fs.exists(own).pipe(Effect.orElseSucceed(() => false))) {
           yield* fs.copyFile(own, index).pipe(Effect.mapError(failed));
@@ -1012,6 +1270,10 @@ export class Git extends Context.Service<
 
       const checkpoint = Effect.fn("Git.checkpoint")(function* (cwd: string) {
         return yield* withWorkingTreeIndex(cwd, (_, tree) => commitTree(cwd, tree));
+      });
+
+      const workingTree = Effect.fn("Git.workingTree")(function* (cwd: string) {
+        return yield* withWorkingTreeIndex(cwd, (_, tree) => Effect.succeed(tree));
       });
 
       const restoreCheckpoint = Effect.fn("Git.restoreCheckpoint")(function* (cwd: string, commit: string) {
@@ -1234,6 +1496,15 @@ export class Git extends Context.Service<
         listRefs,
         deleteRefs,
         changesBetween,
+        compare,
+        commits,
+        workingTree,
+        emptyTree,
+        resolveTree,
+        refTrees,
+        treeEntries,
+        makeTree,
+        fileAt,
         diff,
         listFiles,
         push,

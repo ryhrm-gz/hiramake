@@ -287,19 +287,14 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
         binary: true,
       });
 
-      // Diffs across staged, unstaged, untracked, and binary
-      const stagedDiff = yield* client.getGitDiff({
-        query: { path: wt.path, file: "tracked.txt", scope: "staged" },
+      // Of what is staged and what is not alike
+      const uncommittedDiff = yield* client.getGitDiff({
+        query: { path: wt.path, file: "tracked.txt", scope: "uncommitted" },
       });
-      expect(stagedDiff.binary).toBe(false);
-      expect(stagedDiff.truncated).toBe(false);
-      expect(stagedDiff.patch).toContain("+staged-edit");
-      expect(stagedDiff.patch).not.toContain("+unstaged-edit");
-
-      const unstagedDiff = yield* client.getGitDiff({
-        query: { path: wt.path, file: "tracked.txt", scope: "unstaged" },
-      });
-      expect(unstagedDiff.patch).toContain("+unstaged-edit");
+      expect(uncommittedDiff.binary).toBe(false);
+      expect(uncommittedDiff.truncated).toBe(false);
+      expect(uncommittedDiff.patch).toContain("+staged-edit");
+      expect(uncommittedDiff.patch).toContain("+unstaged-edit");
 
       const untrackedDiff = yield* client.getGitDiff({
         query: { path: wt.path, file: "note.md", scope: "untracked" },
@@ -764,7 +759,7 @@ test("diff takes a file's name as it is, and fails for a repository inside the r
       runGit(repo, "commit", "-q", "-m", "files");
       for (const file of files) writeFileSync(join(repo, file), `changed ${file}\n`);
       for (const file of files) {
-        const { patch } = yield* git.diff({ cwd: repo, file, scope: "unstaged" });
+        const { patch } = yield* git.diff({ cwd: repo, file, scope: { since: "HEAD" } });
         expect(patch.match(/^\+changed .*$/gm)).toEqual([`+changed ${file}`]);
       }
 
@@ -811,8 +806,9 @@ test("a checkpoint has the untracked files too, changes nothing, and can be gone
         ["modified", "notes.txt", 1, 1],
         ["modified", "tracked.txt", 1, 0],
       ]);
-      const { patch } = yield* git.diff({ cwd: repo, file: "notes.txt", scope: { since: before, until: after } });
-      expect(patch).toContain("-old\n+new");
+      const notes = { path: "notes.txt", origPath: null };
+      const { files } = yield* git.compare({ cwd: repo, from: before, to: after, files: [notes] });
+      expect(files.map(({ patch }) => patch)).toEqual([expect.stringContaining("-old\n+new")]);
 
       const head = runGit(repo, "rev-parse", "HEAD");
       const staged = runGit(repo, "diff", "--cached", "--name-only");

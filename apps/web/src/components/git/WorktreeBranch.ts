@@ -9,7 +9,7 @@ import { tildePath } from "../../state/WorkspaceState";
 import { defineIcon } from "../icon/Icon";
 import { NameText } from "../kit/NameText";
 import { LineStats } from "./ChangeMark";
-import { entriesOf, totalStats, uncommittedGroups } from "./lib/diffEntries";
+import { lineTotals } from "./lib/lineTotals";
 import { headLabel } from "./lib/headLabel";
 
 const BranchIcon = defineIcon(gitBranchSvg, { size: 12 });
@@ -46,7 +46,12 @@ export const WorktreeBranchNoDeps = Html.component({
     const status = AsyncResult.isSuccess(h.queries.status) ? h.queries.status.value : null;
     const label = status !== null ? headLabel(status) : h.props.branch;
     if (label === null) return View.text("");
-    const lines = totalStats(entriesOf(uncommittedGroups(status?.files ?? [])));
+    const lines = lineTotals(
+      (status?.files ?? []).flatMap((file) => [
+        { additions: file.stagedAdditions, deletions: file.stagedDeletions },
+        { additions: file.unstagedAdditions, deletions: file.unstagedDeletions },
+      ]),
+    );
     return h.span
       .attr("title", `${label}\n${tildePath(h.props.path, h.props.homeDir)}`)
       .class("min-w-0 flex items-center gap-1.5")

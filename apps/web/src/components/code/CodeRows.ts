@@ -4,8 +4,8 @@ import { COMMENTABLE, LINE_NUMBER, LINE_SIGN } from "../comment/lib/commentable"
 import { type RowScrolling, virtualRows } from "../kit/VirtualRows";
 import { tokenClass } from "./lib/tokenClass";
 
-const ROW_HEIGHT = 20;
-const TAB_SIZE = 4;
+export const CODE_ROW_HEIGHT = 20;
+export const TAB_SIZE = 4;
 
 /** What a line's row says around its code. */
 export interface CodeRow {
@@ -82,7 +82,13 @@ const LineNumber = <M>(h: Html.H<M>, row: CodeRow, digits: number, picking: Line
 };
 
 /** How many columns the widest line takes, the largest number, and the longest sign: 0 where no line has one. */
-const measure = (rows: ReadonlyArray<CodeRow>) => {
+export interface CodeWidths {
+  readonly columns: number;
+  readonly digits: number;
+  readonly signs: number;
+}
+
+const measure = (rows: ReadonlyArray<CodeRow>): CodeWidths => {
   let columns = 0;
   let digits = 0;
   let signs = 0;
@@ -101,18 +107,18 @@ const measure = (rows: ReadonlyArray<CodeRow>) => {
  * └─ code
  * ```
  */
-const Row = <M>(
+export const CodeRowView = <M>(
   h: Html.H<M>,
   row: CodeRow,
-  index: number,
-  { digits, signs }: ReturnType<typeof measure>,
+  key: string,
+  { digits, signs }: Pick<CodeWidths, "digits" | "signs">,
   {
     picking,
     spacing = PANE_SPACING,
   }: { readonly picking?: LinePicking<M> | undefined; readonly spacing?: CodeSpacing | undefined } = {},
 ) =>
   h.div
-    .key(String(index))
+    .key(key)
     .attrs({ [LINE_SIGN]: row.sign, [LINE_NUMBER]: row.number === null ? undefined : String(row.number) })
     .class("flex", row.rowClass)
     .children(
@@ -132,12 +138,19 @@ const Row = <M>(
       CodeText(h, row, spacing.codeClass, picking?.onPressCode),
     );
 
-const linesClass = "min-w-full font-mono text-xs leading-5 tab-4";
+/** On what rows of code are in. */
+export const codeLinesClass = "min-w-full font-mono text-xs leading-5 tab-4";
+
+/** How wide the rows are: only some are drawn, so it comes from the longest line. It is right within `codeLinesClass`. */
+export const codeWidth = ({ columns, digits, signs }: CodeWidths): string =>
+  `calc(${digits + signs + columns}ch + 72px)`;
 
 /** `div`: a few lines, all in the DOM and as many as there are, for a frame that scrolls them. */
 export const CodeLines = <M>(h: Html.H<M>, rows: ReadonlyArray<CodeRow>, spacing?: CodeSpacing) => {
   const widths = measure(rows);
-  return h.div.class(linesClass, "w-max").children(rows.map((row, index) => Row(h, row, index, widths, { spacing })));
+  return h.div
+    .class(codeLinesClass, "w-max")
+    .children(rows.map((row, index) => CodeRowView(h, row, String(index), widths, { spacing })));
 };
 
 /**
@@ -146,7 +159,7 @@ export const CodeLines = <M>(h: Html.H<M>, rows: ReadonlyArray<CodeRow>, spacing
  * ```
  * div viewport
  * └─ div lines (as wide as the longest line)
- *    └─ Row
+ *    └─ CodeRowView
  * ```
  */
 export const CodeRows = <M>(
@@ -165,14 +178,13 @@ export const CodeRows = <M>(
   return virtualRows(h, {
     key: "lines",
     count: rows.length,
-    rowHeight: ROW_HEIGHT,
+    rowHeight: CODE_ROW_HEIGHT,
     viewport: h.div.class("flex-1 min-h-0 overflow-auto outline-none"),
-    // Only some rows are drawn, so the width comes from the longest line rather than the rows.
     list: h.div
       .attrs({ "data-testid": options.testId, [COMMENTABLE]: options.commentable })
-      .class(linesClass, "py-1")
-      .style({ width: `calc(${widths.digits + widths.signs + widths.columns}ch + 72px)` }),
-    row: (index) => Row(h, rows[index]!, index, widths, { picking: options.picking }),
+      .class(codeLinesClass, "py-1")
+      .style({ width: codeWidth(widths) }),
+    row: (index) => CodeRowView(h, rows[index]!, String(index), widths, { picking: options.picking }),
     scrolling: options.scrolling,
   });
 };

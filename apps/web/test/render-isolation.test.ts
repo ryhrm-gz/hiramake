@@ -4,16 +4,14 @@ import { Effect, Layer, Queue, Stream } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import type { MessageLog } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Toaster } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { nth } from "./components/lib/scene";
 import { AppNoDeps } from "../src/components/app/App";
 import { AppMessage } from "../src/components/app/lib/AppModel";
-import { GitDiffPanelNoDeps } from "../src/components/git/GitDiffPanel";
 import { ThreadPanelNoDeps } from "../src/components/thread/ThreadPanel";
 import { appCommandsLayer, providerModelsLayer, threadCommandsLayer } from "../src/fixtures/commands";
 import { fileQueriesLayer } from "../src/fixtures/files";
-import { gitLayer, makeGitStatus, modifiedFile, stagedFile } from "../src/fixtures/git";
+import { gitLayer, makeGitStatus } from "../src/fixtures/git";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../src/fixtures/live";
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../src/fixtures/terminal";
 import {
@@ -29,7 +27,6 @@ import {
   sampleProviderCatalog,
   userMessage,
 } from "../src/fixtures/workspace";
-import { CommandError, CopyText, ShowToast } from "../src/services/Commands";
 import { LiveThread } from "../src/state/LiveThread";
 import { applyToTimeline, type TimelineItem } from "../src/state/Timeline";
 import { act, typed } from "./composer";
@@ -191,51 +188,6 @@ test("ThreadPanel: typing in ApprovalCard[req-1] isolates sibling ApprovalCard[r
     expect(activitySince(afterLog, since, item1Path)).toHaveLength(0);
     expect(activitySince(afterLog, since, composerPath)).toHaveLength(0);
   }).pipe(Effect.scoped, Effect.provide(panelLayer(liveThreadsLayer(() => items))), Effect.runPromise);
-});
-
-test("GitDiffPanel: filter typing and CopyText failure stay isolated between DiffFileList, DiffBodyView, and GitDiffPanel", async () => {
-  const wtPath = "/Users/me/wt/feat";
-  const status = makeGitStatus(wtPath, {
-    branch: "feat",
-    files: [stagedFile("src/staged.ts", "modified", 2, 1), modifiedFile("docs/notes.md", 3, 0)],
-  });
-  const diffTestLayer = Layer.mergeAll(
-    gitLayer({ status }),
-    // In place of that of `gitLayer`.
-    CopyText.toLayer(() => Effect.fail(new CommandError({ message: "Copy failed" }))),
-    Layer.provideMerge(ShowToast.layer, Toaster.layer),
-  ).pipe(Layer.provideMerge(TestHost.layer()));
-
-  await Effect.gen(function* () {
-    const play = yield* HtmlPlay.make(GitDiffPanelNoDeps, {
-      path: wtPath,
-      connected: true,
-      active: true,
-      composer: "t1",
-      threadId: null,
-    });
-    yield* play.expect(Locator.testId("diff-lines")).toExist();
-
-    const initialLog = play.root.log();
-    const panelPath = mountedPath(initialLog, "GitDiffPanel");
-    const fileListPath = mountedPath(initialLog, "DiffFileList", "file-list");
-    const diffBodyPath = mountedPath(initialLog, "DiffBodyView");
-
-    const since1 = initialLog.length;
-    yield* play.type(HtmlLocator.role("searchbox", { name: "Filter changed files" }), "notes");
-    const logAfterFilter = play.root.log();
-    expect(activitySince(logAfterFilter, since1, fileListPath).some((e) => e._tag === "Update")).toBe(true);
-    expect(activitySince(logAfterFilter, since1, panelPath)).toHaveLength(0);
-    expect(activitySince(logAfterFilter, since1, diffBodyPath)).toHaveLength(0);
-
-    const since2 = logAfterFilter.length;
-    yield* play.click(HtmlLocator.role("button", { name: "Copy file path" }));
-    yield* play.expect(HtmlLocator.role("alert")).toHaveText(/Copy failed/);
-    const logAfterCopyFail = play.root.log();
-    expect(activitySince(logAfterCopyFail, since2, panelPath).some((e) => e._tag === "Update")).toBe(true);
-    expect(activitySince(logAfterCopyFail, since2, fileListPath)).toHaveLength(0);
-    expect(activitySince(logAfterCopyFail, since2, diffBodyPath)).toHaveLength(0);
-  }).pipe(Effect.scoped, Effect.provide(diffTestLayer), Effect.runPromise);
 });
 
 test("App: live MessageDelta stream and ResizedPanes isolate unrelated panels and shells", async () => {

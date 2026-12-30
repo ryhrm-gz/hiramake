@@ -17,27 +17,37 @@ export type DiffRow =
     };
 
 /** What git writes after a hunk's line numbers: the function or section the hunk is in. */
-const contextOf = (hunk: DiffHunk): string => hunk.header.replace(/^@@ .*? @@ ?/, "");
+export const contextOf = (hunk: DiffHunk): string => hunk.header.replace(/^@@ .*? @@ ?/, "");
 
 const gapText = (lines: number, uiLanguage: Language): string => t(uiLanguage)("diff.unchangedLines", { count: lines });
 
-/** Unchanged lines between the end of `previous` (or the file's start) and `hunk`. */
-const hiddenLines = (previous: DiffHunk | undefined, hunk: DiffHunk): number => {
-  // A side with no lines in the hunk is numbered by the line before it, so count on the other one.
-  const onNewSide = (hunk.newCount ?? 0) > 0;
-  const start = (onNewSide ? hunk.newStart : hunk.oldStart) ?? 1;
-  if (previous === undefined) return start - 1;
-  const [before, count] = onNewSide
-    ? [previous.newStart ?? 0, previous.newCount ?? 0]
-    : [previous.oldStart ?? 0, previous.oldCount ?? 0];
-  return start - (count === 0 ? before + 1 : before + count);
+/** The hunk's first line on a side. One with no lines there is numbered by the line before it. */
+const firstLine = (start: number | null, count: number | null): number => (start ?? 1) + (count === 0 ? 1 : 0);
+
+/** Unchanged lines that a diff leaves out. */
+export interface HiddenLines {
+  /** The first and the last one, by their numbers in the old file; the last is before the first where there are none. */
+  readonly from: number;
+  readonly to: number;
+  /** How much further down they are in the new file. */
+  readonly shift: number;
+}
+
+/** What is left out between the end of `previous` (or the file's start) and `hunk`. */
+export const hiddenBefore = (previous: DiffHunk | undefined, hunk: DiffHunk): HiddenLines => {
+  const next = firstLine(hunk.oldStart, hunk.oldCount);
+  return {
+    from: previous === undefined ? 1 : firstLine(previous.oldStart, previous.oldCount) + (previous.oldCount ?? 0),
+    to: next - 1,
+    shift: firstLine(hunk.newStart, hunk.newCount) - next,
+  };
 };
 
 /**
  * The code of each of the lines, which follow each other in the file. Each side is highlighted as the code it was, the
  * added lines with the new file's context and the deleted ones with the old file's.
  */
-const highlightSides = (
+export const highlightSides = (
   lines: ReadonlyArray<{ readonly kind: DiffLineKind; readonly text: string }>,
   language: string | null,
 ): ReadonlyArray<CodeLine> => {
@@ -67,7 +77,8 @@ export const diffRows = (
     if (hunk.combined) {
       rows.push({ _tag: "Gap", text: hunk.header });
     } else {
-      const hidden = hiddenLines(diff.hunks[index - 1], hunk);
+      const { from, to } = hiddenBefore(diff.hunks[index - 1], hunk);
+      const hidden = to - from + 1;
       const context = contextOf(hunk);
       if (hidden > 0) {
         rows.push({ _tag: "Gap", text: `${gapText(hidden, uiLanguage)}${context === "" ? "" : ` · ${context}`}` });

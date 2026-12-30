@@ -88,7 +88,6 @@ test("App opens what is picked from a pane's menu among its tabs, and only what 
       connected: true,
       active: true,
       composer: auto,
-      threadId: null,
     });
     expect(hasChild(s, FilesPanelNoDeps)).toBe(false);
 
@@ -139,9 +138,9 @@ test("App gives a tab that is dropped at a pane's side a pane of its own, and mo
     expect(childProps(s, PaneEdgeNoDeps, "edge:1:0")).toMatchObject({ direction: "column", start: 0.5, length: 0.5 });
 
     // Both threads are before the user, and the diff's comments go to the one they are in
-    expect(childProps(s, GitDiffPanelNoDeps, path)).toMatchObject({ composer: "t2", threadId: "t2" });
+    expect(childProps(s, GitDiffPanelNoDeps, path)).toMatchObject({ composer: "t2" });
     inPane(PaneAction.Focused());
-    expect(childProps(s, GitDiffPanelNoDeps, path)).toMatchObject({ composer: "t1", threadId: "t1" });
+    expect(childProps(s, GitDiffPanelNoDeps, path)).toMatchObject({ composer: "t1" });
     act(PaneAction.Focused()).expectNone();
 
     // Where it is already, nothing changes

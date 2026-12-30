@@ -63,6 +63,8 @@ export class EventStore extends Context.Service<
     threadStream(threadId: string, afterSeq: number): Stream.Stream<StoredEvent>;
     /** Every version of a project's memo, the newest first. Empty without such a memo. */
     memoVersions(memoId: string): Effect.Effect<ReadonlyArray<ProjectMemoVersion>>;
+    /** When the turns of the threads started and ended, in the order that they did. */
+    turnEvents(threadIds: ReadonlyArray<string>): Effect.Effect<ReadonlyArray<StoredTurnEvent>>;
     /** What the turns of each of the threads took. A thread without any is left out. */
     turnUsage(threadIds: ReadonlyArray<string>): Effect.Effect<ReadonlyArray<ProjectThreadUsage>>;
     /** An output that its ToolCompleted, the event `seq`, has only a preview of. */
@@ -77,6 +79,14 @@ export class EventStore extends Context.Service<
     Effect.suspend(() => make),
   ).pipe(Layer.orDie);
 }
+
+/** The start or the end of a turn. */
+export type StoredTurnEvent = StoredEvent & {
+  readonly event: Extract<AppEvent, { readonly _tag: "TurnStarted" | "TurnCompleted" }>;
+};
+
+const isTurnEvent = (stored: StoredEvent): stored is StoredTurnEvent =>
+  stored.event._tag === "TurnStarted" || stored.event._tag === "TurnCompleted";
 
 export interface LastReply {
   readonly seq: number;
@@ -313,6 +323,14 @@ const make = Effect.gen(function* () {
       ORDER BY seq DESC`;
   }, Effect.orDie);
 
+  const turnEvents = Effect.fn("EventStore.turnEvents")(function* (threadIds: ReadonlyArray<string>) {
+    if (threadIds.length === 0) return [];
+    const rows = yield* sql<EventRow>`SELECT seq, at, payload FROM events INDEXED BY events_thread
+      WHERE ${sql.in("thread_id", threadIds)} AND type IN ('TurnStarted', 'TurnCompleted')
+      ORDER BY seq`;
+    return (yield* decodeEvents(rows)).filter(isTurnEvent);
+  }, Effect.orDie);
+
   const turnUsage = Effect.fn("EventStore.turnUsage")(function* (threadIds: ReadonlyArray<string>) {
     if (threadIds.length === 0) return [];
     return yield* sql<ProjectThreadUsage>`SELECT thread_id, COUNT(*) AS turns,
@@ -389,6 +407,7 @@ const make = Effect.gen(function* () {
     lastReply,
     threadStream,
     memoVersions,
+    turnEvents,
     turnUsage,
     toolOutput,
     live,

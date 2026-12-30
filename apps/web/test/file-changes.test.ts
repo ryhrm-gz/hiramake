@@ -33,7 +33,7 @@ test("changedFiles has all since the base branch where there is one, once that i
     totalFiles: 1,
     filesTruncated: false,
   };
-  expect([...changedFiles(status, branch).files.values()]).toMatchObject([{ file: "b.ts", scope: "branch" }]);
+  expect([...changedFiles(status, branch).files.values()]).toMatchObject([{ path: "b.ts", scope: "branch" }]);
   expect(changedFiles(null, null).files.size).toBe(0);
 });
 

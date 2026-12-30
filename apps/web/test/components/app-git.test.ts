@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { GitFileDiff, ThreadState } from "@hiramake/protocol";
+import type { GitChanges, GitComparison, ThreadState } from "@hiramake/protocol";
 import { SidebarAction } from "@hiramake/protocol/window";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -38,14 +38,16 @@ import {
   RefreshAllWorktreeGit,
   RefreshWorktreeGit,
   WorktreeGitBranchChanges,
-  WorktreeGitDiff,
+  WorktreeGitChanges,
+  WorktreeGitComparison,
   WorktreeGitStatus,
 } from "../../src/services/GitQueries";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
+import { GitReads } from "../../src/services/GitReads";
 import { ShownWorktree } from "../../src/services/ShownWorktree";
 import { makePane, makePanes, threadTab } from "../../src/fixtures/panes";
 import { noOpenTabs } from "../../src/state/OpenTabs";
-import { makeGitStatus, modifiedFile } from "../../src/fixtures/git";
+import { branchFile, makeGitStatus, modifiedFile } from "../../src/fixtures/git";
 import { makePullRequest } from "../../src/fixtures/pullRequest";
 import { ConfirmMergePullRequest, MergePullRequest } from "../../src/services/PullRequestQueries";
 import { PullRequestPanelEvents } from "../../src/components/pull-request/lib/PullRequestPanelModel";
@@ -315,7 +317,7 @@ test("App shows the pull request in a pane beside the thread, from the git butto
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App Play integrates HiramakeClient /git/status in the sidebar and /git/diff view", async () => {
+test("App Play integrates HiramakeClient /git/status in the sidebar and the comparisons in the changes' tab", async () => {
   const repoPath = "/tmp/git-app";
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
@@ -330,20 +332,29 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
     files: [modifiedFile("src/index.ts", 1, 1)],
   });
 
-  const liveDiff: GitFileDiff = {
-    file: "src/index.ts",
-    scope: "unstaged",
-    patch: [
-      "diff --git a/src/index.ts b/src/index.ts",
-      "--- a/src/index.ts",
-      "+++ b/src/index.ts",
-      "@@ -1 +1 @@",
-      "-const v = 1",
-      "+const v = 2",
-      "",
-    ].join("\n"),
-    binary: false,
-    truncated: false,
+  const from = "1".repeat(40);
+  const to = "2".repeat(40);
+  const liveChanges: GitChanges = { from, to, baseBranch: null, reviews: [], reviewed: from };
+  const liveComparison: GitComparison = {
+    from,
+    to,
+    files: [
+      {
+        ...branchFile("src/index.ts", "modified", 1, 1),
+        patch: [
+          "diff --git a/src/index.ts b/src/index.ts",
+          "--- a/src/index.ts",
+          "+++ b/src/index.ts",
+          "@@ -1 +1 @@",
+          "-const v = 1",
+          "+const v = 2",
+          "",
+        ].join("\n"),
+        truncated: false,
+      },
+    ],
+    totalFiles: 1,
+    filesTruncated: false,
   };
 
   const AppLiveGit = AppNoDeps.pipe(
@@ -355,9 +366,12 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
         unusedRepositoryLayers,
         unusedGitLayers,
         // In place of those of `unusedGitLayers`.
-        WorktreeGitStatus.layer.pipe(Layer.provide([HiramakeClient.layer, ShownWorktree.layer])),
-        WorktreeGitBranchChanges.layer.pipe(Layer.provide(HiramakeClient.layer)),
-        WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
+        Layer.mergeAll(
+          WorktreeGitStatus.layer,
+          WorktreeGitBranchChanges.layer,
+          WorktreeGitChanges.layer,
+          WorktreeGitComparison.layer,
+        ).pipe(Layer.provide([HiramakeClient.layer, ShownWorktree.layer, GitReads.layer])),
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
         unusedTerminalLayers,
@@ -373,8 +387,11 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
         if (req.method === "GET" && url.pathname === "/git/status") {
           return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json(liveStatus)));
         }
-        if (req.method === "GET" && url.pathname === "/git/diff") {
-          return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json(liveDiff)));
+        if (req.method === "GET" && url.pathname === "/git/changes") {
+          return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json(liveChanges)));
+        }
+        if (req.method === "POST" && url.pathname === "/git/compare") {
+          return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json(liveComparison)));
         }
         return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })));
       }),

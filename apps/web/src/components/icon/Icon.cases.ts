@@ -47,7 +47,6 @@ import minimizeSvg from "./svg/minimize.svg" with { type: "text" };
 import noteSvg from "./svg/note.svg" with { type: "text" };
 import panelLeftSvg from "./svg/panel-left.svg" with { type: "text" };
 import panelRightSvg from "./svg/panel-right.svg" with { type: "text" };
-import panelRightExpandSvg from "./svg/panel-right-expand.svg" with { type: "text" };
 import pencilSvg from "./svg/pencil.svg" with { type: "text" };
 import phoneSvg from "./svg/phone.svg" with { type: "text" };
 import photoSvg from "./svg/photo.svg" with { type: "text" };
@@ -139,7 +138,6 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "note", svg: noteSvg },
   { name: "panel-left", svg: panelLeftSvg },
   { name: "panel-right", svg: panelRightSvg },
-  { name: "panel-right-expand", svg: panelRightExpandSvg },
   { name: "pencil", svg: pencilSvg },
   { name: "phone", svg: phoneSvg },
   { name: "photo", svg: photoSvg },

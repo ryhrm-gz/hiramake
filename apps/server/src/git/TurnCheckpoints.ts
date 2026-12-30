@@ -1,15 +1,7 @@
 import { Context, Effect, Layer, Semaphore, Stream } from "effect";
-import {
-  GitCommandFailed,
-  type GitFileDiff,
-  type GitTurnChanges,
-  type RewindOutlook,
-  type StoredEvent,
-  ThreadNotFound,
-  TurnNotRecorded,
-} from "@hiramake/protocol";
+import { GitCommandFailed, type RewindOutlook, type StoredEvent, ThreadNotFound } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
-import { Git, MAX_STATUS_FILES } from "./Git";
+import { Git, type GitError } from "./Git";
 
 /**
  * Where the checkpoints are named: `<thread>/<turn>/start` and `…/end`. Refs that git shows nowhere and pushes nowhere,
@@ -30,32 +22,28 @@ const turnRef = (threadId: string, turnId: string, moment: Moment) => `${TURN_RE
 /** Whether `part` can be one part of a ref's name. The ids are the server's own, but they come back from outside. */
 const isRefPart = (part: string) => /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(part);
 
-type TurnError = ThreadNotFound | TurnNotRecorded | GitCommandFailed;
-
 interface TurnOfThread {
   readonly threadId: string;
   readonly turnId: string;
 }
 
+/** What was kept of the folder at a turn's start and at its end, as the trees of all files. */
+export interface TurnTrees {
+  readonly start: string;
+  /** None while the turn runs, and where it was cut short with the server. */
+  readonly end: string | undefined;
+}
+
 /**
  * Keeps what each thread's folder is when a turn starts and when it ends, as checkpoints in the folder's repository,
- * and tells from them what changed during a turn. It is all that changed there meanwhile: what another thread in the
- * same folder or the user did is not told apart from what the agent did.
+ * which tell what changed during the turn (`WorktreeChanges`). It is all that changed there meanwhile: what another
+ * thread in the same folder or the user did is not told apart from what the agent did.
  */
 export class TurnCheckpoints extends Context.Service<
   TurnCheckpoints,
   {
-    /** What changed during a turn, the thread's last one if none is named. */
-    changes(input: {
-      readonly threadId: string;
-      readonly turnId?: string | undefined;
-    }): Effect.Effect<GitTurnChanges, TurnError>;
-    diff(input: {
-      readonly threadId: string;
-      readonly turnId: string;
-      readonly file: string;
-      readonly origPath?: string | undefined;
-    }): Effect.Effect<GitFileDiff, TurnError>;
+    /** The turns that something was kept of in the repository of the folder `cwd`, by their threads and then their ids. */
+    kept(cwd: string): Effect.Effect<ReadonlyMap<string, ReadonlyMap<string, TurnTrees>>, GitError>;
     /** What `restore` would do to the thread's folder. */
     outlook(turn: TurnOfThread): Effect.Effect<RewindOutlook, ThreadNotFound | GitCommandFailed>;
     /**
@@ -152,66 +140,16 @@ export class TurnCheckpoints extends Context.Service<
       );
       yield* Effect.forkScoped(prune);
 
-      /**
-       * The folder and the two checkpoints of a turn. One that has no end, as it still runs or was cut short with the
-       * server, is compared with the folder as it is.
-       */
-      const turnOf = Effect.fnUntraced(function* (threadId: string, named: string | undefined) {
-        const thread = (yield* store.workspace).threads.get(threadId);
-        if (thread === undefined) return yield* new ThreadNotFound({ threadId });
-        const { cwd } = thread;
-        const none = new TurnNotRecorded({ threadId });
-        if (!isRefPart(threadId) || (named !== undefined && !isRefPart(named))) return yield* none;
-        return yield* Effect.gen(function* () {
-          const last = (yield* git.listRefs(cwd, `${TURN_REFS}/${threadId}/`)).find((ref) => ref.endsWith("/start"));
-          const turnId = named ?? last?.split("/").at(-2);
-          if (turnId === undefined) return yield* none;
-          const start = yield* git.resolveRef(cwd, turnRef(threadId, turnId, "start"));
-          if (start === undefined) return yield* none;
-          const end = yield* git.resolveRef(cwd, turnRef(threadId, turnId, "end"));
-          return {
-            cwd,
-            turnId,
-            start,
-            end: end ?? (yield* git.checkpoint(cwd)),
-            running: thread.activeTurnId === turnId,
-          };
-        }).pipe(
-          Effect.catchTag("GitError", (err) => Effect.fail(new GitCommandFailed({ path: cwd, message: err.message }))),
-        );
-      });
-
-      const changes = Effect.fn("TurnCheckpoints.changes")(function* (input: {
-        readonly threadId: string;
-        readonly turnId?: string | undefined;
-      }) {
-        const { cwd, turnId, start, end, running } = yield* turnOf(input.threadId, input.turnId);
-        const all = yield* git
-          .changesBetween(cwd, start, end)
-          .pipe(Effect.mapError((err) => new GitCommandFailed({ path: cwd, message: err.message })));
-        const files = all.slice(0, MAX_STATUS_FILES);
-        return {
-          threadId: input.threadId,
-          turnId,
-          running,
-          files,
-          totalFiles: all.length,
-          filesTruncated: all.length > files.length,
-        } satisfies GitTurnChanges;
-      });
-
-      const diff = Effect.fn("TurnCheckpoints.diff")(function* (input: {
-        readonly threadId: string;
-        readonly turnId: string;
-        readonly file: string;
-        readonly origPath?: string | undefined;
-      }) {
-        const { cwd, start, end } = yield* turnOf(input.threadId, input.turnId);
-        const { file, origPath } = input;
-        const patch = yield* git
-          .diff({ cwd, file, origPath, scope: { since: start, until: end } })
-          .pipe(Effect.mapError((err) => new GitCommandFailed({ path: cwd, message: err.message })));
-        return { ...patch, scope: "turn" } satisfies GitFileDiff;
+      const kept = Effect.fn("TurnCheckpoints.kept")(function* (cwd: string) {
+        const trees = yield* git.refTrees(cwd, `${TURN_REFS}/`);
+        const threads = new Map<string, Map<string, TurnTrees>>();
+        for (const [ref, start] of trees) {
+          const [threadId = "", turnId = "", moment] = ref.slice(TURN_REFS.length + 1).split("/");
+          if (moment !== ("start" satisfies Moment)) continue;
+          const turns = threads.get(threadId) ?? new Map<string, TurnTrees>();
+          threads.set(threadId, turns.set(turnId, { start, end: trees.get(turnRef(threadId, turnId, "end")) }));
+        }
+        return threads;
       });
 
       const failedIn = (cwd: string) => (err: { readonly message: string }) =>
@@ -266,7 +204,7 @@ export class TurnCheckpoints extends Context.Service<
           Effect.withSpan("TurnCheckpoints.keepOnly"),
         );
 
-      return TurnCheckpoints.of({ changes, diff, outlook, restore, keepOnly });
+      return TurnCheckpoints.of({ kept, outlook, restore, keepOnly });
     }),
   );
 }

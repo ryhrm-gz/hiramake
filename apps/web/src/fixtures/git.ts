@@ -1,7 +1,7 @@
 /**
  * Git status and diff fixtures, and fake query Layers that answer from them.
  */
-import type { GitBranchFile, GitFileStatus, GitStatus, GitTurnChanges, WorktreePullRequest } from "@hiramake/protocol";
+import type { GitBranchFile, GitFileStatus, GitStatus, WorktreePullRequest } from "@hiramake/protocol";
 import { Duration, Effect, Layer } from "effect";
 import { CommandError, CopyText } from "../services/Commands";
 import {
@@ -11,11 +11,11 @@ import {
   PushBranch,
   RefreshAllWorktreeGit,
   RefreshWorktreeGit,
-  ThreadTurnChanges,
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
 } from "../services/GitQueries";
+import { changesAnswerLayer, changesLayer, type ChangesFixture } from "./changes";
 import { pullRequestLayer } from "./pullRequest";
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
@@ -80,18 +80,6 @@ export const untrackedFile = (path: string, additions: number): GitFileStatus =>
   binary: false,
 });
 
-export const renamedFile = (origPath: string, path: string): GitFileStatus => ({
-  ...stagedFile(path, "renamed", 0, 0),
-  origPath,
-});
-
-export const binaryFile = (path: string): GitFileStatus => ({
-  ...modifiedFile(path, 0, 0),
-  unstagedAdditions: null,
-  unstagedDeletions: null,
-  binary: true,
-});
-
 export const conflictedFile = (path: string): GitFileStatus => ({
   ...modifiedFile(path, 12, 4),
   unstaged: "conflicted",
@@ -130,18 +118,6 @@ const samplePatch = (file: string): string =>
     "",
   ].join("\n");
 
-/** A patch of `lines` added lines, to see how the panel scrolls. */
-export const longPatch = (file: string, lines: number): string =>
-  [
-    `diff --git a/${file} b/${file}`,
-    "new file mode 100644",
-    "--- /dev/null",
-    `+++ b/${file}`,
-    `@@ -0,0 +1,${lines} @@`,
-    ...Array.from({ length: lines }, (_, i) => `+export const value${i} = ${i} // ${"x".repeat(i % 120)}`),
-    "",
-  ].join("\n");
-
 interface GitFixture {
   /** One status for every path, or one per path (the App asks for each worktree). */
   readonly status: GitStatus | ((path: string) => GitStatus);
@@ -149,8 +125,8 @@ interface GitFixture {
   readonly branchFiles?: ReadonlyArray<GitBranchFile>;
   /** What is known of every worktree's pull request; none unless given. Null is while GitHub has not answered. */
   readonly pullRequest?: WorktreePullRequest | null;
-  /** What the last turn of any thread changed; without it, no turn was recorded. */
-  readonly turn?: Pick<GitTurnChanges, "running" | "files">;
+  /** What the changes' panel shows of every worktree. */
+  readonly changes?: ChangesFixture;
   /** Patch text per file; files without one get `samplePatch`. */
   readonly patches?: Readonly<Record<string, string>>;
   readonly truncated?: ReadonlyArray<string>;
@@ -181,17 +157,7 @@ export const gitLayer = (fixture: GitFixture) => {
         filesTruncated: false,
       }).pipe(Effect.delay(delay));
     }),
-    ThreadTurnChanges.toLayer(({ threadId }) => {
-      const { turn } = fixture;
-      if (turn === undefined) return Effect.succeed(null).pipe(Effect.delay(delay));
-      return Effect.succeed({
-        ...turn,
-        threadId,
-        turnId: "turn-1",
-        totalFiles: turn.files.length,
-        filesTruncated: false,
-      }).pipe(Effect.delay(delay));
-    }),
+    changesLayer({ latency: delay, ...fixture.changes }),
     WorktreeGitDiff.toLayer(({ path, file, scope }) => {
       const entry = statusOf(path).files.find((f) => f.path === file);
       return Effect.succeed({
@@ -218,7 +184,7 @@ export const gitLayer = (fixture: GitFixture) => {
 export const gitLoadingLayer = Layer.mergeAll(
   WorktreeGitStatus.toLayer(() => Effect.never),
   WorktreeGitBranchChanges.toLayer(() => Effect.never),
-  ThreadTurnChanges.toLayer(() => Effect.never),
+  changesAnswerLayer(Effect.never),
   WorktreeGitDiff.toLayer(() => Effect.never),
   RefreshWorktreeGit.toLayer(() => Effect.void),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
@@ -229,7 +195,7 @@ export const gitFailureLayer = (message: string) =>
   Layer.mergeAll(
     WorktreeGitStatus.toLayer(() => Effect.fail(new CommandError({ message }))),
     WorktreeGitBranchChanges.toLayer(() => Effect.fail(new CommandError({ message }))),
-    ThreadTurnChanges.toLayer(() => Effect.fail(new CommandError({ message }))),
+    changesAnswerLayer(Effect.fail(new CommandError({ message }))),
     WorktreeGitDiff.toLayer(() => Effect.fail(new CommandError({ message }))),
     RefreshWorktreeGit.toLayer(() => Effect.void),
     CopyText.toLayer(({ text }) => Effect.succeed({ text })),

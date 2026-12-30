@@ -50,60 +50,33 @@ const startThread = Effect.fnUntraced(function* (name: string) {
 const run = (test: Effect.Effect<void, unknown, EventStore | RepositoryService | TurnCheckpoints>) =>
   test.pipe(Effect.scoped, Effect.provide(testServices()), Effect.runPromise);
 
-test("a turn's changes are what the folder got between its start and its end, and no more", () =>
+test("a turn's checkpoints say how the folder was at its start and at its end", () =>
   run(
     Effect.gen(function* () {
       const turns = yield* TurnCheckpoints;
       const { repo, threadId, said, started, completed } = yield* startThread("changes");
       // The user's, before the turn.
       writeFileSync(join(repo, "mine.txt"), "mine\n");
-
       yield* started("turn-1");
+      expect((yield* turns.kept(repo)).get(threadId)?.get("turn-1")?.end).toBeUndefined();
       writeFileSync(join(repo, "a.txt"), "one\ntwo\n");
       writeFileSync(join(repo, "new.txt"), "new\n");
-      const running = yield* turns.changes({ threadId });
-      expect(running.turnId).toBe("turn-1");
-      expect(running.running).toBe(true);
-      expect(running.files.map(({ kind, path }) => [kind, path])).toEqual([
-        ["modified", "a.txt"],
-        ["added", "new.txt"],
-      ]);
-
       yield* completed("turn-1");
       const recorded = yield* said((event) => event._tag === "TurnFilesChanged");
       expect(recorded).toMatchObject({ turnId: "turn-1", files: 2, additions: 2, deletions: 0 });
-      // The user's, after it.
-      writeFileSync(join(repo, "a.txt"), "one\ntwo\nthree\n");
 
-      const done = yield* turns.changes({ threadId, turnId: "turn-1" });
-      expect(done.running).toBe(false);
-      expect(done.files.map(({ kind, path, additions }) => [kind, path, additions])).toEqual([
-        ["modified", "a.txt", 1],
-        ["added", "new.txt", 1],
-      ]);
-      const diff = yield* turns.diff({ threadId, turnId: "turn-1", file: "a.txt" });
-      expect(diff.scope).toBe("turn");
-      expect(diff.patch).toContain("+two");
-      expect(diff.patch).not.toContain("three");
+      const { start, end } = (yield* turns.kept(repo)).get(threadId)!.get("turn-1")!;
+      expect(git(repo, "diff", "--name-status", start, end!).split("\n")).toEqual(["M\ta.txt", "A\tnew.txt"]);
       expect(git(repo, "status", "--porcelain").split("\n").sort()).toEqual([" M a.txt", "?? mine.txt", "?? new.txt"]);
     }),
   ));
 
-test("a turn that changed nothing says nothing, and a turn nobody kept is not found", () =>
+test("a turn that changed nothing says nothing", () =>
   run(
     Effect.gen(function* () {
-      const turns = yield* TurnCheckpoints;
       const { store, threadId, started, completed } = yield* startThread("nothing");
-      expect((yield* Effect.flip(turns.changes({ threadId })))._tag).toBe("TurnNotRecorded");
-      expect((yield* Effect.flip(turns.changes({ threadId: "no-such" })))._tag).toBe("ThreadNotFound");
-
       yield* started("turn-1");
       yield* completed("turn-1");
-      expect((yield* turns.changes({ threadId })).files).toEqual([]);
-      expect((yield* Effect.flip(turns.changes({ threadId, turnId: "turn-9" })))._tag).toBe("TurnNotRecorded");
-      expect((yield* Effect.flip(turns.changes({ threadId, turnId: "../../heads/main" })))._tag).toBe(
-        "TurnNotRecorded",
-      );
       const events = (yield* store.threadEvents(threadId, 0)).map(({ event }) => event._tag);
       expect(events).not.toContain("TurnFilesChanged");
     }),

@@ -16,6 +16,7 @@ import { GitActionService } from "../src/git/GitActionService";
 import { GitHub, GitHubCommand } from "../src/git/GitHub";
 import { GitService } from "../src/git/GitService";
 import { TurnCheckpoints } from "../src/git/TurnCheckpoints";
+import { WorktreeChanges } from "../src/git/WorktreeChanges";
 import { MainWorktreeSync } from "../src/git/MainWorktreeSync";
 import { PullRequestService } from "../src/git/PullRequestService";
 import { EventStreams } from "../src/http/EventStreams";
@@ -103,6 +104,7 @@ export const testServices = (options: TestServices = {}) =>
     RepositoryService.layer,
     WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "hiramake-test-worktrees") }),
     GitActionService.layer,
+    WorktreeChanges.layer,
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(GitService.layer, PullRequestService.layer)),
     Layer.provideMerge(Layer.mergeAll(MainWorktreeSync.layer, OngoingNaming.layer)),

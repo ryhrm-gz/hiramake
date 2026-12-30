@@ -235,7 +235,7 @@ const fileList = FilesPanelDef.fragment((h, model: FilesPanelModel) => {
       ? h.p
           .key("empty")
           .class("my-1 mx-3 text-xs text-tx-2")
-          .children(isFiltered(filter) ? tr("diff.noMatchingFiles") : tr("files.noFiles"))
+          .children(isFiltered(filter) ? tr("files.noMatchingFiles") : tr("files.noFiles"))
       : TreeList(h, {
           key: isFiltered(filter) ? `found:${filter}` : `folder:${folder}`,
           label: tr("common.toolFiles"),

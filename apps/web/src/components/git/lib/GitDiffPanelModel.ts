@@ -1,25 +1,61 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { GitDiffScope } from "@hiramake/protocol";
+import { VirtualListScrollTo } from "effect/ui/kit";
 import { PassageComment } from "../../../services/PassageComments";
-import { DiffView, SelectedDiffFile } from "./diffEntries";
+
+/**
+ * What the changes are told by: all since the branch left its base branch, each turn of the worktree's threads, or each
+ * commit.
+ */
+export const ChangesView = Schema.Literals(["all", "turns", "commits"]);
+export type ChangesView = typeof ChangesView.Type;
+
+/** Where a list is scrolled to: its first row in view, by its key, and how far that one is out of view. */
+export const ChangesPlace = Schema.Struct({ key: Schema.String, offset: Schema.Finite });
+export type ChangesPlace = typeof ChangesPlace.Type;
+
+const PlaceOrTop = Schema.NullOr(ChangesPlace);
 
 export const GitDiffPanelModel = Schema.Struct({
-  view: DiffView,
-  selected: Schema.NullOr(SelectedDiffFile),
-  treeOpen: Schema.Boolean,
-  copyError: Schema.NullOr(Schema.String),
+  view: ChangesView,
+  /** The turns and commits, by their keys, that are not as they are at first (`isSectionOpen`). */
+  sections: Schema.Record(Schema.String, Schema.Boolean),
+  /** The same of the files in them, and of those among all changes (`isFileOpen`). */
+  files: Schema.Record(Schema.String, Schema.Boolean),
+  /** The keys of the gaps whose lines are shown. */
+  gaps: Schema.Array(Schema.String),
+  /** The files that changed after they were reviewed, and of which all changes are shown all the same. */
+  whole: Schema.Array(Schema.String),
+  places: Schema.Struct({ all: PlaceOrTop, turns: PlaceOrTop, commits: PlaceOrTop }),
+  scrollTo: Schema.NullOr(VirtualListScrollTo),
+  /** The key of the last turn, as far as it is read. */
+  lastTurn: Schema.NullOr(Schema.String),
+  /** Null only until the clock first ticks, right after the start. */
+  now: Schema.NullOr(Schema.String),
 });
 export type GitDiffPanelModel = typeof GitDiffPanelModel.Type;
 
 export const GitDiffPanelMessage = UiSchema.TaggedEnum({
-  PickedView: { view: DiffView },
-  SelectedFile: { file: Schema.String, scope: GitDiffScope },
-  ToggledTree: {},
+  PickedView: { view: ChangesView },
+  Ticked: { now: Schema.String },
+  /** The turns were read. */
+  ReceivedTurns: {},
+  /** A comparison was read. */
+  ReceivedComparison: {},
+  ToggledSection: { key: Schema.String },
+  ToggledAllSections: { open: Schema.Boolean },
+  ToggledFile: { key: Schema.String },
+  ToggledReview: { key: Schema.String, reviewed: Schema.Boolean },
+  FailedReview: { message: Schema.String },
+  /** Shows all changes of a file that changed after it was reviewed, or only what is new. */
+  ToggledWhole: { file: Schema.String },
+  OpenedGap: { key: Schema.String },
+  Scrolled: { place: ChangesPlace },
+  LeftScreen: {},
   ClickedRefresh: {},
-  ClickedCopyFilePath: { file: Schema.String },
-  SucceededCopyFilePath: { file: Schema.String },
-  FailedCopyFilePath: { message: Schema.String },
+  ClickedCopyPath: { file: Schema.String },
+  SucceededCopyPath: { file: Schema.String },
+  FailedCopyPath: { message: Schema.String },
   Commented: PassageComment.fields,
 });
 export type GitDiffPanelMessage = typeof GitDiffPanelMessage.Type;

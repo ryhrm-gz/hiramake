@@ -7,7 +7,7 @@ import { placeAtLine } from "./placeAtLine";
 /** The name of the highlight in `global.css`. */
 const HIGHLIGHT = "commented";
 
-/** A part of what is selected, in the `commentable` it is in. */
+/** A part of what is selected, in the `commentable` it is in, or begins in. */
 interface Passage {
   readonly range: Range;
   readonly commentable: Element;
@@ -142,16 +142,41 @@ const unhighlight = (passages: ReadonlyArray<Passage>) => {
 const passagesOf = (selection: Selection, area: Element | null): ReadonlyArray<Passage> => {
   if (area === null || !area.contains(selection.anchorNode)) return [];
   const range = selection.getRangeAt(0);
-  return Array.from(area.querySelectorAll(`[${COMMENTABLE}]`))
-    .filter((commentable) => range.intersectsNode(commentable))
-    .map((commentable) => ({ range: withoutTouched(partIn(range, commentable)), commentable }))
+  const selected = Array.from(area.querySelectorAll(`[${COMMENTABLE}]`)).filter(
+    (commentable) =>
+      range.intersectsNode(commentable) &&
+      !(commentable.matches(`[${LINE_SIGN}]`) && isOnlyTouched(range, commentable)),
+  );
+  return joined(selected)
+    .map(({ first, last }) => ({ range: withoutTouched(partIn(range, first, last)), commentable: first }))
     .filter((passage) => textOf(passage).trim() !== "");
 };
 
-/** The part of `range` that is in the element. */
-const partIn = (range: Range, element: Element): Range => {
+/** The elements from the `first` to the `last`, which follow each other and are from the same place, as lines of a diff. */
+interface Joined {
+  readonly first: Element;
+  readonly last: Element;
+}
+
+const joined = (commentables: ReadonlyArray<Element>): ReadonlyArray<Joined> => {
+  const all: Array<Joined> = [];
+  for (const commentable of commentables) {
+    const before = all.at(-1);
+    const goesOn =
+      before !== undefined &&
+      before.last.nextElementSibling === commentable &&
+      before.last.getAttribute(COMMENTABLE) === commentable.getAttribute(COMMENTABLE);
+    if (goesOn) all[all.length - 1] = { first: before.first, last: commentable };
+    else all.push({ first: commentable, last: commentable });
+  }
+  return all;
+};
+
+/** The part of `range` that is in the elements from the `first` to the `last`. */
+const partIn = (range: Range, first: Element, last: Element = first): Range => {
   const part = document.createRange();
-  part.selectNodeContents(element);
+  part.setStart(first, 0);
+  part.setEnd(last, last.childNodes.length);
   if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) {
     part.setStart(range.startContainer, range.startOffset);
   }

@@ -67,6 +67,13 @@ type PushError = GitStatusError | NothingToPush | PushRejected;
 type MergeError = GitStatusError | NothingToMerge | MergeConflicts;
 type ReadFileError = WorktreeNotFound | NotAGitRepository | InvalidGitFilePath | FileNotFound | FileReadFailed;
 
+interface WorktreeStart {
+  /** The folder, as git is run in it. */
+  readonly cwd: string;
+  readonly baseBranch: string | null;
+  readonly commit: string | null;
+}
+
 /** Provides git status, unified diffs, and the files of the listed repositories and active worktrees. */
 export class GitService extends Context.Service<
   GitService,
@@ -76,11 +83,18 @@ export class GitService extends Context.Service<
     getBranchChanges(path: string): Effect.Effect<GitBranchChanges, GitBranchChangesError>;
     /** Whether anything does, which git tells much sooner than what it is. */
     hasBranchChanges(path: string): Effect.Effect<boolean, GitBranchChangesError>;
+    /** The listed folder that `path` names, as git is run in it. */
+    folderOf(path: string): Effect.Effect<string, WorktreeNotFound | NotAGitRepository>;
+    /**
+     * Where what is new in a listed folder begins: the commit where the worktree's branch left its base branch or,
+     * without one, the last commit. A repository without a commit has none.
+     */
+    startOf(path: string): Effect.Effect<WorktreeStart, WorktreeNotFound | NotAGitRepository>;
     getDiff(input: {
       readonly path: string;
       readonly file: string;
       readonly origPath?: string | undefined;
-      readonly scope: Exclude<GitDiffScope, "turn">;
+      readonly scope: GitDiffScope;
     }): Effect.Effect<GitFileDiff, GitDiffError>;
     /** Pushes the checked-out branch to the branch of the same name on its remote, and never by force. */
     push(path: string): Effect.Effect<GitPush, PushError>;
@@ -119,26 +133,33 @@ export class GitService extends Context.Service<
       const commandFailed = (cwd: string) => (err: { readonly message: string }) =>
         new GitCommandFailed({ path: cwd, message: err.message });
 
-      /** The branch a worktree was created from. One switched to another branch keeps the base of its own. */
-      const baseBranchOf = Effect.fnUntraced(function* (target: {
+      const folderOf = (rawPath: string) => Effect.map(resolveTarget(rawPath), ({ cwd }) => cwd);
+
+      /**
+       * The branch a worktree was created from, and the one that is checked out. One switched to another branch keeps the
+       * base of its own.
+       */
+      const branchesOf = Effect.fnUntraced(function* (target: {
         readonly cwd: string;
         readonly worktreeBranch: string | undefined;
       }) {
-        if (target.worktreeBranch === undefined) return undefined;
+        if (target.worktreeBranch === undefined) return { current: undefined, baseBranch: undefined };
         const current = yield* git.currentBranch(target.cwd);
         const base = current === undefined ? undefined : yield* git.baseBranch(target.cwd, current);
-        return base ?? (yield* git.baseBranch(target.cwd, target.worktreeBranch));
+        return { current, baseBranch: base ?? (yield* git.baseBranch(target.cwd, target.worktreeBranch)) };
       });
+      const baseBranchOf = (target: Parameters<typeof branchesOf>[0]) =>
+        Effect.map(branchesOf(target), ({ baseBranch }) => baseBranch);
 
-      /** A worktree's base branch, and the commit where its branch left it. */
+      /** A worktree's base branch, whether that is checked out in it, and the commit where its branch left it. */
       const forkPointOf = Effect.fnUntraced(function* (target: {
         readonly cwd: string;
         readonly worktreeBranch: string | undefined;
       }) {
-        const baseBranch = yield* baseBranchOf(target).pipe(Effect.mapError(commandFailed(target.cwd)));
+        const { current, baseBranch } = yield* branchesOf(target).pipe(Effect.mapError(commandFailed(target.cwd)));
         if (baseBranch === undefined) return yield* new BaseBranchNotFound({ path: target.cwd });
         const commit = yield* git.mergeBase(target.cwd, baseBranch).pipe(Effect.mapError(commandFailed(target.cwd)));
-        return { baseBranch, commit } as const;
+        return { baseBranch, isOnBase: current === baseBranch, commit } as const;
       });
 
       /**
@@ -234,6 +255,19 @@ export class GitService extends Context.Service<
         Semaphore.withPermits(statusSemaphore, 1),
       );
 
+      const startOf = Effect.fn("GitService.startOf")(function* (rawPath: string) {
+        const target = yield* resolveTarget(rawPath);
+        const { cwd } = target;
+        const fork = yield* Effect.gen(function* () {
+          const { baseBranch, isOnBase, commit } = yield* forkPointOf(target);
+          return isOnBase ? undefined : { baseBranch, commit };
+          // The base branch may be gone by now.
+        }).pipe(Effect.orElseSucceed(() => undefined));
+        if (fork !== undefined) return { cwd, ...fork };
+        const commit = yield* git.head(cwd).pipe(Effect.orElseSucceed(() => null));
+        return { cwd, baseBranch: null, commit };
+      });
+
       const isInsideRoot = (root: string, candidate: string): boolean => {
         const prefix = root.endsWith(path.sep) ? root : root + path.sep;
         return candidate !== root && candidate.startsWith(prefix);
@@ -264,7 +298,7 @@ export class GitService extends Context.Service<
           readonly path: string;
           readonly file: string;
           readonly origPath?: string | undefined;
-          readonly scope: Exclude<GitDiffScope, "turn">;
+          readonly scope: GitDiffScope;
         }) {
           const target = yield* resolveTarget(input.path);
           const { file, origPath, scope } = input;
@@ -289,7 +323,7 @@ export class GitService extends Context.Service<
                   ? { since: (yield* forkPointOf(target)).commit }
                   : scope === "uncommitted"
                     ? { since: "HEAD" }
-                    : scope,
+                    : "untracked",
             })
             .pipe(Effect.mapError(commandFailed(target.cwd)));
           return { ...diff, scope } satisfies GitFileDiff;
@@ -389,6 +423,8 @@ export class GitService extends Context.Service<
         getStatus,
         getBranchChanges,
         hasBranchChanges,
+        folderOf,
+        startOf,
         getDiff,
         push,
         mergeIntoBase,

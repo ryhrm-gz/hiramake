@@ -315,7 +315,6 @@ export interface WebParams {
   readonly "apiError.toolOutputNotFound": never;
   readonly "apiError.turnInProgress": never;
   readonly "apiError.turnNotFound": never;
-  readonly "apiError.turnNotRecorded": never;
   readonly "apiError.worktreeCreationFailed": { readonly message: string | number };
   readonly "apiError.worktreeNotFound": { readonly path: string | number };
   readonly "apiError.worktreeRemovalFailed": { readonly message: string | number };
@@ -437,42 +436,48 @@ export interface WebParams {
   readonly "dayGroup.past7Days": never;
   readonly "dayGroup.today": never;
   readonly "dayGroup.yesterday": never;
-  readonly "diff.aheadUncommittedText": { readonly baseBranch: string | number; readonly count: number };
-  readonly "diff.binaryHeading": never;
-  readonly "diff.binaryText": never;
+  readonly "diff.allReviewed": never;
+  readonly "diff.betweenTurns": never;
+  readonly "diff.binary": never;
   readonly "diff.branchIconLabel": never;
-  readonly "diff.branchLoadFailed": { readonly baseBranch: string | number };
-  readonly "diff.changedFilesLabel": never;
-  readonly "diff.changesGroup": { readonly count: string | number };
-  readonly "diff.commitsAheadTitle": { readonly baseBranch: string | number; readonly count: number };
-  readonly "diff.filterChangedLabel": never;
-  readonly "diff.filterChangedPlaceholder": never;
+  readonly "diff.branchedHere": { readonly baseBranch: string | number };
+  readonly "diff.changedSinceReview": never;
+  readonly "diff.closeAll": never;
+  readonly "diff.cut": never;
+  readonly "diff.fileCount": { readonly count: number };
+  readonly "diff.filesLeftOut": { readonly shown: string | number; readonly total: string | number };
+  readonly "diff.gapFailed": never;
   readonly "diff.loadFailed": never;
   readonly "diff.loading": never;
-  readonly "diff.loadingBranch": { readonly baseBranch: string | number };
-  readonly "diff.loadingStatus": never;
-  readonly "diff.loadingTurn": never;
-  readonly "diff.noBranchChangesText": { readonly baseBranch: string | number };
+  readonly "diff.modeChanged": { readonly from: string | number; readonly to: string | number };
   readonly "diff.noChangesHeading": never;
-  readonly "diff.noDiffAvailable": never;
-  readonly "diff.noMatchingFiles": never;
-  readonly "diff.noTextChanges": never;
-  readonly "diff.noTurnChangesDone": never;
-  readonly "diff.noTurnChangesRunning": never;
-  readonly "diff.noTurnRecordHeading": never;
-  readonly "diff.noTurnRecordText": never;
+  readonly "diff.noChangesText": { readonly baseBranch: string | number };
+  readonly "diff.noCommitsHeading": never;
+  readonly "diff.noCommitsText": never;
+  readonly "diff.noLines": never;
+  readonly "diff.noTurnsHeading": never;
+  readonly "diff.noTurnsText": never;
   readonly "diff.noUncommittedText": never;
-  readonly "diff.showBranchDiff": { readonly baseBranch: string | number };
-  readonly "diff.stagedGroup": { readonly count: string | number };
-  readonly "diff.statusLoadFailed": never;
-  readonly "diff.truncatedFilesNotice": { readonly shown: string | number; readonly total: string | number };
-  readonly "diff.truncatedNotice": never;
-  readonly "diff.turnLoadFailed": never;
+  readonly "diff.noUnpushedText": never;
+  readonly "diff.olderLeftOut": never;
+  readonly "diff.onlyNew": never;
+  readonly "diff.openAll": never;
+  readonly "diff.pushedUpTo": { readonly remote: string | number };
+  readonly "diff.review": never;
+  readonly "diff.reviewFailed": never;
+  readonly "diff.reviewedCount": { readonly files: string | number; readonly reviewed: string | number };
+  readonly "diff.showOnlyNew": never;
+  readonly "diff.showUnchangedLines": { readonly count: number };
+  readonly "diff.showWhole": never;
+  readonly "diff.toReview": { readonly count: number };
+  readonly "diff.turnRunning": never;
+  readonly "diff.turnWithoutMessage": never;
   readonly "diff.unchangedLines": { readonly count: number };
-  readonly "diff.viewBranch": { readonly baseBranch: string | number };
-  readonly "diff.viewSelectorLabel": never;
-  readonly "diff.viewTurn": never;
-  readonly "diff.viewUncommitted": never;
+  readonly "diff.uncommitted": never;
+  readonly "diff.viewAll": never;
+  readonly "diff.viewCommits": never;
+  readonly "diff.viewTurns": never;
+  readonly "diff.whole": never;
   readonly "elicitation.email": never;
   readonly "elicitation.integer": never;
   readonly "elicitation.maxItems": { readonly count: string | number };
@@ -492,17 +497,15 @@ export interface WebParams {
   readonly "files.changedInside": never;
   readonly "files.copyPath": never;
   readonly "files.emptyFile": never;
-  readonly "files.hideTree": never;
   readonly "files.loadFailed": never;
   readonly "files.loading": never;
   readonly "files.locationLabel": never;
   readonly "files.noFiles": never;
+  readonly "files.noMatchingFiles": never;
   readonly "files.pickLine": { readonly line: string | number };
   readonly "files.searchLabel": never;
   readonly "files.showInList": never;
   readonly "files.showSource": never;
-  readonly "files.showTree": never;
-  readonly "files.treeLabel": never;
   readonly "files.truncatedNotice": never;
   readonly "gitOp.addressReview": never;
   readonly "gitOp.autoMergeWaiting": never;
@@ -980,7 +983,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "apiError.toolOutputNotFound": "Output is no longer available",
     "apiError.turnInProgress": "This thread is already running",
     "apiError.turnNotFound": "This message is no longer in the thread",
-    "apiError.turnNotRecorded": "Changes for this turn were not recorded",
     "apiError.worktreeCreationFailed": "Could not create worktree: {message}",
     "apiError.worktreeNotFound": "Worktree not found ({path})",
     "apiError.worktreeRemovalFailed": "Could not delete worktree: {message}",
@@ -1111,51 +1113,60 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "dayGroup.past7Days": "Past 7 Days",
     "dayGroup.today": "Today",
     "dayGroup.yesterday": "Yesterday",
-    "diff.aheadUncommittedText": {
-      "one": "{count} commit ahead of {baseBranch} (no uncommitted changes).",
-      "other": "{count} commits ahead of {baseBranch} (no uncommitted changes)."
-    },
-    "diff.binaryHeading": "Binary file changed",
-    "diff.binaryText": "Diff is not available for binary files.",
+    "diff.allReviewed": "All reviewed",
+    "diff.betweenTurns": "Changes outside turns",
+    "diff.binary": "Binary file diff cannot be shown",
     "diff.branchIconLabel": "Branch",
-    "diff.branchLoadFailed": "Could not load diff with {baseBranch}",
-    "diff.changedFilesLabel": "Changed files",
-    "diff.changesGroup": "Changes ({count})",
-    "diff.commitsAheadTitle": {
-      "one": "{count} commit ahead of {baseBranch}",
-      "other": "{count} commits ahead of {baseBranch}"
+    "diff.branchedHere": "Branched from {baseBranch} here",
+    "diff.changedSinceReview": "Changed since review",
+    "diff.closeAll": "Collapse all",
+    "diff.cut": "Diff is too large; showing only the beginning",
+    "diff.fileCount": {
+      "one": "{count} file",
+      "other": "{count} files"
     },
-    "diff.filterChangedLabel": "Filter changed files",
-    "diff.filterChangedPlaceholder": "Filter files",
+    "diff.filesLeftOut": "Showing the first {shown} of {total} changed files",
+    "diff.gapFailed": "These lines can't be shown",
     "diff.loadFailed": "Could not load diff",
     "diff.loading": "Loading diff…",
-    "diff.loadingBranch": "Loading diff with {baseBranch}…",
-    "diff.loadingStatus": "Loading Git status…",
-    "diff.loadingTurn": "Loading changes in this turn…",
-    "diff.noBranchChangesText": "No changes since branching from {baseBranch}.",
+    "diff.modeChanged": "Mode changed: {from} → {to}",
     "diff.noChangesHeading": "No changes",
-    "diff.noDiffAvailable": "No diff to display.",
-    "diff.noMatchingFiles": "No matching files",
-    "diff.noTextChanges": "No text changes.",
-    "diff.noTurnChangesDone": "No files were changed in this turn.",
-    "diff.noTurnChangesRunning": "No files have been changed in this turn yet.",
-    "diff.noTurnRecordHeading": "No turn changes recorded",
-    "diff.noTurnRecordText": "Send another message in this thread to see the files changed during that turn here.",
-    "diff.noUncommittedText": "There are no staged, modified, or untracked files in this worktree.",
-    "diff.showBranchDiff": "Show diff with {baseBranch}",
-    "diff.stagedGroup": "Staged ({count})",
-    "diff.statusLoadFailed": "Could not load Git status",
-    "diff.truncatedFilesNotice": "Showing the first {shown} of {total} changed files. Check .gitignore or open the worktree in your editor.",
-    "diff.truncatedNotice": "Diff is too large; showing only the first 256 KB. Open in your editor to view all changes.",
-    "diff.turnLoadFailed": "Could not load changes in this turn",
+    "diff.noChangesText": "Changes since branching from {baseBranch} are listed here.",
+    "diff.noCommitsHeading": "No commits yet",
+    "diff.noCommitsText": "Uncommitted changes and commits on this branch are listed here.",
+    "diff.noLines": "No changes to the content",
+    "diff.noTurnsHeading": "No turns with changes",
+    "diff.noTurnsText": "When an agent edits files, the changes are listed here by request.",
+    "diff.noUncommittedText": "Uncommitted changes are listed here.",
+    "diff.noUnpushedText": "Uncommitted changes and commits that are not pushed yet are listed here.",
+    "diff.olderLeftOut": "Older entries are not shown",
+    "diff.onlyNew": "Showing only changes since review",
+    "diff.openAll": "Expand all",
+    "diff.pushedUpTo": "Earlier commits are pushed to {remote}",
+    "diff.review": "Reviewed",
+    "diff.reviewFailed": "Could not save review state",
+    "diff.reviewedCount": "{reviewed} / {files} reviewed",
+    "diff.showOnlyNew": "Show changes since review",
+    "diff.showUnchangedLines": {
+      "one": "Show {count} unchanged line",
+      "other": "Show {count} unchanged lines"
+    },
+    "diff.showWhole": "Show all",
+    "diff.toReview": {
+      "one": "{count} file left to review",
+      "other": "{count} files left to review"
+    },
+    "diff.turnRunning": "Running",
+    "diff.turnWithoutMessage": "Continued automatically",
     "diff.unchangedLines": {
       "one": "{count} unchanged line",
       "other": "{count} unchanged lines"
     },
-    "diff.viewBranch": "Diff with {baseBranch}",
-    "diff.viewSelectorLabel": "Changes to show",
-    "diff.viewTurn": "This turn",
-    "diff.viewUncommitted": "Uncommitted",
+    "diff.uncommitted": "Uncommitted",
+    "diff.viewAll": "All",
+    "diff.viewCommits": "Commits",
+    "diff.viewTurns": "Turns",
+    "diff.whole": "Showing all changes",
     "elicitation.email": "Email address",
     "elicitation.integer": "Whole number",
     "elicitation.maxItems": "Select up to {count}",
@@ -1175,17 +1186,15 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "files.changedInside": "Has changed files",
     "files.copyPath": "Copy file path",
     "files.emptyFile": "Empty file.",
-    "files.hideTree": "Hide file tree",
     "files.loadFailed": "Could not load files",
     "files.loading": "Loading files…",
     "files.locationLabel": "Shown folder",
     "files.noFiles": "No files",
+    "files.noMatchingFiles": "No matching files",
     "files.pickLine": "Select line {line}",
     "files.searchLabel": "Search all files",
     "files.showInList": "Open folder in the list",
     "files.showSource": "Show source",
-    "files.showTree": "Show file tree",
-    "files.treeLabel": "File tree",
     "files.truncatedNotice": "File is too large; showing only the first 512 KB.",
     "gitOp.addressReview": "Address Review",
     "gitOp.autoMergeWaiting": "Auto-merge",
@@ -1709,7 +1718,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "apiError.toolOutputNotFound": "出力は利用できなくなりました",
     "apiError.turnInProgress": "このスレッドはすでに実行中です",
     "apiError.turnNotFound": "このメッセージはスレッドに見つかりません",
-    "apiError.turnNotRecorded": "このターンの変更は記録されていません",
     "apiError.worktreeCreationFailed": "Worktree を作成できませんでした: {message}",
     "apiError.worktreeNotFound": "Worktree が見つかりません ({path})",
     "apiError.worktreeRemovalFailed": "Worktree を削除できませんでした: {message}",
@@ -1837,48 +1845,56 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "dayGroup.past7Days": "過去 7 日間",
     "dayGroup.today": "今日",
     "dayGroup.yesterday": "昨日",
-    "diff.aheadUncommittedText": {
-      "other": "{baseBranch} より {count} コミット進んでいます（未コミットの変更はありません）。"
-    },
-    "diff.binaryHeading": "バイナリファイルが変更されています",
-    "diff.binaryText": "バイナリファイルの差分は表示できません。",
+    "diff.allReviewed": "すべて確認済み",
+    "diff.betweenTurns": "ターン外の変更",
+    "diff.binary": "バイナリファイルの差分は表示できません",
     "diff.branchIconLabel": "ブランチ",
-    "diff.branchLoadFailed": "{baseBranch} との差分を読み込めませんでした",
-    "diff.changedFilesLabel": "変更されたファイル",
-    "diff.changesGroup": "変更 {count} 件",
-    "diff.commitsAheadTitle": {
-      "other": "{baseBranch} より {count} コミット進んでいます"
+    "diff.branchedHere": "ここで {baseBranch} から分岐",
+    "diff.changedSinceReview": "確認後に変更",
+    "diff.closeAll": "すべて閉じる",
+    "diff.cut": "差分が大きいため、先頭だけを表示しています",
+    "diff.fileCount": {
+      "other": "{count} ファイル"
     },
-    "diff.filterChangedLabel": "変更ファイルを絞り込み",
-    "diff.filterChangedPlaceholder": "ファイルを絞り込み",
+    "diff.filesLeftOut": "{total} ファイル中、先頭の {shown} 件を表示しています",
+    "diff.gapFailed": "この部分は表示できません",
     "diff.loadFailed": "差分を読み込めませんでした",
     "diff.loading": "差分を読み込み中…",
-    "diff.loadingBranch": "{baseBranch} との差分を読み込み中…",
-    "diff.loadingStatus": "Git ステータスを読み込み中…",
-    "diff.loadingTurn": "このターンの変更を読み込み中…",
-    "diff.noBranchChangesText": "{baseBranch} から分岐した後の変更はありません。",
+    "diff.modeChanged": "モードの変更: {from} → {to}",
     "diff.noChangesHeading": "変更はありません",
-    "diff.noDiffAvailable": "表示できる差分がありません。",
-    "diff.noMatchingFiles": "一致するファイルがありません",
-    "diff.noTextChanges": "テキストの変更はありません。",
-    "diff.noTurnChangesDone": "このターンでは、ファイルは変更されませんでした。",
-    "diff.noTurnChangesRunning": "このターンでは、まだファイルが変更されていません。",
-    "diff.noTurnRecordHeading": "このターンの変更記録はありません",
-    "diff.noTurnRecordText": "このスレッドでメッセージを送信すると、そのターンで変更されたファイルがここに表示されます。",
-    "diff.noUncommittedText": "この Worktree にはステージ済み・変更・未追跡のファイルがありません。",
-    "diff.showBranchDiff": "{baseBranch} との差分を表示",
-    "diff.stagedGroup": "ステージ済み {count} 件",
-    "diff.statusLoadFailed": "Git ステータスを読み込めませんでした",
-    "diff.truncatedFilesNotice": "変更ファイル {total} 件のうち先頭 {shown} 件を表示しています。.gitignore を確認するか、Worktree をエディターで開いてください。",
-    "diff.truncatedNotice": "差分が大きいため、先頭の 256 KB のみ表示しています。全体の変更を確認するにはエディターで開いてください。",
-    "diff.turnLoadFailed": "このターンの変更を読み込めませんでした",
+    "diff.noChangesText": "{baseBranch} から分岐したあとの変更が、ここに並びます。",
+    "diff.noCommitsHeading": "コミットはまだありません",
+    "diff.noCommitsText": "未コミットの変更と、このブランチのコミットが、ここに並びます。",
+    "diff.noLines": "内容の変更はありません",
+    "diff.noTurnsHeading": "変更のあるターンはありません",
+    "diff.noTurnsText": "エージェントがファイルを変更すると、依頼ごとにここに並びます。",
+    "diff.noUncommittedText": "まだコミットしていない変更が、ここに並びます。",
+    "diff.noUnpushedText": "未コミットの変更と、まだプッシュしていないコミットが、ここに並びます。",
+    "diff.olderLeftOut": "これより前は省略しています",
+    "diff.onlyNew": "確認後の変更だけを表示中",
+    "diff.openAll": "すべて開く",
+    "diff.pushedUpTo": "これより前は {remote} にプッシュ済み",
+    "diff.review": "確認済み",
+    "diff.reviewFailed": "確認の状態を保存できませんでした",
+    "diff.reviewedCount": "{reviewed} / {files} 確認済み",
+    "diff.showOnlyNew": "確認後の変更だけ表示",
+    "diff.showUnchangedLines": {
+      "other": "変更のない {count} 行を表示"
+    },
+    "diff.showWhole": "すべて表示",
+    "diff.toReview": {
+      "other": "未確認 {count} ファイル"
+    },
+    "diff.turnRunning": "実行中",
+    "diff.turnWithoutMessage": "自動で続けた作業",
     "diff.unchangedLines": {
       "other": "変更のない {count} 行"
     },
-    "diff.viewBranch": "{baseBranch} との差分",
-    "diff.viewSelectorLabel": "表示する変更",
-    "diff.viewTurn": "このターン",
-    "diff.viewUncommitted": "未コミット",
+    "diff.uncommitted": "未コミット",
+    "diff.viewAll": "すべて",
+    "diff.viewCommits": "コミット",
+    "diff.viewTurns": "ターン",
+    "diff.whole": "変更をすべて表示中",
     "elicitation.email": "メールアドレス",
     "elicitation.integer": "整数",
     "elicitation.maxItems": "{count} 個まで選択可",
@@ -1898,17 +1914,15 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "files.changedInside": "変更したファイルあり",
     "files.copyPath": "ファイルパスをコピー",
     "files.emptyFile": "空のファイルです。",
-    "files.hideTree": "ファイルツリーを非表示",
     "files.loadFailed": "ファイルを読み込めませんでした",
     "files.loading": "ファイルを読み込み中…",
     "files.locationLabel": "表示中のフォルダ",
     "files.noFiles": "ファイルがありません",
+    "files.noMatchingFiles": "一致するファイルがありません",
     "files.pickLine": "{line} 行目を選択",
     "files.searchLabel": "すべてのファイルから探す",
     "files.showInList": "一覧でフォルダを開く",
     "files.showSource": "ソースを表示",
-    "files.showTree": "ファイルツリーを表示",
-    "files.treeLabel": "ファイルツリー",
     "files.truncatedNotice": "ファイルが大きいため、先頭の 512 KB のみ表示しています。",
     "gitOp.addressReview": "レビューに対応",
     "gitOp.autoMergeWaiting": "自動マージ待ち",

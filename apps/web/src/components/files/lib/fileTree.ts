@@ -19,10 +19,8 @@ export type TreeRow<A> =
       readonly path: string;
       /** Its name; folders that hold nothing but one folder share a row (`apps / desktop`). */
       readonly label: string;
-      readonly depth: number;
-      readonly open: boolean;
     }
-  | { readonly _tag: "File"; readonly path: string; readonly name: string; readonly depth: number; readonly item: A };
+  | { readonly _tag: "File"; readonly path: string; readonly name: string; readonly item: A };
 
 interface MutableFolder<A> {
   readonly path: string;
@@ -73,33 +71,22 @@ export const folderAt = <A>(root: TreeFolder<A>, path: string): TreeFolder<A> =>
   return folder;
 };
 
-/** The rows to draw: folders before files, and only what is in open folders. */
-export const treeRows = <A>(root: TreeFolder<A>, isOpen: (path: string) => boolean): ReadonlyArray<TreeRow<A>> => {
-  const rows: Array<TreeRow<A>> = [];
-  const visit = (folder: TreeFolder<A>, depth: number): void => {
-    for (const child of folder.folders) {
-      let last = child;
-      const names = [child.name];
-      while (last.files.length === 0 && last.folders.length === 1) {
-        last = last.folders[0]!;
-        names.push(last.name);
-      }
-      const open = isOpen(last.path);
-      rows.push({ _tag: "Folder", path: last.path, label: names.join(" / "), depth, open });
-      if (open) visit(last, depth + 1);
+/** The rows to draw of what is right in the folder: folders before files. */
+export const treeRows = <A>(folder: TreeFolder<A>): ReadonlyArray<TreeRow<A>> => [
+  ...folder.folders.map((child) => {
+    let last = child;
+    const names = [child.name];
+    while (last.files.length === 0 && last.folders.length === 1) {
+      last = last.folders[0]!;
+      names.push(last.name);
     }
-    for (const file of folder.files) rows.push({ _tag: "File", ...file, depth });
-  };
-  visit(root, 0);
-  return rows;
-};
+    return { _tag: "Folder" as const, path: last.path, label: names.join(" / ") };
+  }),
+  ...folder.files.map((file) => ({ _tag: "File" as const, ...file })),
+];
 
 /** Whether what is typed in a tree's filter leaves anything out. */
 export const isFiltered = (filter: string): boolean => filter.trim() !== "";
-
-/** Adds `path` to the list, or takes it out. */
-export const togglePath = (paths: ReadonlyArray<string>, path: string): ReadonlyArray<string> =>
-  paths.includes(path) ? paths.filter((item) => item !== path) : [...paths, path];
 
 /** A path's last part, and the folder it is in ("" at the top). */
 export const splitPath = (path: string): { readonly name: string; readonly directory: string } => {

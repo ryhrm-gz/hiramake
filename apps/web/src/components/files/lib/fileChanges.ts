@@ -1,11 +1,15 @@
-import type { GitBranchChanges, GitFileDiff, GitStatus } from "@hiramake/protocol";
+import type { GitBranchChanges, GitBranchFile, GitDiffScope, GitFileDiff, GitStatus } from "@hiramake/protocol";
 import { parseUnifiedDiff } from "../../../parsers/DiffParser";
-import { branchGroups, type DiffFileEntry, entriesOf, uncommittedGroups } from "../../git/lib/diffEntries";
 import { splitPath } from "./fileTree";
+
+/** A file that has changed, and what its diff is read with. */
+export interface ChangedFile extends GitBranchFile {
+  readonly scope: GitDiffScope;
+}
 
 /** The changed files of a worktree, by their paths, and the folders that one is in. */
 export interface ChangedFiles {
-  readonly files: ReadonlyMap<string, DiffFileEntry>;
+  readonly files: ReadonlyMap<string, ChangedFile>;
   readonly folders: ReadonlySet<string>;
 }
 
@@ -13,20 +17,34 @@ const noChanges: ChangedFiles = { files: new Map(), folders: new Set() };
 
 const sum = (a: number | null, b: number | null): number | null => (a === null ? b : a + (b ?? 0));
 
-/** One entry of a file that is staged and has changed since: its lines are compared with the last commit. */
-const merged = (staged: DiffFileEntry, unstaged: DiffFileEntry): DiffFileEntry => ({
-  ...staged,
-  additions: sum(staged.additions, unstaged.additions),
-  deletions: sum(staged.deletions, unstaged.deletions),
-});
+/**
+ * What is not committed yet. A file that is staged and has changed since is one, as its lines are compared with the last
+ * commit.
+ */
+const uncommittedFiles = ({ files }: GitStatus): ReadonlyArray<ChangedFile> =>
+  files.flatMap(({ path, origPath, binary, staged, unstaged, ...lines }) => {
+    const kind = staged ?? unstaged;
+    if (kind === null) return [];
+    return {
+      path,
+      origPath,
+      kind,
+      additions: sum(lines.stagedAdditions, lines.unstagedAdditions),
+      deletions: sum(lines.stagedDeletions, lines.unstagedDeletions),
+      binary,
+      scope: kind === "untracked" ? "untracked" : "uncommitted",
+    };
+  });
 
-const collect = (entries: ReadonlyArray<DiffFileEntry>): ChangedFiles => {
-  const files = new Map<string, DiffFileEntry>();
+/** All since the branch left its base branch. Git has no earlier version of an untracked file to compare with. */
+const branchFiles = ({ files }: GitBranchChanges): ReadonlyArray<ChangedFile> =>
+  files.map((file) => ({ ...file, scope: file.kind === "untracked" ? "untracked" : "branch" }));
+
+const collect = (changed: ReadonlyArray<ChangedFile>): ChangedFiles => {
+  const files = new Map(changed.map((file) => [file.path, file]));
   const folders = new Set<string>();
-  for (const entry of entries) {
-    const other = files.get(entry.file);
-    files.set(entry.file, other === undefined ? entry : merged(other, entry));
-    for (let { directory } = splitPath(entry.file); directory !== ""; { directory } = splitPath(directory)) {
+  for (const path of files.keys()) {
+    for (let { directory } = splitPath(path); directory !== ""; { directory } = splitPath(directory)) {
       folders.add(directory);
     }
   }
@@ -44,16 +62,7 @@ export const changedFiles = (status: GitStatus | null, branch: GitBranchChanges 
   if (source === null) return noChanges;
   let changes = known.get(source);
   if (changes === undefined) {
-    const groups =
-      source === status
-        ? uncommittedGroups(status.files).map(({ entries, ...group }) => ({
-            ...group,
-            entries: entries.map((entry): DiffFileEntry =>
-              entry.scope === "untracked" ? entry : { ...entry, scope: "uncommitted" },
-            ),
-          }))
-        : branchGroups(branch!.files);
-    known.set(source, (changes = collect(entriesOf(groups))));
+    known.set(source, (changes = collect(source === status ? uncommittedFiles(status) : branchFiles(branch!))));
   }
   return changes;
 };

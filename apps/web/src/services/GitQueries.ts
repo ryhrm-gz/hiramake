@@ -1,26 +1,26 @@
-import { Effect, Option, Ref, Schema, Semaphore } from "effect";
+import { Effect, Ref, Schema } from "effect";
 import { Command, Query } from "effect/ui";
 import {
+  FileContent,
   GitBranchChanges,
+  GitChanges,
+  GitCommits,
+  GitComparison,
   GitDiffScope,
   GitFileDiff,
   GitMerge,
   GitPush,
+  GitSpan,
   GitStatus,
-  GitTurnChanges,
+  GitTurns,
 } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
 import { CommandError, orCommandError } from "./Commands";
 import { WorktreeFileContent, WorktreeFileList } from "./FileQueries";
+import { GitReads } from "./GitReads";
 import { ShownWorktree } from "./ShownWorktree";
 
-/**
- * How many worktrees' statuses are read at once. Often all of them are read again together, and the page has only five
- * connections besides that of `/events`: what the user does meanwhile, and the reads of the shown worktree's changes,
- * need one that is free. The shown worktree's own status waits for no other.
- */
-export const GIT_STATUS_READS = 3;
-
+/** The shown worktree's own is read first, and waits for no other. */
 export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("hiramake/web/WorktreeGitStatus", {
   args: { path: Schema.String },
   success: GitStatus,
@@ -31,16 +31,13 @@ export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("hiram
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
       const shown = yield* ShownWorktree;
-      const reads = yield* Semaphore.make(GIT_STATUS_READS);
+      const reads = yield* GitReads;
       return Effect.fnUntraced(function* ({ path }) {
         const read = client.getGitStatus({ query: { path } }).pipe(orCommandError);
-        if ((yield* Ref.get(shown)) !== path) {
-          // When all are read again, the shown one takes its place first.
-          yield* Effect.yieldNow;
-          return yield* reads.withPermit(read);
-        }
-        const status = yield* reads.withPermitsIfAvailable(1)(read);
-        return Option.isSome(status) ? status.value : yield* read;
+        if ((yield* Ref.get(shown)) === path) return yield* reads.single(read);
+        // When all are read again, the shown one takes its place first.
+        yield* Effect.yieldNow;
+        return yield* reads.status(read);
       });
     }),
   );
@@ -59,36 +56,110 @@ export class WorktreeGitBranchChanges extends Query.Service<WorktreeGitBranchCha
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) => client.getGitBranchChanges({ query: { path } }).pipe(orCommandError);
+      const reads = yield* GitReads;
+      return ({ path }) => client.getGitBranchChanges({ query: { path } }).pipe(orCommandError, reads.single);
     }),
   );
 }
 
-/**
- * What changed in a thread's folder during its last turn, until now while that runs. Null where nothing was kept of the
- * folder at the turn's start: before the thread's first turn, and outside a repository.
- */
-export class ThreadTurnChanges extends Query.Service<ThreadTurnChanges>()("hiramake/web/ThreadTurnChanges", {
-  args: { threadId: Schema.String },
-  success: Schema.NullOr(GitTurnChanges),
+/** Everything done in a worktree since its branch left its base branch, and which files of it the user has reviewed. */
+export class WorktreeGitChanges extends Query.Service<WorktreeGitChanges>()("hiramake/web/WorktreeGitChanges", {
+  args: { path: Schema.String },
+  success: GitChanges,
   error: CommandError,
   staleTime: "3 seconds",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ threadId }) =>
-        client.getGitTurnChanges({ query: { threadId } }).pipe(
-          Effect.catchTag("TurnNotRecorded", () => Effect.succeed(null)),
-          orCommandError,
-        );
+      const reads = yield* GitReads;
+      return ({ path }) => client.getGitChanges({ query: { path } }).pipe(orCommandError, reads.single);
     }),
   );
 }
 
-/** A turn of a thread. */
-export const TurnRef = Schema.Struct({ threadId: Schema.String, turnId: Schema.String });
-export type TurnRef = typeof TurnRef.Type;
+/** The turns that changed something in a worktree. */
+export class WorktreeGitTurns extends Query.Service<WorktreeGitTurns>()("hiramake/web/WorktreeGitTurns", {
+  args: { path: Schema.String },
+  success: GitTurns,
+  error: CommandError,
+  staleTime: "3 seconds",
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      const reads = yield* GitReads;
+      return ({ path }) => client.getGitTurns({ query: { path } }).pipe(orCommandError, reads.single);
+    }),
+  );
+}
+
+/** What is not committed yet in a worktree, and the commits of its branch. */
+export class WorktreeGitCommits extends Query.Service<WorktreeGitCommits>()("hiramake/web/WorktreeGitCommits", {
+  args: { path: Schema.String },
+  success: GitCommits,
+  error: CommandError,
+  staleTime: "3 seconds",
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      const reads = yield* GitReads;
+      return ({ path }) => client.getGitCommits({ query: { path } }).pipe(orCommandError, reads.single);
+    }),
+  );
+}
+
+/** What never changes is kept as long as it is shown. While agents work, there is soon a newer one in its place. */
+const UNCHANGING = { staleTime: "Infinity", idleTimeToLive: "30 seconds" } as const;
+
+const comparisonArgs = {
+  path: Schema.String,
+  ...GitSpan.fields,
+  /** Null for all files. */
+  files: Schema.NullOr(Schema.Array(Schema.Struct({ path: Schema.String, origPath: Schema.NullOr(Schema.String) }))),
+};
+
+/** What differs between two moments of a worktree. It is read once, as neither of them changes. */
+export class WorktreeGitComparison extends Query.Service<WorktreeGitComparison>()(
+  "hiramake/web/WorktreeGitComparison",
+  {
+    args: comparisonArgs,
+    success: GitComparison,
+    error: CommandError,
+    ...UNCHANGING,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      const reads = yield* GitReads;
+      return ({ path, from, to, files }) =>
+        client
+          .compareGit({ payload: { path, from, to, ...(files === null ? {} : { files }) } })
+          .pipe(orCommandError, reads.comparison);
+    }),
+  );
+}
+
+const pastFileArgs = { path: Schema.String, at: Schema.String, file: Schema.String };
+
+/** A file of a worktree as it was at a moment, which never changes either. */
+export class WorktreePastFile extends Query.Service<WorktreePastFile>()("hiramake/web/WorktreePastFile", {
+  args: pastFileArgs,
+  success: FileContent,
+  error: CommandError,
+  ...UNCHANGING,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      const reads = yield* GitReads;
+      return ({ path, at, file }) =>
+        client.readPastFile({ query: { path, at, file } }).pipe(orCommandError, reads.comparison);
+    }),
+  );
+}
 
 export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("hiramake/web/WorktreeGitDiff", {
   args: {
@@ -96,8 +167,6 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("hiramake/
     file: Schema.String,
     origPath: Schema.NullOr(Schema.String),
     scope: GitDiffScope,
-    /** The turn whose changes the file is among, for `turn`. */
-    turn: Schema.NullOr(TurnRef),
   },
   success: GitFileDiff,
   error: CommandError,
@@ -106,19 +175,22 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("hiramake/
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path, file, origPath, scope, turn }) =>
+      const reads = yield* GitReads;
+      return ({ path, file, origPath, scope }) =>
         client
-          .getGitDiff({ query: { path, file, scope, ...(origPath !== null ? { origPath } : {}), ...turn } })
-          .pipe(orCommandError);
+          .getGitDiff({ query: { path, file, scope, ...(origPath !== null ? { origPath } : {}) } })
+          .pipe(orCommandError, reads.single);
     }),
   );
 }
 
-/** Everything read of one worktree: its git status, diffs and files. A turn's changes are read by its thread. */
+/** Everything read of one worktree that may change: its git status, diffs and files. */
 const worktreeReads = (path: string) => [
   WorktreeGitStatus.entry({ path }),
   WorktreeGitBranchChanges.entry({ path }),
-  ThreadTurnChanges,
+  WorktreeGitChanges.entry({ path }),
+  WorktreeGitTurns.entry({ path }),
+  WorktreeGitCommits.entry({ path }),
   WorktreeGitDiff,
   WorktreeFileList.entry({ path }),
   WorktreeFileContent,
@@ -128,11 +200,34 @@ const worktreeReads = (path: string) => [
 export const allWorktreeReads = [
   WorktreeGitStatus,
   WorktreeGitBranchChanges,
-  ThreadTurnChanges,
+  WorktreeGitChanges,
+  WorktreeGitTurns,
+  WorktreeGitCommits,
   WorktreeGitDiff,
   WorktreeFileList,
   WorktreeFileContent,
 ];
+
+/** Keeps that the user has reviewed how a file differs, or that they are to do so again. */
+export class ReviewFile extends Command.Service<ReviewFile>()("hiramake/web/ReviewFile", {
+  args: { path: Schema.String, file: Schema.String, ...GitSpan.fields, reviewed: Schema.Boolean },
+  mode: "queue",
+  error: CommandError,
+  optimistic: ({ path, file, reviewed }) => [
+    WorktreeGitChanges.patch({ path }, (changes) => {
+      const others = changes.reviews.filter((review) => review.path !== file);
+      return { ...changes, reviews: reviewed ? [...others, { path: file, changed: false }] : others };
+    }),
+  ],
+  invalidates: ({ path }) => [WorktreeGitChanges.entry({ path })],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return (payload) => client.reviewFile({ payload }).pipe(orCommandError);
+    }),
+  );
+}
 
 /** Pushes a worktree's branch. The repository's worktrees share what is known of the remote, so all are read again. */
 export class PushBranch extends Command.Service<PushBranch>()("hiramake/web/PushBranch", {
@@ -195,10 +290,24 @@ export class PullMainWorktrees extends Command.Service<PullMainWorktrees>()("hir
   );
 }
 
-/** Reads a worktree again. */
+/** Reads a worktree again, but for what never changes. */
 export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("hiramake/web/RefreshWorktreeGit", {
   args: { path: Schema.String },
   invalidates: ({ path }) => worktreeReads(path),
+}) {
+  static readonly layer = this.toLayer(() => Effect.void);
+}
+
+/** Reads again what never changes, where that failed. */
+export class RetryComparisons extends Command.Service<RetryComparisons>()("hiramake/web/RetryComparisons", {
+  args: {
+    comparisons: Schema.Array(Schema.Struct(comparisonArgs)),
+    pastFiles: Schema.Array(Schema.Struct(pastFileArgs)),
+  },
+  invalidates: ({ comparisons, pastFiles }) => [
+    ...comparisons.map((args) => WorktreeGitComparison.entry(args)),
+    ...pastFiles.map((args) => WorktreePastFile.entry(args)),
+  ],
 }) {
   static readonly layer = this.toLayer(() => Effect.void);
 }

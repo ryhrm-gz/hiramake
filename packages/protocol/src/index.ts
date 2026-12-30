@@ -1044,11 +1044,10 @@ export const GitFileChangeKind = Schema.Literals([
 export type GitFileChangeKind = typeof GitFileChangeKind.Type;
 
 /**
- * `uncommitted` compares the working tree with the last commit, whatever is staged of it, and `branch` with the commit
- * where its branch left the base branch. `turn` compares what the folder was when a turn started with what it was when
- * that ended.
+ * What a file of the working tree is compared with: the last commit, whatever is staged of it, nothing, for a file that
+ * git does not know yet, or the commit where its branch left the base branch.
  */
-export const GitDiffScope = Schema.Literals(["unstaged", "staged", "uncommitted", "untracked", "branch", "turn"]);
+export const GitDiffScope = Schema.Literals(["uncommitted", "untracked", "branch"]);
 export type GitDiffScope = typeof GitDiffScope.Type;
 
 export const GitFileStatus = Schema.Struct({
@@ -1261,19 +1260,113 @@ export const GitBranchChanges = Schema.Struct({
 });
 export type GitBranchChanges = typeof GitBranchChanges.Type;
 
+/** The name git has for an object of its own, which never changes: here always a commit, or the tree of all its files. */
+export const GitOid = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/));
+
+/** Two moments of a worktree's folder. What differs between them never changes, as neither of them does. */
+export const GitSpan = Schema.Struct({ from: GitOid, to: GitOid });
+export type GitSpan = typeof GitSpan.Type;
+
+/** How much differs between the two. */
+export const GitSpanTotals = Schema.Struct({
+  ...GitSpan.fields,
+  files: Schema.Int,
+  additions: Schema.Int,
+  deletions: Schema.Int,
+});
+export type GitSpanTotals = typeof GitSpanTotals.Type;
+
+/** A file that the user has looked through. */
+export const GitReview = Schema.Struct({
+  path: Schema.String,
+  /** Whether it is another now than the one they saw. */
+  changed: Schema.Boolean,
+});
+export type GitReview = typeof GitReview.Type;
+
 /**
- * What changed in a thread's folder during one of its turns, whoever did it: the agent, another thread in the same
- * folder, or the user. Of a turn that still runs it is what has changed until now.
+ * Everything done in a worktree since its branch left `baseBranch`, committed or not, up to now. Without a base branch,
+ * what is not committed yet.
  */
-export const GitTurnChanges = Schema.Struct({
-  threadId: Schema.String,
-  turnId: Schema.String,
-  running: Schema.Boolean,
-  files: Schema.Array(GitBranchFile),
+export const GitChanges = Schema.Struct({
+  ...GitSpan.fields,
+  baseBranch: Schema.NullOr(Schema.String),
+  reviews: Schema.Array(GitReview),
+  /** Has the reviewed files as the user saw them, and no others. */
+  reviewed: GitOid,
+});
+export type GitChanges = typeof GitChanges.Type;
+
+/** A file that differs between two moments, and how. */
+export const GitComparedFile = Schema.Struct({
+  ...GitBranchFile.fields,
+  /** Null where the comparison has too much for this one too: it is there when the file is asked for alone. */
+  patch: Schema.NullOr(Schema.String),
+  /** Whether the patch ends before the file's changes do. */
+  truncated: Schema.Boolean,
+});
+export type GitComparedFile = typeof GitComparedFile.Type;
+
+export const GitComparison = Schema.Struct({
+  ...GitSpan.fields,
+  files: Schema.Array(GitComparedFile),
   totalFiles: Schema.Int,
   filesTruncated: Schema.Boolean,
 });
-export type GitTurnChanges = typeof GitTurnChanges.Type;
+export type GitComparison = typeof GitComparison.Type;
+
+/**
+ * What changed in a worktree during a turn of one of its threads, whoever did it: the agent, another thread there, or the
+ * user. Of a turn that still runs it is what has changed until now.
+ */
+export const GitTurn = Schema.TaggedStruct("Turn", {
+  ...GitSpanTotals.fields,
+  threadId: Schema.String,
+  turnId: Schema.String,
+  startedAt: Schema.String,
+  running: Schema.Boolean,
+  /** The message that started it, on one line. Null where the server had the agent go on, or it had only files. */
+  title: Schema.NullOr(Schema.String),
+  /** The git action whose prompt the message is. */
+  gitAction: Schema.NullOr(GitAction),
+});
+export type GitTurn = typeof GitTurn.Type;
+
+/** What changed while no turn ran. */
+export const GitBetweenTurns = Schema.TaggedStruct("Between", GitSpanTotals.fields);
+export type GitBetweenTurns = typeof GitBetweenTurns.Type;
+
+/** The turns in a worktree that changed something, and what changed between them, the newest first. */
+export const GitTurns = Schema.Struct({
+  turns: Schema.Array(Schema.Union([GitTurn, GitBetweenTurns])),
+  /** Whether there are older ones. */
+  truncated: Schema.Boolean,
+});
+export type GitTurns = typeof GitTurns.Type;
+
+/** A commit. What it changed is that since its parent, and of a merge what it did beyond merging. */
+export const GitCommit = Schema.Struct({
+  ...GitSpanTotals.fields,
+  oid: GitOid,
+  subject: Schema.String,
+  at: Schema.String,
+});
+export type GitCommit = typeof GitCommit.Type;
+
+/**
+ * What is not committed yet, and the commits of a worktree's branch that its base branch does not have, the newest
+ * first. Without a base branch, those that were not pushed yet.
+ */
+export const GitCommits = Schema.Struct({
+  baseBranch: Schema.NullOr(Schema.String),
+  /** Without a base branch, where the commits are pushed; null without a remote. */
+  remote: Schema.NullOr(Schema.String),
+  uncommitted: GitSpanTotals,
+  commits: Schema.Array(GitCommit),
+  /** Whether there are older ones. */
+  truncated: Schema.Boolean,
+});
+export type GitCommits = typeof GitCommits.Type;
 
 /** What going back to before a turn does to the thread's folder. */
 export const RewindOutlook = Schema.Struct({
@@ -1569,7 +1662,8 @@ export const placeAt = (
 /** Enough to fill a tab or a row of the history: a first message can be a whole pasted file. */
 const MAX_TITLE_CHARS = 200;
 
-const messageTitle = ({ text, attachments }: typeof TurnStarted.Type): string | null =>
+/** What a message says, on one line, or the names of its files. */
+export const messageTitle = ({ text, attachments }: typeof TurnStarted.Type): string | null =>
   shortenMentions(text)
     .trim()
     .replace(/\s+/g, " ")
@@ -2243,13 +2337,6 @@ export class InvalidSettings extends Schema.TaggedError<InvalidSettings>()(
 export class BaseBranchNotFound extends Schema.TaggedError<BaseBranchNotFound>()(
   "BaseBranchNotFound",
   { path: Schema.String },
-  { httpApiStatus: 404 },
-) {}
-
-/** Nothing was kept of the folder at the turn's start: there is no such turn, or the folder was no repository then. */
-export class TurnNotRecorded extends Schema.TaggedError<TurnNotRecorded>()(
-  "TurnNotRecorded",
-  { threadId: Schema.String },
   { httpApiStatus: 404 },
 ) {}
 
@@ -2994,26 +3081,53 @@ class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
       /** A renamed file's earlier path, so the diff is what changed in it rather than all of it. */
       origPath: Schema.optional(Schema.NonEmptyString),
       scope: GitDiffScope,
-      /** The turn, for `turn`. */
-      threadId: Schema.optional(Schema.NonEmptyString),
-      turnId: Schema.optional(Schema.NonEmptyString),
     },
     success: GitFileDiff,
-    error: [
-      WorktreeNotFound,
-      NotAGitRepository,
-      BaseBranchNotFound,
-      InvalidGitFilePath,
-      ThreadNotFound,
-      TurnNotRecorded,
-      GitCommandFailed,
-    ],
+    error: [WorktreeNotFound, NotAGitRepository, BaseBranchNotFound, InvalidGitFilePath, GitCommandFailed],
   }),
-  /** Without `turnId`, the thread's last turn. */
-  HttpApiEndpoint.get("getGitTurnChanges", "/git/turn", {
-    query: { threadId: Schema.NonEmptyString, turnId: Schema.optional(Schema.NonEmptyString) },
-    success: GitTurnChanges,
-    error: [ThreadNotFound, TurnNotRecorded, GitCommandFailed],
+  HttpApiEndpoint.get("getGitChanges", "/git/changes", {
+    query: { path: Schema.NonEmptyString },
+    success: GitChanges,
+    error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
+  }),
+  HttpApiEndpoint.get("getGitTurns", "/git/turns", {
+    query: { path: Schema.NonEmptyString },
+    success: GitTurns,
+    error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
+  }),
+  HttpApiEndpoint.get("getGitCommits", "/git/commits", {
+    query: { path: Schema.NonEmptyString },
+    success: GitCommits,
+    error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
+  }),
+  /** What differs between two moments, in all files or in those of `files`. It changes nothing. */
+  HttpApiEndpoint.post("compareGit", "/git/compare", {
+    payload: Schema.Struct({
+      path: Schema.NonEmptyString,
+      ...GitSpan.fields,
+      files: Schema.optional(
+        Schema.Array(Schema.Struct({ path: Schema.NonEmptyString, origPath: Schema.NullOr(Schema.NonEmptyString) })),
+      ),
+    }),
+    success: GitComparison,
+    error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
+  }),
+  /** A file as it was in `at`. */
+  HttpApiEndpoint.get("readPastFile", "/git/past-file", {
+    query: { path: Schema.NonEmptyString, at: GitOid, file: Schema.NonEmptyString },
+    success: FileContent,
+    error: [WorktreeNotFound, NotAGitRepository, FileNotFound, GitCommandFailed],
+  }),
+  /** Keeps that the user has looked through what differs in the file, or that they are to do so again. */
+  HttpApiEndpoint.post("reviewFile", "/git/review", {
+    payload: Schema.Struct({
+      path: Schema.NonEmptyString,
+      file: Schema.NonEmptyString,
+      ...GitSpan.fields,
+      reviewed: Schema.Boolean,
+    }),
+    success: HttpApiSchema.NoContent,
+    error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
   }),
   HttpApiEndpoint.get("getGitBranchChanges", "/git/branch", {
     query: { path: Schema.NonEmptyString },

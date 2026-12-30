@@ -2,6 +2,7 @@ import { Layer } from "effect";
 import { Case } from "effect/ui/testing";
 import { AppNoDeps } from "./App";
 import { appCommandsLayer, providerModelsLayer } from "../../fixtures/commands";
+import { comparedFile } from "../../fixtures/changes";
 import { fileQueriesLayer } from "../../fixtures/files";
 import { branchFile, gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git";
 import {
@@ -71,14 +72,22 @@ const gitByPath = (path: string) => {
   }
 };
 
+const branchFiles = [
+  branchFile("apps/desktop/src/renderer/App.ts", "modified", 42, 18),
+  branchFile("apps/desktop/src/renderer/Sidebar.ts", "added", 64, 0),
+];
+const changedFiles = branchFiles.map((file) => comparedFile(file));
+
 /** Everything the App needs besides the workspace and thread streams. */
 const platform = Layer.mergeAll(
   gitLayer({
     status: gitByPath,
-    branchFiles: [
-      branchFile("apps/desktop/src/renderer/App.ts", "modified", 42, 18),
-      branchFile("apps/desktop/src/renderer/Sidebar.ts", "added", 64, 0),
-    ],
+    branchFiles,
+    changes: {
+      files: changedFiles,
+      turns: [{ title: "サイドバーのリポジトリ名を省略表示に", agoMinutes: 5, files: changedFiles }],
+      uncommitted: changedFiles,
+    },
   }),
   fileQueriesLayer(),
   terminalsLayer([makeTerminalInfo("terminal-1"), makeTerminalInfo("terminal-2")]),

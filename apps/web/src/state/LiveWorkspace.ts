@@ -11,10 +11,12 @@ import { HiramakeEvents, type EventsItem, type EventStreamItem, reconnectSchedul
 import { EventFeed } from "../services/EventFeed";
 import {
   allWorktreeReads,
-  ThreadTurnChanges,
   WorktreeGitBranchChanges,
+  WorktreeGitChanges,
+  WorktreeGitCommits,
   WorktreeGitDiff,
   WorktreeGitStatus,
+  WorktreeGitTurns,
 } from "../services/GitQueries";
 import { WorktreeFileContent, WorktreeFileList } from "../services/FileQueries";
 import { LivePullRequest } from "../services/PullRequestQueries";
@@ -104,10 +106,11 @@ const invalidateGit = (changes: ReadonlyArray<GitChange>): Effect.Effect<void, n
       ...[...paths].flatMap((path) => [
         WorktreeGitStatus.invalidate({ path }),
         WorktreeGitBranchChanges.invalidate({ path }),
+        WorktreeGitChanges.invalidate({ path }),
+        WorktreeGitTurns.invalidate({ path }),
+        WorktreeGitCommits.invalidate({ path }),
         WorktreeFileList.invalidate({ path }),
       ]),
-      // By thread, not by folder: there are few of them.
-      ThreadTurnChanges.invalidate(),
       WorktreeGitDiff.invalidate(),
       WorktreeFileContent.invalidate(),
     ],

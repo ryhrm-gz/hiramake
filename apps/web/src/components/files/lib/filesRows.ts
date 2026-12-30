@@ -30,7 +30,7 @@ const cachedTreeOf = (files: ReadonlyArray<string>) => {
 export const filesRows = (files: ReadonlyArray<string>, folder: string, filter: string): ReadonlyArray<FilesRow> =>
   isFiltered(filter)
     ? searchFiles(files, filter).map(({ path, hits }) => ({ _tag: "File", path, hits }))
-    : treeRows(folderAt(cachedTreeOf(files), folder), () => false).map((row) =>
+    : treeRows(folderAt(cachedTreeOf(files), folder)).map((row) =>
         row._tag === "Folder"
           ? { _tag: "Folder", path: row.path, label: row.label }
           : { _tag: "File", path: row.path, hits: null },

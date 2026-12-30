@@ -19,7 +19,6 @@ import { passageOfLines } from "../comment/lib/passageText";
 import { LinesComment } from "../comment/LinesComment";
 import { SelectionComment } from "../comment/SelectionComment";
 import { ChangeLabel, LineStats } from "../git/ChangeMark";
-import type { DiffFileEntry } from "../git/lib/diffEntries";
 import { defineIcon } from "../icon/Icon";
 import codeSvg from "../icon/svg/code.svg" with { type: "text" };
 import folderSvg from "../icon/svg/folder.svg" with { type: "text" };
@@ -30,7 +29,7 @@ import { scrollToRow } from "../kit/VirtualRows";
 import { FileImage } from "./FileImage";
 import { FileLines } from "./FileLines";
 import { FileMarkdown } from "./FileMarkdown";
-import { changedFiles } from "./lib/fileChanges";
+import { type ChangedFile, changedFiles } from "./lib/fileChanges";
 import { FilePanelEvents, FilePanelMessage, FilePanelModel, FileTarget } from "./lib/FilePanelModel";
 import { type FilePreview, previewOf } from "./lib/filePreview";
 import { KeepScroll } from "./lib/KeepScroll";
@@ -51,7 +50,7 @@ const changeOf = (
     readonly status: AsyncResult.AsyncResult<typeof WorktreeGitStatus.success.Type, unknown>;
     readonly branchChanges: AsyncResult.AsyncResult<typeof WorktreeGitBranchChanges.success.Type, unknown>;
   },
-): DiffFileEntry | undefined =>
+): ChangedFile | undefined =>
   changedFiles(
     AsyncResult.isSuccess(status) ? status.value : null,
     AsyncResult.isSuccess(branchChanges) ? branchChanges.value : null,
@@ -99,7 +98,7 @@ const FilePanelDef = Html.component({
         const change = changeOf(props.file, queries);
         // All of a file that git doesn't know is new.
         if (change === undefined || change.binary || change.scope === "untracked") return undefined;
-        return { path: props.path, file: change.file, origPath: change.origPath, scope: change.scope, turn: null };
+        return { path: props.path, file: change.path, origPath: change.origPath, scope: change.scope };
       },
     },
     /** For what a Markdown file names. */
@@ -235,7 +234,7 @@ const FileHeader = (
   h: Html.H<FilePanelMessage>,
   options: {
     readonly file: string;
-    readonly change: DiffFileEntry | undefined;
+    readonly change: ChangedFile | undefined;
     /** Null where the file is never drawn as anything but its text. */
     readonly sourceShown: boolean | null;
     readonly connected: boolean;

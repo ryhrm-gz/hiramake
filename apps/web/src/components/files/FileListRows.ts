@@ -3,12 +3,12 @@ import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
 import { t } from "../../services/AppLanguage";
 import { ChangeMark, LineStats } from "../git/ChangeMark";
-import type { DiffFileEntry } from "../git/lib/diffEntries";
 import { FileIcon } from "../icon/FileIcon";
 import { defineIcon } from "../icon/Icon";
 import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
 import folderSvg from "../icon/svg/folder.svg" with { type: "text" };
 import { withTip } from "../kit/Tip";
+import type { ChangedFile } from "./lib/fileChanges";
 import type { FilesRow } from "./lib/filesRows";
 import { splitPath } from "./lib/fileTree";
 import { fileRowClass } from "./lib/styles";
@@ -53,7 +53,7 @@ export const FolderItem = <M>(
 export const FileItem = <M>(
   h: Html.H<M>,
   row: Extract<FilesRow, { readonly _tag: "File" }>,
-  options: RowOptions<M> & { readonly change: DiffFileEntry | undefined },
+  options: RowOptions<M> & { readonly change: ChangedFile | undefined },
 ) => {
   const { path, hits } = row;
   const { change, language } = options;

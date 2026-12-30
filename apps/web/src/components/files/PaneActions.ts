@@ -4,20 +4,18 @@ import { type Language } from "@hiramake/i18n";
 import { t } from "../../services/AppLanguage";
 import copySvg from "../icon/svg/copy.svg" with { type: "text" };
 import refreshSvg from "../icon/svg/refresh.svg" with { type: "text" };
-import layoutSidebarRightExpandSvg from "../icon/svg/panel-right-expand.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 
 const CopyIcon = defineIcon(copySvg, { size: 14 });
 const RefreshIcon = defineIcon(refreshSvg, { size: 14 });
-const TreeIcon = defineIcon(layoutSidebarRightExpandSvg);
 
-/** Copies the shown file's path. */
-export const CopyPathButton = <M>(h: Html.H<M>, onPress: M, language?: Language) => {
+/** Copies a file's path. In a list of files each needs a `key` of its own. */
+export const CopyPathButton = <M>(h: Html.H<M>, onPress: M, language?: Language, key = "copy-file-path") => {
   const label = t(language)("files.copyPath");
   return withTip(h, {
-    key: "copy-file-path",
+    key,
     label,
     trigger: Button(h, { onPress })
       .attr("aria-label", label)
@@ -45,22 +43,5 @@ export const RefreshButton = <M>(
       .attr("aria-busy", options.refreshing ? "true" : undefined)
       .class(iconButtonClass(), "shrink-0")
       .children(RefreshIcon(h).class(options.refreshing && "motion-safe:animate-spin")),
-  });
-};
-
-/** Shows and hides the tree at the pane's right edge. */
-export const TreeToggle = <M>(
-  h: Html.H<M>,
-  options: { readonly open: boolean; readonly onPress: M; readonly language?: Language | undefined },
-) => {
-  const tr = t(options.language);
-  return withTip(h, {
-    key: "tree",
-    label: options.open ? tr("files.hideTree") : tr("files.showTree"),
-    trigger: Button(h, { onPress: options.onPress })
-      .attr("aria-label", tr("files.treeLabel"))
-      .attr("aria-expanded", options.open ? "true" : "false")
-      .class(iconButtonClass({ active: options.open }), "shrink-0")
-      .children(TreeIcon(h)),
   });
 };

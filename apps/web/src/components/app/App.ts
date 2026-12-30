@@ -67,10 +67,16 @@ import {
   PushBranch,
   RefreshAllWorktreeGit,
   RefreshWorktreeGit,
-  ThreadTurnChanges,
+  RetryComparisons,
+  ReviewFile,
   WorktreeGitBranchChanges,
+  WorktreeGitChanges,
+  WorktreeGitCommits,
+  WorktreeGitComparison,
   WorktreeGitDiff,
   WorktreeGitStatus,
+  WorktreeGitTurns,
+  WorktreePastFile,
 } from "../../services/GitQueries";
 import {
   CancelAutoMerge,
@@ -119,6 +125,7 @@ import { ProviderModels, RefreshProviderModels } from "../../services/ProviderQu
 import { SaveLayout } from "../../services/LayoutStore";
 import { SaveOpenTabs } from "../../services/OpenTabsStore";
 import { AddPassageComment } from "../../services/PassageComments";
+import { GitReads } from "../../services/GitReads";
 import { ShownWorktree } from "../../services/ShownWorktree";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
 import { WindowInFront } from "../../services/WindowInFront";
@@ -401,7 +408,6 @@ const AppDef = Html.component({
           connected,
           active: isShown(path, "changes"),
           composer: composerIn($.model, workspace, path),
-          threadId: shownThreadIn($.model, workspace, path),
         }),
         onEmit: {
           Commented: ({ passage, comment, send }, path) =>
@@ -2062,7 +2068,7 @@ export const AppNoDeps = AppDef.make({
             // The window's sidebar lies over the page, which keeps clear of it and follows as it slides (`PageWindow.swift`).
             // `clip`, not `hidden`: scrolling to something in a panel still outside the window would scroll the app.
             .class(
-              "relative @container flex h-full pl-(--sidebar-width) overflow-clip bg-bg transition-[padding] duration-(--sidebar-duration) ease-smooth-out",
+              "relative flex h-full pl-(--sidebar-width) overflow-clip bg-bg transition-[padding] duration-(--sidebar-duration) ease-smooth-out",
             )
             .children(sidebar(h, model), projectForm(h, model), panes(h, model)),
       }),
@@ -2084,10 +2090,18 @@ const AppDomainLive = Layer.mergeAll(
     LiveThread.layer.pipe(Layer.provide(HiramakeClient.layer)),
   ).pipe(Layer.provide(EventFeed.layer)),
   Layer.mergeAll(
-    ProviderModels.layer,
+    WorktreeGitStatus.layer,
     WorktreeGitBranchChanges.layer,
-    ThreadTurnChanges.layer,
+    WorktreeGitChanges.layer,
+    WorktreeGitTurns.layer,
+    WorktreeGitCommits.layer,
+    WorktreeGitComparison.layer,
+    WorktreePastFile.layer,
     WorktreeGitDiff.layer,
+  ).pipe(Layer.provide([HiramakeClient.layer, ShownWorktree.layer, GitReads.layer])),
+  Layer.mergeAll(
+    ProviderModels.layer,
+    ReviewFile.layer,
     LivePullRequest.layer,
     RefreshPullRequest.layer,
     MergePullRequest.layer,
@@ -2144,8 +2158,8 @@ const AppDomainLive = Layer.mergeAll(
   RefreshProjectMemos.layer,
   ConfirmDeleteProject.layer,
   ConfirmDeleteMemo.layer,
-  WorktreeGitStatus.layer.pipe(Layer.provide([HiramakeClient.layer, ShownWorktree.layer])),
   RefreshWorktreeGit.layer,
+  RetryComparisons.layer,
   RefreshAllWorktreeGit.layer,
   RefreshAllPullRequests.layer,
   RefreshProviderModels.layer,

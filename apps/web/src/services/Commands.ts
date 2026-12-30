@@ -73,8 +73,6 @@ export const formatApiError = (err: ApiError, language: Language = currentLangua
       return tr("apiError.threadArchived");
     case "TurnNotFound":
       return tr("apiError.turnNotFound");
-    case "TurnNotRecorded":
-      return tr("apiError.turnNotRecorded");
     case "BaseBranchNotFound":
       return tr("apiError.baseBranchNotFound");
     case "InvalidGitFilePath":
