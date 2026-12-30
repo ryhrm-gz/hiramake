@@ -1,5 +1,22 @@
-import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+/**
+ * Where the git is that `/usr/bin/git` stands for on a Mac. The latter looks for it each time it runs, which takes as
+ * long again as most of what the tests ask of git.
+ */
+const developerTools = () => {
+  try {
+    const bin = join(readlinkSync("/var/db/xcode_select_link"), "usr/bin");
+    return existsSync(join(bin, "git")) ? [bin] : [];
+  } catch {
+    // Without it, git is as it is on the PATH.
+    return [];
+  }
+};
+
+// For the server's own git as well as for the tests'.
+if (Bun.which("git") === "/usr/bin/git") process.env.PATH = [...developerTools(), process.env.PATH].join(":");
 
 const GIT_ENV = {
   ...process.env,
@@ -19,7 +36,11 @@ export const setUser = (repo: string) => {
   const dotGit = join(repo, ".git");
   const config = join(dotGit, "config");
   if (existsSync(dotGit) && statSync(dotGit).isDirectory() && existsSync(config)) {
-    appendFileSync(config, "\n[user]\n\temail = test@example.com\n\tname = Test\n[commit]\n\tgpgsign = false\n");
+    // No housekeeping after each commit and fetch either, for repositories that are gone in a second.
+    appendFileSync(
+      config,
+      "\n[user]\n\temail = test@example.com\n\tname = Test\n[commit]\n\tgpgsign = false\n[maintenance]\n\tauto = false\n",
+    );
     return;
   }
   git(repo, "config", "user.email", "test@example.com");
