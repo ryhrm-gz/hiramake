@@ -14,6 +14,7 @@ import {
   ToolbarButtonsAction,
   ToolbarButtonsState,
   type WindowActions,
+  WindowBridge,
   type WindowParts,
   WorktreeGitState,
   WorktreeRunsState,
@@ -28,21 +29,21 @@ import {
 
 type PartName = keyof typeof WindowParts;
 
-/** The event in which the app passes an action on, on the page's window (`PageWindow.swift`). */
-export const WINDOW_ACTION = "hiramake-window-action";
+/** The event in which the app passes an action on, on the page's window (`PageBridge.swift`). */
+export const WINDOW_ACTION = WindowBridge.actionEvent;
 
 interface MessageHandler {
   readonly postMessage: (message: unknown) => void;
 }
 
-/** What the app takes from the page (`PageWindow.swift`). Outside the app there is none. */
+/** What the app takes from the page (`PageBridge.swift`). Outside the app there is none. */
 const handlers = () =>
   (
     globalThis as {
       readonly webkit?: {
         readonly messageHandlers?: {
-          readonly frame?: MessageHandler;
-          readonly keyboard?: MessageHandler;
+          readonly [WindowBridge.handlers.frame]?: MessageHandler;
+          readonly [WindowBridge.handlers.keyboard]?: MessageHandler;
         };
       };
     }
@@ -50,10 +51,10 @@ const handlers = () =>
 
 /** `state` is null once the part is gone. */
 const post = (part: PartName, id: string, state: unknown) =>
-  handlers()?.frame?.postMessage(JSON.stringify({ part, id, state }));
+  handlers()?.[WindowBridge.handlers.frame]?.postMessage(JSON.stringify({ part, id, state }));
 
 /** Has the app give the page the keyboard, for what a script focuses in it: until then the composer may have it. */
-export const takeKeyboard = () => handlers()?.keyboard?.postMessage(null);
+export const takeKeyboard = () => handlers()?.[WindowBridge.handlers.keyboard]?.postMessage(null);
 
 /** What the user does with a part, as the app tells it. `id` is which one, of a part there are many of. */
 export const windowActions = <Action>(

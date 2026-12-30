@@ -5,7 +5,8 @@
  * the state of all of it. It shows a part by its state, and gets back what the user does with it as an action of that
  * part.
  *
- * The app has the same in Swift (`WindowParts.swift`, `ComposerParts.swift`), and `test/window.test.ts` in `apps/macos` holds both to one file.
+ * The app has the same in Swift (`WindowParts.swift`, `ComposerParts.swift`, `PageBridge.swift` in `packages/swift`),
+ * and `packages/swift/test/window.test.ts` holds both to one file.
  */
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
@@ -560,4 +561,36 @@ export const WindowActions = {
   CommentForm: CommentFormAction,
   ProjectForm: ProjectFormAction,
   Menu: MenuAction,
+} as const;
+
+/**
+ * The WKWebView bridge contract between the page (`apps/web`) and the native apps (`PageBridge.swift` in
+ * `packages/swift`). `packages/swift/test/window.test.ts` checks that Swift uses the same names.
+ */
+export const WindowBridge = {
+  /** CustomEvent dispatched on `window` for native → page actions. */
+  actionEvent: "hiramake-window-action",
+  /** `window.webkit.messageHandlers` names for page → native messages. */
+  handlers: {
+    frame: "frame",
+    keyboard: "keyboard",
+  },
+  /** `document.documentElement.dataset` keys set by the native app. */
+  dataset: {
+    device: "device",
+    language: "language",
+    inFront: "inFront",
+    openThread: "openThread",
+    openPullRequest: "openPullRequest",
+  },
+  /** Value of `dataset.device` when hosted in the iOS app. */
+  phoneDevice: "phone",
+  /** CSS custom properties on `document.documentElement` for native overlays and chrome. */
+  cssVars: {
+    composerHeight: "--composer-height",
+    usageWidth: "--usage-width",
+    sidebarWidth: "--sidebar-width",
+    sidebarDuration: "--sidebar-duration",
+    toolbarHeight: "--toolbar-height",
+  },
 } as const;

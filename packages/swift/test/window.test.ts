@@ -8,11 +8,13 @@ import {
   ToolKind,
   ToolTab,
   WindowActions,
+  WindowBridge,
   WindowParts,
   WorktreeStanding,
 } from "@hiramake/protocol/window";
 import { Schema } from "effect";
 import composerSwift from "../Sources/HiramakeCore/ComposerParts.swift" with { type: "text" };
+import pageBridgeSwift from "../Sources/HiramakeCore/PageBridge.swift" with { type: "text" };
 import swift from "../Sources/HiramakeCore/WindowParts.swift" with { type: "text" };
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/window.json";
 
@@ -76,4 +78,26 @@ test("the app has the protocol's choices of what a pane opens, of its sides and 
     `enum Role: String, Decodable, CaseIterable, Sendable { case ${ProjectRole.literals.join(", ")} }`,
   );
   expect(swift).toContain(`enum PaneSide: String, CaseIterable, Sendable { case ${PaneSide.literals.join(", ")} }`);
+});
+
+test("PageBridge uses the exact bridge names of the protocol", () => {
+  const expected: Record<string, string> = {
+    actionEvent: WindowBridge.actionEvent,
+    frameHandler: WindowBridge.handlers.frame,
+    keyboardHandler: WindowBridge.handlers.keyboard,
+    deviceKey: WindowBridge.dataset.device,
+    phoneDevice: WindowBridge.phoneDevice,
+    languageKey: WindowBridge.dataset.language,
+    inFrontKey: WindowBridge.dataset.inFront,
+    openThreadKey: WindowBridge.dataset.openThread,
+    openPullRequestKey: WindowBridge.dataset.openPullRequest,
+    composerHeightVar: WindowBridge.cssVars.composerHeight,
+    usageWidthVar: WindowBridge.cssVars.usageWidth,
+    sidebarWidthVar: WindowBridge.cssVars.sidebarWidth,
+    sidebarDurationVar: WindowBridge.cssVars.sidebarDuration,
+    toolbarHeightVar: WindowBridge.cssVars.toolbarHeight,
+  };
+  for (const [name, value] of Object.entries(expected)) {
+    expect(pageBridgeSwift).toContain(`public static let ${name} = ${JSON.stringify(value)}`);
+  }
 });

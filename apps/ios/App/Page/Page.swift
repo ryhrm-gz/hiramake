@@ -2,11 +2,10 @@ import HiramakeCore
 import WebKit
 
 /// The Mac's page, with the chat, the diffs, the files and the terminals, in a web view that stays for as long as the
-/// phone is connected. It tells what the app shows around it (`lib/windowParts.ts` in `apps/web`), and is told what the
-/// user does there and how high the composer over it is, as in the Mac's app (`PageWindow.swift` in `apps/macos`).
+/// phone is connected. Uses `PageBridge` (`packages/swift`) for the shared WKWebView contract.
 final class Page: NSObject {
   let view: PageWebView
-  private let frame: WindowFrame
+  private let bridge: PageBridge
   /// The page did not load. Not called for one that is already shown.
   var onFailure: () -> Void = {}
   private var url: URL?
@@ -14,24 +13,28 @@ final class Page: NSObject {
   private var isOpening = false
   /// To be opened once there is a page to do it.
   private var subjectToOpen: NoticeSubject?
-  /// By the composer's id.
-  private var composerHeights: [String: Double] = [:]
-  private var usageWidths: [String: Double] = [:]
-  private var isInFront = false
   private var language: AppLanguage
 
   init(frame: WindowFrame, language: AppLanguage) {
-    self.frame = frame
     self.language = language
     let configuration = WKWebViewConfiguration()
     configuration.allowsInlineMediaPlayback = true
+    let viewportScript = WKUserScript(
+      source: """
+        document.querySelector("meta[name=viewport]")?.setAttribute(
+          "content", "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no");
+        """,
+      injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+    bridge = PageBridge(
+      frame: frame,
+      language: language,
+      configuration: configuration,
+      device: PageBridge.Name.phoneDevice,
+      extraScripts: [viewportScript])
     view = PageWebView(frame: .zero, configuration: configuration)
     super.init()
-    let content = configuration.userContentController
-    let receiver = MessageReceiver { [weak self] in self?.receive($0) }
-    content.add(receiver, name: "frame")
-    content.add(receiver, name: "keyboard")
-    addScripts(to: view.configuration.userContentController)
+    bridge.onTakeKeyboard = { [weak view] in view?.becomeFirstResponder() }
+    bridge.attach(to: view)
     view.navigationDelegate = self
     view.uiDelegate = self
     view.allowsLinkPreview = false
@@ -44,28 +47,6 @@ final class Page: NSObject {
     #if DEBUG
       view.isInspectable = true
     #endif
-    frame.send = { [weak self] in self?.send($0) }
-  }
-
-  /// Before the page's own scripts: that it is on a phone (`services/device.ts`), and in which language. Then that it is
-  /// not to be zoomed, as it would be for a field with small text.
-  private func addScripts(to content: WKUserContentController) {
-    content.removeAllUserScripts()
-    content.addUserScript(
-      WKUserScript(
-        source: """
-          const { dataset } = document.documentElement;
-          dataset.device = "phone";
-          dataset.language = document.documentElement.lang = "\(language.rawValue)";
-          """,
-        injectionTime: .atDocumentStart, forMainFrameOnly: true))
-    content.addUserScript(
-      WKUserScript(
-        source: """
-          document.querySelector("meta[name=viewport]")?.setAttribute(
-            "content", "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no");
-          """,
-        injectionTime: .atDocumentEnd, forMainFrameOnly: true))
   }
 
   /// The server whose artifacts the page's frames may show.
@@ -82,9 +63,7 @@ final class Page: NSObject {
     url = nil
     isOpening = false
     subjectToOpen = nil
-    composerHeights = [:]
-    usageWidths = [:]
-    frame.reset()
+    bridge.reset()
     view.stopLoading()
     view.load(URLRequest(url: URL(string: "about:blank")!))
     let store = view.configuration.websiteDataStore
@@ -97,106 +76,25 @@ final class Page: NSObject {
     if url != nil, !isOpening, !view.isLoading { passSubject() }
   }
 
-  /// Names it on the page's root, where `ThreadsToOpen.ts` and `PullRequestsToOpen.ts` take it from.
   private func passSubject() {
     guard let subject = subjectToOpen else { return }
     subjectToOpen = nil
-    let (key, value) =
-      switch subject {
-      case .thread(let id): ("openThread", id)
-      case .pullRequest(let path): ("openPullRequest", path)
-      }
-    run("document.documentElement.dataset[key] = value", ["key": key, "value": value])
+    bridge.open(subject)
   }
 
   func setLanguage(_ language: AppLanguage) {
-    guard language != self.language else { return }
     self.language = language
-    addScripts(to: view.configuration.userContentController)
-    run(
-      "document.documentElement.dataset.language = document.documentElement.lang = language",
-      ["language": language.rawValue])
+    bridge.setLanguage(language)
   }
 
-  /// Has the page keep as much room for the composer with this id (`composerRoom.ts`). Nil once that one is gone.
-  func setComposerHeight(_ height: Double?, of id: String) {
-    guard height != composerHeights[id] else { return }
-    composerHeights[id] = height
-    sendComposerRoom("composer-height", of: id, height)
-    sendTallestComposer()
-  }
+  func setComposerHeight(_ height: Double?, of id: String) { bridge.setComposerHeight(height, of: id) }
 
-  /// Has the page keep as much clear at the end of the line below that composer.
-  func setUsageWidth(_ width: Double?, of id: String) {
-    guard width != usageWidths[id] else { return }
-    usageWidths[id] = width
-    sendComposerRoom("usage-width", of: id, width)
-  }
+  func setUsageWidth(_ width: Double?, of id: String) { bridge.setUsageWidth(width, of: id) }
 
-  /// Tells the page whether the user has it before them, and so has read the thread it shows.
-  func setInFront(_ inFront: Bool) {
-    guard inFront != isInFront else { return }
-    isInFront = inFront
-    sendInFront()
-  }
+  func setInFront(_ inFront: Bool) { bridge.setInFront(inFront) }
 
   /// The app has come to the front, so what the page shows may be old.
-  func refresh() { run("window.dispatchEvent(new Event('focus'))", [:]) }
-
-  private func pageChanged() {
-    frame.reset()
-    for (id, height) in composerHeights { sendComposerRoom("composer-height", of: id, height) }
-    for (id, width) in usageWidths { sendComposerRoom("usage-width", of: id, width) }
-    sendTallestComposer()
-    sendInFront()
-  }
-
-  private func receive(_ message: WKScriptMessage) {
-    guard message.frameInfo.isMainFrame else { return }
-    if message.name == "keyboard" {
-      view.becomeFirstResponder()
-      return
-    }
-    guard let text = message.body as? String else { return }
-    do {
-      try frame.receive(Data(text.utf8))
-    } catch {
-      assertionFailure("The page told of a part that the app does not know: \(error)")
-    }
-  }
-
-  private func send(_ action: WindowAction) {
-    let id = action.id
-    let (part, action) = action.message
-    run(
-      "window.dispatchEvent(new CustomEvent('hiramake-window-action', { detail: { part, id, action } }))",
-      ["part": part.rawValue, "id": id, "action": action])
-  }
-
-  /// The variable's name ends with the id's bytes in hex, as an id can have anything in it.
-  private func sendComposerRoom(_ name: String, of id: String, _ value: Double?) {
-    let suffix = id.utf8.map { String(format: "%02x", $0) }.joined()
-    run(
-      """
-      const { style } = document.documentElement;
-      if (value === null) style.removeProperty(name);
-      else style.setProperty(name, `${value}px`);
-      """,
-      ["name": "--\(name)-\(suffix)", "value": value.map { $0 as Any } ?? NSNull()])
-  }
-
-  /// What stays clear of every composer, as the toasts, goes by the highest.
-  private func sendTallestComposer() {
-    let shown = frame.composers.compactMap { composerHeights[$0.id] }
-    guard let height = shown.max() ?? composerHeights.values.max() else { return }
-    run("document.documentElement.style.setProperty('--composer-height', `${height}px`)", ["height": height])
-  }
-
-  private func sendInFront() { run("document.documentElement.dataset.inFront = inFront", ["inFront": isInFront]) }
-
-  private func run(_ script: String, _ arguments: [String: Any]) {
-    view.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .page)
-  }
+  func refresh() { bridge.notifyFocus() }
 
   private func openElsewhere(_ target: URL) {
     guard let url, LinkTarget(of: target, page: url) == .otherApp else { return }
@@ -228,7 +126,9 @@ final class PageWebView: WKWebView, UIGestureRecognizerDelegate {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
-  @objc private func tapped() { UIApplication.shared.sendAction(#selector(PromptTextView.leave), to: nil, from: self, for: nil) }
+  @objc private func tapped() {
+    UIApplication.shared.sendAction(#selector(PromptTextView.leave), to: nil, from: self, for: nil)
+  }
 
   func gestureRecognizer(
     _ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
@@ -239,17 +139,6 @@ extension Page: UIScrollViewDelegate {
   /// The system scrolls it nevertheless to show a field above the keyboard, for which the page has made room already.
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
     if scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
-  }
-}
-
-/// The controller would keep the page itself for good.
-private final class MessageReceiver: NSObject, WKScriptMessageHandler {
-  private let onMessage: (WKScriptMessage) -> Void
-
-  init(onMessage: @escaping (WKScriptMessage) -> Void) { self.onMessage = onMessage }
-
-  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-    onMessage(message)
   }
 }
 
@@ -265,7 +154,7 @@ extension Page: WKNavigationDelegate {
     return .cancel
   }
 
-  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { pageChanged() }
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { bridge.pageChanged() }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     guard url != nil else { return }

@@ -188,13 +188,7 @@ final class MainWindow: NSObject {
   private func passSubject() {
     guard isPageCurrent, let subject = subjectToOpen else { return }
     subjectToOpen = nil
-    let (key, value) =
-      switch subject {
-      case .thread(let id): ("openThread", id)
-      case .pullRequest(let path): ("openPullRequest", path)
-      }
-    webView.callAsyncJavaScript(
-      "document.documentElement.dataset[key] = value", arguments: ["key": key, "value": value], in: nil, in: .page)
+    pageWindow.open(subject)
   }
 
   /// The server that the composer reads files and skills from, and leaves attachments at, and that knows what is used of

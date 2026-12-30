@@ -1,4 +1,9 @@
 import { Effect, Queue, Stream } from "effect";
+import { WindowBridge } from "@hiramake/protocol/window";
+
+/** Converts a `dataset` key (e.g. `inFront`) to its HTML attribute name (`data-in-front`). */
+export const dataAttribute = (key: string): `data-${string}` =>
+  `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
 
 /** What `read` makes of an attribute that the app sets on the page's root: at first, and after each change to it. */
 export const rootAttribute = <A>(name: `data-${string}`, read: () => A): Stream.Stream<A> =>
@@ -15,12 +20,14 @@ export const rootAttribute = <A>(name: `data-${string}`, read: () => A): Stream.
     ),
   );
 
+type TakenDatasetKey = typeof WindowBridge.dataset.openThread | typeof WindowBridge.dataset.openPullRequest;
+
 /**
  * Each value the app gives the attribute, by its name in `dataset`. It is taken from there, so that the page does not
  * follow it once more when it is loaded anew.
  */
-export const takenAttribute = (key: "openThread" | "openPullRequest"): Stream.Stream<string> =>
-  rootAttribute(`data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`, () => {
+export const takenAttribute = (key: TakenDatasetKey): Stream.Stream<string> =>
+  rootAttribute(dataAttribute(key), () => {
     const { dataset } = document.documentElement;
     const value = dataset[key] ?? null;
     delete dataset[key];

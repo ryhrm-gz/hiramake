@@ -2,12 +2,13 @@ import { Stream } from "effect";
 import { Component, Subscription, UiSchema } from "effect/ui";
 import { DEFAULT_LANGUAGE, isLanguage, type Language, webT } from "@hiramake/i18n";
 import { Language as LanguageSchema } from "@hiramake/protocol";
-import { rootAttribute } from "./rootAttribute";
+import { WindowBridge } from "@hiramake/protocol/window";
+import { dataAttribute, rootAttribute } from "./rootAttribute";
 
 /** The current UI language, as set on the page's root (`data-language`), falling back to `DEFAULT_LANGUAGE`. */
 export const currentLanguage = (): Language => {
   if (typeof document === "undefined") return DEFAULT_LANGUAGE;
-  const raw = document.documentElement.dataset.language ?? document.documentElement.lang;
+  const raw = document.documentElement.dataset[WindowBridge.dataset.language] ?? document.documentElement.lang;
   return raw !== undefined && isLanguage(raw) ? raw : DEFAULT_LANGUAGE;
 };
 
@@ -15,7 +16,7 @@ export const currentLanguage = (): Language => {
 export const setDocumentLanguage = (language: Language): void => {
   if (typeof document === "undefined") return;
   document.documentElement.lang = language;
-  document.documentElement.dataset.language = language;
+  document.documentElement.dataset[WindowBridge.dataset.language] = language;
 };
 
 /** Translator for `web` + `common` strings in the given language, defaulting to `currentLanguage()`. */
@@ -43,7 +44,7 @@ export const AppLocale = Component.define({
       : [
           Subscription.make(
             "app-language",
-            rootAttribute("data-language", currentLanguage).pipe(
+            rootAttribute(dataAttribute(WindowBridge.dataset.language), currentLanguage).pipe(
               Stream.map((language) => AppLocaleMessage.Changed({ language })),
             ),
           ),
