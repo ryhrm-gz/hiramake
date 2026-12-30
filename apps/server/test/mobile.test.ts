@@ -191,6 +191,42 @@ test("a phone that is removed is cut off at once, and the others stay in", () =>
     expect((await json<MobileState>(ask(`${local}/mobile`, { token: TOKEN }))).devices).toEqual([]);
   }));
 
+test("what a phone reads comes compressed, but not the events, nor an answer with a token", () =>
+  withServers(async (local, phones) => {
+    await turnOn(local);
+    const { token } = await pair(local, phones);
+    const root = mkdtempSync(join(tmpdir(), "hiramake-folders-"));
+    for (let i = 0; i < 50; i++) mkdirSync(join(root, `folder-${i}`));
+    const path = `/host/folders?path=${encodeURIComponent(root)}`;
+    const here = await ask(local + path, { token: TOKEN });
+    const there = await ask(phones + path, { token });
+    rmSync(root, { recursive: true, force: true });
+    expect(here.headers.get("content-encoding")).toBeNull();
+    expect(there.headers.get("content-encoding")).toBe("gzip");
+    const folders = await here.text();
+    expect(folders).toContain("folder-49");
+    expect(await there.text()).toBe(folders);
+
+    for (const [stream, first] of [
+      ["/events", "Snapshot"],
+      ["/notifications", "WaitingThreads"],
+    ] as const) {
+      const response = await ask(phones + stream, { token });
+      expect(response.headers.get("content-encoding")).toBeNull();
+      let read = "";
+      for await (const chunk of response.body!) {
+        read += new TextDecoder().decode(chunk);
+        if (read.includes(first)) break;
+      }
+      expect(read).toContain(first);
+    }
+
+    const { code } = await json<{ code: string }>(ask(`${phones}/login-codes`, { method: "POST", token }));
+    const login = await ask(`${phones}/login`, { method: "POST", body: { code } });
+    expect(login.headers.get("content-encoding")).toBeNull();
+    expect(await login.json()).toEqual({ token });
+  }));
+
 test("turned off, the port is closed, and one that is taken is told of", async () => {
   const port = freePort();
   await withServers(async (local, phones) => {

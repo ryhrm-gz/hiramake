@@ -404,7 +404,7 @@ const eventStream = <A, I>(
       Sse.encoder.write({ _tag: "Event", id: undefined, event: "message", data: encode(message) }),
     ),
   );
-  // Comment lines keep idle connections (and Bun's idle timeout) from closing the stream.
+  // Comment lines, as the apps take a server that is silent for 20 seconds for gone (`ServerClient.swift`).
   const keepAlive = Stream.fromEffectSchedule(Effect.succeed(": ping\n\n"), Schedule.spaced("5 seconds"));
   return HttpServerResponse.stream(streams.untilClosed(Stream.encodeText(Stream.merge(events, keepAlive))), {
     contentType: "text/event-stream",
