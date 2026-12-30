@@ -33,6 +33,17 @@ If the creation fails, say so. Don't work in the current folder instead, and don
 
 ## Removing
 
-`hrmk worktree discard <path>` removes a worktree nothing was done in, such as one created by mistake. It refuses one with a thread, uncommitted changes or commits of its own: only the user removes those, in the app.
+    hrmk worktree discard <path>
+
+Remove one only when the user asks for it ("clean up the merged worktrees"), or when you created it by mistake in this turn. The app lets you remove a worktree
+
+- nothing was done in: no thread, no uncommitted changes and no commits of its own, or
+- whose work is all merged, into the branch it started from or by its pull request on GitHub, with nothing uncommitted.
+
+It refuses any other, and one with a thread that is at work or has messages waiting, which goes for the worktree you are in yourself. Only the user removes those, in the app. Tell them which stayed and why, and don't get around it: neither commit, merge or stash what is in the way, nor stop a thread, nor use `git worktree remove`.
+
+To clean up, take those that `hrmk worktree list` shows with `merged: yes`, and leave the unused ones unless the user means them too. The list can be a few minutes behind GitHub, but `discard` asks it anew: if the user says that one was merged, try it. A squashed pull request can't be told from unmerged work while GitHub can't be reached. Say at the end which ones you removed.
+
+What runs in the worktree's terminals ends with it. Its threads can still be read, but not written to any more. If the user's settings say so, they are deleted along with it, and so is its branch.
 
 If the repository has a teardown command, it runs in the worktree first, which can take up to five minutes. If it fails, the worktree stays and the output says why. Tell the user then, and don't remove the folder in another way.

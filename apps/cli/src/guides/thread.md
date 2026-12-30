@@ -57,7 +57,7 @@ With `--worktree` it works in a new worktree of its own:
 - Use it when it changes files while you or another model go on changing files, or when each of several models is to make its own attempt.
 - The worktree starts from the commit that is checked out here. Your uncommitted changes are not in it: commit what it needs first, or leave `--worktree` out.
 - Its work is not in your folder. The report names the worktree and its branch: `git merge <branch>` brings over what it committed, and you can read its files there.
-- The user sees the worktree in the app and removes it there. Don't remove it yourself.
+- The user sees the worktree in the app and decides how long it stays. Don't remove it unless they ask you to (`hrmk instructions worktree`).
 
 ### Stopping it
 

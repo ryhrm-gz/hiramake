@@ -1528,7 +1528,7 @@ export const AppNoDeps = AppDef.make({
       const next = $.evolve({ removingWorktrees: (list) => list.filter((item) => item !== path) });
       const workspaceResult = $.queries.workspace;
       // A thread started meanwhile means the worktree is wanted. Changes may be left from work in a terminal.
-      if (use === "threads" || !AsyncResult.isSuccess(workspaceResult)) return next;
+      if (use !== "changes" || !AsyncResult.isSuccess(workspaceResult)) return next;
       const entry = findWorktree(workspaceResult.value, path);
       return entry === undefined
         ? next

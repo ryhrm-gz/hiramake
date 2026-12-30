@@ -1202,6 +1202,13 @@ export const checksState = ({ checks }: Pick<PullRequest, "checks">): ChecksStat
 export const actionsRunOf = ({ url }: PullRequestCheck): string | null =>
   /\/actions\/runs\/(\d+)(\/|$)/.exec(url ?? "")?.[1] ?? null;
 
+/** Whether the merged pull request has all there is in a worktree with this status, so that nothing is lost with it. */
+export const mergedByPullRequest = (status: GitStatus, pullRequest: PullRequest | null): boolean =>
+  pullRequest?.state === "merged" &&
+  pullRequest.ofWorktree &&
+  pullRequest.localOid === status.headOid &&
+  status.totalFiles === 0;
+
 /** Whether there is something to do for `action` in a worktree with this status and pull request. */
 export const canRunGitAction = (status: GitStatus, pullRequest: PullRequest | null, action: GitAction): boolean => {
   const { branch, baseBranch, commitsAheadOfBase, push, totalFiles } = status;
@@ -2206,8 +2213,11 @@ export class WorktreeTeardownFailed extends Schema.TaggedError<WorktreeTeardownF
   { httpApiStatus: 500 },
 ) {}
 
-/** Why a worktree is not an unused one: it has threads, or uncommitted changes or commits of its own. */
-export const WorktreeUse = Schema.Literals(["threads", "changes"]);
+/**
+ * Why a worktree is still wanted: it has threads, or uncommitted changes or commits of its own, or one of its threads is
+ * at work or was written to meanwhile.
+ */
+export const WorktreeUse = Schema.Literals(["threads", "changes", "atWork"]);
 export type WorktreeUse = typeof WorktreeUse.Type;
 
 export class WorktreeInUse extends Schema.TaggedError<WorktreeInUse>()(

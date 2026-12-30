@@ -6,7 +6,13 @@ import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { Effect, Fiber, Layer, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Api, formatQuote, formatTerminalPassage, type PermissionMode } from "@hiramake/protocol";
+import {
+  Api,
+  defaultRepositoryCommands,
+  formatQuote,
+  formatTerminalPassage,
+  type PermissionMode,
+} from "@hiramake/protocol";
 import { APP_HEADER, CLI_ENV, CliApi } from "@hiramake/protocol/cli";
 import { CliAccess } from "../src/cli/CliAccess";
 import { limitMode } from "../src/cli/permissionModes";
@@ -18,6 +24,7 @@ import { ProviderService } from "../src/providers/ProviderService";
 import { WorktreeService } from "../src/repositories/WorktreeService";
 import { AttachmentStore } from "../src/store/AttachmentStore";
 import { EventStore } from "../src/store/EventStore";
+import { fakeGitHub, listed } from "./github";
 import { commit, commitFile, git, initRepo } from "./repo";
 import { testServer } from "./server";
 
@@ -60,7 +67,8 @@ const makeClaude = () => {
         const text = message.content as string;
         messages.push(text);
         const permissionMode = options.permissionMode ?? "default";
-        say({ type: "system", subtype: "init", model: "fake", permissionMode, session_id: options.sessionId });
+        const session_id = options.resume ?? options.sessionId;
+        say({ type: "system", subtype: "init", model: "fake", permissionMode, session_id });
         if (text.includes("slow")) continue;
         const [request = ""] = text.split("\n");
         const files = request.startsWith("write ") ? request.split(" ").slice(1) : [];
@@ -129,7 +137,7 @@ const isIdle = (threadId: string) =>
 
 const run = <A, E>(
   effect: (claude: ReturnType<typeof makeClaude>) => Effect.Effect<A, E, any>,
-  services: { readonly claudeCli?: ClaudeCli; readonly acp?: AcpTransportFactory } = {},
+  services: { readonly claudeCli?: ClaudeCli; readonly acp?: AcpTransportFactory; readonly gh?: string } = {},
 ): Promise<A> => {
   const claude = makeClaude();
   const layer = testServer({ query: claude.queryFn, worktreeRoot: join(dir, "worktrees"), ...services }).pipe(
@@ -215,12 +223,139 @@ test("a worktree is created on the named branch, or with a thread that is told w
       expect(read.messages).toMatchObject([{ from: "user", fromThread: threadId, text: "slow export" }]);
 
       const refused = yield* Effect.flip(cli.discardWorktree({ payload: { path: handedOver.path } }));
-      expect(refused.message).toContain("has threads");
+      expect(refused.message).toContain("at work");
       commitFile(plain.path, "a.txt", "a");
       expect((yield* Effect.flip(cli.discardWorktree({ payload: { path: plain.path } }))).message).toContain("commits");
       const unused = yield* cli.createWorktree({ payload: { title: "Nothing" } });
       yield* cli.discardWorktree({ payload: { path: unused.path } });
       expect(existsSync(unused.path)).toBe(false);
+    }),
+  ));
+
+/** A worktree on `branch` with a thread of the user's that has done what it was asked. */
+const worktreeWithThread = Effect.fnUntraced(function* (repo: string, branch: string) {
+  const { path } = yield* (yield* WorktreeService).createWorktree(repo, { branch });
+  const { threadId } = yield* userThread(path, "quick");
+  yield* until(isIdle(threadId));
+  return { path, threadId };
+});
+
+test("an agent removes a worktree with threads once its work is merged, and no other", () =>
+  run(() =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const { cli } = yield* userThread(repo);
+      const user = yield* cliOf({ _tag: "Terminal", cwd: repo });
+      const merge = (branch: string) => git(repo, "merge", "-q", branch);
+      const refusal = (path: string) =>
+        Effect.flip(cli.discardWorktree({ payload: { path } })).pipe(Effect.map(({ message }) => message));
+
+      const merged = yield* worktreeWithThread(repo, "merged");
+      commitFile(merged.path, "merged.txt", "a");
+      merge("merged");
+      const dirty = yield* worktreeWithThread(repo, "dirty");
+      commitFile(dirty.path, "dirty.txt", "a");
+      merge("dirty");
+      writeFileSync(join(dirty.path, "more.txt"), "b");
+      const unmerged = yield* worktreeWithThread(repo, "unmerged");
+      commitFile(unmerged.path, "unmerged.txt", "a");
+      // Has only taken in what the others did.
+      const talked = yield* worktreeWithThread(repo, "talked");
+      commit(repo, "later");
+      git(talked.path, "merge", "-q", "main");
+      const switched = yield* worktreeWithThread(repo, "switched");
+      commitFile(switched.path, "switched.txt", "a");
+      git(switched.path, "switch", "-q", "--detach", "main");
+      const atWork = yield* worktreeWithThread(repo, "at-work");
+      commitFile(atWork.path, "at-work.txt", "a");
+      merge("at-work");
+      yield* user.sendMessage({ params: { threadId: atWork.threadId }, payload: { text: "slow part" } });
+
+      const { worktrees } = yield* cli.listWorktrees({ query: {} });
+      expect(worktrees.filter((worktree) => worktree.merged).map(({ path }) => path)).toEqual([
+        merged.path,
+        atWork.path,
+      ]);
+
+      expect(yield* refusal(dirty.path)).toContain("uncommitted changes");
+      expect(yield* refusal(unmerged.path)).toContain("not merged");
+      expect(yield* refusal(talked.path)).toContain("has threads");
+      expect(yield* refusal(switched.path)).toContain("not merged");
+      expect(yield* refusal(atWork.path)).toContain("at work");
+      // One that was stopped still has what the user wrote meanwhile.
+      yield* user.sendMessage({ params: { threadId: atWork.threadId }, payload: { text: "and this" } });
+      yield* user.stopThread({ params: { threadId: atWork.threadId } });
+      yield* until(isIdle(atWork.threadId));
+      expect(yield* refusal(atWork.path)).toContain("messages waiting");
+      for (const { path } of [dirty, unmerged, talked, switched, atWork]) expect(existsSync(path)).toBe(true);
+
+      yield* cli.discardWorktree({ payload: { path: merged.path } });
+      expect(existsSync(merged.path)).toBe(false);
+      expect(
+        (yield* cli.readThread({ params: { threadId: merged.threadId }, query: { last: 5 } })).messages,
+      ).toHaveLength(2);
+    }),
+  ));
+
+test("what a pull request has squashed is merged, as GitHub says when the worktree is to go", () => {
+  const github = fakeGitHub(join(dir, "gh-squashed"));
+  return run(
+    () =>
+      Effect.gen(function* () {
+        const repo = yield* setup();
+        const { cli } = yield* userThread(repo);
+        const { path } = yield* worktreeWithThread(repo, "feat");
+        commitFile(path, "feat.txt", "a");
+        const head = git(path, "rev-parse", "HEAD");
+        const isListed = Effect.map(cli.listWorktrees({ query: {} }), ({ worktrees }) => worktrees[1]!.merged);
+
+        github.has(listed(12, [head]));
+        expect(yield* isListed).toBe(false);
+        expect((yield* Effect.flip(cli.discardWorktree({ payload: { path } }))).message).toContain("not merged");
+
+        // Made after the merge.
+        github.has(listed(12, [head], { state: "MERGED" }));
+        commitFile(path, "feat.txt", "b");
+        expect((yield* Effect.flip(cli.discardWorktree({ payload: { path } }))).message).toContain("not merged");
+        git(path, "reset", "-q", "--hard", head);
+
+        expect(yield* isListed).toBe(false);
+        yield* cli.discardWorktree({ payload: { path } });
+        expect(existsSync(path)).toBe(false);
+      }),
+    { gh: github.command },
+  );
+});
+
+test("a worktree stays if its thread was written to while the teardown ran", () =>
+  run(() =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const { cli } = yield* userThread(repo);
+      const { path, threadId } = yield* worktreeWithThread(repo, "feat");
+      commitFile(path, "feat.txt", "a");
+      git(repo, "merge", "-q", "feat");
+      const [begun, go] = [join(dir, "teardown-begun"), join(dir, "teardown-go")];
+      yield* (yield* HttpApiClient.make(Api)).updateRepositoryCommands({
+        payload: {
+          cwd: repo,
+          commands: {
+            ...defaultRepositoryCommands,
+            teardown: `touch "${begun}"; while [ ! -e "${go}" ]; do sleep 0.02; done`,
+          },
+        },
+      });
+
+      const discarding = yield* Effect.flip(cli.discardWorktree({ payload: { path } })).pipe(Effect.forkChild);
+      yield* until(Effect.sync(() => existsSync(begun)));
+      yield* (yield* ProviderService).steerTurn(threadId, { text: "quick again" });
+      yield* until(isIdle(threadId));
+      writeFileSync(go, "");
+      expect((yield* Fiber.join(discarding)).message).toContain("at work");
+      expect(existsSync(path)).toBe(true);
+
+      yield* cli.discardWorktree({ payload: { path } });
+      expect(existsSync(path)).toBe(false);
     }),
   ));
 

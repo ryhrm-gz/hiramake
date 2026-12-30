@@ -86,6 +86,23 @@ test("a worktree is created with what was given, and shown as text or as JSON", 
   expect(asked[1]!.body).toEqual({ title: "Login" });
 });
 
+test("the list of worktrees marks those whose work is merged", async () => {
+  const worktree = {
+    path: "/wt/a",
+    branch: "a",
+    repository: "app",
+    main: false,
+    setup: null,
+    threads: 1,
+    merged: true,
+  };
+  const main = { ...worktree, path: "/code/app", branch: "main", main: true, threads: 0, merged: false };
+  answer = { body: { worktrees: [main, worktree] } };
+  expect((await hrmk(["worktree", "list"])).out).toBe(
+    "worktree: /code/app (main worktree)\nbranch: main\nthreads: 0\n\nworktree: /wt/a\nbranch: a\nthreads: 1\nmerged: yes",
+  );
+});
+
 test("a prompt comes from the option, a file or stdin, as it was written", async () => {
   answer = { body: created };
   const text = 'Fix `login`: $HOME stays\n\n- and "this"\n';

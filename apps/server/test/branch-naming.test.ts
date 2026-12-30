@@ -264,7 +264,7 @@ test("nameBranch avoids names that are taken, and leaves a branch that was renam
   );
 });
 
-test("discardWorktree removes only a worktree nothing was done in", async () => {
+test("discardWorktree removes only a worktree nothing was done in, unless told to take merged ones", async () => {
   const repo = makeRepo();
   await Effect.gen(function* () {
     const { createWorktree, discardWorktree } = yield* WorktreeService;
@@ -275,6 +275,10 @@ test("discardWorktree removes only a worktree nothing was done in", async () => 
     yield* (yield* ProviderService).startThread({ provider: "claude", cwd: withThread.path });
     writeFileSync(join(withFile.path, "note.txt"), "x");
     commit(withCommit.path, "work");
+    const merged = yield* createWorktree(repo);
+    yield* (yield* ProviderService).startThread({ provider: "claude", cwd: merged.path });
+    commit(merged.path, "merged work");
+    git(repo, "merge", "-q", merged.branch);
 
     yield* discardWorktree(unused.path);
     expect(existsSync(unused.path)).toBe(false);
@@ -284,14 +288,18 @@ test("discardWorktree removes only a worktree nothing was done in", async () => 
       [withThread.path, "threads"],
       [withFile.path, "changes"],
       [withCommit.path, "changes"],
+      // As the app asks for it when the last tab is closed.
+      [merged.path, "threads"],
     ] as const) {
       expect(yield* Effect.flip(discardWorktree(path))).toMatchObject({ _tag: "WorktreeInUse", path, use });
       expect(existsSync(path)).toBe(true);
     }
     expect(yield* Effect.flip(discardWorktree(unused.path))).toMatchObject({ _tag: "WorktreeNotFound" });
+    yield* discardWorktree(merged.path, { merged: true });
+    expect(existsSync(merged.path)).toBe(false);
   }).pipe(
     Effect.scoped,
-    Effect.provide(makeLive(makeClaude(() => "").queryFn, ["wt-1", "wt-2", "wt-3", "wt-4"])),
+    Effect.provide(makeLive(makeClaude(() => "").queryFn, ["wt-1", "wt-2", "wt-3", "wt-4", "wt-5"])),
     Effect.runPromise,
   );
 });

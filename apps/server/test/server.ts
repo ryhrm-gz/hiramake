@@ -102,9 +102,9 @@ export const testServices = (options: TestServices = {}) =>
   Layer.mergeAll(
     RepositoryService.layer,
     WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "hiramake-test-worktrees") }),
-    GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
+    GitActionService.layer,
   ).pipe(
-    Layer.provideMerge(PullRequestService.layer),
+    Layer.provideMerge(Layer.mergeAll(GitService.layer, PullRequestService.layer)),
     Layer.provideMerge(Layer.mergeAll(MainWorktreeSync.layer, OngoingNaming.layer)),
     Layer.provide(GitHub.layer.pipe(Layer.provide(Layer.succeed(GitHubCommand, options.gh ?? "hiramake-test-no-gh")))),
     (services) => Layer.provideMerge(Layer.mergeAll(CliService.layer, projects), services),

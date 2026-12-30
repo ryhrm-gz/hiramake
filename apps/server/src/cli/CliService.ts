@@ -24,10 +24,12 @@ import {
   type UsageStop,
   type WorkspaceState,
   type WorktreeState,
+  type WorktreeUse,
 } from "@hiramake/protocol";
 import {
   type Caller,
   type CliActivity,
+  type CliListedWorktree,
   type CliMessage,
   type CliModels,
   type CliProgress,
@@ -84,6 +86,14 @@ const GIT_ACTION_NEEDS: Record<GitAction, string> = {
     "an open pull request on GitHub with a review to address, no unresolved conflicts, and no commits on the remote's branch that are missing here",
 };
 
+/** Why a worktree is not for an agent to remove. */
+const NOT_REMOVED: Record<WorktreeUse, string> = {
+  atWork:
+    "Cannot remove a worktree with a thread that is at work, has messages waiting, or was stopped to save the user's plan",
+  changes: "Cannot remove a worktree with uncommitted changes or commits that are not merged",
+  threads: "Cannot remove a worktree that has threads, unless something was committed in it and all of that is merged",
+};
+
 type ServiceError =
   | SendError
   | Effect.Error<ReturnType<GitActionService["Service"]["send"]>>
@@ -106,9 +116,7 @@ const reasonOf = (err: ServiceError): string => {
     case "WorktreeNotFound":
       return `Worktree not found: ${err.path}`;
     case "WorktreeInUse":
-      return err.use === "threads"
-        ? `Cannot remove a worktree that has threads: ${err.path}`
-        : `Cannot remove a worktree with uncommitted changes or its own commits: ${err.path}`;
+      return `${NOT_REMOVED[err.use]}: ${err.path}`;
     case "ThreadNotFound":
       return `Thread not found: ${err.threadId}`;
     case "ThreadArchived":
@@ -293,7 +301,8 @@ export class CliService extends Context.Service<
     addRepository(caller: Caller, path: string): Effect.Effect<CliRepository, CommandFailed>;
     readonly listProjects: Effect.Effect<ReadonlyArray<CliProject>>;
     readonly listModels: Effect.Effect<ReadonlyArray<CliModels>>;
-    listWorktrees(caller: Caller, repository?: string): Effect.Effect<ReadonlyArray<CliWorktree>, CommandFailed>;
+    /** The repository's own folder first. */
+    listWorktrees(caller: Caller, repository?: string): Effect.Effect<ReadonlyArray<CliListedWorktree>, CommandFailed>;
     createWorktree(
       caller: Caller,
       input: {
@@ -304,6 +313,7 @@ export class CliService extends Context.Service<
         readonly key?: string | undefined;
       },
     ): Effect.Effect<CreatedWorktree, CommandFailed>;
+    /** Only one that nothing was done in, or whose work is all merged and that no thread is at work in. */
     discardWorktree(caller: Caller, path: string): Effect.Effect<{ path: string }, CommandFailed>;
     /** The newest first. Another app gets those of all repositories if it names none. */
     listThreads(caller: Caller, repository?: string): Effect.Effect<ReadonlyArray<CliThread>, CommandFailed>;
@@ -519,7 +529,15 @@ export class CliService extends Context.Service<
         const own = [...workspace.worktrees.values()]
           .filter(({ repositoryId, removed }) => repositoryId === repository.repositoryId && !removed)
           .sort((a, b) => a.createdSeq - b.createdSeq);
-        return [null, ...own].map((worktree) => toWorktree(workspace, repository, worktree));
+        return yield* Effect.forEach(
+          [null, ...own],
+          Effect.fnUntraced(function* (worktree) {
+            const merged = worktree !== null && (yield* worktrees.isMerged(worktree.path));
+            return { ...toWorktree(workspace, repository, worktree), merged };
+          }),
+          // As many as `GitService` lets through.
+          { concurrency: "unbounded" },
+        );
       });
 
       const start = Effect.fnUntraced(function* (
@@ -583,7 +601,7 @@ export class CliService extends Context.Service<
 
       const discardWorktree = Effect.fn("CliService.discardWorktree")(function* (caller: Caller, path: string) {
         yield* askedByUser(caller);
-        yield* worktrees.discardWorktree(path).pipe(explained);
+        yield* worktrees.discardWorktree(path, { merged: true }).pipe(explained);
         return { path: normalizeCwd(path) };
       });
 

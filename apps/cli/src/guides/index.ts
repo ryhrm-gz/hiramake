@@ -16,7 +16,7 @@ Read the guide before you act:
 - \`hrmk instructions thread\`: start another agent, hand work to a model, follow it, send it a message, or stop it
 - \`hrmk instructions usage\`: have this thread stop before the user's plan is used up
 
-Creating, starting and sending need an explicit request of the user's. To look is always fine:
+Creating, removing, starting and sending need an explicit request of the user's. To look is always fine:
 
 - \`hrmk status\`: the repository, worktree, branch and thread you are in
 - \`hrmk repo list\`, \`hrmk worktree list\`, \`hrmk thread list\`

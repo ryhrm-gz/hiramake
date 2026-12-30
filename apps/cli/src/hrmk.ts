@@ -201,7 +201,7 @@ const worktreeDiscard = Command.make(
       ask((server) => server.discardWorktree({ payload: { path: resolve(path) } })),
       (removed) => print(removed, json, ({ path }) => `removed: ${path}`),
     ),
-).pipe(Command.withDescription("Remove an unused worktree"));
+).pipe(Command.withDescription("Remove a worktree that is unused, or whose work is all merged"));
 
 const threadList = Command.make(
   "list",

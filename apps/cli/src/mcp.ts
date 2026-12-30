@@ -3,6 +3,7 @@ import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import { EffortLevel, GitAction, ProviderKind } from "@hiramake/protocol";
 import {
   CliActivity,
+  CliListedWorktree,
   CliMessage,
   CliModels,
   type CliProgress,
@@ -11,7 +12,6 @@ import {
   CliQuestion,
   type CliRequest,
   CliThread,
-  CliWorktree,
   MAX_WAIT_SECONDS,
 } from "@hiramake/protocol/cli";
 import { type Connection, RunningApp } from "./RunningApp";
@@ -123,9 +123,10 @@ const ListModels = annotated(
 
 const ListWorktrees = annotated(
   Tool.make("list_worktrees", {
-    description: "Lists the worktrees of a repository, with the repository's own folder first.",
+    description:
+      "Lists the worktrees of a repository, with the repository's own folder first. `merged` says that the work done in one is all merged and nothing is uncommitted, so that `discard_worktree` can remove it. A pull request that was merged on GitHub in the last few minutes may not be in it yet.",
     parameters: Schema.Struct({ repository }),
-    success: Schema.Struct({ worktrees: Schema.Array(CliWorktree) }),
+    success: Schema.Struct({ worktrees: Schema.Array(CliListedWorktree) }),
     failure: HrmkError,
     dependencies: [...dependencies],
   }),
@@ -387,13 +388,14 @@ const CreateWorktree = annotated(
 
 const DiscardWorktree = annotated(
   Tool.make("discard_worktree", {
-    description: "Removes a worktree in which nothing was done: one with threads, changes or commits of its own stays.",
+    description:
+      "Removes a worktree in which nothing was done, or whose work is all merged, and ends the terminals in it. Its threads can then only be read, or are deleted with it if the user's settings say so. Use it only when the user asks for that, on the worktrees that they mean. One with uncommitted changes, commits that are not merged or a thread at work stays: only the user can remove it, in hiramake.",
     parameters: Schema.Struct({ path: described(Schema.NonEmptyString, "Its folder, as an absolute path") }),
     success: Schema.Struct({ path: Schema.String }),
     failure: HrmkError,
     dependencies: [...dependencies],
   }),
-  "Remove an unused worktree",
+  "Remove an unused or merged worktree",
   "ends",
 );
 

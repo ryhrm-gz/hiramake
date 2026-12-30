@@ -6,6 +6,7 @@ import {
   GitAction,
   type GitStatus,
   hasConflicts,
+  mergedByPullRequest,
   type PullRequest,
   type WorktreePullRequest,
 } from "@hiramake/protocol";
@@ -103,13 +104,6 @@ export const conflictedFiles = (status: GitStatus): number =>
 export const pullRequestOf = (status: GitStatus, known: WorktreePullRequest | null): PullRequest | null =>
   known?.pullRequest?.branch === status.branch ? known.pullRequest : null;
 
-/** Whether the merged pull request has all there is in a worktree with this status, so that nothing is lost with it. */
-const isMerged = (status: GitStatus, pullRequest: PullRequest | null): boolean =>
-  pullRequest?.state === "merged" &&
-  pullRequest.ofWorktree &&
-  pullRequest.localOid === status.headOid &&
-  status.totalFiles === 0;
-
 /** Whether there is something to do for `operation` in a worktree with this status and pull request. */
 export const canRunGitOperation = (
   status: GitStatus,
@@ -117,7 +111,7 @@ export const canRunGitOperation = (
   operation: GitOperation,
 ): boolean => {
   const { branch, baseBranch, commitsAheadOfBase, commitsBehindBase, push } = status;
-  const merged = isMerged(status, pullRequest);
+  const merged = mergedByPullRequest(status, pullRequest);
   // After a squash the commits still look as if they were to be pushed and merged. The worktree can only go, or go on
   // from what is new in the base branch.
   if (merged && operation !== "removeWorktree" && operation !== "mergeFromBase") return false;

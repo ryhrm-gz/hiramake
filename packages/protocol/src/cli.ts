@@ -98,6 +98,16 @@ export const CliWorktree = Schema.Struct({
 });
 export type CliWorktree = typeof CliWorktree.Type;
 
+export const CliListedWorktree = Schema.Struct({
+  ...CliWorktree.fields,
+  /**
+   * Something was committed in it, all of that is merged, and nothing is uncommitted. A pull request that was merged on
+   * GitHub a moment ago may not be known yet.
+   */
+  merged: Schema.Boolean,
+});
+export type CliListedWorktree = typeof CliListedWorktree.Type;
+
 /** `waiting`: for an answer of the user's, in the middle of a turn. */
 export const CliThreadStatus = Schema.Literals(["idle", "running", "waiting"]);
 
@@ -329,7 +339,7 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
   }),
   HttpApiEndpoint.get("listWorktrees", "/worktrees", {
     query: { repository: Repository },
-    success: Schema.Struct({ worktrees: Schema.Array(CliWorktree) }),
+    success: Schema.Struct({ worktrees: Schema.Array(CliListedWorktree) }),
     error: CommandFailed,
   }),
   HttpApiEndpoint.post("createWorktree", "/worktrees", {
@@ -345,7 +355,7 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
     success: CreatedWorktree,
     error: CommandFailed,
   }),
-  /** Removes a worktree nothing was done in, and refuses any other. */
+  /** Removes a worktree nothing was done in, or whose work is all merged and that no thread is at work in. */
   HttpApiEndpoint.post("discardWorktree", "/worktrees/discard", {
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: Schema.Struct({ path: Schema.String }),

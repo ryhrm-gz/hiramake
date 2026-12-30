@@ -107,11 +107,8 @@ const ServicesLive = Layer.mergeAll(
   ThreadNamingLive,
 ).pipe(
   Layer.provideMerge(
-    Layer.mergeAll(
-      RepositoryService.layer,
-      WorktreeService.layer({ defaultRoot: worktreeRoot }),
-      GitService.layer,
-      PullRequestService.layer,
+    Layer.mergeAll(RepositoryService.layer, WorktreeService.layer({ defaultRoot: worktreeRoot })).pipe(
+      Layer.provideMerge(Layer.mergeAll(GitService.layer, PullRequestService.layer)),
     ),
   ),
   Layer.provideMerge(Layer.mergeAll(MainWorktreeSync.layer, OngoingNaming.layer)),

@@ -1,5 +1,6 @@
 import type { UsageStop, UsageWindow, UsageWindowKind } from "@hiramake/protocol";
 import type {
+  CliListedWorktree,
   CliMessage,
   CliProject,
   CliRepository,
@@ -7,7 +8,6 @@ import type {
   CliTerminal,
   CliThread,
   CliUsage,
-  CliWorktree,
   CreatedWorktree,
   Delegated,
 } from "@hiramake/protocol/cli";
@@ -41,10 +41,16 @@ export const showRepositories = (repositories: ReadonlyArray<CliRepository>): st
     "No repositories",
   );
 
-export const showWorktrees = (worktrees: ReadonlyArray<CliWorktree>): string =>
+export const showWorktrees = (worktrees: ReadonlyArray<CliListedWorktree>): string =>
   list(
-    worktrees.map(({ path, branch, main, setup, threads }) =>
-      fields({ worktree: `${path}${main ? " (main worktree)" : ""}`, branch: branch ?? DETACHED, setup, threads }),
+    worktrees.map(({ path, branch, main, setup, threads, merged }) =>
+      fields({
+        worktree: `${path}${main ? " (main worktree)" : ""}`,
+        branch: branch ?? DETACHED,
+        setup,
+        threads,
+        merged: merged ? "yes" : null,
+      }),
     ),
     "No worktrees",
   );

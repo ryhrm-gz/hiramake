@@ -7,6 +7,8 @@ import {
   hasInitialBranch,
   InvalidRepositoryPath,
   InvalidSettings,
+  isAtWork,
+  mergedByPullRequest,
   type ModelChoice,
   normalizeCwd,
   NotAGitRepository,
@@ -16,6 +18,7 @@ import {
   ProviderKinds,
   type Settings,
   type SettingsPatch,
+  type ThreadState,
   WorktreeCreationFailed,
   WorktreeInUse,
   WorktreeNotFound,
@@ -24,9 +27,12 @@ import {
   worktreeAt,
   type WorktreeState,
   WorktreeTeardownFailed,
+  type WorktreeUse,
 } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
 import { Git, type GitError } from "../git/Git";
+import { GitService } from "../git/GitService";
+import { PullRequestService } from "../git/PullRequestService";
 import { ProviderService } from "../providers/ProviderService";
 import { TerminalService } from "../host/TerminalService";
 import { listedRepository } from "./RepositoryService";
@@ -64,6 +70,10 @@ const checkModelChoice = ({ provider, model, effort }: ModelChoice) =>
     ? Effect.fail(unsupportedEffort(provider, effort))
     : Effect.succeed({ provider, model: model?.trim() || null, effort });
 
+/** It may still go on, or it holds what the user wrote and the agent has not got yet. */
+const isUnfinished = (thread: ThreadState): boolean =>
+  isAtWork(thread) || thread.queuedMessages.length > 0 || thread.usageStop?.reached != null;
+
 /**
  * Creates git worktrees for repositories, laid out as `<worktreeRoot>/<repository>/<worktree>`,
  * and checks and saves the app's settings.
@@ -99,13 +109,23 @@ export class WorktreeService extends Context.Service<
       path: string,
       options?: { readonly skipTeardown?: boolean },
     ): Effect.Effect<WorktreeRemoval, WorktreeNotFound | WorktreeTeardownFailed | WorktreeRemovalFailed>;
-    /** Removes, after its teardown, a worktree without threads, uncommitted changes or commits of its own, and refuses any other. */
+    /**
+     * Removes, after its teardown, a worktree without threads, uncommitted changes or commits of its own, and refuses any
+     * other. With `merged` it also removes one whose work is all merged, for which GitHub is asked anew, unless a thread
+     * in it is not finished. What becomes of its threads and its branch is up to the settings, as with `removeWorktree`.
+     */
     discardWorktree(
       path: string,
+      options?: { readonly merged?: boolean },
     ): Effect.Effect<
       WorktreeRemoval,
       WorktreeNotFound | WorktreeInUse | WorktreeTeardownFailed | WorktreeRemovalFailed
     >;
+    /**
+     * Whether something was committed in the worktree and all of that is merged, with nothing uncommitted, as far as is
+     * known: GitHub is only asked if it never was. False where that can't be told.
+     */
+    isMerged(path: string): Effect.Effect<boolean>;
     /**
      * Names the branch of a worktree that still has its initial one, with a number after `name` if it is
      * taken. A branch the user or an agent renamed meanwhile keeps that name.
@@ -120,6 +140,8 @@ export class WorktreeService extends Context.Service<
       Effect.gen(function* () {
         const store = yield* EventStore;
         const git = yield* Git;
+        const gitService = yield* GitService;
+        const pullRequests = yield* PullRequestService;
         const providers = yield* ProviderService;
         const terminals = yield* TerminalService;
         const setup = yield* WorktreeSetupService;
@@ -223,10 +245,13 @@ export class WorktreeService extends Context.Service<
         const repoOf = ({ repositoryId }: WorktreeState) =>
           Effect.map(store.workspace, ({ repositories }) => repositories.get(repositoryId)!.cwd);
 
-        const threadIdsIn = ({ worktreeId }: WorktreeState) =>
+        const threadsIn = ({ worktreeId }: WorktreeState) =>
           Effect.map(store.workspace, ({ threads }) =>
-            [...threads.values()].filter((thread) => thread.worktreeId === worktreeId).map((thread) => thread.threadId),
+            [...threads.values()].filter((thread) => thread.worktreeId === worktreeId),
           );
+
+        const threadIdsIn = (worktree: WorktreeState) =>
+          Effect.map(threadsIn(worktree), (threads) => threads.map(({ threadId }) => threadId));
 
         /** Agents, terminals and any running setup must not keep touching a folder that is about to disappear. */
         const stopAllIn = Effect.fnUntraced(function* (worktree: WorktreeState) {
@@ -326,36 +351,74 @@ export class WorktreeService extends Context.Service<
           );
         });
 
-        const refuseWithThreads = Effect.fnUntraced(function* (worktree: WorktreeState) {
-          if ((yield* threadIdsIn(worktree)).length > 0) {
-            return yield* new WorktreeInUse({ path: worktree.path, use: "threads" });
-          }
-        });
-
-        const refuseInUse = Effect.fnUntraced(function* (worktree: WorktreeState) {
-          yield* refuseWithThreads(worktree);
-          // What git can't tell counts as changes, so nothing is lost without a word.
-          const changed = yield* Effect.all([
-            git.status(worktree.path, { maxFiles: 1 }).pipe(Effect.map((status) => status.totalFiles > 0)),
-            git.hasOwnCommits(worktree.path, worktree.branch),
+        /** Whether it has uncommitted changes, or commits that are nowhere else. */
+        const hasChanges = ({ path: worktreePath, branch }: WorktreeState) =>
+          Effect.all([
+            git.status(worktreePath, { maxFiles: 1 }).pipe(Effect.map((status) => status.totalFiles > 0)),
+            git.hasOwnCommits(worktreePath, branch),
           ]).pipe(
             Effect.map((found) => found.includes(true)),
+            // What git can't tell counts as changes, so nothing is lost without a word.
             Effect.orElseSucceed(() => true),
           );
-          if (changed) return yield* new WorktreeInUse({ path: worktree.path, use: "changes" });
+
+        /** `ask` gives the pull request, for work that was squashed: git alone can't tell that it was merged. */
+        const isAllMerged = Effect.fnUntraced(
+          function* ({ path: worktreePath, branch }: WorktreeState, ask: PullRequestService["Service"]["get"]) {
+            const status = yield* gitService.getStatus(worktreePath);
+            // With another branch checked out, nothing is known of the commits on its own.
+            if (status.branch !== branch || status.totalFiles > 0) return false;
+            if (status.baseBranch !== null && status.commitsAheadOfBase === 0) {
+              return yield* git.hasCommitted(worktreePath);
+            }
+            return mergedByPullRequest(status, (yield* ask(worktreePath)).pullRequest);
+          },
+          Effect.orElseSucceed(() => false),
+        );
+
+        const isMerged = Effect.fn("WorktreeService.isMerged")(function* (rawPath: string) {
+          const worktree = worktreeAt(yield* store.workspace, rawPath);
+          return worktree !== undefined && (yield* isAllMerged(worktree, pullRequests.get));
         });
 
-        const discardWorktree = Effect.fn("WorktreeService.discardWorktree")(function* (rawPath: string) {
+        const refuseWanted = Effect.fnUntraced(function* (worktree: WorktreeState, merged: boolean) {
+          const inUse = (use: WorktreeUse) => new WorktreeInUse({ path: worktree.path, use });
+          const threads = yield* threadsIn(worktree);
+          if (merged && threads.some(isUnfinished)) return yield* inUse("atWork");
+          if (!merged && threads.length > 0) return yield* inUse("threads");
+          const changed = yield* hasChanges(worktree);
+          if (!changed && threads.length === 0) return;
+          // The user may have merged it on GitHub a moment ago.
+          if (merged && (yield* isAllMerged(worktree, pullRequests.refresh))) return;
+          return yield* inUse(changed ? "changes" : "threads");
+        });
+
+        /** When each thread in the worktree was last at work or written to. */
+        const activityIn = (worktree: WorktreeState) =>
+          Effect.map(
+            threadsIn(worktree),
+            (threads) => new Map(threads.map(({ threadId, lastActiveAt }) => [threadId, lastActiveAt])),
+          );
+
+        const discardWorktree = Effect.fn("WorktreeService.discardWorktree")(function* (
+          rawPath: string,
+          { merged = false }: { readonly merged?: boolean } = {},
+        ) {
           const found = yield* findWorktree(rawPath);
           return yield* removal(
             found,
             Effect.gen(function* () {
-              yield* refuseInUse(found);
+              const before = yield* activityIn(found);
+              yield* refuseWanted(found, merged);
               yield* tearDown(found);
               return yield* Effect.gen(function* () {
                 const worktree = yield* findWorktree(rawPath);
-                // Not what has changed, which can be the teardown's own doing.
-                yield* refuseWithThreads(worktree);
+                // Not what has changed, which can be the teardown's own doing. But the user may have gone on meanwhile.
+                for (const [threadId, at] of yield* activityIn(worktree)) {
+                  if (before.get(threadId) !== at) {
+                    return yield* new WorktreeInUse({ path: worktree.path, use: "atWork" });
+                  }
+                }
                 return yield* remove(worktree);
               }).pipe(Semaphore.withPermit(lock));
             }),
@@ -465,6 +528,7 @@ export class WorktreeService extends Context.Service<
           createWorktree,
           removeWorktree,
           discardWorktree,
+          isMerged,
           nameBranch,
           updateSettings,
         });
