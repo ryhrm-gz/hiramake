@@ -1,7 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "types": ["bun"]
-  },
+  "compilerOptions": { "lib": ["ES2024"], "types": ["bun"] },
   "include": ["*.ts", "test"]
 }

@@ -2,10 +2,10 @@
  * Builds `dist/hiramake.app`, which has all it needs but the agents:
  *
  *   Contents/MacOS/hiramake            the menu bar app (this package)
- *   Contents/Helpers/hiramake-server   the server, with Bun in it (`apps/server`)
+ *   Contents/Helpers/hiramake-server   the server (`apps/server`) and `hrmk` (`apps/cli`), compiled to machine code
+ *                                      (`server.ts`)
  *   Contents/Resources/web/            the page the server serves (`apps/web`)
- *   Contents/Resources/bin/hrmk        the command for agents and terminals (`apps/cli`), which runs `hrmk.js` next to
- *                                      `bin` with the server's Bun
+ *   Contents/Resources/bin/hrmk        the command for agents and terminals, a script that runs the above as `hrmk`
  *   Contents/Resources/                the providers' logos and the page's icons
  */
 import { chmod, cp, mkdir, rm } from "node:fs/promises";
@@ -27,8 +27,7 @@ await Promise.all(["MacOS", "Helpers", "Resources/bin"].map((dir) => mkdir(join(
 
 const [built] = await Promise.all([
   buildSwift("release"),
-  $`bun build --compile --minify --outfile ${server} ${join(here, "../server/src/main.ts")}`.quiet(),
-  $`bun build --target bun --minify --outfile ${join(contents, "Resources/hrmk.js")} ${join(here, "../cli/src/main.ts")}`.quiet(),
+  $`bun compile --outfile ${server} ${join(here, "server.ts")}`.quiet(),
   // Without what an earlier build left: everything in the folder goes into the app.
   $`rm -rf dist/app && bun run build`.cwd(join(here, "../web")).quiet(),
 ]);
@@ -40,15 +39,14 @@ await Promise.all([
   compileIcons("AppIcon", join(contents, "Resources")),
   cp(built, join(contents, "MacOS/hiramake")),
   cp(join(here, "../web/dist/app"), join(contents, "Resources/web"), { recursive: true }),
-  // It runs in the user's repositories, so without what Bun would read there: an `.env`, and scripts that a `bunfig.toml`
-  // has it load first.
+  // It runs in the user's repositories. What is compiled reads no `.env` or `bunfig.toml` there.
   Bun.write(
     hrmk,
     `#!/bin/sh
 resources=$(cd -- "$(dirname -- "$0")/.." && pwd)
 # What \`hrmk mcp\` opens when hiramake is not running.
 export HRMK_APP="\${resources%/Contents/Resources}"
-BUN_BE_BUN=1 exec "$resources/../Helpers/hiramake-server" --no-env-file --config=/dev/null "$resources/hrmk.js" "$@"
+exec "$resources/../Helpers/hiramake-server" hrmk "$@"
 `,
   ),
 ]);
