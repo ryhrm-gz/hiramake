@@ -1,6 +1,6 @@
 import { BunHttpServer } from "@effect/platform-bun";
 import { Effect, Fiber, Layer, Stream } from "effect";
-import { HttpRouter } from "effect/http";
+import { HttpMiddleware, HttpRouter } from "effect/http";
 import { serverMessages } from "../host/ServerLanguage";
 import { EventStreams } from "../http/EventStreams";
 import { HttpLive } from "../http/Http";
@@ -14,6 +14,15 @@ export interface MobileListenerOptions {
   readonly hostname?: string;
 }
 
+/**
+ * A phone may be far away, so the page and what it reads come to it smaller. Not the event streams: what is compressed
+ * is held back until there is enough of it.
+ */
+const compression = HttpMiddleware.compression({
+  algorithms: ["gzip"],
+  compressible: (type) => /^(text\/(?!event-stream)|application\/json)/.test(type),
+});
+
 /** The same routes as on the main port, over TLS and for phones only. */
 const server = Effect.fnUntraced(function* ({ web, hostname = "0.0.0.0" }: MobileListenerOptions) {
   const access = yield* MobileAccess;
@@ -22,6 +31,7 @@ const server = Effect.fnUntraced(function* ({ web, hostname = "0.0.0.0" }: Mobil
     Layer.mergeAll(
       HttpLive,
       WebFiles.layer(web),
+      HttpRouter.middleware(compression, { global: true }),
       // The phone's page talks to the phone itself, which passes it on: that is the host and the origin it names.
       RequestGuard.layer({
         tokens: access.tokens,
