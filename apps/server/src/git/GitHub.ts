@@ -107,9 +107,7 @@ const ListedPullRequest = Schema.Struct({
   deletions: Schema.Int,
   changedFiles: Schema.Int,
   commits: nodes(Schema.Struct({ commit: Schema.Struct({ oid: Schema.String }) })),
-  statusCheckRollup: Schema.NullOr(
-    Schema.Struct({ contexts: nodes(Schema.Union([CheckRun, StatusContext])) }),
-  ),
+  statusCheckRollup: Schema.NullOr(Schema.Struct({ contexts: nodes(Schema.Union([CheckRun, StatusContext])) })),
   reviewDecision: Schema.NullOr(Schema.String),
   latestReviews: Schema.NullOr(
     nodes(
@@ -335,8 +333,7 @@ const mergeStateOf = ({ mergeable, mergeStateStatus }: typeof ListedPullRequest.
   if (mergeable === "CONFLICTING") return "conflicts";
   switch (mergeStateStatus) {
     case "CLEAN":
-    // Only checks that are not required have failed, or still run.
-    case "UNSTABLE":
+    case "UNSTABLE": // Only checks that are not required have failed, or still run.
     case "HAS_HOOKS":
       return "ready";
     case "DIRTY":
@@ -385,7 +382,10 @@ const repositoryOf = (url: string): Repository => {
 /** Only an open one can still be merged. */
 const pullRequestsOf = (answer: typeof BranchAnswer.Type): ReadonlyArray<RemotePullRequest> =>
   answer.pullRequests.nodes.map((listed) =>
-    toPullRequest(listed, listed.state === "OPEN" ? mergeSettingsOf(answer) : { mergeMethods: [], canAutoMerge: false }),
+    toPullRequest(
+      listed,
+      listed.state === "OPEN" ? mergeSettingsOf(answer) : { mergeMethods: [], canAutoMerge: false },
+    ),
   );
 
 const decodeRepository = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ url: Schema.String })));
@@ -433,7 +433,10 @@ export class GitHub extends Context.Service<
       const collect = Effect.fn("GitHub.collect")(
         function* (args: ReadonlyArray<string>, { cwd, input }: { readonly cwd?: string; readonly input?: string }) {
           if (Bun.which(gh) === null) {
-            return yield* new GitHubError({ problem: "notInstalled", message: serverMessages()("github.notInstalled", { gh }) });
+            return yield* new GitHubError({
+              problem: "notInstalled",
+              message: serverMessages()("github.notInstalled", { gh }),
+            });
           }
           return yield* collectOutput(
             spawner,
@@ -467,7 +470,10 @@ export class GitHub extends Context.Service<
       });
 
       const unreadable = (err: { readonly message: string }) =>
-        new GitHubError({ problem: "unreachable", message: serverMessages()("github.parseFailed", { message: err.message }) });
+        new GitHubError({
+          problem: "unreachable",
+          message: serverMessages()("github.parseFailed", { message: err.message }),
+        });
 
       /** Takes from an answer whether `host` is still to be asked. Returns until when it is not, if it has refused. */
       const pace = Effect.fnUntraced(function* (host: string, headers: ReadonlyMap<string, string>, refused: boolean) {

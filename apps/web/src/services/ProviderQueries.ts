@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { Command, Query } from "effect/ui";
 import { ProviderKind, ProviderModelsResponse, ProviderUsage } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";

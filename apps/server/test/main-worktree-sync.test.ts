@@ -279,6 +279,6 @@ test("fetches without asking for a password, even where an askpass program would
     expect(err.message).toContain("terminal prompts disabled");
     expect(existsSync(asked)).toBe(false);
   } finally {
-    server.stop(true);
+    await server.stop(true);
   }
 });

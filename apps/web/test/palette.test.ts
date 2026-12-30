@@ -95,8 +95,9 @@ test("picks fills and text colors for the contrast table", () => {
   expect(names.filter((n) => isInk(token(n, "#ffffff")))).toEqual(["--color-tx-2", "--color-bl"]);
 });
 
-describe("theme.css", async () => {
-  const css = await Bun.file(new URL("../src/styles/theme.css", import.meta.url)).text();
+const css = await Bun.file(new URL("../src/styles/theme.css", import.meta.url)).text();
+
+describe("theme.css", () => {
   const tokens = new Map(
     [...css.matchAll(/(--color-[\w-]+)\s*:\s*([^;{}]+);/g)].map((match) => [match[1]!, match[2]!.trim()]),
   );

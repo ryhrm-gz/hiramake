@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { DateTime, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { Component } from "effect/ui";
-import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
 import { Elapsed } from "../../src/components/thread/Elapsed";
@@ -36,7 +36,9 @@ test("a subagent's line says what it does right now, and opens its thread, which
     const notice = HtmlLocator.role("note");
     yield* p.expect(composer).toExist();
     yield* p.expect(Locator.text("描画は", { exact: false })).toBeAbsent();
-    yield* p.expect(line(0)).toHaveText(/ブランチ名の描画箇所を調査ExploreReading apps\/web\/src\/state\/WorkspaceState\.ts/);
+    yield* p
+      .expect(line(0))
+      .toHaveText(/ブランチ名の描画箇所を調査ExploreReading apps\/web\/src\/state\/WorkspaceState\.ts/);
     yield* p.expect(line(1)).toHaveText(/Thinking/);
     yield* p.expect(line(2)).toHaveText(/過去の似た変更を確認Explore48s$/);
     yield* p.expect(line(3)).toHaveText(/外部の資料を確認Error$/);

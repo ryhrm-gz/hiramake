@@ -240,7 +240,9 @@ test("repeated usage failures back off exponentially up to 15 minutes and reset 
             readUsage: Effect.suspend(() => {
               reads++;
               return error === null
-                ? Effect.succeed([{ kind: "fiveHour", models: null, usedPercent: 10, resetsAt: null } satisfies UsageWindow])
+                ? Effect.succeed([
+                    { kind: "fiveHour", models: null, usedPercent: 10, resetsAt: null } satisfies UsageWindow,
+                  ])
                 : Effect.fail(new UsageReadFailed({ message: error }));
             }),
           }),
@@ -358,6 +360,7 @@ test("ClaudeAdapter reuses an open session for usage without spawning another pr
     const done = new Promise<void>((resolve) => {
       finish = resolve;
     });
+    // eslint-disable-next-line require-yield -- a session that ends without a message
     const gen = (async function* () {
       await done;
     })();

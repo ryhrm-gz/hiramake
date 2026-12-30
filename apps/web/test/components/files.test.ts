@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { test } from "bun:test";
 import { Effect } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
@@ -77,9 +77,16 @@ test("FilesPanel searches all files, from the keyboard too", () => {
 
     s.type(search, "nonexistent").expect(Locator.text("No matching files")).toExist();
     // Escape goes back to the folder, and so does another one
-    s.keydown(search, "Escape").expect(search).toHaveValue("").expect(button(/^Sidebar\.ts/)).toExist();
+    s.keydown(search, "Escape")
+      .expect(search)
+      .toHaveValue("")
+      .expect(button(/^Sidebar\.ts/))
+      .toExist();
     s.type(search, "git").props({ ...props, location: { folder: "src", at: null, count: 2 } });
-    s.expect(search).toHaveValue("").expect(button(/^index\.ts/)).toExist();
+    s.expect(search)
+      .toHaveValue("")
+      .expect(button(/^index\.ts/))
+      .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

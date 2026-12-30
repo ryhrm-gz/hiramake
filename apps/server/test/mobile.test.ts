@@ -30,7 +30,7 @@ afterAll(() => rmSync(web, { recursive: true, force: true }));
 const freePort = () => {
   const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() });
   const { port } = server;
-  server.stop(true);
+  void server.stop(true);
   return port!;
 };
 
@@ -155,7 +155,9 @@ test("a phone is let in with the link once, and then does what the user can but 
 
     // The page it opens gets its token, never that of this machine.
     const { code } = await json<{ code: string }>(ask(`${phones}/login-codes`, { method: "POST", token }));
-    expect(await json<{ token: string }>(ask(`${phones}/login`, { method: "POST", body: { code } }))).toEqual({ token });
+    expect(await json<{ token: string }>(ask(`${phones}/login`, { method: "POST", body: { code } }))).toEqual({
+      token,
+    });
   }, port);
 });
 
@@ -174,7 +176,9 @@ test("a phone that is removed is cut off at once, and the others stay in", () =>
     const ended = (async () => {
       try {
         while (!(await events.read()).done);
-      } catch {}
+      } catch {
+        // Cut off, which ends it too.
+      }
       return "over";
     })();
     expect(await Promise.race([ended, Bun.sleep(3_000).then(() => "still open")])).toBe("over");
@@ -198,7 +202,7 @@ test("turned off, the port is closed, and one that is taken is told of", async (
     const other = Bun.serve({ port, hostname: "127.0.0.1", fetch: () => new Response() });
     await json(ask(`${local}/mobile`, { method: "PUT", token: TOKEN, body: { enabled: true } }));
     expect((await until(local, "failed")).error).toContain(String(port));
-    other.stop(true);
+    await other.stop(true);
     expect((await until(local, "ready")).error).toBeNull();
   }, port);
 });
@@ -215,10 +219,7 @@ const withAccess = <A, E>(use: (stateDir: string) => Effect.Effect<A, E, MobileA
   return Effect.gen(function* () {
     yield* use(stateDir).pipe(Effect.provide(layer()));
     if (again !== undefined) yield* again(stateDir).pipe(Effect.provide(layer()));
-  }).pipe(
-    Effect.ensuring(Effect.sync(() => rmSync(stateDir, { recursive: true, force: true }))),
-    Effect.runPromise,
-  );
+  }).pipe(Effect.ensuring(Effect.sync(() => rmSync(stateDir, { recursive: true, force: true }))), Effect.runPromise);
 };
 
 const codeOf = ({ link }: Pairing): string => new URL(link).searchParams.get("code")!;
@@ -442,4 +443,3 @@ test("a phone looks through the folders of this machine", () =>
     expect((await list(join(root, "none"))).status).toBe(500);
     rmSync(root, { recursive: true, force: true });
   }));
-
