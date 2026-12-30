@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Effect, Fiber, Layer, Stream } from "effect";
+import { Effect, Fiber, Layer, Queue, Stream } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { Query } from "effect/ui";
@@ -378,6 +378,49 @@ test("LiveWorkspace reads a worktree's git status once for tools that finish tog
     yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 4 });
     expect(fetches).toBe(2);
   }).pipe(Effect.scoped, Effect.provide(Layer.merge(workspaceLayer(layer), status)), Effect.runPromise);
+});
+
+test("LiveWorkspace reads git once for all that came while the page was hidden, when it is seen again", async () => {
+  const path = "/tmp/repo";
+  let fetches = 0;
+  const visibility = Query.makeSignal(true);
+  const events = Effect.runSync(Queue.unbounded<EventsItem>());
+  const status = WorktreeGitStatus.toLayer(({ path }) =>
+    Effect.sync(() => {
+      fetches++;
+      return makeGitStatus(path);
+    }),
+  );
+  const layer = Layer.succeed(HiramakeEvents, HiramakeEvents.of({ stream: Stream.fromQueue(events) }));
+  const pass = Effect.repeat(TestClock.adjust("100 millis"), { times: 9 });
+
+  await Effect.gen(function* () {
+    yield* WorktreeGitStatus.changes({ path }).pipe(Stream.runDrain, Effect.forkChild);
+    yield* WorktreeGitStatus.get({ path });
+    const workspace = yield* LiveWorkspace;
+    yield* workspace({}).pipe(Stream.runDrain, Effect.forkChild);
+    yield* Queue.offerAll(events, [snapshot(stored1, stored2), pulled]);
+    yield* pass;
+    expect(fetches).toBe(2);
+
+    visibility.set(false);
+    for (const seq of [3, 5, 7]) {
+      yield* Queue.offerAll(events, [
+        live(toolStarted(seq, `tu-${seq}`, "Edit")),
+        live(toolCompleted(seq + 1, `tu-${seq}`)),
+      ]);
+      yield* pass;
+    }
+    expect(fetches).toBe(2);
+    visibility.set(true);
+    yield* pass;
+    expect(fetches).toBe(3);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(Layer.merge(workspaceLayer(layer), status)),
+    Effect.provideService(Query.Visibility, visibility),
+    Effect.runPromise,
+  );
 });
 
 test("LiveWorkspace reads git again when the server has pulled, with the workspace as it was", async () => {
