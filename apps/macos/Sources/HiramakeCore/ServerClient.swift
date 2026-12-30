@@ -25,9 +25,9 @@ public struct ServerClient: Sendable {
   }
 
   /// The UI's address with a code that logs one page in (`LoginApi`), so that the token is in no URL.
-  public func loginURL() async throws -> URL {
+  public func loginURL(timeout: TimeInterval = 2) async throws -> URL {
     struct Answer: Decodable { let code: String }
-    let code = try await send("POST", "/login-codes", timeout: 2, as: Answer.self).code
+    let code = try await send("POST", "/login-codes", timeout: timeout, as: Answer.self).code
     guard let url = URL(string: "\(connection.webURL)/#code=\(code)") else { throw URLError(.badURL) }
     return url
   }
@@ -52,23 +52,31 @@ public struct ServerClient: Sendable {
   }
 
   /// For what the server answers without a word.
-  private func tell(_ method: String, _ path: String, _ body: any Encodable, timeout: TimeInterval) async throws {
+  private func tell(
+    _ method: String, _ path: String, _ body: (any Encodable)? = nil, timeout: TimeInterval = 10
+  ) async throws {
     var request = try request(path, timeout: timeout)
     request.httpMethod = method
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try JSONEncoder().encode(body)
+    if let body {
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.httpBody = try JSONEncoder().encode(body)
+    }
     let (_, response) = try await session.data(for: request)
-    guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw URLError(.badServerResponse) }
+    let status = (response as? HTTPURLResponse)?.statusCode
+    if status == 401 { throw Unauthorized() }
+    guard status == 204 else { throw URLError(.badServerResponse) }
   }
 
   private func answer<Answer: Decodable>(
     to request: URLRequest, refusal: any (Error & Decodable).Type = Refusal.self, as: Answer.Type
   ) async throws -> Answer {
     let (data, response) = try await session.data(for: request)
-    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+    let status = (response as? HTTPURLResponse)?.statusCode
+    if status == 401 { throw Unauthorized() }
+    guard status == 200 else {
       throw (try? JSONDecoder().decode(refusal, from: data)) ?? URLError(.badServerResponse)
     }
-    return try JSONDecoder().decode(Answer.self, from: data)
+    return try JSONDecoder.withTimes.decode(Answer.self, from: data)
   }
 
   /// `query` may have anything in it, as a file's name or path.
@@ -88,6 +96,9 @@ public struct ServerClient: Sendable {
     request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
     return request
   }
+
+  /// The server does not know the token, as that of a phone that was removed.
+  public struct Unauthorized: Error {}
 
   /// An error that says itself what is wrong, such as `InvalidSettings`.
   private struct Refusal: LocalizedError, Decodable {
@@ -188,6 +199,49 @@ extension ServerClient: RepositoryServer {
     struct Answer: Decodable {}
     // Git may take its time with a large folder.
     _ = try await send("POST", path, body, timeout: 60, refusal: RepositoryError.self, as: Answer.self)
+  }
+}
+
+extension ServerClient: MobileServer {
+  public func mobile() async throws -> MobileState { try await send("GET", "/mobile", as: MobileState.self) }
+
+  public func update(_ change: MobileChange) async throws -> MobileState {
+    try await send("PUT", "/mobile", change, as: MobileState.self)
+  }
+
+  public func startPairing() async throws -> Pairing {
+    try await send("POST", "/mobile/pairing", as: Pairing.self)
+  }
+
+  public func stopPairing() async throws { try await tell("DELETE", "/mobile/pairing") }
+
+  public func renameDevice(_ id: MobileDevice.ID, to name: String) async throws -> MobileState {
+    try await send("PUT", "/mobile/devices/\(id)", ["name": name], as: MobileState.self)
+  }
+
+  public func removeDevice(_ id: MobileDevice.ID) async throws -> MobileState {
+    try await send("DELETE", "/mobile/devices/\(id)", as: MobileState.self)
+  }
+}
+
+/// What a phone asks of the Mac for itself.
+extension ServerClient {
+  public func pair(code: String, name: String) async throws -> Paired {
+    try await send("POST", "/device/pair", ["code": code, "name": name], as: Paired.self)
+  }
+
+  public func mobileHost() async throws -> MobileHost {
+    try await send("GET", "/device/host", as: MobileHost.self)
+  }
+
+  public func setPushAddress(_ address: PushAddress) async throws { try await tell("PUT", "/device/push", address) }
+
+  public func leave() async throws { try await tell("DELETE", "/device") }
+
+  /// The folders in `path`, or in the user's home folder.
+  public func folders(in path: String?) async throws -> HostFolder {
+    let query: KeyValuePairs = path.map { ["path": $0] } ?? [:]
+    return try await send("GET", "/host/folders", query: query, as: HostFolder.self)
   }
 }
 

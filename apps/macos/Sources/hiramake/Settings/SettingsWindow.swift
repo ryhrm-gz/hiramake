@@ -9,14 +9,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
   private let notifications: UserNotifications
   private let window = NSWindow()
 
-  init(store: SettingsStore, preferences: Preferences, notifications: UserNotifications) {
+  init(store: SettingsStore, mobile: MobileStore, preferences: Preferences, notifications: UserNotifications) {
     self.store = store
     self.notifications = notifications
     super.init()
     let content = NSHostingController(
       // The title of a split view's column does not become that of a window of AppKit's, as its toolbar does.
       rootView: SettingsView { [window] in window.title = $0 }
-        .environment(store).environment(preferences).environment(notifications).environment(SettingsNavigation()))
+        .environment(store).environment(mobile).environment(preferences).environment(notifications)
+        .environment(SettingsNavigation()))
     content.sceneBridgingOptions = .toolbars
     window.contentViewController = content
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]

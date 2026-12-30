@@ -2,7 +2,8 @@
  * Runs the menu bar app from the sources until it quits, with its output in the terminal. It is a debug build in
  * `dist/hiramake-dev.app`, with data and a port of its own, and it follows changes to the sources:
  *
- * - The window shows the page of the Rsbuild dev server, which loads it again or replaces its styles.
+ * - The window shows the page of the Rsbuild dev server, which loads it again or replaces its styles. A phone gets a
+ *   built one, which it has to load again itself.
  * - `apps/server/src/main.ts` runs with `bun --watch`, which starts it anew. The page stays logged in.
  *
  * Only a change to the app itself needs this run again. `HIRAMAKE_HOME`, `HIRAMAKE_PORT` and
@@ -102,6 +103,13 @@ await $`plutil -replace CFBundleIconName -string AppIconDev ${plist}`;
 // The system lets only a signed app show notifications.
 await $`codesign --force --sign - ${server}`.quiet();
 await $`codesign --force --sign - ${join(contents, "..")}`.quiet();
+
+// For a phone, which can't reach the dev server. It takes the server it came from for its own.
+const phonePage = Bun.spawn(
+  [join(web, "node_modules/.bin/rsbuild"), "build", "--watch", "--dist-path", join(contents, "Resources/web")],
+  { cwd: web, env, stdio: ["ignore", "ignore", "inherit"] },
+);
+process.on("exit", () => phonePage.kill());
 
 const app = Bun.spawn([executable], { env, stdio: ["inherit", "inherit", "inherit"] });
 process.on("exit", () => app.kill());

@@ -4,9 +4,17 @@ import {
   AgentCliUpdate,
   applySettingsUpdate,
   InvalidRepositoryPath,
+  HostFolder,
   McpApps,
   McpConnections,
+  MobileHost,
+  MobilePatch,
+  MobileState,
   NotificationMessage,
+  Paired,
+  Pairing,
+  PushAddress,
+  PushKind,
   RepositoryFolderExists,
   RepositoryNeedsGit,
   RepositorySetupFailed,
@@ -28,6 +36,7 @@ import {
 import { Schema } from "effect";
 import agentClis from "../Tests/HiramakeCoreTests/Fixtures/agentClis.json";
 import mcpConnections from "../Tests/HiramakeCoreTests/Fixtures/mcpConnections.json";
+import mobile from "../Tests/HiramakeCoreTests/Fixtures/mobile.json";
 import notifications from "../Tests/HiramakeCoreTests/Fixtures/notifications.json";
 import repositoryErrors from "../Tests/HiramakeCoreTests/Fixtures/repositoryErrors.json";
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/settings.json";
@@ -98,4 +107,19 @@ test("the errors of adding a repository in the fixture are the protocol's, with 
   const kinds = [InvalidRepositoryPath, RepositoryNeedsGit, RepositoryFolderExists, RepositorySetupFailed];
   const errors = strictly(Schema.Array(Schema.Union(kinds)), repositoryErrors);
   expect(new Set(errors.map(({ _tag }) => _tag)).size).toBe(kinds.length);
+});
+
+test("what the fixture has of the phones is the protocol's", () => {
+  strictly(Schema.Array(MobileState), mobile.states);
+  const changes = strictly(Schema.Array(MobilePatch), mobile.changes);
+  expect([...new Set(changes.flatMap(Object.keys))].sort()).toEqual(Object.keys(MobilePatch.fields).sort());
+  strictly(Pairing, mobile.pairing);
+  strictly(Paired, mobile.paired);
+  strictly(MobileHost, mobile.host);
+  strictly(HostFolder, mobile.folder);
+  expect(strictly(PushAddress, mobile.push).kinds).toEqual([...PushKind.literals]);
+  expect([...PushKind.literals]).toEqual([
+    ...ThreadNotice.fields.kind.literals,
+    ...PullRequestNotice.fields.kind.literals,
+  ]);
 });

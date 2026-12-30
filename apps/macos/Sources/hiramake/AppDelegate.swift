@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     didSet {
       menu.isRunning = client != nil
       settings.connect(to: client)
+      mobile.connect(to: client)
       resources.connect(to: client)
       feed.connect(to: client)
       window.connect(to: client)
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private let preferences = Preferences()
   private let settings = SettingsStore()
+  private let mobile = MobileStore()
   private let resources = ResourceStore()
   private lazy var notifications = UserNotifications { [weak self] in self?.open($0) }
   private lazy var feed = NotificationFeed(preferences: preferences, display: self)
@@ -174,7 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc func openSettings(_ sender: Any?) {
-    let window = settingsWindow ?? SettingsWindow(store: settings, preferences: preferences, notifications: notifications)
+    let window = settingsWindow ?? SettingsWindow(store: settings, mobile: mobile, preferences: preferences, notifications: notifications)
     settingsWindow = window
     window.show()
   }

@@ -69,6 +69,7 @@ extension SettingsCategory {
     case .agents: .sparkles
     case .prompts: .message
     case .mcp: .squareArrowRight
+    case .devices: .phone
     case .git: .gitBranch
     case .worktree: .stack
     case .repositories: .folder
@@ -83,6 +84,7 @@ extension SettingsCategory {
     case .agents: Flexoki.pu
     case .prompts: Flexoki.ye
     case .mcp: Flexoki.ma
+    case .devices: Flexoki.bl
     case .git: Flexoki.or
     case .worktree: Flexoki.gr
     case .repositories: Flexoki.bl

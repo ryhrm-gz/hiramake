@@ -79,6 +79,7 @@ private struct SettingsPage: View {
       case .agents: OfServer { AgentsSettings(settings: $0) }
       case .prompts: OfServer { _ in PromptsSettings() }
       case .mcp: OfServer { McpSettings(settings: $0) }
+      case .devices: MobileSettings()
       case .git: OfServer { GitSettings(settings: $0) }
       case .worktree: OfServer { WorktreeSettings(settings: $0) }
       case .repositories: OfServer { _ in RepositoriesSettings() }

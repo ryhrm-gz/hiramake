@@ -14,7 +14,7 @@ public struct NamedThread: Decodable, Equatable, Identifiable, Sendable {
 }
 
 /// What the user can be notified of.
-public enum NoticeKind: String, Decodable, CaseIterable, Sendable {
+public enum NoticeKind: String, Codable, CaseIterable, Sendable {
   case approval, question, completed, failed
   case checksPassed, checksFailed
 
