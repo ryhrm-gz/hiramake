@@ -49,6 +49,8 @@ export class PullRequestService extends Context.Service<
     get(path: string): Effect.Effect<WorktreePullRequest, WorktreeNotFound>;
     /** What is known, or null while nothing is. If that is nothing, or old, GitHub is asked, but not waited for. */
     peek(path: string): Effect.Effect<WorktreePullRequest | null, WorktreeNotFound>;
+    /** What is known, or null while nothing is. GitHub is not asked, however old that is: `watch` sees to it. */
+    known(path: string): Effect.Effect<WorktreePullRequest | null, WorktreeNotFound>;
     /** Asks GitHub now. */
     refresh(path: string): Effect.Effect<WorktreePullRequest, WorktreeNotFound>;
     /** Begins to ask GitHub and does not wait for it, as when something may have been pushed. */
@@ -232,6 +234,8 @@ export class PullRequestService extends Context.Service<
         return reading?.known ?? null;
       });
 
+      const known = (rawPath: string) => Effect.map(locate(rawPath), ({ path }) => readings.get(path)?.known ?? null);
+
       /** Does something to the open pull request that is meant, and reads what came of it. */
       const act = Effect.fnUntraced(function* (
         { path: rawPath, number }: Target,
@@ -310,6 +314,7 @@ export class PullRequestService extends Context.Service<
       return PullRequestService.of({
         get,
         peek,
+        known,
         refresh,
         startRefresh,
         merge,

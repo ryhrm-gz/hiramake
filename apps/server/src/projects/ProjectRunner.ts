@@ -141,8 +141,12 @@ export class ProjectRunner extends Context.Service<
           Effect.orElseSucceed(() => null),
         );
 
+      /**
+       * The thread's pull request as it was read last. A look does not ask GitHub: it comes every few seconds, while
+       * `PullRequestService` follows every worktree in its own time, and has the project looked at once one changes.
+       */
       const pullRequestOf = ({ cwd }: ThreadState) =>
-        pullRequests.peek(cwd).pipe(
+        pullRequests.known(cwd).pipe(
           Effect.map((known) => known?.pullRequest ?? null),
           Effect.orElseSucceed((): PullRequest | null => null),
         );

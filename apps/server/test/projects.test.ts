@@ -649,6 +649,49 @@ test("a thread repairs its pull request, until the same is still wrong", () => {
   );
 });
 
+test("a look at a project does not ask GitHub, and goes by what is read in the background", () => {
+  const github = fakeGitHub(join(dir, `gh-${++repos}`));
+  return run(
+    Effect.fnUntraced(function* (claude, clock) {
+      const repo = makeRepo();
+      const p = yield* makeProject(claude, repo);
+      yield* p.propose("Header");
+      yield* p.leadSays("Shall I?");
+      yield* p.start("Header");
+      const { cwd } = yield* p.threadOf("Header");
+      commitFile(cwd, "header.txt", "new");
+      const branch = git(cwd, "branch", "--show-current");
+      const { refresh, refreshDue } = yield* PullRequestService;
+      const is = (state: string) =>
+        github.has(listed(7, [git(cwd, "rev-parse", "HEAD")], { headRefName: branch, state }));
+      const reads = () => github.reads().filter((branches) => branches.includes(branch)).length;
+      const readsAfterLook = Effect.gen(function* () {
+        yield* p.look;
+        yield* p.settled;
+        // Answered after anything that the look has asked for.
+        yield* refresh(repo);
+        return reads();
+      });
+
+      is("OPEN");
+      claude.at(cwd).say("Ready");
+      yield* p.untilItem("Header", "report", ({ report }) => report?.outcome === "review");
+      expect(yield* readsAfterLook).toBe(0);
+      yield* refreshDue;
+      expect(reads()).toBe(1);
+
+      is("MERGED");
+      clock.pass(5 * 60_000);
+      expect(yield* readsAfterLook).toBe(1);
+      expect((yield* p.item("Header")).completed).toBeNull();
+      yield* refreshDue;
+      yield* p.untilItem("Header", "merged", ({ completed }) => completed === "merged");
+      expect(reads()).toBe(2);
+    }),
+    { gh: github.command },
+  );
+});
+
 test("the server looks at a project now and then, and tells only what is new", () =>
   run(
     Effect.fnUntraced(function* (claude, clock) {
