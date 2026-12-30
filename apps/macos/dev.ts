@@ -3,12 +3,13 @@
  * `dist/hiramake-dev.app`, with data and a port of its own, and it follows changes to the sources:
  *
  * - The window shows the page of the Rsbuild dev server, which loads it again or replaces its styles. A phone gets a
- *   built one, which it has to load again itself.
+ *   built one, which it has to load again itself. That one is built only while phones are let in.
  * - `apps/server/src/main.ts` runs with `bun --watch`, which starts it anew. The page stays logged in.
  *
  * Only a change to the app itself needs this run again. `HIRAMAKE_HOME`, `HIRAMAKE_PORT` and
  * `HIRAMAKE_WORKTREE_ROOT` win if they are set.
  */
+import { watchFile } from "node:fs";
 import { chmod, cp, mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -104,12 +105,33 @@ await $`plutil -replace CFBundleIconName -string AppIconDev ${plist}`;
 await $`codesign --force --sign - ${server}`.quiet();
 await $`codesign --force --sign - ${join(contents, "..")}`.quiet();
 
-// For a phone, which can't reach the dev server. It takes the server it came from for its own.
-const phonePage = Bun.spawn(
-  [join(web, "node_modules/.bin/rsbuild"), "build", "--watch", "--dist-path", join(contents, "Resources/web")],
-  { cwd: web, env, stdio: ["ignore", "ignore", "inherit"] },
-);
-process.on("exit", () => phonePage.kill());
+/** Where the server keeps whether phones are let in (`apps/server/src/mobile/MobileAccess.ts`). */
+const mobile = join(env.HIRAMAKE_HOME, "mobile.json");
+let phonePage: Bun.Subprocess | null = null;
+/**
+ * For a phone, which can't reach the dev server. It takes the server it came from for its own. No port is open for
+ * phones until the user lets them in, and the page is built anew with each change, so not before that. Nor is it made
+ * small, which would take most of the time.
+ */
+const followPhones = async () => {
+  const kept: { readonly enabled?: boolean } | null = await Bun.file(mobile)
+    .json()
+    .catch(() => null);
+  if (kept?.enabled === true) {
+    const build = ["build", "--watch", "--mode", "development", "--dist-path", join(contents, "Resources/web")];
+    phonePage ??= Bun.spawn([join(web, "node_modules/.bin/rsbuild"), ...build], {
+      cwd: web,
+      env,
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+  } else {
+    phonePage?.kill();
+    phonePage = null;
+  }
+};
+process.on("exit", () => phonePage?.kill());
+await followPhones();
+watchFile(mobile, { interval: 1000 }, () => void followPhones());
 
 const app = Bun.spawn([executable], { env, stdio: ["inherit", "inherit", "inherit"] });
 process.on("exit", () => app.kill());
