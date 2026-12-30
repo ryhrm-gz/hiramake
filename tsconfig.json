@@ -1,0 +1,13 @@
+{
+  // `bun run typecheck` checks all of these at once, and after that only what a change affects.
+  "files": [],
+  "references": [
+    { "path": "apps/cli" },
+    { "path": "apps/ios" },
+    { "path": "apps/macos" },
+    { "path": "apps/server" },
+    { "path": "apps/web" },
+    { "path": "packages/i18n" },
+    { "path": "packages/protocol" }
+  ]
+}
