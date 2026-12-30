@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_HEADER, CLI_ENV, type CliProgress, MCP_ACCESS_FILE } from "@hiramake/protocol/cli";
+import { bundleHrmk } from "./bundle";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hrmk-mcp-")));
+const main = await bundleHrmk(dir);
 
 const thread = {
   id: "t1",
@@ -114,7 +116,7 @@ const withApp = async (
   use: (call: (tool: string, input?: unknown) => Promise<any>) => Promise<void>,
 ) => {
   const { [CLI_ENV.url]: _url, [CLI_ENV.token]: _token, HRMK_APP: _app, ...outside } = process.env;
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "mcp", ...args], {
+  const child = Bun.spawn([process.execPath, main, "mcp", ...args], {
     cwd: dir,
     env: { ...outside, ...env },
     stdin: "pipe",

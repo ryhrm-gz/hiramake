@@ -14,7 +14,7 @@ const home = mkdtempSync(join(tmpdir(), "hiramake-main-"));
 const web = join(home, "web");
 const bin = join(home, "bin");
 
-beforeAll(() => {
+beforeAll(async () => {
   mkdirSync(join(web, "static/js"), { recursive: true });
   writeFileSync(join(web, "index.html"), "<!doctype html><title>hiramake</title>");
   writeFileSync(join(web, "static/js/index.js"), "export {}");
@@ -22,6 +22,12 @@ beforeAll(() => {
   mkdirSync(bin);
   const hrmk = `exec "${process.execPath}" --no-env-file --config=/dev/null "${join(import.meta.dir, "../../cli/src/main.ts")}" "$@"`;
   writeFileSync(join(bin, "hrmk"), `#!/bin/sh\n${hrmk}\n`, { mode: 0o755 });
+  await Bun.build({
+    entrypoints: [join(import.meta.dir, "../src/main.ts")],
+    target: "bun",
+    outdir: home,
+    naming: "server.js",
+  });
 });
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
@@ -32,11 +38,14 @@ const freePort = () => {
   return port!;
 };
 
-/** The real server, started as the app does, with its data in a temporary folder. `agy` is the agent to run. */
+/**
+ * The real server, started as the app does, with its data in a temporary folder. `agy` is the agent to run. It is one
+ * file here as it is in the app, and is up in half the time.
+ */
 const startServer = (port = freePort(), agy = "false", more: Record<string, string> = {}) => {
   // Not what a server that runs these tests was itself told.
   const { HIRAMAKE_TOKEN: _token, HIRAMAKE_HOST: _host, HIRAMAKE_WEB_URL: _webUrl, ...env } = process.env;
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "--web", web, "--bin", bin], {
+  const child = Bun.spawn([process.execPath, join(home, "server.js"), "--web", web, "--bin", bin], {
     env: {
       ...env,
       HIRAMAKE_PORT: String(port),

@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLI_ENV } from "@hiramake/protocol/cli";
+import { bundleHrmk } from "./bundle";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hrmk-")));
+const main = await bundleHrmk(dir);
 
 interface Asked {
   readonly token: string | null;
@@ -40,7 +42,7 @@ const inApp = { [CLI_ENV.url]: `http://127.0.0.1:${server.port}`, [CLI_ENV.token
 
 const hrmk = async (args: ReadonlyArray<string>, { env = inApp as Record<string, string>, stdin = "" } = {}) => {
   const { [CLI_ENV.url]: _url, [CLI_ENV.token]: _token, ...outside } = process.env;
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), ...args], {
+  const child = Bun.spawn([process.execPath, main, ...args], {
     cwd: dir,
     env: { ...outside, ...env },
     stdin: new Blob([stdin]),
