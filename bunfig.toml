@@ -1,3 +1,6 @@
+[test]
+preload = ["./testDefaults.ts"]
+
 [fmt]
 printWidth = 120
 ignorePatterns = [

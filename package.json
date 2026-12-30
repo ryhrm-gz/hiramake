@@ -22,7 +22,7 @@
     "start": "open apps/macos/dist/hiramake.app",
     "typecheck": "bun check -b",
     "prepare": "git config core.hooksPath .githooks",
-    "test": "bun test --parallel --timeout=15000",
+    "test": "bun test --parallel=6",
     "test:macos": "bun run --filter '@hiramake/macos' test"
   },
   "devDependencies": {
