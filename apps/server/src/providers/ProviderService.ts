@@ -769,7 +769,7 @@ export class ProviderService extends Context.Service<
             const reason = err._tag === "ProviderUnavailable" ? err.message : err._tag;
             const message = serverMessages()("provider.queueSendFailed", { reason });
             return store
-              .append({ _tag: "ProviderError", threadId, message })
+              .append({ _tag: "ProviderError", threadId, message, unsent: true })
               .pipe(Effect.andThen(endDelegate({ threadId, turnId: null, status: "error", error: message })));
           }),
         );

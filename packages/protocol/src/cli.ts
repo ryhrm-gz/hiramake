@@ -232,6 +232,11 @@ export const CliProgress = Schema.Struct({
       reply: Schema.NullOr(Schema.String),
     }),
   ),
+  /**
+   * Why the next message in its queue could not be sent after that; null if none failed. It stays there with those
+   * behind it, until the user sends or removes it or another turn completes.
+   */
+  unsent: Schema.NullOr(Schema.String),
 });
 export type CliProgress = typeof CliProgress.Type;
 

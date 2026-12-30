@@ -16,6 +16,7 @@ import type { AcpTransportFactory } from "../src/providers/AcpClient";
 import { type ClaudeCli, makeClaudeCli } from "../src/providers/ClaudeCli";
 import { ProviderService } from "../src/providers/ProviderService";
 import { WorktreeService } from "../src/repositories/WorktreeService";
+import { AttachmentStore } from "../src/store/AttachmentStore";
 import { EventStore } from "../src/store/EventStore";
 import { commit, commitFile, git, initRepo } from "./repo";
 import { testServer } from "./server";
@@ -950,6 +951,44 @@ test("another app sees the threads of all repositories, and what an agent did in
       const { cli: agent } = yield* userThread(repo);
       const steered = agent.sendMessage({ params: { threadId: other }, payload: { text: "hi", steer: true } });
       expect((yield* Effect.flip(steered)).message).toContain("Only the user");
+    }),
+  ));
+
+test("another app does not wait for a message that could not be sent, but hears why", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const cli = yield* appCliOf("codex");
+      const { threadId } = yield* cli.startThread({ payload: { path: repo, text: "slow part" } });
+      yield* until(Effect.sync(() => sessions[0]!.messages.length === 1));
+      const files = yield* AttachmentStore;
+      const { id } = yield* files.save({ name: "a.txt", mimeType: "text/plain", bytes: new Uint8Array([1]) });
+      const providers = yield* ProviderService;
+      yield* providers.queueMessage(threadId, { text: "see this", attachmentIds: [id] });
+      yield* cli.sendMessage({ params: { threadId }, payload: { text: "and then" } });
+      yield* files.remove([id]);
+
+      // Claude answers it, and its turn is over.
+      yield* cli.sendMessage({ params: { threadId }, payload: { text: "hurry", steer: true } });
+      const unsent = yield* progressOf(cli, threadId).pipe(Effect.timeout("3 seconds"));
+      expect(unsent).toMatchObject({
+        thread: { status: "idle", queuedMessages: 2 },
+        ended: { status: "completed", reply: "Did: hurry" },
+      });
+      expect(unsent.unsent).toContain("AttachmentNotFound");
+
+      // The user takes it out of the queue and sends the other.
+      const queued = Effect.map(
+        EventStore.use(({ workspace }) => workspace),
+        ({ threads }) => threads.get(threadId)!.queuedMessages,
+      );
+      const [first, second] = yield* queued;
+      yield* providers.removeQueuedMessage(threadId, first!.messageId);
+      yield* providers.sendQueuedMessage(threadId, second!.messageId);
+      yield* until(Effect.map(queued, ({ length }) => length === 0));
+      const sent = yield* progressOf(cli, threadId);
+      expect(sent.unsent).toBeNull();
+      expect(sent.ended?.reply).toStartWith("Did: and then");
     }),
   ));
 

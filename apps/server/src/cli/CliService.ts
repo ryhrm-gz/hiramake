@@ -891,12 +891,20 @@ export class CliService extends Context.Service<
         }));
       });
 
-      /** The last turn of a thread, if it is over, and the last thing the agent said in it. */
-      const lastTurn = Effect.fnUntraced(function* (thread: ThreadState) {
-        if (thread.activeTurnId !== null) return null;
+      /**
+       * The last turn of a thread, if it is over, with the last thing the agent said in it, and why the next message in
+       * the queue could not be sent since.
+       */
+      const lastTurn = Effect.fnUntraced(function* (
+        thread: ThreadState,
+      ): Effect.fn.Return<Pick<CliProgress, "ended" | "unsent">> {
+        if (thread.activeTurnId !== null) return { ended: null, unsent: null };
         const events = (yield* store.threadEvents(thread.threadId, 0)).map(({ event }) => event);
         const end = events.findLast((event) => event._tag === "TurnCompleted");
-        if (end === undefined) return null;
+        if (end === undefined) return { ended: null, unsent: null };
+        const failure = events
+          .slice(events.lastIndexOf(end))
+          .findLast((event) => event._tag === "ProviderError" && event.unsent === true);
         const said = events.findLast(
           (event) =>
             event._tag === "MessageCompleted" &&
@@ -905,9 +913,13 @@ export class CliService extends Context.Service<
             event.text.trim() !== "",
         );
         return {
-          status: end.status,
-          error: end.error ?? null,
-          reply: said?._tag === "MessageCompleted" ? said.text : null,
+          ended: {
+            status: end.status,
+            error: end.error ?? null,
+            reply: said?._tag === "MessageCompleted" ? said.text : null,
+          },
+          // The user may have taken it out of the queue.
+          unsent: failure?._tag === "ProviderError" && thread.queuedMessages.length > 0 ? failure.message : null,
         };
       });
 
@@ -917,8 +929,9 @@ export class CliService extends Context.Service<
         // Its agent goes on once it has their reports.
         if (thread.activeTurnId !== null || thread.delegates.length > 0) return false;
         if (thread.queuedMessages.length === 0 || thread.usageStop?.reached != null) return true;
-        // The next one is about to be sent, but not after a turn that did not end well.
-        return (yield* lastTurn(thread))?.status !== "completed";
+        // The next one is about to be sent, but not after a turn that did not end well, nor once that has failed.
+        const { ended, unsent } = yield* lastTurn(thread);
+        return ended?.status !== "completed" || unsent !== null;
       });
 
       const waitThread = Effect.fn("CliService.waitThread")(function* (
@@ -936,7 +949,7 @@ export class CliService extends Context.Service<
         return {
           thread: toThread(yield* store.workspace, thread),
           requests: thread.pendingApprovals.map((approval) => toRequest(thread, approval)),
-          ended: yield* lastTurn(thread),
+          ...(yield* lastTurn(thread)),
         };
       });
 

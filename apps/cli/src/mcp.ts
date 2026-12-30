@@ -271,7 +271,17 @@ const WaitThread = annotated(
       ),
     }),
     success: Schema.Struct({
-      state: Schema.Literals(["running", "question", "approval", "completed", "interrupted", "error", "idle"]),
+      /** `unsent`: a message to the agent waits in the thread's queue, as it could not be sent. */
+      state: Schema.Literals([
+        "running",
+        "question",
+        "approval",
+        "unsent",
+        "completed",
+        "interrupted",
+        "error",
+        "idle",
+      ]),
       /** What the agent asks, for `answer_question`. */
       questions: Schema.Array(Schema.Struct({ request: Schema.String, questions: Schema.Array(CliQuestion) })),
       /** The agent's last words, once it is done. */
@@ -412,7 +422,7 @@ const linkTo = ({ scheme }: Connection, threadId: string) => `${scheme}://thread
 const WAIT_NEXT = "Call `wait_thread` with this thread, again and again until it has finished or needs something.";
 
 /** How a thread stands, and what the agent that asked is to do about it. */
-const standing = ({ requests, ended, thread }: CliProgress, link: string) => {
+const standing = ({ requests, ended, unsent, thread }: CliProgress, link: string) => {
   const questions = requests.flatMap((request) =>
     request._tag === "Question" ? [{ request: request.id, questions: request.questions }] : [],
   );
@@ -436,6 +446,16 @@ const standing = ({ requests, ended, thread }: CliProgress, link: string) => {
       ...told,
       state: "running" as const,
       next: "The agent is still working. Call `wait_thread` again without ending your turn, unless the user asked you not to wait.",
+    };
+  }
+  if (unsent !== null) {
+    return {
+      ...told,
+      state: "unsent" as const,
+      // What the agent said last is no answer to it.
+      reply: null,
+      error: unsent,
+      next: `A message that waited for the agent's turn to be over could not be sent, and stays in the thread's queue. Tell the user why, and give them this link, so that they can send or remove it in hiramake: ${link}. Don't send it again, or the agent may get it twice.`,
     };
   }
   if (ended === null) {
