@@ -36,6 +36,7 @@ import gitMergeSvg from "./svg/git-merge.svg" with { type: "text" };
 import gitPullRequestSvg from "./svg/git-pull-request.svg" with { type: "text" };
 import gitPullRequestDraftSvg from "./svg/git-pull-request-draft.svg" with { type: "text" };
 import historySvg from "./svg/history.svg" with { type: "text" };
+import homeSvg from "./svg/home.svg" with { type: "text" };
 import infoSvg from "./svg/info.svg" with { type: "text" };
 import keyboardSvg from "./svg/keyboard.svg" with { type: "text" };
 import listCheckSvg from "./svg/list-check.svg" with { type: "text" };
@@ -66,7 +67,6 @@ import squareDotSvg from "./svg/square-dot.svg" with { type: "text" };
 import squareMinusSvg from "./svg/square-minus.svg" with { type: "text" };
 import squarePlusSvg from "./svg/square-plus.svg" with { type: "text" };
 import stackSvg from "./svg/stack.svg" with { type: "text" };
-import starSvg from "./svg/star.svg" with { type: "text" };
 import stopSvg from "./svg/stop.svg" with { type: "text" };
 import terminalSvg from "./svg/terminal.svg" with { type: "text" };
 import toolSvg from "./svg/tool.svg" with { type: "text" };
@@ -127,6 +127,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "git-pull-request", svg: gitPullRequestSvg },
   { name: "git-pull-request-draft", svg: gitPullRequestDraftSvg },
   { name: "history", svg: historySvg },
+  { name: "home", svg: homeSvg },
   { name: "info", svg: infoSvg },
   { name: "keyboard", svg: keyboardSvg },
   { name: "list-check", svg: listCheckSvg },
@@ -157,7 +158,6 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "square-minus", svg: squareMinusSvg },
   { name: "square-plus", svg: squarePlusSvg },
   { name: "stack", svg: stackSvg },
-  { name: "star", svg: starSvg },
   { name: "stop", svg: stopSvg },
   { name: "terminal", svg: terminalSvg },
   { name: "tool", svg: toolSvg },

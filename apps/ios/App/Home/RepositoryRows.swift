@@ -112,7 +112,7 @@ private struct WorktreeRow: View {
       NameText(text: worktree.label, isNaming: worktree.naming)
         .foregroundStyle(worktree.unnamed ? Flexoki.tx2 : Flexoki.tx)
       if worktree.isRoot {
-        PageIcon.star.image(size: 13).foregroundStyle(Flexoki.tx2).accessibilityLabel(s.mainWorktree)
+        PageIcon.home.image(size: 13).foregroundStyle(Flexoki.tx2).accessibilityLabel(s.mainWorktree)
       }
       Spacer(minLength: 0)
       WorktreeNote(state: state)

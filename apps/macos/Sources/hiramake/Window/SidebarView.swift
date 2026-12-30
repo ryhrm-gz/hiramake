@@ -520,7 +520,7 @@ private struct WorktreeRow: View, @MainActor Equatable {
       HStack(spacing: 6) {
         NameText(text: worktree.label, isNaming: worktree.naming, color: nameColor).foregroundStyle(nameColor)
         if worktree.isRoot {
-          PageIcon.star.image(size: 12)
+          PageIcon.home.image(size: 12)
             .foregroundStyle(Flexoki.tx2)
             .accessibilityLabel(s.mainWorktree)
             .help(s.mainWorktree)
