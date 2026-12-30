@@ -18,6 +18,8 @@
 
 `bun run dev` はソースから動かすメニューバーアプリ（`apps/macos/dev.ts`。データとポートは本番のアプリとは別で、UI とサーバーの変更は自動で反映され、Swift の変更だけは起動し直す）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift）。
 
+書き方は `bun lint` と `bun fmt` でそろえる（設定は `bunfig.toml`）。コミットの前に `.githooks/pre-commit` が、ステージしたファイルに両方を実行する。
+
 # 言葉
 
 - **リポジトリ**: 一覧に加えた Git のフォルダ。ワークツリーはどれか1つのリポジトリのもの。

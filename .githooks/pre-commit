@@ -1,0 +1,5 @@
+#!/bin/sh
+# Only what is staged. `bun install` has git run this (`prepare` in package.json).
+set -e
+bun lint --staged
+bun fmt --staged
