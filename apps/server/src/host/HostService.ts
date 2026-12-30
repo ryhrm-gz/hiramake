@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
-import { Context, Effect, Layer } from "effect";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { Context, Effect, FileSystem, Layer } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { HostActionFailed } from "@hiramake/protocol";
+import { HostActionFailed, type HostFolder } from "@hiramake/protocol";
 import { collectOutput } from "./collectOutput";
 import { type ExternalActionResult, openInEditor, openInTerminal } from "./externalApps";
 import { serverMessages } from "./ServerLanguage";
@@ -55,6 +56,8 @@ export class HostService extends Context.Service<
     readonly pickDirectory: Effect.Effect<string | null, HostActionFailed>;
     /** Where the user wants a new folder, by the system's dialog, or null when they close it. */
     readonly pickNewFolder: Effect.Effect<string | null, HostActionFailed>;
+    /** What is in the folder, or in the user's own one. Hidden ones are left out. */
+    listFolders(path?: string): Effect.Effect<HostFolder, HostActionFailed>;
     openInEditor(path: string): Effect.Effect<void, HostActionFailed>;
     openInTerminal(path: string): Effect.Effect<void, HostActionFailed>;
   }
@@ -63,6 +66,7 @@ export class HostService extends Context.Service<
     HostService,
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const fs = yield* FileSystem.FileSystem;
 
       const pick = Effect.fnUntraced(function* (script: string) {
         const { exitCode, stdout, stderr } = yield* collectOutput(
@@ -86,6 +90,38 @@ export class HostService extends Context.Service<
         homeDir: homedir(),
         pickDirectory: Effect.suspend(() => pick(pickDirectoryScript())),
         pickNewFolder: Effect.suspend(() => pick(pickNewFolderScript())),
+        listFolders: Effect.fnUntraced(
+          function* (asked = homedir()) {
+            if (!isAbsolute(asked)) {
+              const message = serverMessages()("externalApp.pathMustBeAbsolute", { targetPath: asked });
+              return yield* new HostActionFailed({ message });
+            }
+            const path = resolve(asked);
+            const names = (yield* fs.readDirectory(path)).filter((name) => !name.startsWith("."));
+            const folders = yield* Effect.forEach(
+              names,
+              Effect.fnUntraced(function* (name) {
+                const folder = join(path, name);
+                // Also what a link leads to. One that can't be read is as good as none.
+                const isFolder = yield* fs.stat(folder).pipe(
+                  Effect.map(({ type }) => type === "Directory"),
+                  Effect.orElseSucceed(() => false),
+                );
+                if (!isFolder) return [];
+                const isRepository = yield* fs.exists(join(folder, ".git")).pipe(Effect.orElseSucceed(() => false));
+                return [{ name, path: folder, isRepository }];
+              }),
+              { concurrency: 16 },
+            );
+            const parent = dirname(path);
+            return {
+              path,
+              parent: parent === path ? null : parent,
+              folders: folders.flat().toSorted((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+            };
+          },
+          Effect.catchTag("PlatformError", (error) => Effect.fail(new HostActionFailed({ message: error.message }))),
+        ),
         openInEditor: (path) => open(() => openInEditor(path)),
         openInTerminal: (path) => open(() => openInTerminal(path)),
       });

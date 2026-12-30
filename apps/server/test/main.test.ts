@@ -150,6 +150,23 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
   expect(performance.now() - stoppedAt).toBeLessThan(5_000);
 }, 20_000);
 
+test("the port for phones opens next to the app's when the user turns it on, and closes with the server", async () => {
+  const port = freePort();
+  const { child, lineWith, url } = startServer(port, undefined, { HIRAMAKE_HOME: join(home, "mobile-state") });
+  await lineWith("HIRAMAKE_READY");
+  const phones = () => fetch(`https://127.0.0.1:${port + 10}/`, { tls: { rejectUnauthorized: false } });
+  await expect(phones()).rejects.toThrow();
+  const headers = { "content-type": "application/json", ...bearer };
+  const answer = await fetch(`${url}/mobile`, { method: "PUT", headers, body: JSON.stringify({ enabled: true }) });
+  expect(answer.status).toBe(200);
+  const isReady = async () =>
+    ((await (await fetch(`${url}/mobile`, { headers })).json()) as { readonly status: string }).status === "ready";
+  while (!(await isReady())) await Bun.sleep(20);
+  expect(await (await phones()).text()).toContain("<title>hiramake</title>");
+  void child.stdin.end();
+  expect(await child.exited).toBe(0);
+}, 20_000);
+
 test("a second server on the same port ends before it touches the data", async () => {
   const port = freePort();
   const agent = makeAgent("waiting-agent", () => "exit 0");
