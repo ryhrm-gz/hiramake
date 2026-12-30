@@ -85,7 +85,7 @@ const countSent = (items: ReadonlyArray<TimelineItem>): number =>
  * ├─ div timeline  KeepAtEnd
  * │  └─ div
  * │     └─ div column
- * │        └─ TimelineItemView | ActivityGroup (one per entry) | div timeline-empty
+ * │        └─ TimelineItemView | ActivityGroup (one per entry) | div timeline-empty (not in a project)
  * └─ LatestButton (while the end is out of view)
  * ```
  */
@@ -170,7 +170,9 @@ export const TimelineList = Html.component({
               )
               .children(
                 h.props.items.length === 0
-                  ? h.div.class("px-2 py-6 text-sm text-tx-2").children(t(lang)("thread.emptyHint"))
+                  ? // A project's threads begin by themselves, so there is nothing for the user to do.
+                    h.props.project === undefined &&
+                      h.div.class("px-2 py-6 text-sm text-tx-2").children(t(lang)("thread.emptyHint"))
                   : timelineEntries(h.props.items).map((entry, index, entries) =>
                       TimelineEntryView(h, entry, {
                         steps: h.props.steps,

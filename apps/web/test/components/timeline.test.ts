@@ -25,6 +25,16 @@ test("TimelineList shows what to do in an empty thread, until its first message"
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("TimelineList leaves an empty thread of a project blank, as its agent begins by itself", () => {
+  const project = { projectId: "p1", leadId: "lead", connected: true, threads: [], suggestions: [] };
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TimelineList, { ...list, items: [], project });
+    s.expectMount(KeepAtEnd({ returns: 0 }))
+      .expect(Locator.text("Send a message below to get started."))
+      .toBeAbsent();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("TimelineList goes back to its end for a message of the user's, not for what the agent says", () => {
   const [first, answer, second] = [userMessage("First"), assistantMessage("Answer"), userMessage("Second")];
   Effect.gen(function* () {
