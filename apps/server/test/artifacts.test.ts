@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { Effect } from "effect";
+import { type Duration, Effect, Layer } from "effect";
 import { HttpServer } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import { Api } from "@hiramake/protocol";
 import { CLI_ENV } from "@hiramake/protocol/cli";
+import { ArtifactLoadLimit } from "../src/artifacts/ArtifactPreview";
 import { CliAccess, MCP_PATH } from "../src/cli/CliAccess";
 import { connect } from "./mcp";
 import { testServer } from "./server";
@@ -32,6 +33,7 @@ const run = <A>(
     readonly client: any;
     readonly threadId: string;
   }) => Promise<A>,
+  loadLimit: Duration.Input = "10 seconds",
 ) => {
   const claude = makeClaude();
   return Effect.gen(function* () {
@@ -43,7 +45,13 @@ const run = <A>(
     return yield* Effect.promise(() =>
       use({ base, access, client: { deleteThread, started: claude.started }, threadId }),
     );
-  }).pipe(Effect.scoped, Effect.provide(testServer({ query: claude.queryFn })), Effect.runPromise);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      testServer({ query: claude.queryFn }).pipe(Layer.provide(Layer.succeed(ArtifactLoadLimit, loadLimit))),
+    ),
+    Effect.runPromise,
+  );
 };
 
 test(
@@ -140,7 +148,7 @@ test(
       expect(idIn(text)).toBeUndefined();
       // The next one has a view of its own.
       expect((await agent.show("<p>Hi</p>")).text).toStartWith("The page is ready");
-    }),
+    }, "5 seconds"),
   20_000,
 );
 
