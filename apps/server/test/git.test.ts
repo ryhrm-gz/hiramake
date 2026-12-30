@@ -655,6 +655,28 @@ const withGit = async (use: (git: typeof Git.Service, repo: string) => Effect.Ef
   }
 };
 
+test("whether a working tree differs from a commit is known without the files", () =>
+  withGit(
+    Effect.fnUntraced(function* (git, repo) {
+      const start = yield* git.head(repo);
+      const isChanged = git.hasChangesSince(repo, start);
+      expect(yield* isChanged).toBe(false);
+      // Written anew with what it had.
+      writeFileSync(join(repo, "tracked.txt"), "line1\nline2\n");
+      expect(yield* isChanged).toBe(false);
+      writeFileSync(join(repo, "new.txt"), "new\n");
+      expect(yield* isChanged).toBe(true);
+      runGit(repo, "add", ".");
+      expect(yield* isChanged).toBe(true);
+      runGit(repo, "commit", "-q", "-m", "new");
+      expect(yield* isChanged).toBe(true);
+      // That undoes the commit, though it is not committed.
+      rmSync(join(repo, "new.txt"));
+      expect(yield* isChanged).toBe(false);
+      expect((yield* Effect.flip(git.hasChangesSince(repo, "nowhere")))._tag).toBe("GitError");
+    }),
+  ));
+
 test("currentBranch is the branch's name also where a tag has the same, and none for a detached HEAD", () =>
   withGit((git, repo) =>
     Effect.gen(function* () {

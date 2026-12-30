@@ -74,6 +74,8 @@ export class GitService extends Context.Service<
     getStatus(path: string): Effect.Effect<GitStatus, GitStatusError>;
     /** What differs in a worktree, uncommitted changes included, from where its branch left its base branch. */
     getBranchChanges(path: string): Effect.Effect<GitBranchChanges, GitBranchChangesError>;
+    /** Whether anything does, which git tells much sooner than what it is. */
+    hasBranchChanges(path: string): Effect.Effect<boolean, GitBranchChangesError>;
     getDiff(input: {
       readonly path: string;
       readonly file: string;
@@ -219,6 +221,15 @@ export class GitService extends Context.Service<
             totalFiles: all.length,
             filesTruncated: all.length > files.length,
           } satisfies GitBranchChanges;
+        },
+        Semaphore.withPermits(statusSemaphore, 1),
+      );
+
+      const hasBranchChanges = Effect.fn("GitService.hasBranchChanges")(
+        function* (rawPath: string) {
+          const target = yield* resolveTarget(rawPath);
+          const { commit } = yield* forkPointOf(target);
+          return yield* git.hasChangesSince(target.cwd, commit).pipe(Effect.mapError(commandFailed(target.cwd)));
         },
         Semaphore.withPermits(statusSemaphore, 1),
       );
@@ -377,6 +388,7 @@ export class GitService extends Context.Service<
       return GitService.of({
         getStatus,
         getBranchChanges,
+        hasBranchChanges,
         getDiff,
         push,
         mergeIntoBase,
