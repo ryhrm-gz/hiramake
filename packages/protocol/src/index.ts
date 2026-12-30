@@ -2788,6 +2788,13 @@ class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
     success: HttpApiSchema.NoContent,
     error: [ProjectNotFound, InvalidProject],
   }),
+  /**
+   * Has the server see now whether the threads that wait for the user still have something to merge. Answers before it
+   * has: what it finds comes over `/events`.
+   */
+  HttpApiEndpoint.post("lookAtProjects", "/projects/look", {
+    success: HttpApiSchema.NoContent,
+  }),
   /** Deletes the project with its lead and memos. The other threads and their worktrees stay. */
   HttpApiEndpoint.delete("deleteProject", "/projects/:projectId", {
     params: ProjectParams,
