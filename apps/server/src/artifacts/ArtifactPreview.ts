@@ -17,7 +17,9 @@ const SETTLE_LIMIT = Duration.seconds(4);
 /** How long to wait for the `load` of a page, which does not come once it tried to go elsewhere. */
 const QUIET_LOAD_LIMIT = Duration.seconds(2);
 /** How long until a page that says nothing at all is given up. */
-const LOAD_LIMIT = Duration.seconds(10);
+export const ArtifactLoadLimit = Context.Reference<Duration.Input>("hiramake/server/ArtifactLoadLimit", {
+  defaultValue: () => "10 seconds",
+});
 /** How long the page around it may take, which is there at once when nothing is wrong. */
 const OPEN_LIMIT = Duration.seconds(3);
 /** The process that draws the pages has some 200 MB, and is up again in half a second. */
@@ -124,7 +126,7 @@ const Report = Schema.Struct({
 });
 
 /** Loads `url` in new frames in `AROUND`, in place of those of the page before, and answers once both have come to rest. */
-const loadFrames = (url: string): string => `new Promise((resolve) => {
+const loadFrames = (url: string, limit: Duration.Input): string => `new Promise((resolve) => {
   const frames = [...document.querySelectorAll("div")].map((place) => {
     const frame = document.createElement("iframe");
     frame.sandbox = "allow-scripts";
@@ -147,7 +149,7 @@ const loadFrames = (url: string): string => `new Promise((resolve) => {
   const timer = setTimeout(() => {
     for (const frame of waiting) problems.push({ frame, text: "The page did not finish loading" });
     finish();
-  }, ${Duration.toMillis(LOAD_LIMIT) - 1000});
+  }, ${Duration.toMillis(limit) - 1000});
   addEventListener("securitypolicyviolation", ({ blockedURI }) => {
     const text = "The page tried to go to another address, which is not possible: " + blockedURI.slice(0, 200);
     for (const frame of frames.keys()) problems.push({ frame, text });
@@ -208,6 +210,7 @@ export class ArtifactPreview extends Context.Service<
   static readonly layer = Layer.effect(
     ArtifactPreview,
     Effect.gen(function* () {
+      const loadLimit = yield* ArtifactLoadLimit;
       const lock = Semaphore.makeUnsafe(1);
       const closing = yield* FiberHandle.make();
       let view: Bun.WebView | undefined;
@@ -241,7 +244,7 @@ export class ArtifactPreview extends Context.Service<
         const url = dataUrl(artifactPage(html, HEAD));
         const view = yield* open;
         return yield* Effect.gen(function* () {
-          const answer = yield* Effect.tryPromise(() => view.evaluate(loadFrames(url)));
+          const answer = yield* Effect.tryPromise(() => view.evaluate(loadFrames(url, loadLimit)));
           const { height, problems } = yield* Schema.decodeUnknownEffect(Report)(answer);
           const shown = Math.min(MAX_HEIGHT, Math.max(24, height));
           yield* Effect.tryPromise(() => view.resize(WIDTH, Math.ceil(shown) + 2 * MARGIN));
@@ -254,7 +257,7 @@ export class ArtifactPreview extends Context.Service<
             cut: height > MAX_HEIGHT,
           });
         }).pipe(
-          Effect.timeout(LOAD_LIMIT),
+          Effect.timeout(loadLimit),
           // Nor may a page go on that nobody waits for any more.
           Effect.onExit((exit) => (Exit.isFailure(exit) ? close : Effect.void)),
           Effect.catch((error) => Effect.logDebug("A page got stuck", error).pipe(Effect.as(Preview.Stuck()))),
