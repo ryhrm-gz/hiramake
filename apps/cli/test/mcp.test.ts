@@ -20,17 +20,24 @@ const thread = {
   queuedMessages: 0,
   lastActiveAt: "2026-12-29T10:00:00.000Z",
 } as const;
-const done: CliProgress = { thread, requests: [], ended: { status: "completed", error: null, reply: "Fixed" } };
+const done: CliProgress = {
+  thread,
+  requests: [],
+  ended: { status: "completed", error: null, reply: "Fixed" },
+  unsent: null,
+};
 const prompt = { message: "May it?", field: "Answer", allow: "Yes", deny: "No" };
 const approval: CliProgress = {
   thread: { ...thread, status: "waiting" },
   requests: [{ _tag: "Approval", id: "r1", tool: "Bash", prompt }],
   ended: null,
+  unsent: null,
 };
 const question: CliProgress = {
   thread: { ...thread, status: "waiting" },
   requests: [{ _tag: "Question", id: "q1", questions: [{ question: "Which?", options: [], multiSelect: false }] }],
   ended: null,
+  unsent: null,
 };
 
 interface Asked {
@@ -238,6 +245,19 @@ test("the wait for a thread tells its last words, or what it asks, which the age
       what: "POST /cli/threads/t1/questions/q1",
       body: { answers: { "Which?": "This" } },
     });
+  }));
+
+test("the wait tells of a message that could not be sent, and not the reply to the one before", () =>
+  withApp({}, async (call) => {
+    progress = { ...done, thread: { ...thread, queuedMessages: 1 }, unsent: "Not logged in" };
+    const { structuredContent } = await call("wait_thread", { thread: "t1" });
+    expect(structuredContent).toMatchObject({
+      state: "unsent",
+      reply: null,
+      error: "Not logged in",
+      link: "hiramake://thread/t1",
+    });
+    expect(structuredContent.next).toContain("hiramake://thread/t1");
   }));
 
 test("the user is asked for approval in the app they are in, and the wait goes on with what they decide", async () => {

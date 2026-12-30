@@ -692,6 +692,8 @@ export type UnavailableMcpServer = typeof UnavailableMcpServer.Type;
 export const ProviderError = Schema.TaggedStruct("ProviderError", {
   threadId: Schema.String,
   message: Schema.String,
+  /** It kept the next message in the queue from being sent, which stays there. */
+  unsent: Schema.optional(Schema.Literal(true)),
 });
 /** The agent has to do without these MCP servers of the user's. A thread is told once of each. */
 export const McpServersUnavailable = Schema.TaggedStruct("McpServersUnavailable", {
