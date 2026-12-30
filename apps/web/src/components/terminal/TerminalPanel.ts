@@ -9,7 +9,9 @@ import { CenterState, LoadingState } from "../kit/CenterState";
 import { paneErrorClass } from "../files/lib/styles";
 import { buttonClass } from "../kit/lib/styles";
 import { terminalScrollbarClass } from "./lib/styles";
+import { onPhone } from "../../services/device";
 import { AttachTerminal } from "./lib/TerminalMounts";
+import { TerminalKeys } from "./TerminalKeys";
 import { TerminalPanelEvents, TerminalPanelMessage, TerminalPanelModel } from "./lib/TerminalPanelModel";
 
 type H = Html.H<TerminalPanelMessage>;
@@ -30,7 +32,8 @@ const openTerminal = (props: { readonly terminalId: string; readonly cwd: string
  * section terminal-panel
  * ├─ SelectionComment (while there is a composer)
  * ├─ TerminalNotice (while it could not be opened, or lost its connection)
- * └─ div body  AttachTerminal, or LoadingState | CenterState until it is opened
+ * ├─ div body  AttachTerminal, or LoadingState | CenterState until it is opened
+ * └─ TerminalKeys (on a phone)
  * ```
  */
 export const TerminalPanelNoDeps = Html.component({
@@ -114,6 +117,7 @@ export const TerminalPanelNoDeps = Html.component({
                     ? LoadingState(h, tr("terminal.starting"))
                     : CenterState(h, { text: tr("common.waitingForServer") })),
           ),
+        opened > 0 && onPhone() && TerminalKeys(h, { terminalId, language: h.reads.lang }),
       );
   },
 });

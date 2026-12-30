@@ -179,7 +179,7 @@ const HistoryGroup = (h: H, { label, items }: DayGroup<HistoryThreadItem>, conte
  * ```
  * li
  * ├─ button  OpenThreadButton
- * └─ button  DeleteThreadButton, over the status on hover
+ * └─ button  DeleteThreadButton, over the status on hover, or after it on a touch screen
  * ```
  */
 const HistoryRow = (h: H, item: HistoryThreadItem, { now, shownThreadId, canDelete, lang }: RowContext) => {
@@ -250,7 +250,7 @@ const DeleteThreadButton = (h: H, item: HistoryThreadItem, enabled: boolean, lan
     })
       .attr("aria-label", tr("history.deleteThreadNamed", { title: item.title }))
       .attr("data-delete", "")
-      .class(iconButtonClass(), "absolute right-1 opacity-0 focus-visible:opacity-100 group-hover/thread:opacity-100")
+      .class(iconButtonClass(), "pointer-fine:absolute pointer-fine:right-1 pointer-fine:opacity-0 focus-visible:opacity-100 group-hover/thread:opacity-100")
       .children(TrashIcon(h)),
   });
 };

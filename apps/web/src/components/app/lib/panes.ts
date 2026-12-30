@@ -2,6 +2,7 @@ import { type Language } from "@hiramake/i18n";
 import { FileTab, type PaneSide, ProjectToolKind, type ToolTab } from "@hiramake/protocol/window";
 import { Schema } from "effect";
 import { currentLanguage, t } from "../../../services/AppLanguage";
+import { onPhone } from "../../../services/device";
 import type { OpenTabs, Pane, PaneNode, Tab, WorktreePanes } from "../../../state/OpenTabs";
 import { splitPath } from "../../files/lib/fileTree";
 
@@ -36,39 +37,39 @@ export const MIN_PANE_HEIGHT = 160;
 /** The pane of a project's threads, memos and settings before the user makes any other. */
 const PROJECT_PANE = "pane-project";
 
-/** A project before its tabs are touched: its lead, and beside it what the project has. */
-const projectPanes = (leadId: string): WorktreePanes => ({
-  root: {
-    _tag: "Split",
-    direction: "row",
-    parts: [
-      {
-        size: 0.6,
-        node: { _tag: "Pane", id: FIRST_PANE, tabs: [{ _tag: "Thread", threadId: leadId }], active: leadId },
-      },
-      {
-        size: 0.4,
-        node: {
-          _tag: "Pane",
-          id: PROJECT_PANE,
-          tabs: ProjectToolKind.literals.map((tool) => ({ _tag: "Tool", tool })),
-          active: "projectThreads",
+/** A project before its tabs are touched: its lead, and beside it what the project has, or on a phone behind it. */
+const projectPanes = (leadId: string, phone: boolean): WorktreePanes => {
+  const lead: Tab = { _tag: "Thread", threadId: leadId };
+  const tools = ProjectToolKind.literals.map((tool): Tab => ({ _tag: "Tool", tool }));
+  return {
+    root: phone
+      ? { _tag: "Pane", id: FIRST_PANE, tabs: [lead, ...tools], active: leadId }
+      : {
+          _tag: "Split",
+          direction: "row",
+          parts: [
+            { size: 0.6, node: { _tag: "Pane", id: FIRST_PANE, tabs: [lead], active: leadId } },
+            { size: 0.4, node: { _tag: "Pane", id: PROJECT_PANE, tabs: tools, active: "projectThreads" } },
+          ],
         },
-      },
-    ],
-  },
-  focused: FIRST_PANE,
-  lastThread: leadId,
-});
+    focused: FIRST_PANE,
+    lastThread: leadId,
+  };
+};
 
 /**
  * The panes at `path`. A worktree whose tabs were never touched shows one composer, so every worktree opens to
  * something, and a project (`leadId`) its lead.
  */
-export const effectivePanes = (panes: PanesByWorktree, path: string, leadId: string | null): WorktreePanes =>
+export const effectivePanes = (
+  panes: PanesByWorktree,
+  path: string,
+  leadId: string | null,
+  phone = onPhone(),
+): WorktreePanes =>
   panes[path] ??
   (leadId !== null
-    ? projectPanes(leadId)
+    ? projectPanes(leadId, phone)
     : {
         root: {
           _tag: "Pane",
@@ -463,13 +464,13 @@ export const openFirstTabs = (
 /**
  * `layout` with the tool's tab shown, opened if it isn't yet: among the tabs of a pane that shows a tool already, for a
  * file one that shows a file if there is any, or else in a pane of its own, with the id `newPaneId`, right of the one
- * the user is in. With `focus` the user is in it then.
+ * the user is in. With `focus` the user is in it then. A phone has only one pane, so there it is always in that.
  */
 export const showTool = (
   layout: WorktreePanes,
   tool: ToolTab,
   newPaneId: string,
-  { focus }: { readonly focus: boolean },
+  { focus, phone = onPhone() }: { readonly focus: boolean; readonly phone?: boolean },
 ): WorktreePanes => {
   const tab: Tab = { _tag: "Tool", tool };
   const panes = panesOf(layout.root);
@@ -481,7 +482,11 @@ export const showTool = (
   };
   const findPane = (shows: (pane: Pane) => boolean) => (shows(here) ? here : panes.find(shows));
   // A file takes no other tool's place while one is shown, as the list of files that it was picked in.
-  const pane = paneOfTab(layout, tool) ?? (isFileTab(tool) ? findPane(showsFile) : undefined) ?? findPane(showsTool);
+  const pane =
+    paneOfTab(layout, tool) ??
+    (isFileTab(tool) ? findPane(showsFile) : undefined) ??
+    findPane(showsTool) ??
+    (phone ? here : undefined);
   const root =
     pane === undefined
       ? splitAt(layout.root, here.id, "right", { _tag: "Pane", id: newPaneId, tabs: [tab], active: tool })

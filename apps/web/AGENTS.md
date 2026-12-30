@@ -96,6 +96,16 @@ A thread is unread (`unread` in `ThreadState`) from when a turn completes or fai
 - `OpenTabs` (`state/OpenTabs.ts`) has what each worktree opens with again: its panes, their sizes and tabs, and where the user was (see `# Panes`). Its fields are part of `AppModel`, and a handler in `App` that changes one also runs `saveOpenTabs`; a drag of an edge saves once, when it is let go (`FinishedResizing`). Drafts are not saved.
 - `Layout` (`state/Layout.ts`) has only the collapsed repositories, saved with `saveLayout`. The sidebar's width, and whether it is open, are the app's to keep.
 
+# On a phone
+
+The app on the user's iPhone (`apps/ios`) shows this page too, and marks its root with `data-device="phone"` before it loads. `onPhone()` (`services/device.ts`) asks for that, and `phone:` and `not-phone:` are the variants for it in Tailwind. Use them only for what a small screen or a finger needs, not for another look.
+
+- There is one pane with all tabs, and nothing opens beside it (`effectivePanes`, `showTool`). The app draws the bar and the tabs, so the page keeps no room for them.
+- There is no pointer: what appears on hover is hidden only with a `pointer-fine:` in front, so a touch screen always shows it.
+- The list of changed files stands in the place of the diff, closed at first, and closes once a file is picked.
+- A terminal has a row of keys that the phone's keyboard lacks (`terminal/TerminalKeys.ts`), and scrolls by touch (`scrollByTouch`).
+- iOS scrolls in another process, which may put the timeline back to where it was a moment before it grew. `KeepAtEnd` takes a scroll up for the user's only if a finger was on it, and otherwise goes to the end again.
+
 # The composer
 
 The card a message is written in, for a new thread and for a reply, is native: `apps/macos/Sources/hiramake/Composer` draws it over the page. The page has the message and sends it, so a draft lives and dies with its tab, and stays when sending fails.
