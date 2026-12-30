@@ -7,7 +7,7 @@
 - `Page/`: the web view with the Mac's page. `Home/`: what the sidebar is on the Mac. `Workspace/`: what is around the page and over it. `Composer/`, `Settings/`, `Kit/` (shared parts).
 - `HiramakeCore` (`packages/swift`) has everything without a screen that both apps share: the server's API, the state of the window's parts, the shared WKWebView bridge (`PageBridge`), the strings, the settings' store. Put there what both apps need, and its tests.
 - `Kit/Flexoki.swift` and the images in `Assets.xcassets` are written by `bun run assets` (`assets.ts`), from `@hiramake/design` (`packages/design`). Run it after a change to these or to the names in `Kit/PageIcon.swift`; `test/assets.test.ts` fails otherwise.
-- The strings are in `packages/i18n/locales/<lang>/ios.json` and, where both apps say the same, in the Mac's files. Those of the system's questions are in `App/<lang>.lproj/InfoPlist.strings`.
+- The strings are in `packages/i18n/locales/<lang>/swift.json` (iPhone-only keys under `phone.*`) and `common.json`. Those of the system's questions are in `App/<lang>.lproj/InfoPlist.strings`.
 
 # Building
 

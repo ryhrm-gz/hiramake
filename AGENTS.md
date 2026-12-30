@@ -14,7 +14,7 @@
 - `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`Window/`）で開く。サイドバーとツールバー（タブとボタン）はネイティブで、その状態はページが持つ。設定画面は SwiftUI で作ってある（`Settings/`。設定を足すときは先に `apps/macos/AGENTS.md` を読む）。アプリ全体の CPU とメモリを見るウィンドウは `Resources/`。初回だけ出る画面は `Onboarding/`。macOS 専用の画面のない部分（サーバー起動・タブやペインの配置計算など）は `HiramakeMac` に置き、テストは `HiramakeMacTests` に書く。
 - `apps/ios`: iPhone のアプリ（SwiftUI）。自宅の Mac の hiramake とペアリングし、Mac のアプリと同じ操作をする。チャット・差分・ファイル・ターミナルは Mac と同じページを開き、共通の画面のない部分は `packages/swift` の `HiramakeCore` を使う。先に `apps/ios/AGENTS.md` を読む。
 - `packages/protocol`: サーバーとクライアントが共有する API とイベント。`window.ts` は、ページとアプリのウィンドウの間のやりとり（型と `WindowBridge` の定数）。`cli.ts` は、`hrmk` とサーバーの間の API。`artifact.ts` は、エージェントが返信の中に見せるページ（artifact）の決まり。
-- `packages/i18n`: アプリ全体（macOS・web・server）の文言カタログとコード生成（iPhone だけの文言は `ios.json`）。文言は `locales/<lang>/*.json`、エージェントに送る組み込みのプロンプトは `locales/<lang>/prompts/*.md` に置き、変更・言語追加時は `bun run i18n` で TypeScript カタログと `packages/swift/Sources/HiramakeCore` の `Strings.swift`・`BuiltInPrompts.swift` を再生成する（詳細は `packages/i18n/README.md`）。
+- `packages/i18n`: アプリ全体（macOS・iOS・web・server）の文言カタログとコード生成。文言は `locales/<lang>/{common,swift,web,server}.json`、エージェントに送る組み込みのプロンプトは `locales/<lang>/prompts/*.md` に置き、変更・言語追加時は `bun run i18n` で TypeScript カタログと `packages/swift/Sources/HiramakeCore` の `Strings.swift`・`BuiltInPrompts.swift` を再生成する（詳細は `packages/i18n/README.md`）。
 - `packages/design`: web・server・macOS・iOS で共有する見た目とアセット。Flexoki テーマ（`theme.css`）、自前 SVG アイコン（`icons/`）、プロバイダロゴ（`logos/`）、アプリアイコン（`app-icons/`）、Swift 向けの生成ヘルパー（`src/`）。
 - `packages/swift`: macOS・iOS 共通の Swift パッケージ（`HiramakeCore`）。API クライアント・ウィンドウ枠の状態（`WindowFrame`）・WKWebView ブリッジ（`PageBridge`）・設定ストア・文言など画面のない共通部分と、その Swift テストおよび `packages/protocol` との整合テスト（`test/`）。
 

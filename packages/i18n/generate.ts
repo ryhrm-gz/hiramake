@@ -18,7 +18,7 @@ export interface LanguageMeta {
 
 export type PluralEntry = Partial<Record<PluralCategory, string>> & { readonly other: string };
 export type CatalogEntry = string | PluralEntry | ReadonlyArray<string>;
-export type Namespace = "common" | "macos" | "ios" | "web" | "server";
+export type Namespace = "common" | "swift" | "web" | "server";
 export type LocaleCatalog = Record<Namespace, Record<string, CatalogEntry>>;
 
 /** The text of each part of the built-in prompts, by `<prompt>.<part>`. */
@@ -30,7 +30,7 @@ export interface LoadedLocales {
   readonly prompts: Record<string, PromptCatalog>;
 }
 
-const NAMESPACES: ReadonlyArray<Namespace> = ["common", "macos", "ios", "web", "server"];
+const NAMESPACES: ReadonlyArray<Namespace> = ["common", "swift", "web", "server"];
 const PLURAL_CATEGORIES: ReadonlySet<string> = new Set<PluralCategory>(["zero", "one", "two", "few", "many", "other"]);
 const PLURAL_RULES: ReadonlySet<string> = new Set<PluralRule>(["one-other", "other-only", "one-other-zero", "slavic"]);
 const KEY_PATTERN = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
@@ -178,17 +178,12 @@ export const validateLocales = (loaded: LoadedLocales): void => {
 
   const base = catalogs.en!;
   // Ensure no key collisions between `common` and any specific namespace
-  for (const ns of ["macos", "ios", "web", "server"] as const) {
+  for (const ns of ["swift", "web", "server"] as const) {
     for (const key of Object.keys(base[ns])) {
       if (key in base.common) {
         throw new Error(`[i18n] Key "${key}" exists in both common.json and ${ns}.json`);
       }
     }
-  }
-
-  // The apps have both in one place (`swiftCatalog`).
-  for (const key of Object.keys(base.ios)) {
-    if (key in base.macos) throw new Error(`[i18n] Key "${key}" exists in both macos.json and ios.json`);
   }
 
   for (const { code } of languages) {
@@ -463,10 +458,9 @@ ${cases.join("\n")}
 };
 
 /** What the two apps have in Swift. */
-const swiftCatalog = ({ common, macos, ios }: LocaleCatalog): Record<string, CatalogEntry> => ({
+const swiftCatalog = ({ common, swift }: LocaleCatalog): Record<string, CatalogEntry> => ({
   ...common,
-  ...macos,
-  ...ios,
+  ...swift,
 });
 
 export const generateStringsSwift = (loaded: LoadedLocales): string => {
