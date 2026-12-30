@@ -13,6 +13,8 @@ import { ProjectAgents } from "../src/projects/ProjectAgents";
 import { ProjectRunner, RepairDelay } from "../src/projects/ProjectRunner";
 import { WAIT_MILLIS } from "../src/projects/projectRules";
 import { PullRequestService } from "../src/git/PullRequestService";
+import { ProviderService } from "../src/providers/ProviderService";
+import { AttachmentStore } from "../src/store/AttachmentStore";
 import { EventStore } from "../src/store/EventStore";
 import { checkRun, fakeGitHub, listed, rollup } from "./github";
 import { connect } from "./mcp";
@@ -856,6 +858,38 @@ test("the lead hears of a thread that takes long, and again later", () =>
         expect(claude.at(p.folder).messages.at(-1)).toContain("It is still at work.");
         yield* p.leadSays("It goes on.");
       }
+    }),
+  ));
+
+test("the lead hears at once why a thread could not go on with its queue, until the user empties that", () =>
+  run(
+    Effect.fnUntraced(function* (claude) {
+      const p = yield* makeProject(claude, makeRepo());
+      yield* p.propose("Header");
+      yield* p.leadSays("Shall I?");
+      yield* p.start("Header");
+      const { threadId, cwd } = yield* p.threadOf("Header");
+      const files = yield* AttachmentStore;
+      const { id } = yield* files.save({ name: "a.txt", mimeType: "text/plain", bytes: new Uint8Array([1]) });
+      const providers = yield* ProviderService;
+      yield* providers.queueMessage(threadId, { text: "see this", attachmentIds: [id] });
+      yield* files.remove([id]);
+
+      claude.at(cwd).say("Header works");
+      yield* p.leadIsTold(2);
+      const told = claude.at(p.folder).messages.at(-1);
+      expect(told).toContain("the next message in its queue could not be sent");
+      expect(told).toMatch(/Why:\n.*AttachmentNotFound/);
+      expect(yield* p.item("Header")).toMatchObject({ report: { outcome: "failed" }, awaitedUntil: null });
+      yield* p.leadSays("You have to send it again.");
+      yield* p.look;
+      yield* p.settled;
+      expect(claude.at(p.folder).messages).toHaveLength(2);
+
+      const { queuedMessages } = (yield* p.store.workspace).threads.get(threadId)!;
+      yield* providers.removeQueuedMessage(threadId, queuedMessages[0]!.messageId);
+      yield* p.untilItem("Header", "what its turn came to", ({ completed }) => completed === "reported");
+      expect((yield* p.item("Header")).report).toMatchObject({ outcome: "done", text: "Header works" });
     }),
   ));
 

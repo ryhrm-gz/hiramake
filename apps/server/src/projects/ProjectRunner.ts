@@ -14,6 +14,7 @@ import {
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { permissionModeOf, ProviderService, type SendError } from "../providers/ProviderService";
+import { whyUnsent } from "../providers/unsent";
 import { UsageStops } from "../providers/UsageStops";
 import { Git } from "../git/Git";
 import { GitActionService } from "../git/GitActionService";
@@ -53,6 +54,8 @@ const RECHECK_MILLIS = 5 * 60_000;
 /** The events after which there may be something to do. */
 const TELLING: ReadonlySet<AppEvent["_tag"]> = new Set<AppEvent["_tag"]>([
   "TurnCompleted",
+  "ProviderError",
+  "MessageUnqueued",
   "DelegateEnded",
   "ThreadDeleted",
   "WorktreeRemoved",
@@ -71,7 +74,11 @@ const concerned = (
       thread.project !== null && isMeant(thread) ? [thread.project.projectId] : [],
     );
   switch (event._tag) {
+    // Any other error comes with the end of a turn, or changes nothing in the project.
+    case "ProviderError":
+      return event.unsent === true ? having(({ threadId }) => threadId === event.threadId) : [];
     case "TurnCompleted":
+    case "MessageUnqueued":
     case "DelegateEnded":
       return having(({ threadId }) => threadId === event.threadId);
     case "PullRequestUpdated":
@@ -163,14 +170,19 @@ export class ProjectRunner extends Context.Service<
       const report = Effect.fnUntraced(function* (project: ProjectState, item: ProjectThread) {
         const { projectId } = project;
         const { itemId, threadId } = item;
-        if (threadId === null || item.report !== null) return;
+        if (threadId === null) return;
         const thread = (yield* store.workspace).threads.get(threadId);
         if (thread === undefined || isAtWork(thread)) return;
+        // One that only could not go on with its queue is over as it was before, once the user has emptied that.
+        const isKnown = ({ report }: ProjectThread) =>
+          report !== null && (report.unsent !== true || thread.queuedMessages.length > 0);
+        if (isKnown(item)) return;
         const events = (yield* store.threadEvents(threadId, 0)).map(({ event }) => event);
         const end = events.findLast((event) => event._tag === "TurnCompleted");
         const last = end?._tag === "TurnCompleted" ? end : undefined;
+        const unsent = last?.status === "completed" ? whyUnsent(thread, events) : null;
         // It goes on with the next message.
-        if (last?.status === "completed" && thread.queuedMessages.length > 0) return;
+        if (last?.status === "completed" && thread.queuedMessages.length > 0 && unsent === null) return;
         const said = events.findLast(
           (event) =>
             event._tag === "MessageCompleted" &&
@@ -182,7 +194,8 @@ export class ProjectRunner extends Context.Service<
         const files = yield* changedFiles(thread);
         const at = DateTime.formatIso(yield* DateTime.now);
         yield* change(projectId, itemId, (now) => {
-          if (now.report !== null) return null;
+          if (isKnown(now)) return null;
+          if (unsent !== null) return { report: { outcome: "failed", text: unsent, at, unsent: true } };
           const { declared } = now;
           const outcome = ((): ProjectOutcome => {
             if (last === undefined || last.status === "interrupted") return "stopped";

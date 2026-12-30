@@ -52,6 +52,7 @@ import { TerminalService } from "../host/TerminalService";
 import { RepositoryService } from "../repositories/RepositoryService";
 import { WorktreeService } from "../repositories/WorktreeService";
 import { findWritable, permissionModeOf, ProviderService, type SendError } from "../providers/ProviderService";
+import { whyUnsent } from "../providers/unsent";
 import { UsageService } from "../providers/UsageService";
 import { leftAt, UsageStops } from "../providers/UsageStops";
 import { EventStore } from "../store/EventStore";
@@ -902,9 +903,6 @@ export class CliService extends Context.Service<
         const events = (yield* store.threadEvents(thread.threadId, 0)).map(({ event }) => event);
         const end = events.findLast((event) => event._tag === "TurnCompleted");
         if (end === undefined) return { ended: null, unsent: null };
-        const failure = events
-          .slice(events.lastIndexOf(end))
-          .findLast((event) => event._tag === "ProviderError" && event.unsent === true);
         const said = events.findLast(
           (event) =>
             event._tag === "MessageCompleted" &&
@@ -918,8 +916,7 @@ export class CliService extends Context.Service<
             error: end.error ?? null,
             reply: said?._tag === "MessageCompleted" ? said.text : null,
           },
-          // The user may have taken it out of the queue.
-          unsent: failure?._tag === "ProviderError" && thread.queuedMessages.length > 0 ? failure.message : null,
+          unsent: whyUnsent(thread, events),
         };
       });
 
