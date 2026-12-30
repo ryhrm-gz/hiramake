@@ -504,7 +504,7 @@
   "sidebar.resources": "Resources",
   "sidebar.addRepository": "Add Repository",
   "sidebar.addingRepository": "Adding repository…",
-  "sidebar.empty": "No repositories yet. Create one below or add an existing folder.",
+  "sidebar.empty": "No repositories yet. Create one or add an existing folder.",
   "sidebar.collapsed": "Collapsed",
   "sidebar.expanded": "Expanded",
   "sidebar.removeRepositoryLabel": "Remove {name} from list",

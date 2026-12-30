@@ -23,7 +23,7 @@ struct SidebarView: View {
             }
             .padding(.bottom, 12)
           }
-          SidebarHeading(title: preferences.language.strings.sidebar.repositories)
+          RepositoriesHeading(frame: frame, state: state)
           if let state, !state.repositories.isEmpty {
             VStack(spacing: 1) {
               ForEach(state.repositories) { RepositoryGroup(frame: frame, state: state, repository: $0) }
@@ -38,15 +38,14 @@ struct SidebarView: View {
         .padding(.vertical, 4)
       }
       .scrollBounceBehavior(.basedOnSize)
-      SidebarFooter(
-        frame: frame, state: state, onOpenSettings: onOpenSettings, onOpenResources: onOpenResources)
+      SidebarFooter(onOpenSettings: onOpenSettings, onOpenResources: onOpenResources)
     }
     .foregroundStyle(Flexoki.tx)
     .background { Flexoki.side.ignoresSafeArea() }
   }
 }
 
-/// With a button at its end that opens the dialog for another one.
+/// Its button opens the dialog for another one.
 private struct ProjectsHeading: View {
   @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
@@ -54,72 +53,40 @@ private struct ProjectsHeading: View {
 
   var body: some View {
     let s = preferences.language.strings.sidebar
-    HStack(spacing: 0) {
-      SidebarHeading(title: s.projects)
-      Spacer(minLength: 0)
+    SidebarHeading(title: s.projects) {
       SidebarIconButton(label: s.newProject, icon: .plus, size: 18) {
         frame.perform(.createProject)
       }
       .help(s.newProject)
       .disabled(!isConnected)
     }
-    // In line with the button of a repository's row.
-    .padding(.trailing, 4)
   }
 }
 
-private struct SidebarHeading: View {
-  let title: String
-
-  var body: some View {
-    Text(title)
-      .font(.system(size: 12))
-      .foregroundStyle(Flexoki.tx2)
-      .accessibilityAddTraits(.isHeader)
-      .padding(.horizontal, 10)
-      .frame(height: 32)
-  }
-}
-
-/// Stays below the repositories while they scroll: the settings and the resources, which have windows of their own, and at
-/// the other end the button that adds a repository.
-private struct SidebarFooter: View {
+/// Its button opens a menu of the ways to add a repository.
+private struct RepositoriesHeading: View {
   @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
   let state: SidebarState?
-  let onOpenSettings: () -> Void
-  let onOpenResources: () -> Void
-
-  var body: some View {
-    let s = preferences.language.strings.sidebar
-    HStack(spacing: 4) {
-      SidebarIconButton(label: s.settings, icon: .settings, isRound: true, action: onOpenSettings).help(s.settings)
-      SidebarIconButton(label: s.resources, icon: .pulse, isRound: true, action: onOpenResources).help(s.resources)
-      Spacer()
-      AddRepositoryButton(frame: frame, isAdding: state?.addingRepository ?? false)
-        .disabled(state?.addingRepository == true || state?.connected != true)
-    }
-    // The icons are in line with those of the rows.
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-  }
-}
-
-/// Opens a menu of the ways to add a repository.
-private struct AddRepositoryButton: View {
-  @Environment(Preferences.self) private var preferences
-  let frame: WindowFrame
-  let isAdding: Bool
   @State private var menu = ListMenu()
+  @State private var isButtonHovered = false
 
   var body: some View {
     let s = preferences.language.strings.sidebar
-    // The keys and VoiceOver press this one, the pointer what lies over it.
-    SidebarIconButton(label: s.addRepository, icon: .folderPlus, isRound: true, isOpen: menu.popup.isOpen) {
-      menu.toggle(actions)
+    let isAdding = state?.addingRepository == true
+    SidebarHeading(title: s.repositories, keepsButton: menu.popup.isOpen) {
+      // The keys and VoiceOver press this one, the pointer what lies over it.
+      SidebarIconButton(
+        label: s.addRepository, icon: .plus, size: 18, isLit: isButtonHovered || menu.popup.isOpen
+      ) {
+        menu.toggle(actions)
+      }
+      .opens(menu, actions)
+      // The button itself does not get to know of a pointer over what lies on it.
+      .onHover { isButtonHovered = $0 }
+      .help(isAdding ? s.addingRepository : s.addRepository)
+      .disabled(isAdding || state?.connected != true)
     }
-    .opens(menu, actions)
-    .help(isAdding ? s.addingRepository : s.addRepository)
   }
 
   private var actions: [[MenuAction]] {
@@ -130,6 +97,53 @@ private struct AddRepositoryButton: View {
         MenuAction(s.addExisting, icon: .folder) { frame.perform(.addExistingRepository) },
       ]
     ]
+  }
+}
+
+/// The title of a part of the list, and at its end, while the pointer is on the heading, the button that adds to it.
+private struct SidebarHeading<AddButton: View>: View {
+  let title: String
+  /// Shows the button also without the pointer, as while its menu is open.
+  var keepsButton = false
+  @ViewBuilder let button: AddButton
+  @State private var isHovered = false
+  @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+
+  var body: some View {
+    HStack(spacing: 0) {
+      Text(title)
+        .font(.system(size: 12))
+        .foregroundStyle(Flexoki.tx2)
+        .accessibilityAddTraits(.isHeader)
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+      Spacer(minLength: 0)
+      // VoiceOver has no pointer, and passes over what is clear.
+      button.opacity(isHovered || keepsButton || isVoiceOverOn ? 1 : 0)
+    }
+    // In line with the button of a repository's row.
+    .padding(.trailing, 4)
+    .contentShape(.rect)
+    .onHover { isHovered = $0 }
+  }
+}
+
+/// Stays below the repositories while they scroll: the settings and the resources, which have windows of their own.
+private struct SidebarFooter: View {
+  @Environment(Preferences.self) private var preferences
+  let onOpenSettings: () -> Void
+  let onOpenResources: () -> Void
+
+  var body: some View {
+    let s = preferences.language.strings.sidebar
+    HStack(spacing: 4) {
+      SidebarIconButton(label: s.settings, icon: .settings, isRound: true, action: onOpenSettings).help(s.settings)
+      SidebarIconButton(label: s.resources, icon: .pulse, isRound: true, action: onOpenResources).help(s.resources)
+      Spacer()
+    }
+    // The icons are in line with those of the rows.
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
   }
 }
 
@@ -743,15 +757,15 @@ private struct SidebarIconButton: View {
   var isPulsing = false
   /// Lit as a circle, as the button that opens a tab is. Those in a row are lit as the row.
   var isRound = false
-  /// Stays lit while the menu it opens is there.
-  var isOpen = false
+  /// Also without the pointer on the button itself, as while the menu it opens is there.
+  var isLit = false
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
       icon.image(size: size).modifier(Pulsing(isOn: isPulsing))
     }
-    .buttonStyle(IconButtonStyle(isRound: isRound, isOpen: isOpen))
+    .buttonStyle(IconButtonStyle(isRound: isRound, isLit: isLit))
     .accessibilityLabel(label)
   }
 }

@@ -4111,8 +4111,8 @@ public struct Strings: Sendable {
 
     public var empty: String {
       switch _language {
-      case .en: "No repositories yet. Create one below or add an existing folder."
-      case .ja: "リポジトリがまだありません。下のボタンから新規作成するか、既存のフォルダを追加してください。"
+      case .en: "No repositories yet. Create one or add an existing folder."
+      case .ja: "リポジトリがまだありません。新規作成するか、既存のフォルダを追加してください。"
       }
     }
 

@@ -512,7 +512,7 @@
   "sidebar.resources": "リソース",
   "sidebar.addRepository": "リポジトリを追加",
   "sidebar.addingRepository": "リポジトリを追加中…",
-  "sidebar.empty": "リポジトリがまだありません。下のボタンから新規作成するか、既存のフォルダを追加してください。",
+  "sidebar.empty": "リポジトリがまだありません。新規作成するか、既存のフォルダを追加してください。",
   "sidebar.collapsed": "折りたたまれています",
   "sidebar.expanded": "展開されています",
   "sidebar.removeRepositoryLabel": "{name} を一覧から外す",

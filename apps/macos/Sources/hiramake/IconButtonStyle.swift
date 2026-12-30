@@ -4,23 +4,23 @@ import SwiftUI
 struct IconButtonStyle: ButtonStyle {
   /// Lit as a circle.
   var isRound = false
-  /// Stays lit while the menu it opens is there.
-  var isOpen = false
+  /// Also without the pointer on the button itself, as while the menu it opens is there.
+  var isLit = false
 
   func makeBody(configuration: Configuration) -> some View {
-    Icon(configuration: configuration, isRound: isRound, isOpen: isOpen)
+    Icon(configuration: configuration, isRound: isRound, isLit: isLit)
   }
 
   private struct Icon: View {
     let configuration: Configuration
     let isRound: Bool
-    let isOpen: Bool
+    let isLit: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
     var body: some View {
-      let isLit = (isHovered || isOpen) && isEnabled
+      let isLit = (isHovered || isLit) && isEnabled
       configuration.label
         .foregroundStyle(isLit ? Flexoki.tx : Flexoki.tx2)
         .frame(width: 28, height: 28)
