@@ -15,8 +15,8 @@ export const buildSwift = async (configuration: "debug" | "release"): Promise<st
   // SwiftPM puts the oldest system the app runs on into it as the SDK too, and the system then draws the app's
   // windows and controls as that one did.
   const version = ["-platform_version", "macos", plist.trim(), sdk.trim()].flatMap((arg) => ["-Xlinker", arg]);
-  const build = ["build", "-c", configuration, "--product", "hiramake"];
-  await $`swift ${build} ${version} 1>&2`.cwd(here);
-  const binPath = await $`swift ${build} --show-bin-path`.cwd(here).text();
-  return join(binPath.trim(), "hiramake");
+  await $`swift build -c ${configuration} --product hiramake ${version} 1>&2`.cwd(here);
+  // Where SwiftPM links the folder of each configuration to. It takes as long to tell (`--show-bin-path`) as to find
+  // that nothing has changed.
+  return join(here, ".build", configuration, "hiramake");
 };
