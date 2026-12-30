@@ -1,4 +1,4 @@
-import { Clock, Context, DateTime, Effect, Layer, Stream } from "effect";
+import { Cache, Clock, Context, DateTime, Effect, Layer, Stream } from "effect";
 import {
   type AppEvent,
   isAtWork,
@@ -46,6 +46,9 @@ const LOOK_EVERY = "20 seconds";
 export const RepairDelay = Context.Reference<number>("hiramake/server/projects/RepairDelay", {
   defaultValue: () => 60_000,
 });
+
+/** How long the changes of a thread are taken to be still there while no branch moves. */
+const RECHECK_MILLIS = 5 * 60_000;
 
 /** The events after which there may be something to do. */
 const TELLING: ReadonlySet<AppEvent["_tag"]> = new Set<AppEvent["_tag"]>([
@@ -267,14 +270,51 @@ export class ProjectRunner extends Context.Service<
           Effect.orElseSucceed(() => false),
         );
 
+      /** Where a repository's branches are, here and as last seen on its remotes, and where each is checked out. */
+      const branchesOf = Effect.fnUntraced(
+        function* (repositoryId: string) {
+          const repository = (yield* store.workspace).repositories.get(repositoryId);
+          if (repository === undefined) return "";
+          const format = "--format=%(objectname) %(refname) %(worktreepath)";
+          const args = ["for-each-ref", format, "refs/heads", "refs/remotes"];
+          return (yield* git.run(repository.cwd, args, { readOnly: true })).stdout;
+        },
+        Effect.orElseSucceed(() => ""),
+      );
+
+      /**
+       * Where the branches were when a thread was last found to have changes that are not merged. It is kept for the
+       * report that the thread waits with, so the next one is checked anew, and nothing stays of a thread that is gone.
+       */
+      const unmerged = new WeakMap<object, { readonly branches: string; readonly at: number }>();
+
+      /**
+       * Whether a thread has changes that are not merged. Every look asks this for as long as the user takes, and git
+       * needs several processes to tell. But a merge moves a branch, wherever it is done, so none is needed while all
+       * `branches` are where they were. Only changes that were never committed can go without that, which is noticed a
+       * little later.
+       */
+      const isUnmerged = Effect.fnUntraced(function* (report: object, { cwd }: ThreadState, branches: string) {
+        const now = yield* Clock.currentTimeMillis;
+        const last = unmerged.get(report);
+        if (last?.branches === branches && now - last.at < RECHECK_MILLIS) return true;
+        // Where that can't be told, it stays with the user.
+        const found = yield* gitService.hasBranchChanges(cwd).pipe(Effect.orElseSucceed(() => true));
+        if (found) unmerged.set(report, { branches, at: now });
+        return found;
+      });
+
       /** Why nothing is left to do in the thread, or null if something is. */
-      const completionOf = Effect.fnUntraced(function* (item: ProjectThread, thread: ThreadState) {
+      const completionOf = Effect.fnUntraced(function* (
+        item: ProjectThread,
+        thread: ThreadState,
+        branches: Effect.Effect<string>,
+      ) {
         const worktree = (yield* store.workspace).worktrees.get(thread.worktreeId ?? "");
         if (worktree?.removed === true) return "user" as const;
         if ((yield* pullRequestOf(thread))?.state === "merged") return "merged" as const;
         if (item.report?.outcome !== "review") return null;
-        // Where that can't be told, it stays with the user.
-        if (yield* gitService.hasBranchChanges(thread.cwd).pipe(Effect.orElseSucceed(() => true))) return null;
+        if (yield* isUnmerged(item.report, thread, yield* branches)) return null;
         // The user merged it here, or else threw it away.
         return (yield* hasCommitted(thread)) ? ("merged" as const) : ("user" as const);
       });
@@ -282,12 +322,15 @@ export class ProjectRunner extends Context.Service<
       const completeMerged = Effect.fnUntraced(function* (project: ProjectState) {
         const { projectId, leadId, threads, settings, paused } = project;
         const merged: Array<ProjectThread> = [];
+        // Read once for all threads of a repository, before they are checked. What moves after that, the next look sees.
+        const branches = yield* Cache.make({ capacity: Infinity, lookup: branchesOf });
         for (const item of threads.filter(isFollowed)) {
           if (item.threadId === null || item.held !== null) continue;
           const thread = (yield* store.workspace).threads.get(item.threadId);
           if (thread !== undefined && (item.report === null || isAtWork(thread))) continue;
           // The user deleted it.
-          const completed = thread === undefined ? "user" : yield* completionOf(item, thread);
+          const completed =
+            thread === undefined ? "user" : yield* completionOf(item, thread, Cache.get(branches, item.repositoryId));
           if (completed === null) continue;
           yield* change(projectId, item.itemId, () => ({ completed, awaitedUntil: null }));
           if (completed === "merged") merged.push(item);

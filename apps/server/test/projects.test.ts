@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -691,6 +691,59 @@ test("a look at a project does not ask GitHub, and goes by what is read in the b
     { gh: github.command },
   );
 });
+
+/** The commands of git that the server runs from now on in this scope. */
+const gitCommands = Effect.gen(function* () {
+  const trace = join(dir, `git-${++repos}`);
+  yield* Effect.acquireRelease(
+    Effect.sync(() => void (process.env.GIT_TRACE = trace)),
+    () => Effect.sync(() => void delete process.env.GIT_TRACE),
+  );
+  return () =>
+    (existsSync(trace) ? [...readFileSync(trace, "utf8").matchAll(/ built-in: git (\S+)/g)] : [])
+      .map(([, command]) => command)
+      // It follows a new worktree by a second.
+      .filter((command) => command !== "status");
+});
+
+test("a look asks git only whether a branch has moved, and so finds what was merged", () =>
+  run(
+    Effect.fnUntraced(function* (claude, clock) {
+      const repo = makeRepo();
+      const p = yield* makeProject(claude, repo);
+      yield* p.propose("Header", "Footer");
+      yield* p.leadSays("Shall I?");
+      yield* p.start("Header", "Footer");
+      const header = yield* p.threadOf("Header");
+      const footer = yield* p.threadOf("Footer");
+      commitFile(header.cwd, "header.txt", "new");
+      writeFileSync(join(footer.cwd, "footer.txt"), "new");
+      for (const [title, { cwd }] of [
+        ["Header", header],
+        ["Footer", footer],
+      ] as const) {
+        claude.at(cwd).say("Ready");
+        yield* p.untilItem(title, "report", ({ report }) => report?.outcome === "review");
+      }
+      yield* p.leadIsTold(2);
+      yield* p.settled;
+
+      // No branch tells of what was never committed.
+      rmSync(join(footer.cwd, "footer.txt"));
+      const commands = yield* gitCommands;
+      yield* p.look;
+      yield* p.settled;
+      expect(commands()).toEqual(["for-each-ref"]);
+      clock.pass(5 * 60_000);
+      yield* p.look;
+      yield* p.untilItem("Footer", "thrown away", ({ completed }) => completed === "user");
+      yield* p.settled;
+
+      git(repo, "merge", "-q", git(header.cwd, "branch", "--show-current"));
+      yield* p.look;
+      yield* p.untilItem("Header", "merged", ({ completed }) => completed === "merged");
+    }),
+  ));
 
 test("the server looks at a project now and then, and tells only what is new", () =>
   run(
