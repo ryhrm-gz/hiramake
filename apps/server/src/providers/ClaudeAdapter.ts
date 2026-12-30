@@ -440,10 +440,15 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               const ev = msg.event;
               // A subagent has a context of its own.
               if (ev.type === "message_stop" && parentToolUseId === undefined) readContext(s);
-              if (!s.turnId || ev.type !== "content_block_delta") return;
+              if (!s.turnId) return;
+              if (ev.type === "content_block_start" && isThought(ev.content_block)) {
+                // Tells that Claude thinks. What follows may be without text, with only an estimate of the tokens.
+                yield* emit({ _tag: "ThinkingDelta", threadId, turnId: s.turnId, text: "", ...parentField });
+              }
+              if (ev.type !== "content_block_delta") return;
               if (ev.delta.type === "text_delta") {
                 yield* emit({ _tag: "MessageDelta", threadId, turnId: s.turnId, text: ev.delta.text, ...parentField });
-              } else if (ev.delta.type === "thinking_delta") {
+              } else if (ev.delta.type === "thinking_delta" && ev.delta.thinking !== "") {
                 yield* emit({
                   _tag: "ThinkingDelta",
                   threadId,
@@ -465,12 +470,12 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                     text: block.text,
                     ...parentField,
                   });
-                } else if (block.type === "thinking") {
+                } else if (isThought(block)) {
                   yield* emit({
                     _tag: "ThinkingCompleted",
                     threadId,
                     turnId: s.turnId,
-                    text: block.thinking,
+                    text: block.type === "thinking" ? block.thinking : "",
                     ...parentField,
                   });
                 } else if (block.type === "tool_use") {
@@ -1102,6 +1107,12 @@ function messageContent(input: TurnInput, history: string | null): SDKUserMessag
   const paths = files.map(({ path, imageData }) => (imageData === null ? `@"${path}"` : `[Attached image: ${path}]`));
   return [...earlier, ...images, { type: "text", text: [...(text === "" ? [] : [text, ""]), ...paths].join("\n") }];
 }
+
+/** A thought. One that was withheld for safety is of a type of its own, and has nothing to read. */
+const isThought = <Block extends { readonly type: string }>(
+  block: Block,
+): block is Extract<Block, { readonly type: "thinking" | "redacted_thinking" }> =>
+  block.type === "thinking" || block.type === "redacted_thinking";
 
 type ToolResult = Extract<
   Exclude<SDKUserMessage["message"]["content"], string>[number],

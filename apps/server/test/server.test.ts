@@ -1151,6 +1151,51 @@ test("forwards thinking deltas/blocks and subagent messages with parentToolUseId
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: spyQuery }))));
 });
 
+test("a thought whose text is withheld is told when it starts and when it is over, not in between", async () => {
+  const streamEvent = (event: unknown) => ({ type: "stream_event", parent_tool_use_id: null, event });
+  /** As Claude Code tells it with `estimates` of the tokens, each in a piece without text. */
+  const thought = (block: Readonly<Record<string, string>>, estimates: number) => [
+    streamEvent({ type: "content_block_start", index: 0, content_block: block }),
+    ...Array.from({ length: estimates }, () =>
+      streamEvent({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "thinking_delta", thinking: "", estimated_tokens: 50 },
+      }),
+    ),
+    { type: "assistant", parent_tool_use_id: null, message: { content: [block] } },
+  ];
+  const spyQuery = makeFakeQuery({
+    extraMessages: [
+      ...thought({ type: "thinking", thinking: "", signature: "sig" }, 4),
+      ...thought({ type: "redacted_thinking", data: "abc" }, 2),
+      ...thought({ type: "redacted_thinking", data: "abc" }, 0),
+    ],
+  });
+
+  const program = Effect.gen(function* () {
+    const client = yield* HttpApiClient.make(Api);
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
+
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "analyze" } });
+    yield* allowNext({ client, threadId, feed });
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
+
+    const thoughts = feed.events.flatMap(({ event }) =>
+      event._tag === "ThinkingDelta" || event._tag === "ThinkingCompleted" ? [[event._tag, event.text]] : [],
+    );
+    const told = [
+      ["ThinkingDelta", ""],
+      ["ThinkingCompleted", ""],
+    ];
+    expect(thoughts).toEqual([...told, ...told, ...told]);
+  });
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: spyQuery }))));
+});
+
 test("a long tool output reaches clients as a preview, and whole when asked for", async () => {
   const output = Array.from({ length: 3000 }, (_, i) => `line ${i}`).join("\n");
   const queryFn = makeFakeQuery({

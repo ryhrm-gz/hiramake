@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { type Language } from "@hiramake/i18n";
 import { currentLanguage, t } from "../services/AppLanguage";
 import {
+  type AppEvent,
   Attachment,
   Delegate,
   DelegateReport,
@@ -253,12 +254,17 @@ const isStreaming = (item: TimelineItem | undefined, source: Source, tag: Stream
 /** A turn's summary comes after `closeTurn`, so nothing before one is still streaming or running. */
 const isTurnSummary = (item: TimelineItem): boolean => item._tag === "TurnSummary";
 
-const closeStreaming = (items: Array<TimelineItem>, closes: (item: StreamedItem) => boolean = () => true): void => {
+const closeStreaming = (
+  items: Array<TimelineItem>,
+  closes: (item: StreamedItem) => boolean,
+  thoughtsEndAt: string | null = null,
+): void => {
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]!;
     if (isTurnSummary(item)) return;
     if ((item._tag === "AssistantMessage" || item._tag === "Thinking") && item.streaming && closes(item)) {
-      items[i] = { ...item, streaming: false };
+      const at = item._tag === "Thinking" && thoughtsEndAt !== null ? thoughtsEndAt : item.at;
+      items[i] = { ...item, streaming: false, at };
     }
   }
 };
@@ -272,15 +278,27 @@ const closeStreamingOf = (items: Array<TimelineItem>, source: Source, tag?: Stre
       (tag === undefined || item._tag === tag),
   );
 
-/** Nothing of a turn that is over goes on, also what never told its end, as when the agent was stopped. */
-const closeTurn = (items: Array<TimelineItem>): void => {
-  closeStreaming(items);
+/**
+ * Nothing of a turn that is over goes on, also what never told its end, as when the agent was stopped. A thought may
+ * have told nothing since its start, so it lasted until `endedAt`; null if that is not known.
+ */
+const closeTurn = (items: Array<TimelineItem>, endedAt: string | null): void => {
+  closeStreaming(items, () => true, endedAt);
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]!;
     if (isTurnSummary(item)) return;
     if (item._tag === "ToolCall" && item.status === "running") items[i] = { ...item, status: "interrupted" };
   }
 };
+
+/**
+ * When the turn ended. Null for one that was cut off with the server, which tells its end only when it runs again,
+ * maybe hours later: no agent gives an interrupted turn an error without how long it took.
+ */
+const turnEndedAt = (
+  { status, error, durationMs }: Extract<AppEvent, { readonly _tag: "TurnCompleted" }>,
+  at: string,
+): string | null => (status === "interrupted" && error !== undefined && durationMs === undefined ? null : at);
 
 /** The index of what `source` is still writing; -1 if there is none. Others may have written since. */
 const findStreaming = (items: ReadonlyArray<TimelineItem>, tag: StreamedItem["_tag"], source: Source): number =>
@@ -440,7 +458,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
       return true;
     }
     case "TurnCompleted":
-      closeTurn(items);
+      closeTurn(items, turnEndedAt(event, at));
       items.push({
         _tag: "TurnSummary",
         id,
@@ -506,7 +524,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
       });
       return true;
     case "ThreadStopped":
-      closeTurn(items);
+      closeTurn(items, null);
       return true;
     default:
       return false;
