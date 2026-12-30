@@ -140,7 +140,7 @@ The shortcuts of the main window are the app's own `Preferences.shortcuts`, set 
 - `MainWindow` takes the keys before the page and the composer do (`takesShortcut`), or a terminal would get them. It goes by all shortcuts of a command, the menu shows only the first. Only the input method comes before, while its text is marked.
 - Only what differs from the standard is kept, so a new standard reaches everyone who has not changed that command.
 - A shortcut has ⌘ or ⌃, or is a function key. It is kept by what the key types without Shift. `KeyPress.matches` also takes what it types with Shift, as ⌃` is ⌃⇧@ on a Japanese keyboard.
-- The commands that act on a tab are for the pane the user is in (`WindowFrame.focusedPane`): where they last pressed, typed or picked a tab, which the page keeps (`focused` of `PaneState`) and the app tells of its own part (`focusPane`). ⌘W closes that pane's shown tab, and the window when the worktree has only one tab, as it does a window without tabs (`AppDelegate.runCommand`).
+- The commands that act on a tab are for the pane the user is in (`WindowFrame.focusedPane`): where they last pressed, typed or picked a tab, which the page keeps (`focused` of `PaneState`) and the app tells of its own part (`focusPane`). ⌘W closes that pane's shown tab, and the window when it can't be closed (a worktree's only new-thread composer, or a project's lead), as it does a window without tabs (`AppDelegate.runCommand`).
 - `ShortcutRecorder` takes the next key in the settings. It refuses one that another command has, or a fixed menu item (`MainMenu.fixedTitle`), and says which.
 - A tip that names a shortcut gets it from `Shortcuts.tip`, never in its text.
 

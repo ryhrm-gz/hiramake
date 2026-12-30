@@ -488,12 +488,19 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
 @Test func aCommandWithNothingToDoItOnIsOff() throws {
   let frame = WindowFrame()
   #expect(ShortcutCommand.allCases.allSatisfy { frame.action(for: $0) == nil })
-  // The only tab there is.
+  // The only tab there is: a thread or tool closes to a new thread, while a composer stays for ⌘W to close the window.
   try tellPane(frame, "pane-0", tabs: ["t1"], active: "t1", alone: true)
   #expect(frame.pane("pane-0")?.state.hasOnlyTab == true)
   #expect(frame.action(for: .newTab) == .newThread(pane: "pane-0"))
   #expect(frame.action(for: .replaceThread) == .replaceThread(pane: "pane-0"))
-  #expect([.closeTab, .nextTab, .previousTab].allSatisfy { frame.action(for: $0) == nil })
+  #expect(frame.action(for: .closeTab) == .closeTab(pane: "pane-0", key: "t1"))
+  #expect([.nextTab, .previousTab].allSatisfy { frame.action(for: $0) == nil })
+
+  try tellPane(frame, "pane-0", tabs: ["files"], active: "files", alone: true)
+  #expect(frame.action(for: .closeTab) == .closeTab(pane: "pane-0", key: "files"))
+
+  try tellPane(frame, "pane-0", tabs: ["new-1"], active: "new-1", alone: true)
+  #expect([.closeTab, .replaceThread, .nextTab, .previousTab].allSatisfy { frame.action(for: $0) == nil })
 }
 
 @MainActor

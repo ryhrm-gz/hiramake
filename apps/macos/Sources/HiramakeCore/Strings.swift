@@ -4526,13 +4526,6 @@ public struct Strings: Sendable {
       case .ja: "\(title)、未読"
       }
     }
-
-    public var replaceThreadTip: String {
-      switch _language {
-      case .en: "Close this thread and start a new one"
-      case .ja: "このスレッドを閉じて新しいスレッドを開始"
-      }
-    }
   }
 
   public struct Time: Sendable {

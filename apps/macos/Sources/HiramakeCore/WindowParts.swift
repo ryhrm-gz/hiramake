@@ -303,6 +303,9 @@ public struct PaneState: Decodable, Equatable, Sendable {
     public let failed: Bool
 
     public var id: String { key }
+
+    /// A composer that starts a thread, not a thread or a tool.
+    public var isNewThread: Bool { tool == nil && provider == nil && !running }
   }
 
   /// The worktree's folder, or the project's.
@@ -321,7 +324,7 @@ public struct PaneState: Decodable, Equatable, Sendable {
   /// What a pane that does not begin at the page's top keeps free there for its tabs (`headClass` in `PaneView.ts`).
   public static let headHeight = 44.0
 
-  /// The only tab there is has no tab bar, just its title, and can't be closed or dragged.
+  /// The worktree has only this tab, which can't be dragged.
   public var hasOnlyTab: Bool { alone && tabs.count == 1 }
 
   /// False if there is no such tab or place.
@@ -334,8 +337,12 @@ public struct PaneState: Decodable, Equatable, Sendable {
   /// What the "+" opens, beside a new thread.
   public var toolKinds: [ToolKind] { project ? ToolKind.ofProject : ToolKind.ofWorktree }
 
-  /// The worktree's only tab stays, and so does the thread of a project's lead.
-  public func canClose(_ tab: Tab) -> Bool { !hasOnlyTab && !(project && tab.provider != nil) }
+  /// A tab can be closed unless it is a project's lead, a project's only tab, or the worktree's only tab and already a
+  /// new-thread composer.
+  public func canClose(_ tab: Tab) -> Bool {
+    if project { return !hasOnlyTab && tab.provider == nil }
+    return !(hasOnlyTab && tab.isNewThread)
+  }
 
   /// Whether a thread is shown, and not a composer that starts one or something of the worktree. One that runs stays,
   /// as it would go on unseen.

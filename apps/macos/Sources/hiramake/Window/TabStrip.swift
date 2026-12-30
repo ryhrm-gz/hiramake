@@ -146,31 +146,6 @@ struct TabStrip<NewTab: View>: View {
   }
 }
 
-/// What stands in for a `TabStrip` with a single tab: its title, by which the window can be dragged, and the buttons.
-/// All are where the strip has them.
-struct OnlyTab<Buttons: View>: View {
-  @Environment(Preferences.self) private var preferences
-  let item: TabItem
-  @ViewBuilder let buttons: Buttons
-
-  var body: some View {
-    HStack(spacing: 0) {
-      TabTitle(item: item)
-        .font(.system(size: 12, weight: .medium))
-        .padding(.leading, 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .contentShape(.rect)
-        .gesture(WindowDragGesture())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.accessibilityLabel(in: preferences.language))
-        .accessibilityAddTraits(.isStaticText)
-        .help(item.path ?? item.title)
-      buttons
-    }
-    .frame(height: 36)
-  }
-}
-
 /// The look of a button at the end of a tab bar. A circle as high as a tab is under it while the pointer is on it or its
 /// menu is open.
 struct TabBarButtonStyle: ViewModifier {

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The tabs of one of the panes of the shown worktree or project: its threads, and what it shows of it. They are in the
 /// toolbar while the pane begins at the page's top (`ToolbarView`), and else at the pane's own top (`PaneBars`). The
-/// only tab there is has no tab bar, just its title, and can't be closed.
+/// only tab there is can't be dragged.
 struct PaneTabs: View {
   @Environment(Preferences.self) private var preferences
   let frame: WindowFrame
@@ -14,43 +14,21 @@ struct PaneTabs: View {
   var body: some View {
     let language = preferences.language
     let state = pane.state
-    let items = tabItems
-    Group {
-      if state.hasOnlyTab, let item = items.first {
-        OnlyTab(item: item) {
-          if state.canReplaceThread { replaceThread(in: language) }
-          newTab(in: language)
-        }
-      } else {
-        TabStrip(
-          items: items,
-          selection: state.activeKey,
-          isDimmed: !state.focused && !state.alone,
-          pane: pane.id,
-          drag: drag,
-          onSelect: { frame.perform(.selectTab(pane: pane.id, key: $0)) },
-          onClose: { frame.perform(.closeTab(pane: pane.id, key: $0)) },
-          onMove: { frame.perform(.moveTab(pane: pane.id, key: $0, to: $1)) },
-          onDrop: { frame.perform(.dropTab(pane: $1.pane, key: $0, side: $1.side)) }
-        ) {
-          newTab(in: language)
-        }
-      }
+    TabStrip(
+      items: tabItems,
+      selection: state.activeKey,
+      isDimmed: !state.focused && !state.alone,
+      pane: pane.id,
+      drag: drag,
+      onSelect: { frame.perform(.selectTab(pane: pane.id, key: $0)) },
+      onClose: { frame.perform(.closeTab(pane: pane.id, key: $0)) },
+      onMove: { frame.perform(.moveTab(pane: pane.id, key: $0, to: $1)) },
+      onDrop: { frame.perform(.dropTab(pane: $1.pane, key: $0, side: $1.side)) }
+    ) {
+      newTab(in: language)
     }
     // Another worktree has other tabs, which are not these moved.
     .id(state.path)
-  }
-
-  /// Only for a single tab, which has no button to close it.
-  private func replaceThread(in language: AppLanguage) -> some View {
-    let s = language.strings
-    return Button {
-      frame.perform(.replaceThread(pane: pane.id))
-    } label: {
-      TabBarButtonLabel(title: s.shortcuts.replaceThread, icon: .pencil)
-    }
-    .modifier(TabBarButtonStyle())
-    .help(shortcuts.tip(s.tabs.replaceThreadTip, .replaceThread, in: language))
   }
 
   private func newTab(in language: AppLanguage) -> some View {
@@ -66,11 +44,12 @@ struct PaneTabs: View {
   }
 
   private var tabItems: [TabItem] {
-    pane.state.tabs.enumerated().map { index, tab in
+    let isOnly = pane.state.hasOnlyTab
+    return pane.state.tabs.enumerated().map { index, tab in
       TabItem(
         id: tab.key, title: tab.title, path: tab.tool?.path, isNaming: tab.naming, icon: icon(of: tab),
         isRunning: tab.running, approvals: tab.approvals, isUnread: tab.unread, isFailed: tab.failed,
-        canClose: pane.state.canClose(tab), index: index)
+        canClose: pane.state.canClose(tab), index: isOnly ? nil : index)
     }
   }
 

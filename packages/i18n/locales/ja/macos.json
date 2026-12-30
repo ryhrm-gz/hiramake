@@ -580,7 +580,6 @@
     "other": "実行中のスレッド: {count} 件"
   },
   "statusMenu.serverUnresponsive": "サーバーが応答していません",
-  "tabs.replaceThreadTip": "このスレッドを閉じて新しいスレッドを開始",
   "tabs.accessibilityApprovals": "{title}、承認待ち {count}",
   "tabs.accessibilityRunning": "{title}、実行中",
   "tabs.accessibilityUnread": "{title}、未読",

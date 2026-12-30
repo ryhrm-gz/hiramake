@@ -579,7 +579,6 @@
     "other": "Running threads: {count}"
   },
   "statusMenu.serverUnresponsive": "Server is not responding",
-  "tabs.replaceThreadTip": "Close this thread and start a new one",
   "tabs.accessibilityApprovals": "{title}, {count} waiting for approval",
   "tabs.accessibilityRunning": "{title}, running",
   "tabs.accessibilityUnread": "{title}, unread",
