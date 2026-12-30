@@ -53,7 +53,7 @@ const makeTestLive = (
 
 interface WsHarness {
   readonly outputText: () => string;
-  readonly waitForOutput: (needle: string | RegExp, timeoutMs?: number) => Promise<string>;
+  readonly waitForOutput: (needle: string, timeoutMs?: number) => Promise<void>;
   readonly waitForServerMsg: (
     pred: (m: typeof TerminalServerMessage.Type) => boolean,
     timeoutMs?: number,
@@ -70,7 +70,7 @@ interface WsHarness {
 const connectTerminalWs = (wsUrl: string, headers?: Record<string, string>): Promise<WsHarness> =>
   new Promise((resolve, reject) => {
     const decoder = new TextDecoder();
-    let output = "";
+    const output: Array<string> = [];
     let unread = 0;
     let reading = false;
     const messages: Array<typeof TerminalServerMessage.Type> = [];
@@ -94,7 +94,7 @@ const connectTerminalWs = (wsUrl: string, headers?: Record<string, string>): Pro
     };
     ws.onmessage = (ev) => {
       if (ev.data instanceof ArrayBuffer) {
-        output += decoder.decode(new Uint8Array(ev.data), { stream: true });
+        output.push(decoder.decode(new Uint8Array(ev.data), { stream: true }));
         unread += ev.data.byteLength;
         if (reading) harness.read();
       } else if (typeof ev.data === "string") {
@@ -117,7 +117,7 @@ const connectTerminalWs = (wsUrl: string, headers?: Record<string, string>): Pro
         const timer = setTimeout(() => {
           const idx = waiters.indexOf(onUpdate);
           if (idx >= 0) waiters.splice(idx, 1);
-          rej(new Error(`Timed out waiting for ${desc}. Output so far:\n${output}`));
+          rej(new Error(`Timed out waiting for ${desc}. Output so far:\n${output.join("")}`));
         }, timeoutMs);
         const onUpdate = () => {
           const val = check();
@@ -132,16 +132,22 @@ const connectTerminalWs = (wsUrl: string, headers?: Record<string, string>): Pro
       });
 
     const harness: WsHarness = {
-      outputText: () => output,
-      waitForOutput: (needle, timeoutMs) =>
-        waitUntil(
+      outputText: () => output.join(""),
+      waitForOutput: (needle, timeoutMs) => {
+        // Only what is new each time: megabytes come in thousands of messages.
+        let seen = 0;
+        let end = "";
+        return waitUntil(
           () => {
-            const ok = typeof needle === "string" ? output.includes(needle) : needle.test(output);
-            return ok ? output : undefined;
+            const recent = end + output.slice(seen).join("");
+            seen = output.length;
+            end = recent.slice(-needle.length);
+            return recent.includes(needle) ? true : undefined;
           },
-          String(needle),
+          `output "${needle}"`,
           timeoutMs,
-        ),
+        ).then(() => {});
+      },
       waitForServerMsg: (pred, timeoutMs) => waitUntil(() => messages.find(pred), "server message", timeoutMs),
       waitForClose: (timeoutMs) => waitUntil(() => closedInfo ?? undefined, "websocket close", timeoutMs),
       sendInput: (data) => ws.send(encodeClientMsg({ _tag: "Input", data })),
