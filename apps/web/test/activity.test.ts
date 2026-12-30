@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { AppEvent, StoredEvent } from "@hiramake/protocol";
 import {
   activityDuration,
   currentStep,
@@ -7,6 +8,7 @@ import {
   timelineEntries,
 } from "../src/components/thread/lib/activity";
 import { assistantMessage, at, thinking, toolCall, turnSummary, userMessage } from "../src/fixtures/workspace";
+import { applyToTimeline } from "../src/state/Timeline";
 
 const read = (path: string) => toolCall("Read", { file_path: path });
 
@@ -115,4 +117,31 @@ test("a run lasts from the message before it to the last of its steps to end", (
   expect(lasting("2026-12-13T11:02:12.000Z")).toBe("1h 2m");
   expect(lasting("2026-12-13T10:00:00.900Z")).toBeNull();
   expect(activityDuration([thinking("Hm")], null)).toBeNull();
+});
+
+test("a thought that was cut off lasted until its turn was over, if that was told when it was", () => {
+  const turn = { threadId: "t1", turnId: "turn-1" };
+  const lasting = (
+    end: Omit<Extract<AppEvent, { readonly _tag: "TurnCompleted" }>, "_tag" | "threadId" | "turnId">,
+  ) => {
+    const events: ReadonlyArray<StoredEvent> = [
+      { seq: 1, at: at(0), event: { _tag: "TurnStarted", ...turn, text: "go" } },
+      // Nothing more comes of a thought whose text is withheld
+      { seq: 2, at: at(3), event: { _tag: "ThinkingDelta", ...turn, text: "" } },
+      { seq: 3, at: at(50), event: { _tag: "TurnCompleted", ...turn, ...end } },
+    ];
+    // A thought alone would be no entry, as there is nothing of it to show
+    const ran = toolCall("Bash", { command: "ls" }, { startedAt: at(1), at: at(2) });
+    const [ask, ...rest] = applyToTimeline([], events);
+    return timelineEntries([ask!, ran, ...rest]).flatMap((entry) =>
+      entry._tag === "Activity" ? [activityDuration(entry.items, entry.startedAt)] : [],
+    );
+  };
+  expect(lasting({ status: "interrupted", durationMs: 50_000 })).toEqual(["50s"]);
+  expect(lasting({ status: "interrupted", error: "Request was aborted", durationMs: 50_000 })).toEqual(["50s"]);
+  // The thread was stopped, or its agent has crashed
+  expect(lasting({ status: "interrupted" })).toEqual(["50s"]);
+  expect(lasting({ status: "error", error: "exit 1" })).toEqual(["50s"]);
+  // The server was gone, and has only told it once it ran again
+  expect(lasting({ status: "interrupted", error: "Server was restarted" })).toEqual(["3s"]);
 });
