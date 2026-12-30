@@ -443,6 +443,7 @@ export class Git extends Context.Service<
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+      const scope = yield* Effect.scope;
       // A merge and a pull that move the same branch, or check out into the same folder, would trip over each other.
       const branchMoves = yield* Semaphore.make(1);
 
@@ -516,6 +517,14 @@ export class Git extends Context.Service<
           (stdout) => stdout !== "",
         );
 
+      /**
+       * Git goes by whole seconds, and can't trust what its index says of a file that is as new as the index. In a new
+       * worktree that is every file, and each status and diff would read them all, until something writes the index
+       * later than the files. Our own reads never do (`GIT_OPTIONAL_LOCKS`).
+       */
+      const renewIndex = (cwd: string) =>
+        run(cwd, ["status", "--porcelain", "--untracked-files=no"]).pipe(Effect.delay("1 second"), Effect.ignore);
+
       const addWorktree = Effect.fn("Git.addWorktree")(function* (input: {
         readonly repoCwd: string;
         readonly path: string;
@@ -525,6 +534,7 @@ export class Git extends Context.Service<
       }) {
         const from = input.startPoint === undefined ? [] : [input.startPoint];
         yield* runChecked(input.repoCwd, ["worktree", "add", "-b", input.branch, input.path, ...from]);
+        yield* Effect.forkIn(renewIndex(input.path), scope);
         if (input.baseBranch === undefined) return;
         // The worktree is usable without it, so a config that can't be written doesn't fail its creation.
         yield* runChecked(input.repoCwd, ["config", baseBranchKey(input.branch), input.baseBranch]).pipe(

@@ -6,13 +6,14 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Schedule } from "effect";
 import { HttpApiClient } from "effect/http-api";
 import { Api } from "@hiramake/protocol";
 import { decodeTruncated, Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status } from "../src/git/Git";
@@ -684,6 +685,22 @@ test("currentBranch is the branch's name also where a tag has the same, and none
       expect(yield* git.currentBranch(repo)).toBe("main");
       runGit(repo, "checkout", "-q", "--detach");
       expect(yield* git.currentBranch(repo)).toBeUndefined();
+    }),
+  ));
+
+test("the index of a new worktree is soon newer than its files, so that git need not read them each time", () =>
+  withGit(
+    Effect.fnUntraced(function* (git, repo) {
+      const cwd = join(repo, "..", "worktree");
+      yield* git.addWorktree({ repoCwd: repo, path: cwd, branch: "feat", baseBranch: "main" });
+      const index = join(yield* git.gitDir(cwd), "index");
+      const second = (file: string) => Math.floor(statSync(file).mtimeMs / 1000);
+      const isNewer = Effect.sync(() => second(index) > second(join(cwd, "tracked.txt")));
+      yield* isNewer.pipe(
+        Effect.repeat({ until: (value) => value, schedule: Schedule.spaced("50 millis") }),
+        Effect.timeout("5 seconds"),
+      );
+      expect((yield* git.status(cwd)).files).toEqual([]);
     }),
   ));
 
