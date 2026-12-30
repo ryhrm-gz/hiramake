@@ -16,7 +16,7 @@
 - `packages/protocol`: サーバーとクライアントが共有する API とイベント。`window.ts` は、ページとアプリのウィンドウの間のやりとり。`cli.ts` は、`hrmk` とサーバーの間の API。`artifact.ts` は、エージェントが返信の中に見せるページ（artifact）の決まり。
 - `packages/i18n`: アプリ全体（macOS・web・server）の文言カタログとコード生成（iPhone だけの文言は `ios.json`）。文言は `locales/<lang>/*.json`、エージェントに送る組み込みのプロンプトは `locales/<lang>/prompts/*.md` に置き、変更・言語追加時は `bun run i18n` で TypeScript カタログと `apps/macos/Sources/HiramakeCore` の `Strings.swift`・`BuiltInPrompts.swift` を再生成する（詳細は `packages/i18n/README.md`）。
 
-`bun run dev` はソースから動かすメニューバーアプリ（`apps/macos/dev.ts`。データとポートは本番のアプリとは別で、UI とサーバーの変更は自動で反映され、Swift の変更だけは起動し直す）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift）。
+`bun run dev` はソースから動かすメニューバーアプリ（`apps/macos/dev.ts`。データとポートは本番のアプリとは別で、UI とサーバーの変更は自動で反映され、Swift の変更だけは起動し直す）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift。`swift test` だけだと、テストの使わないアプリまでビルドする）。
 
 書き方は `bun lint` と `bun fmt` でそろえる（設定は `bunfig.toml`）。コミットの前に `.githooks/pre-commit` が、ステージしたファイルに両方を実行する。
 
