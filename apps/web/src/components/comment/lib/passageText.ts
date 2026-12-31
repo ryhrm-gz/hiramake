@@ -1,4 +1,4 @@
-import { LINE_NUMBER, LINE_SIGN, UNQUOTED } from "./commentable";
+import { LINE_NUMBER, LINE_SIGN, SOURCE_LINE, SOURCE_LINE_END, UNQUOTED } from "./commentable";
 
 /** What of a DOM node is read. */
 export interface TextTree {
@@ -97,14 +97,34 @@ const codeOf = (row: TextTree): string =>
 /** The numbers of the lines. A line that was deleted counts only among others like it, as its number is of another file. */
 const lineRange = (tree: TextTree): string => {
   const lines = numberedLines(tree);
-  const kept = lines.filter(({ sign }) => sign !== "-");
-  const numbers = (kept.length > 0 ? kept : lines).map(({ number }) => number);
-  if (numbers.length === 0) return "";
-  return rangeOf(Math.min(...numbers), Math.max(...numbers));
+  if (lines.length > 0) {
+    const kept = lines.filter(({ sign }) => sign !== "-");
+    const numbers = (kept.length > 0 ? kept : lines).map(({ number }) => number);
+    return rangeOf(Math.min(...numbers), Math.max(...numbers));
+  }
+  const sourced = sourceLineRanges(tree);
+  if (sourced.length === 0) return "";
+  return rangeOf(Math.min(...sourced.map(([start]) => start)), Math.max(...sourced.map(([, end]) => end)));
 };
 
 const numberedLines = (node: TextTree): ReadonlyArray<{ readonly sign: string | null; readonly number: number }> => {
   const number = attributeOf(node, LINE_NUMBER);
   if (number !== null) return [{ sign: attributeOf(node, LINE_SIGN), number: Number(number) }];
   return Array.from(node.childNodes).flatMap(numberedLines);
+};
+
+/**
+ * The source line spans of rendered blocks (such as Markdown) inside `node`. Narrower descendant blocks take precedence
+ * over enclosing containers (and empty cloned boundary elements are skipped).
+ */
+const sourceLineRanges = (node: TextTree): ReadonlyArray<readonly [number, number]> => {
+  if (node.nodeName === "#text" || isLeftOut(node)) return [];
+  const nested = Array.from(node.childNodes).flatMap(sourceLineRanges);
+  if (nested.length > 0) return nested;
+  const start = attributeOf(node, SOURCE_LINE);
+  if (start === null || passageText(node).trim() === "") return [];
+  const end = attributeOf(node, SOURCE_LINE_END) ?? start;
+  const startLine = Number(start);
+  const endLine = Number(end);
+  return Number.isFinite(startLine) && Number.isFinite(endLine) ? [[startLine, endLine]] : [];
 };

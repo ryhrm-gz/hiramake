@@ -1,6 +1,6 @@
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
-import { COMMENTABLE, LINE_SIGN } from "./commentable";
+import { COMMENTABLE, LINE_SIGN, SOURCE_LINE, SOURCE_LINE_END } from "./commentable";
 import { passageFrom } from "./passageText";
 import { placeAtLine } from "./placeAtLine";
 
@@ -206,7 +206,7 @@ const isOnlyTouched = (range: Range, line: Element): boolean => {
 const textOf = ({ range, commentable }: Passage): string =>
   passageFrom(commentable.getAttribute(COMMENTABLE) ?? "", contentOf(range, commentable));
 
-/** What is in the range, still as code or as the line of a diff where it is within one. */
+/** What is in the range, still as code or as the line of a diff where it is within one, with any source line span. */
 const contentOf = (range: Range, commentable: Element): Node => {
   let content: Node = range.cloneContents();
   for (
@@ -216,6 +216,15 @@ const contentOf = (range: Range, commentable: Element): Node => {
   ) {
     if (!around.matches(`pre, code, [${LINE_SIGN}]`)) continue;
     const shell = around.cloneNode(false);
+    shell.appendChild(content);
+    content = shell;
+  }
+  const sourced = elementOf(range.commonAncestorContainer)?.closest(`[${SOURCE_LINE}]`) ?? null;
+  if (sourced !== null && commentable.contains(sourced)) {
+    const shell = document.createElement("span");
+    shell.setAttribute(SOURCE_LINE, sourced.getAttribute(SOURCE_LINE)!);
+    const end = sourced.getAttribute(SOURCE_LINE_END);
+    if (end !== null) shell.setAttribute(SOURCE_LINE_END, end);
     shell.appendChild(content);
     content = shell;
   }

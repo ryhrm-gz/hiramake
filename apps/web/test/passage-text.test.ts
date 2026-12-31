@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import { formatQuote, parseQuotes, parseSkill } from "@hiramake/protocol";
-import { LINE_NUMBER, LINE_SIGN, UNQUOTED } from "../src/components/comment/lib/commentable";
+import {
+  LINE_NUMBER,
+  LINE_SIGN,
+  SOURCE_LINE,
+  SOURCE_LINE_END,
+  UNQUOTED,
+} from "../src/components/comment/lib/commentable";
 import { passageFrom, passageText, type TextTree } from "../src/components/comment/lib/passageText";
 
 const el = (nodeName: string, ...children: ReadonlyArray<TextTree | string>): TextTree => ({
@@ -69,6 +75,45 @@ test("a source goes before the text once, and only before some text", () => {
   expect(passageFrom("$ bun test", el("PRE", "ok\n  1 pass"))).toBe("$ bun test\nok\n  1 pass");
   expect(passageFrom("src/a.ts", el("DIV", "src/a.ts"))).toBe("src/a.ts");
   expect(passageFrom("src/a.ts", el("DIV", " "))).toBe("");
+});
+
+test("rendered Markdown blocks carry their source line range into quotes", () => {
+  const sourced = (start: number, end: number, tree: TextTree) =>
+    withAttributes({ [SOURCE_LINE]: String(start), [SOURCE_LINE_END]: String(end) }, tree);
+
+  // Single block (or a selection inside one wrapped with its source line span).
+  expect(passageFrom("docs/guide.md", sourced(8, 9, el("SPAN", "First paragraph")))).toBe(
+    "docs/guide.md:8-9\nFirst paragraph",
+  );
+  expect(passageFrom("docs/guide.md", sourced(6, 6, el("H1", "Heading")))).toBe("docs/guide.md:6\nHeading");
+
+  // Selection across multiple blocks spans from the first start to the last end.
+  expect(
+    passageFrom(
+      "docs/guide.md",
+      el("#document-fragment", sourced(6, 6, el("H1", "Heading")), sourced(8, 9, el("P", "Body"))),
+    ),
+  ).toBe("docs/guide.md:6-9\nHeading\nBody");
+
+  // Narrower selected child blocks take precedence over enclosing container blocks (such as a list item with an unselected sublist).
+  const partialList = sourced(
+    11,
+    13,
+    el(
+      "UL",
+      sourced(11, 11, el("LI", sourced(11, 11, el("P", "one")))),
+      sourced(12, 13, el("LI", sourced(12, 12, el("P", "two")))),
+    ),
+  );
+  expect(passageFrom("docs/guide.md", partialList)).toBe("docs/guide.md:11-12\n- one\n- two");
+
+  // Empty cloned boundary blocks (as from a triple-click extending to the start of the next block) are ignored.
+  expect(
+    passageFrom(
+      "docs/guide.md",
+      el("#document-fragment", sourced(6, 6, el("H1", "Heading")), sourced(8, 9, el("P", ""))),
+    ),
+  ).toBe("docs/guide.md:6\nHeading");
 });
 
 test("what can't be selected or isn't seen is left out", () => {
