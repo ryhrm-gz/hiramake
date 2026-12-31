@@ -149,6 +149,14 @@ const reasonOf = (err: ServiceError): string => {
 
 const isMessage = (event: AppEvent) => event._tag === "TurnStarted" || event._tag === "TurnSteered";
 
+/** Whether `event` is a message that the user (or an app acting for them) wrote. */
+const isUserMessage = (event: AppEvent): event is Extract<AppEvent, { readonly _tag: "TurnStarted" | "TurnSteered" }> =>
+  isMessage(event) &&
+  event.fromThread === undefined &&
+  event.report === undefined &&
+  event.usage === undefined &&
+  event.project === undefined;
+
 /** Whether the user points at the terminal in a message that they wrote themself, outside of what it quotes. */
 const pointsAtTerminal = (event: AppEvent, name: string): boolean =>
   isMessage(event) &&
@@ -460,19 +468,42 @@ export class CliService extends Context.Service<
         );
 
       /** The caller's thread, if it is one, once it is known that the user asked for what it does. */
-      const askedByUser = Effect.fnUntraced(function* (caller: Caller) {
+      const askedByUser = Effect.fnUntraced(function* (
+        caller: Caller,
+        { allowLead = false }: { readonly allowLead?: boolean } = {},
+      ) {
         if (caller._tag !== "Thread") return null;
         const thread = yield* findThread(yield* store.workspace, caller.threadId);
-        if (thread.project?.role === "lead") {
+        if (!allowLead && thread.project?.role === "lead") {
           return yield* failed(
             "You lead a project, where this is not done with `hrmk`. Use the tools of the `hiramake` MCP server, such as `propose_threads` and `message_thread`. Where the project stops to save some of the user's plan is in its settings, which only the user changes",
           );
         }
-        const other = yield* askedBy(caller.threadId);
-        if (other === null) return thread;
-        return yield* failed(
-          `This turn was requested by the agent of another thread (${other}), not by the user, so creating, sending, and removing are not allowed. Tell the user if needed`,
+        const events = yield* store.threadEvents(caller.threadId, 0);
+        const start = events.findLastIndex(
+          ({ event }) =>
+            isMessage(event) &&
+            event.report === undefined &&
+            event.usage === undefined &&
+            event.project?._tag !== "Resumed",
         );
+        const message = start < 0 ? undefined : events[start]!.event;
+        if (message !== undefined && isMessage(message)) {
+          if (message.fromThread !== undefined) {
+            return yield* failed(
+              `This turn was requested by the agent of another thread (${message.fromThread}), not by the user, so creating, sending, and removing are not allowed. Tell the user if needed`,
+            );
+          }
+          if (
+            message.project !== undefined &&
+            !events.some(({ event }) => isUserMessage(event) && event.turnId === message.turnId)
+          ) {
+            return yield* failed(
+              "This turn was started by hiramake, not by the user, so creating, sending, and removing are not allowed. Tell the user if needed",
+            );
+          }
+        }
+        return thread;
       });
 
       /** The app's name. An agent in a thread must not answer for the user, nor needs to wait: it gets a message. */
@@ -600,7 +631,7 @@ export class CliService extends Context.Service<
         createOnce(caller, input, newWorktree(caller, input));
 
       const discardWorktree = Effect.fn("CliService.discardWorktree")(function* (caller: Caller, path: string) {
-        yield* askedByUser(caller);
+        yield* askedByUser(caller, { allowLead: true });
         yield* worktrees.discardWorktree(path, { merged: true }).pipe(explained);
         return { path: normalizeCwd(path) };
       });

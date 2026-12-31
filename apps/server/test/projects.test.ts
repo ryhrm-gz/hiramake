@@ -944,3 +944,80 @@ test("a project that is deleted leaves its threads to the user", () =>
       );
     }),
   ));
+
+test("the lead discards eligible worktrees only in a turn the user asked for", () =>
+  run(
+    Effect.fnUntraced(function* (claude) {
+      const repo = makeRepo();
+      const p = yield* makeProject(claude, repo);
+      yield* p.leadIsTold(1);
+      expect(claude.at(p.folder).options.systemPrompt.append).toContain("hrmk worktree discard");
+      yield* p.propose("Merged", "Unmerged", "Working");
+      yield* p.leadSays("Shall I?");
+      yield* p.start("Merged", "Unmerged", "Working");
+      const merged = yield* p.threadOf("Merged");
+      const unmerged = yield* p.threadOf("Unmerged");
+      const working = yield* p.threadOf("Working");
+
+      commitFile(merged.cwd, "merged.txt", "one");
+      const mergedBranch = git(merged.cwd, "branch", "--show-current");
+      claude.at(merged.cwd).say("Done");
+      yield* p.untilItem("Merged", "report", ({ report }) => report?.outcome === "review");
+      commitFile(unmerged.cwd, "unmerged.txt", "two");
+      claude.at(unmerged.cwd).say("Done");
+      yield* p.untilItem("Unmerged", "report", ({ report }) => report?.outcome === "review");
+
+      git(repo, "merge", "-q", mergedBranch);
+      yield* p.look;
+      yield* p.untilItem("Merged", "merged", ({ completed }) => completed === "merged");
+      yield* p.leadIsTold(2);
+
+      const cli = yield* CliService;
+      const lead = { _tag: "Thread", threadId: p.leadId } as const;
+      // The lead was woken by hiramake (`Merged`), not by the user.
+      const notAsked = yield* Effect.flip(cli.discardWorktree(lead, merged.cwd));
+      expect(notAsked.message).toContain("started by hiramake");
+      expect(existsSync(merged.cwd)).toBe(true);
+      yield* p.leadSays("Merged.");
+
+      // In a turn the user asked for, other mutating commands stay refused, while `discardWorktree` reaches WorktreeService.
+      yield* p.client.steerTurn({ params: { threadId: p.leadId }, payload: { text: "Remove the worktrees" } });
+      yield* p.leadIsTold(3);
+      for (const attempt of [
+        cli.createWorktree(lead, { title: "X" }),
+        cli.startThread(lead, { path: repo, text: "Do it" }),
+        cli.sendMessage(lead, unmerged.threadId, { text: "Hi" }),
+        cli.setUsageStop(lead, { lines: [{ window: "fiveHour", remaining: 10 }], resume: false }),
+      ]) {
+        expect((yield* Effect.flip(attempt as Effect.Effect<unknown, { message: string }>)).message).toContain(
+          "propose_threads",
+        );
+      }
+      expect((yield* Effect.flip(cli.discardWorktree(lead, unmerged.cwd))).message).toContain("not merged");
+      expect((yield* Effect.flip(cli.discardWorktree(lead, working.cwd))).message).toContain("at work");
+      expect(existsSync(unmerged.cwd)).toBe(true);
+      expect(existsSync(working.cwd)).toBe(true);
+
+      // Even if hiramake steers the running user turn with a thread result, it is still the user's turn.
+      commitFile(working.cwd, "working.txt", "three");
+      const workingBranch = git(working.cwd, "branch", "--show-current");
+      claude.at(working.cwd).say("Done");
+      yield* p.untilItem("Working", "report", ({ report }) => report?.outcome === "review");
+      yield* p.leadIsTold(4);
+
+      yield* cli.discardWorktree(lead, merged.cwd);
+      expect(existsSync(merged.cwd)).toBe(false);
+
+      // Pausing and resuming the user's turn still keeps it as the user's turn.
+      git(repo, "merge", "-q", workingBranch);
+      yield* p.client.pauseProject({ params: p.params });
+      yield* p.until(
+        "lead idle",
+        Effect.map(p.store.workspace, ({ threads }) => threads.get(p.leadId)?.status === "idle"),
+      );
+      yield* p.client.resumeProject({ params: p.params });
+      yield* p.leadIsTold(5);
+      yield* cli.discardWorktree(lead, working.cwd);
+      expect(existsSync(working.cwd)).toBe(false);
+    }),
+  ));
