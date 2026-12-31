@@ -55,13 +55,6 @@ public struct SidebarState: Decodable, Equatable, Sendable {
 
       init(resumesAt: Date?) { self.resumesAt = resumesAt }
 
-      private enum CodingKeys: CodingKey { case resumesAt }
-
-      public init(from decoder: any Decoder) throws {
-        resumesAt = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .resumesAt)
-          .map { try Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
-      }
-
       /// When it goes on: at what time, or on which day if that is more than a day away.
       public func text(now: Date = .now, timeZone: TimeZone = .current, in language: AppLanguage) -> String {
         let s = language.strings.sidebar
@@ -106,7 +99,6 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public let repositoryName: String
     public let worktreePath: String
     public let worktreeLabel: String
-    public let isRootWorktree: Bool
     public let projectName: String?
     public let projectStatus: ProjectThreadStatus?
     public let provider: ProviderKind
@@ -122,8 +114,8 @@ public struct SidebarState: Decodable, Equatable, Sendable {
 
     public init(
       threadId: String, title: String, naming: Bool = false, repositoryCwd: String, repositoryName: String,
-      worktreePath: String, worktreeLabel: String, isRootWorktree: Bool = false,
-      projectName: String? = nil, projectStatus: ProjectThreadStatus? = nil, provider: ProviderKind = .claude,
+      worktreePath: String, worktreeLabel: String, projectName: String? = nil,
+      projectStatus: ProjectThreadStatus? = nil, provider: ProviderKind = .claude,
       running: Bool = false, approvalCount: Int = 0, unread: Bool = false, failed: Bool = false,
       stopped: Worktree.Stopped? = nil, lastActiveAt: Date = .now, archived: Bool = false
     ) {
@@ -134,7 +126,6 @@ public struct SidebarState: Decodable, Equatable, Sendable {
       self.repositoryName = repositoryName
       self.worktreePath = worktreePath
       self.worktreeLabel = worktreeLabel
-      self.isRootWorktree = isRootWorktree
       self.projectName = projectName
       self.projectStatus = projectStatus
       self.provider = provider
@@ -145,39 +136,6 @@ public struct SidebarState: Decodable, Equatable, Sendable {
       self.stopped = stopped
       self.lastActiveAt = lastActiveAt
       self.archived = archived
-    }
-
-    private enum CodingKeys: String, CodingKey {
-      case threadId, title, naming, repositoryCwd, repositoryName, worktreePath, worktreeLabel
-      case isRootWorktree, projectName, projectStatus, provider, running, approvalCount, unread, failed, stopped
-      case lastActiveAt, archived
-    }
-
-    public init(from decoder: any Decoder) throws {
-      let c = try decoder.container(keyedBy: CodingKeys.self)
-      threadId = try c.decode(String.self, forKey: .threadId)
-      title = try c.decode(String.self, forKey: .title)
-      naming = try c.decode(Bool.self, forKey: .naming)
-      repositoryCwd = try c.decode(String.self, forKey: .repositoryCwd)
-      repositoryName = try c.decode(String.self, forKey: .repositoryName)
-      worktreePath = try c.decode(String.self, forKey: .worktreePath)
-      worktreeLabel = try c.decode(String.self, forKey: .worktreeLabel)
-      isRootWorktree = try c.decode(Bool.self, forKey: .isRootWorktree)
-      projectName = try c.decodeIfPresent(String.self, forKey: .projectName)
-      projectStatus = try c.decodeIfPresent(ProjectThreadStatus.self, forKey: .projectStatus)
-      provider = try c.decode(ProviderKind.self, forKey: .provider)
-      running = try c.decode(Bool.self, forKey: .running)
-      approvalCount = try c.decode(Int.self, forKey: .approvalCount)
-      unread = try c.decode(Bool.self, forKey: .unread)
-      failed = try c.decode(Bool.self, forKey: .failed)
-      stopped = try c.decodeIfPresent(Worktree.Stopped.self, forKey: .stopped)
-      let rawDate = try c.decode(String.self, forKey: .lastActiveAt)
-      if let date = try? Date(rawDate, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) {
-        lastActiveAt = date
-      } else {
-        lastActiveAt = try Date(rawDate, strategy: Date.ISO8601FormatStyle())
-      }
-      archived = try c.decode(Bool.self, forKey: .archived)
     }
   }
 

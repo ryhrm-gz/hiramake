@@ -7,10 +7,13 @@ public enum SidebarViewMenuRow: String, CaseIterable, Equatable, Hashable, Senda
   case groupBy, sortBy, display
   case filterStatus, filterRepository, filterProvider, filterArchived
 
-  public var hasSubmenu: Bool {
+  public var hasSubmenu: Bool { self != .filterArchived }
+
+  /// Those are below a line and a heading of their own.
+  var isFilter: Bool {
     switch self {
-    case .groupBy, .sortBy, .display, .filterStatus, .filterRepository, .filterProvider: true
-    case .filterArchived: false
+    case .groupBy, .sortBy, .display: false
+    case .filterStatus, .filterRepository, .filterProvider, .filterArchived: true
     }
   }
 }
@@ -32,7 +35,7 @@ public enum SidebarViewMenuAction: Equatable, Sendable {
 public enum SidebarViewMenuSubEntry: Equatable, Identifiable, Sendable {
   case header(id: String, title: String)
   case divider(id: String)
-  case choice(id: String, label: String, provider: ProviderKind?, isPicked: Bool, action: SidebarViewMenuAction)
+  case choice(id: String, label: String, provider: ProviderKind? = nil, isPicked: Bool, action: SidebarViewMenuAction)
   case empty(id: String, label: String)
 
   public var id: String {
@@ -85,7 +88,7 @@ public struct SidebarViewMenuLayout: Equatable, Sendable {
 
   public let screen: CGRect
   public let primary: CGRect
-  public let submenuOriginX: CGFloat
+  private let submenuOriginX: CGFloat
   private let submenuHeights: [SidebarViewMenuRow: CGFloat]
 
   public init(button: CGRect, screen: CGRect, submenuHeights: [SidebarViewMenuRow: CGFloat]) {
@@ -105,60 +108,34 @@ public struct SidebarViewMenuLayout: Equatable, Sendable {
     self.submenuOriginX = fitsRight ? rightX : primary.minX - Self.subWidth + Self.overlap
   }
 
-  /// Vertical offset of each primary row from the top of the primary card.
-  public static func primaryRowOffsets() -> [(row: SidebarViewMenuRow, y: CGFloat)] {
-    let pad = ModelMenuLayout.padding
-    let rh = ModelMenuLayout.rowHeight
-    let dh = ModelMenuLayout.dividerHeight
-    let sh = sectionHeight
-    var y = pad
-    var result: [(SidebarViewMenuRow, CGFloat)] = []
-    for row in [SidebarViewMenuRow.groupBy, .sortBy, .display] {
-      result.append((row, y))
-      y += rh
-    }
-    y += dh + sh
-    for row in [SidebarViewMenuRow.filterStatus, .filterRepository, .filterProvider, .filterArchived] {
-      result.append((row, y))
-      y += rh
-    }
-    return result
-  }
+  /// The line and the heading above the filters.
+  private static let filtersTop = ModelMenuLayout.dividerHeight + sectionHeight
 
-  public static var primaryHeight: CGFloat {
-    let pad = ModelMenuLayout.padding
-    let rh = ModelMenuLayout.rowHeight
-    let dh = ModelMenuLayout.dividerHeight
-    return pad * 2 + rh * 7 + dh + sectionHeight
-  }
+  private static let primaryHeight =
+    2 * ModelMenuLayout.padding + CGFloat(SidebarViewMenuRow.allCases.count) * ModelMenuLayout.rowHeight + filtersTop
 
   public static func contentHeight(of entries: [SidebarViewMenuSubEntry]) -> CGFloat {
     ModelMenuLayout.padding * 2 + entries.reduce(0) { $0 + $1.height }
   }
 
   public func primaryRowRect(_ row: SidebarViewMenuRow) -> CGRect {
-    let offset = Self.primaryRowOffsets().first(where: { $0.row == row })?.y ?? CGFloat(ModelMenuLayout.padding)
-    return CGRect(x: primary.minX, y: primary.minY + offset, width: primary.width, height: ModelMenuLayout.rowHeight)
+    let index = SidebarViewMenuRow.allCases.firstIndex(of: row)!
+    let top = ModelMenuLayout.padding + CGFloat(index) * ModelMenuLayout.rowHeight + (row.isFilter ? Self.filtersTop : 0)
+    return CGRect(x: primary.minX, y: primary.minY + top, width: primary.width, height: ModelMenuLayout.rowHeight)
   }
 
   /// The submenu card rect for `row`, clamped to the visible screen so long lists scroll instead of clipping.
   public func submenuRect(for row: SidebarViewMenuRow) -> CGRect? {
-    guard row.hasSubmenu else { return nil }
-    let fullHeight = submenuHeights[row] ?? (ModelMenuLayout.padding * 2 + ModelMenuLayout.rowHeight)
-    let maxHeight = max(ModelMenuLayout.rowHeight + ModelMenuLayout.padding * 2, screen.height - Self.margin * 2)
-    let height = min(fullHeight, maxHeight)
-    let rowRect = primaryRowRect(row)
-    let rawY = rowRect.minY - ModelMenuLayout.padding
+    guard let fullHeight = submenuHeights[row] else { return nil }
+    let height = min(fullHeight, screen.height - Self.margin * 2)
+    let rawY = primaryRowRect(row).minY - ModelMenuLayout.padding
     let y = min(max(rawY, screen.minY + Self.margin), screen.maxY - Self.margin - height)
     return CGRect(x: submenuOriginX, y: y, width: Self.subWidth, height: height)
   }
 
   /// Bounding area covering the primary card and every possible submenu card, so no submenu is ever clipped.
   public var area: CGRect {
-    SidebarViewMenuRow.allCases.reduce(primary) { current, row in
-      guard let sub = submenuRect(for: row) else { return current }
-      return current.union(sub)
-    }
+    SidebarViewMenuRow.allCases.compactMap(submenuRect(for:)).reduce(primary) { $0.union($1) }
   }
 
   /// Hit-test `point` against the open submenu (accounting for scroll `subOffset`) and the primary card.
@@ -179,11 +156,7 @@ public struct SidebarViewMenuLayout: Equatable, Sendable {
       return .card
     }
     guard primary.contains(point) else { return nil }
-    for (row, offset) in Self.primaryRowOffsets() {
-      let rect = CGRect(x: primary.minX, y: primary.minY + offset, width: primary.width, height: ModelMenuLayout.rowHeight)
-      if rect.contains(point) { return .primary(row) }
-    }
-    return .card
+    return SidebarViewMenuRow.allCases.first { primaryRowRect($0).contains(point) }.map { .primary($0) } ?? .card
   }
 }
 
@@ -204,18 +177,9 @@ public final class SidebarViewMenuPicking {
   /// True while the pointer is resting inside the diagonal grace cone toward the open submenu.
   @ObservationIgnored public private(set) var isWaiting = false
 
-  @ObservationIgnored private var way: Way?
+  @ObservationIgnored private var way: PointerWay?
   private let button: CGRect
   private let screen: CGRect
-
-  private struct Way {
-    let from: CGPoint
-    var distance: Double
-    var since: TimeInterval
-  }
-
-  /// How long the pointer may rest on its diagonal way to the submenu before switching rows.
-  static let restingTime = 0.1
 
   public init(
     options: SidebarViewOptions,
@@ -261,40 +225,35 @@ public final class SidebarViewMenuPicking {
     case .groupBy:
       return SidebarGroupBy.allCases.map { group in
         .choice(
-          id: group.rawValue, label: group.label(in: language), provider: nil,
+          id: group.rawValue, label: group.label(in: language),
           isPicked: options.groupBy == group, action: .setGroupBy(group))
       }
     case .sortBy:
       return [.header(id: "h:threads", title: s.sortThreads)]
         + SidebarThreadSort.allCases.map { sort in
           .choice(
-            id: "t:\(sort.rawValue)", label: sort.label(in: language), provider: nil,
+            id: "t:\(sort.rawValue)", label: sort.label(in: language),
             isPicked: options.threadSort == sort, action: .setThreadSort(sort))
         }
         + [.divider(id: "d:sort"), .header(id: "h:groups", title: s.sortGroups)]
         + SidebarGroupSort.allCases.map { sort in
           .choice(
-            id: "g:\(sort.rawValue)", label: sort.label(in: language), provider: nil,
+            id: "g:\(sort.rawValue)", label: sort.label(in: language),
             isPicked: options.groupSort == sort, action: .setGroupSort(sort))
         }
     case .display:
-      let primary: [SidebarDisplayField] = [.updatedAt, .repository, .pullRequest]
-      let secondary: [SidebarDisplayField] = [.branch, .project]
-      return primary.map { field in
+      func choice(_ field: SidebarDisplayField) -> SidebarViewMenuSubEntry {
         .choice(
-          id: field.rawValue, label: field.label(in: language), provider: nil,
+          id: field.rawValue, label: field.label(in: language),
           isPicked: options.displayFields.contains(field), action: .toggleDisplay(field))
       }
+      return [.updatedAt, .repository, .pullRequest].map(choice)
         + [.divider(id: "d:display")]
-        + secondary.map { field in
-          .choice(
-            id: field.rawValue, label: field.label(in: language), provider: nil,
-            isPicked: options.displayFields.contains(field), action: .toggleDisplay(field))
-        }
+        + [.branch, .project].map(choice)
     case .filterStatus:
       return SidebarThreadStatus.allCases.map { status in
         .choice(
-          id: status.rawValue, label: status.label(in: language), provider: nil,
+          id: status.rawValue, label: status.label(in: language),
           isPicked: options.filterStatuses.contains(status), action: .toggleStatus(status))
       }
     case .filterRepository:
@@ -304,7 +263,7 @@ public final class SidebarViewMenuPicking {
       return repositories.map { repo in
         let label = repo.disambiguator.map { "\(repo.name) (\($0))" } ?? repo.name
         return .choice(
-          id: repo.cwd, label: label, provider: nil,
+          id: repo.cwd, label: label,
           isPicked: options.filterRepositories.contains(repo.cwd), action: .toggleRepository(repo.cwd))
       }
     case .filterProvider:
@@ -345,17 +304,17 @@ public final class SidebarViewMenuPicking {
       way = nil
       if highlightedSubIndex != index { highlightedSubIndex = index }
     case .primary(let row):
-      let targetSubmenu: SidebarViewMenuRow? = row.hasSubmenu ? row : nil
-      if openSubmenu != nil && targetSubmenu != openSubmenu && isOnItsWay(at: point, time: time, in: layout) {
+      let submenu = row.hasSubmenu ? row : nil
+      if submenu != openSubmenu, let sub = openSubmenu.flatMap(layout.submenuRect(for:)),
+        way?.goesOn(at: point, to: sub, beside: layout.primary, time: time) == true
+      {
         highlightedSubIndex = nil
         isWaiting = true
         return
       }
       highlightedRow = isRowEnabled(row) ? row : nil
-      show(targetSubmenu)
-      if let targetSubmenu, let sub = layout.submenuRect(for: targetSubmenu) {
-        way = Way(from: point, distance: Self.distance(from: point, to: sub, in: layout), since: time)
-      }
+      show(submenu)
+      way = layout.submenuRect(for: row).map { PointerWay(from: point, to: $0, beside: layout.primary, time: time) }
     case .card:
       highlightedSubIndex = nil
     case nil:
@@ -364,64 +323,29 @@ public final class SidebarViewMenuPicking {
     }
   }
 
-  private func isOnItsWay(at point: CGPoint, time: TimeInterval, in layout: SidebarViewMenuLayout) -> Bool {
-    guard let openSubmenu, let sub = layout.submenuRect(for: openSubmenu), var way else { return false }
-    let distance = Self.distance(from: point, to: sub, in: layout)
-    let start = Self.distance(from: way.from, to: sub, in: layout)
-    guard start > 0, distance < start else { return false }
-    let part = (start - distance) / start
-    let top = way.from.y + (sub.minY - way.from.y) * part
-    let bottom = way.from.y + (sub.maxY - way.from.y) * part
-    guard point.y >= top, point.y <= bottom else { return false }
-    if distance < way.distance {
-      way.distance = distance
-      way.since = time
-      self.way = way
-    }
-    return time - way.since < Self.restingTime
-  }
-
-  private static func distance(from point: CGPoint, to sub: CGRect, in layout: SidebarViewMenuLayout) -> Double {
-    sub.midX > layout.primary.midX ? sub.minX - point.x : point.x - sub.maxX
-  }
-
   // MARK: Keyboard
 
   /// Moves highlight up or down in the active submenu or primary menu, skipping disabled rows and headings.
   public func move(by step: Int) {
-    if let open = openSubmenu, let subIdx = highlightedSubIndex {
-      let selectable = entries(of: open).enumerated().compactMap { $0.element.isSelectable ? $0.offset : nil }
-      guard !selectable.isEmpty else { return }
-      if let pos = selectable.firstIndex(of: subIdx) {
-        highlightedSubIndex = selectable[(pos + step + selectable.count) % selectable.count]
-      } else {
-        highlightedSubIndex = step > 0 ? selectable.first : selectable.last
-      }
-      return
+    func next<Item: Equatable>(_ current: Item?, in items: [Item]) -> Item? {
+      guard let index = current.flatMap(items.firstIndex(of:)) else { return step > 0 ? items.first : items.last }
+      return items[(index + step + items.count) % items.count]
     }
-    let enabled = SidebarViewMenuRow.allCases.filter(isRowEnabled)
-    guard !enabled.isEmpty else { return }
-    let nextRow: SidebarViewMenuRow
-    if let current = highlightedRow, let pos = enabled.firstIndex(of: current) {
-      nextRow = enabled[(pos + step + enabled.count) % enabled.count]
-    } else {
-      nextRow = step > 0 ? enabled[0] : enabled[enabled.count - 1]
+    if let openSubmenu, let index = highlightedSubIndex {
+      let entries = entries(of: openSubmenu)
+      highlightedSubIndex = next(index, in: entries.indices.filter { entries[$0].isSelectable })
+    } else if let row = next(highlightedRow, in: SidebarViewMenuRow.allCases.filter(isRowEnabled)) {
+      highlightedRow = row
+      show(row.hasSubmenu ? row : nil)
     }
-    highlightedRow = nextRow
-    show(nextRow.hasSubmenu ? nextRow : nil)
   }
 
   /// Enters the highlighted row's submenu, highlighting the first picked item (or first selectable item).
   public func enter() {
     guard let row = highlightedRow, row.hasSubmenu else { return }
     show(row)
-    let items = entries(of: row)
-    let selectable = items.enumerated().filter(\.element.isSelectable)
-    if let picked = selectable.first(where: { $0.element.isPicked }) {
-      highlightedSubIndex = picked.offset
-    } else {
-      highlightedSubIndex = selectable.first?.offset
-    }
+    let entries = entries(of: row)
+    highlightedSubIndex = entries.firstIndex(where: \.isPicked) ?? entries.firstIndex(where: \.isSelectable)
   }
 
   /// Leaves the submenu back to the primary row.
@@ -438,7 +362,7 @@ public final class SidebarViewMenuPicking {
     if let open = openSubmenu, let subIdx = highlightedSubIndex {
       return pickSubEntry(at: subIdx, in: open)
     }
-    guard let row = highlightedRow, isRowEnabled(row) else { return nil }
+    guard let row = highlightedRow else { return nil }
     if row.hasSubmenu {
       enter()
       return nil
@@ -448,15 +372,10 @@ public final class SidebarViewMenuPicking {
 
   public func clickPrimary(_ row: SidebarViewMenuRow) -> SidebarViewMenuAction? {
     guard isRowEnabled(row) else { return nil }
-    switch row {
-    case .filterArchived: return .toggleArchived
-    default:
-      if row.hasSubmenu {
-        highlightedRow = row
-        show(row)
-      }
-      return nil
-    }
+    guard row.hasSubmenu else { return .toggleArchived }
+    highlightedRow = row
+    show(row)
+    return nil
   }
 
   public func pickSubEntry(at index: Int, in row: SidebarViewMenuRow) -> SidebarViewMenuAction? {

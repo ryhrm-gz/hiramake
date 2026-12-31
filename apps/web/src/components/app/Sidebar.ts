@@ -7,7 +7,9 @@ import {
   isAtWork,
   orderedProjects,
   orderedRepositories,
+  projectOf,
   type ProjectState,
+  projectThreadOf,
   projectThreadStatus,
   type ProjectThreadStatus,
   repositoryName,
@@ -102,54 +104,39 @@ const projectStatuses = (workspace: WorkspaceState): ReadonlyMap<string, Project
   return statuses;
 };
 
-/** How each project member thread stands in its project, by `threadId`. */
-const projectThreadMeta = (
+/** What the thread's worktree goes by, also once it is removed; undefined if its repository is gone too. */
+const worktreeNameOf = (
   workspace: WorkspaceState,
-): ReadonlyMap<string, { readonly projectName: string; readonly projectStatus: ProjectThreadStatus | null }> => {
-  const meta = new Map<string, { readonly projectName: string; readonly projectStatus: ProjectThreadStatus | null }>();
-  for (const project of workspace.projects.values()) {
-    for (const item of project.threads) {
-      if (item.threadId === null) continue;
-      meta.set(item.threadId, {
-        projectName: project.name,
-        projectStatus: projectThreadStatus(workspace, project, item),
-      });
-    }
-  }
-  return meta;
+  thread: ThreadState,
+  language: Language | undefined,
+): string | undefined => {
+  const worktree = worktreeOf(workspace, thread);
+  if (worktree !== undefined) return worktreeLabel(worktree, language);
+  const archived = archivedWorktreeOf(workspace, thread);
+  return archived === undefined ? undefined : (archived.title ?? archived.branch ?? basenameOf(archived.path));
 };
 
 const threadItems = ({ workspace, watchedThreads, language }: SidebarContext): ReadonlyArray<SidebarThreadItem> => {
-  const metaByThread = projectThreadMeta(workspace);
   const items: Array<SidebarThreadItem> = [];
   for (const thread of orderedVisibleThreads(workspace)) {
     if (thread.delegatedBy !== null || thread.project?.role === "lead" || thread.repositoryId === null) continue;
     const repository = workspace.repositories.get(thread.repositoryId);
-    if (repository === undefined || repository.removed) continue;
-    const activeWorktree = worktreeOf(workspace, thread);
-    const archivedWorktree = activeWorktree === undefined ? archivedWorktreeOf(workspace, thread) : undefined;
-    if (activeWorktree === undefined && archivedWorktree === undefined) continue;
-    const meta = metaByThread.get(thread.threadId);
-    const projectName =
-      meta?.projectName ??
-      (thread.project === null ? null : (workspace.projects.get(thread.project.projectId)?.name ?? null));
-    const projectStatus = meta?.projectStatus ?? null;
+    const worktreeName = worktreeNameOf(workspace, thread, language);
+    if (repository === undefined || worktreeName === undefined) continue;
+    const project = projectOf(workspace, thread);
+    const item = projectThreadOf(workspace, thread);
+    const projectStatus =
+      project === undefined || item === undefined ? null : projectThreadStatus(workspace, project, item);
     const unread = projectStatus === null && isThreadUnread(thread, watchedThreads);
-    const worktreePath = activeWorktree?.path ?? repository.cwd;
-    const label =
-      activeWorktree !== undefined
-        ? worktreeLabel(activeWorktree, language)
-        : (archivedWorktree!.title ?? archivedWorktree!.branch ?? basenameOf(archivedWorktree!.path));
     items.push({
       threadId: thread.threadId,
       title: threadTitle(thread, language),
       naming: isThreadBeingNamed(workspace, thread),
       repositoryCwd: repository.cwd,
       repositoryName: repositoryName(repository),
-      worktreePath,
-      worktreeLabel: label,
-      isRootWorktree: thread.worktreeId === null,
-      projectName,
+      worktreePath: worktreeOf(workspace, thread)?.path ?? repository.cwd,
+      worktreeLabel: worktreeName,
+      projectName: project?.name ?? null,
       projectStatus,
       provider: thread.provider,
       running: isAtWork(thread),
@@ -213,8 +200,8 @@ export function buildSidebarState(options: {
   readonly model: AppModel;
   readonly workspaceResult: WorkspaceResult;
   readonly activePath: string | null;
-  readonly activeThreadId?: string | null | undefined;
-  readonly isNewThread?: boolean | undefined;
+  readonly activeThreadId: string | null;
+  readonly isNewThread: boolean;
   /** The thread the user has before them. */
   readonly watchedThreads: ReadonlyArray<string>;
   readonly addingRepository: boolean;
@@ -234,8 +221,8 @@ export function buildSidebarState(options: {
     repositories: context === null ? [] : repositoryItems(context),
     threads: context === null ? [] : threadItems(context),
     activePath: options.activePath,
-    activeThreadId: options.activeThreadId ?? null,
-    isNewThread: options.isNewThread ?? false,
+    activeThreadId: options.activeThreadId,
+    isNewThread: options.isNewThread,
     error: model.error,
     addingRepository: options.addingRepository,
     removingRepository: options.removingRepository,

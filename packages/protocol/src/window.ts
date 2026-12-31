@@ -101,7 +101,6 @@ export const SidebarThreadItem = Schema.Struct({
   /** The worktree's folder, or the repository's folder if its worktree was removed. */
   worktreePath: Schema.String,
   worktreeLabel: Schema.String,
-  isRootWorktree: Schema.Boolean,
   /** The project it works for, when it is a member thread. */
   projectName: Schema.NullOr(Schema.String),
   projectStatus: Schema.NullOr(ProjectThreadStatus),

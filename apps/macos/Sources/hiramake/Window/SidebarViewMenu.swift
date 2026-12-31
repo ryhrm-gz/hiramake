@@ -47,12 +47,7 @@ final class SidebarViewMenu {
   ) {
     self.preferences = preferences
     self.repositories = repositories
-    guard popup.isOpen, let picking else { return }
-    picking.update(
-      options: preferences.sidebarOptions,
-      repositories: repositories,
-      language: preferences.language)
-    popup.place(picking.layout.area)
+    syncPicking()
   }
 
   private func clickPrimary(_ row: SidebarViewMenuRow) {

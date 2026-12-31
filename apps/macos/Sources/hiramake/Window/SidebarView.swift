@@ -33,62 +33,15 @@ struct SidebarView: View {
           }
           if options.groupBy == .repository {
             RepositoriesHeading(frame: frame, state: state)
-            if let state, !state.repositories.isEmpty {
-              let visibleRepos = options.filteredRepositories(from: state.repositories, threads: state.threads)
-              if visibleRepos.isEmpty {
-                NoMatchingThreads()
-              } else {
-                VStack(spacing: 1) {
-                  ForEach(visibleRepos) { RepositoryGroup(frame: frame, state: state, repository: $0) }
-                }
-              }
+          }
+          if let state, !state.repositories.isEmpty {
+            if options.groupBy == .repository {
+              RepositoryList(frame: frame, state: state)
             } else {
-              NoRepositories(isConnected: state?.connected ?? false)
-            }
-          } else if let state {
-            if state.repositories.isEmpty {
-              NoRepositories(isConnected: state.connected)
-            } else {
-              let repoIcons = Dictionary(
-                state.repositories.map { ($0.cwd, $0.icon) },
-                uniquingKeysWith: { first, _ in first }
-              )
-              TimelineView(.everyMinute) { timeline in
-                let sections = options.threadSections(
-                  from: state.threads,
-                  repositories: state.repositories,
-                  now: timeline.date,
-                  language: preferences.language
-                )
-                if sections.isEmpty {
-                  NoMatchingThreads()
-                } else {
-                  VStack(alignment: .leading, spacing: 8) {
-                    ForEach(sections) { section in
-                      ThreadSectionView(
-                        frame: frame,
-                        state: state,
-                        section: section,
-                        repositoryIcons: repoIcons,
-                        displayFields: options.displayFields,
-                        isCollapsed: collapsedSections.contains(section.id),
-                        now: timeline.date,
-                        language: preferences.language,
-                        onToggle: {
-                          if collapsedSections.contains(section.id) {
-                            collapsedSections.remove(section.id)
-                          } else {
-                            collapsedSections.insert(section.id)
-                          }
-                        }
-                      )
-                    }
-                  }
-                }
-              }
+              ThreadSections(frame: frame, state: state, collapsed: $collapsedSections)
             }
           } else {
-            NoRepositories(isConnected: false)
+            NoRepositories(isConnected: state?.connected ?? false)
           }
         }
         // Also while there is nothing in it as wide as the sidebar.
@@ -215,6 +168,60 @@ private struct NoMatchingThreads: View {
       .foregroundStyle(Flexoki.tx2)
       .padding(.vertical, 6)
       .padding(.horizontal, 10)
+  }
+}
+
+/// The repositories with their worktrees, as far as the filters leave them.
+private struct RepositoryList: View {
+  @Environment(Preferences.self) private var preferences
+  let frame: WindowFrame
+  let state: SidebarState
+
+  var body: some View {
+    let repositories = preferences.sidebarOptions.filteredRepositories(from: state.repositories, threads: state.threads)
+    if repositories.isEmpty {
+      NoMatchingThreads()
+    } else {
+      VStack(spacing: 1) {
+        ForEach(repositories) { RepositoryGroup(frame: frame, state: state, repository: $0) }
+      }
+    }
+  }
+}
+
+/// The threads of all repositories, in the sections of the picked grouping.
+private struct ThreadSections: View {
+  @Environment(Preferences.self) private var preferences
+  let frame: WindowFrame
+  let state: SidebarState
+  @Binding var collapsed: Set<String>
+
+  var body: some View {
+    let options = preferences.sidebarOptions
+    let icons = Dictionary(state.repositories.map { ($0.cwd, $0.icon) }, uniquingKeysWith: { first, _ in first })
+    TimelineView(.everyMinute) { timeline in
+      let sections = options.threadSections(
+        from: state.threads, repositories: state.repositories, now: timeline.date, language: preferences.language)
+      if sections.isEmpty {
+        NoMatchingThreads()
+      } else {
+        VStack(alignment: .leading, spacing: 8) {
+          ForEach(sections) { section in
+            ThreadSectionView(
+              frame: frame,
+              state: state,
+              section: section,
+              repositoryIcons: icons,
+              displayFields: options.displayFields,
+              isCollapsed: collapsed.contains(section.id),
+              now: timeline.date,
+              language: preferences.language,
+              onToggle: { collapsed.formSymmetricDifference([section.id]) }
+            )
+          }
+        }
+      }
+    }
   }
 }
 
@@ -536,15 +543,9 @@ private struct SidebarFooter: View {
       }
       .overlay { PopupAnchor(popup: viewMenu.popup) { toggleMenu() }.accessibilityHidden(true) }
       .onHover { isFilterHovered = $0 }
-      .onChange(of: repositories) {
-        viewMenu.update(preferences: preferences, repositories: repositories)
-      }
-      .onChange(of: preferences.sidebarOptions) {
-        viewMenu.update(preferences: preferences, repositories: repositories)
-      }
-      .onChange(of: preferences.language) {
-        viewMenu.update(preferences: preferences, repositories: repositories)
-      }
+      .onChange(of: repositories) { updateMenu() }
+      .onChange(of: preferences.sidebarOptions) { updateMenu() }
+      .onChange(of: preferences.language) { updateMenu() }
       .onDisappear { viewMenu.popup.close() }
       .help(s.viewOptions)
     }
@@ -553,9 +554,8 @@ private struct SidebarFooter: View {
     .padding(.vertical, 8)
   }
 
-  private func toggleMenu() {
-    viewMenu.toggle(preferences: preferences, repositories: repositories)
-  }
+  private func toggleMenu() { viewMenu.toggle(preferences: preferences, repositories: repositories) }
+  private func updateMenu() { viewMenu.update(preferences: preferences, repositories: repositories) }
 }
 
 private struct NoRepositories: View {

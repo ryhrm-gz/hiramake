@@ -187,7 +187,7 @@ private func other(than value: Any?) throws -> Any {
   let sidebar = try Sidebar()
   func row(_ change: Fields = [:], project: Fields = [:]) throws -> ProjectRowState {
     let state = sidebar.with(project: project).merging(change) { $1 }
-    let shown = try JSONDecoder().decode(SidebarState.self, from: JSONSerialization.data(withJSONObject: state))
+    let shown = try JSONDecoder.withTimes.decode(SidebarState.self, from: JSONSerialization.data(withJSONObject: state))
     return shown.row(of: shown.projects[0])
   }
   let plain = try row()

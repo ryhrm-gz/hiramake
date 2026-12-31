@@ -53,16 +53,7 @@ public enum SidebarThreadStatus: String, CaseIterable, Codable, Hashable, Identi
 
   public var id: Self { self }
 
-  public var order: Int {
-    switch self {
-    case .needsYou: 0
-    case .running: 1
-    case .unread: 2
-    case .review: 3
-    case .paused: 4
-    case .idle: 5
-    }
-  }
+  fileprivate var order: Int { Self.allCases.firstIndex(of: self)! }
 
   public func label(in language: AppLanguage) -> String {
     let s = language.strings.sidebar
@@ -130,40 +121,24 @@ public struct SidebarViewOptions: Codable, Equatable, Sendable {
 
   /// Only repository filters that still exist in `repositories`, so removing a repository cannot strand the filter.
   public func effectiveFilterRepositories(in repositories: [SidebarState.Repository]) -> Set<String> {
-    guard !filterRepositories.isEmpty else { return [] }
-    let existing = Set(repositories.map(\.cwd))
-    return filterRepositories.intersection(existing)
+    filterRepositories.intersection(repositories.map(\.cwd))
   }
 
   /// Archived threads only appear in thread-level views, not in repository/worktree view.
   public var isArchivedFilterEffective: Bool { showArchived && groupBy != .repository }
 
-  public func activeFilterCount(in repositories: [SidebarState.Repository]) -> Int {
-    filterStatuses.count
-      + effectiveFilterRepositories(in: repositories).count
-      + filterProviders.count
-      + (isArchivedFilterEffective ? 1 : 0)
-  }
-
   public func hasActiveFilters(in repositories: [SidebarState.Repository]) -> Bool {
-    activeFilterCount(in: repositories) > 0
+    !filterStatuses.isEmpty || !filterProviders.isEmpty || isArchivedFilterEffective
+      || !effectiveFilterRepositories(in: repositories).isEmpty
   }
 
-  public mutating func toggle(_ field: SidebarDisplayField) {
-    if displayFields.contains(field) { displayFields.remove(field) } else { displayFields.insert(field) }
-  }
+  public mutating func toggle(_ field: SidebarDisplayField) { displayFields.formSymmetricDifference([field]) }
 
-  public mutating func toggle(_ status: SidebarThreadStatus) {
-    if filterStatuses.contains(status) { filterStatuses.remove(status) } else { filterStatuses.insert(status) }
-  }
+  public mutating func toggle(_ status: SidebarThreadStatus) { filterStatuses.formSymmetricDifference([status]) }
 
-  public mutating func toggleRepository(_ cwd: String) {
-    if filterRepositories.contains(cwd) { filterRepositories.remove(cwd) } else { filterRepositories.insert(cwd) }
-  }
+  public mutating func toggleRepository(_ cwd: String) { filterRepositories.formSymmetricDifference([cwd]) }
 
-  public mutating func toggle(_ provider: ProviderKind) {
-    if filterProviders.contains(provider) { filterProviders.remove(provider) } else { filterProviders.insert(provider) }
-  }
+  public mutating func toggle(_ provider: ProviderKind) { filterProviders.formSymmetricDifference([provider]) }
 
   public mutating func clearFilters() {
     filterStatuses = []
@@ -253,14 +228,13 @@ extension SidebarViewOptions {
           threads: items)
       }
     case .updated:
-      let buckets = updatedBuckets(list, now: now, calendar: calendar, language: language)
-      return buckets.filter { !$0.threads.isEmpty }
+      return updatedSections(list, now: now, calendar: calendar, language: language)
     case .repository:
       return []
     }
   }
 
-  private func updatedBuckets(
+  private func updatedSections(
     _ threads: [SidebarState.Thread],
     now: Date,
     calendar: Calendar,
@@ -268,32 +242,19 @@ extension SidebarViewOptions {
   ) -> [SidebarThreadSection] {
     let s = language.strings.sidebar
     let today = calendar.startOfDay(for: now)
-    let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
-    let week = calendar.date(byAdding: .day, value: -7, to: today) ?? today
-
-    var todayItems: [SidebarState.Thread] = []
-    var yesterdayItems: [SidebarState.Thread] = []
-    var weekItems: [SidebarState.Thread] = []
-    var olderItems: [SidebarState.Thread] = []
-
-    for thread in threads {
-      if thread.lastActiveAt >= today {
-        todayItems.append(thread)
-      } else if thread.lastActiveAt >= yesterday {
-        yesterdayItems.append(thread)
-      } else if thread.lastActiveAt >= week {
-        weekItems.append(thread)
-      } else {
-        olderItems.append(thread)
-      }
-    }
-
-    return [
-      SidebarThreadSection(id: "updated:today", title: s.updatedToday, isAttention: false, threads: todayItems),
-      SidebarThreadSection(id: "updated:yesterday", title: s.updatedYesterday, isAttention: false, threads: yesterdayItems),
-      SidebarThreadSection(id: "updated:week", title: s.updatedLast7Days, isAttention: false, threads: weekItems),
-      SidebarThreadSection(id: "updated:older", title: s.updatedOlder, isAttention: false, threads: olderItems),
+    let daysBefore = { (days: Int) in calendar.date(byAdding: .day, value: -days, to: today)! }
+    let sections = [
+      (id: "updated:today", title: s.updatedToday, start: today),
+      (id: "updated:yesterday", title: s.updatedYesterday, start: daysBefore(1)),
+      (id: "updated:week", title: s.updatedLast7Days, start: daysBefore(7)),
+      (id: "updated:older", title: s.updatedOlder, start: .distantPast),
     ]
+    let threadsById = Dictionary(grouping: threads) { thread in
+      sections.first { thread.lastActiveAt >= $0.start }?.id
+    }
+    return sections.compactMap { id, title, _ in
+      threadsById[id].map { SidebarThreadSection(id: id, title: title, isAttention: false, threads: $0) }
+    }
   }
 
   /// Repositories for `.repository` grouping, respecting active filters and `groupSort`.
@@ -302,37 +263,22 @@ extension SidebarViewOptions {
     threads: [SidebarState.Thread]
   ) -> [SidebarState.Repository] {
     let repoFilter = effectiveFilterRepositories(in: repositories)
-    let hasThreadFilter = !filterStatuses.isEmpty || !filterProviders.isEmpty
     // Archived threads have no active worktree and must never match the repository's root worktree.
-    let matchingWorktrees: Set<String>? =
-      hasThreadFilter
-      ? Set(threads.filter { !$0.archived && matches($0, repoFilter: repoFilter) }.map(\.worktreePath))
-      : nil
-
-    var result: [SidebarState.Repository] = repositories.compactMap { repo in
-      if !repoFilter.isEmpty && !repoFilter.contains(repo.cwd) { return nil }
-      guard let matchingWorktrees else { return repo }
-      var copy = repo
-      copy.worktrees = repo.worktrees.filter { matchingWorktrees.contains($0.path) }
-      return copy.worktrees.isEmpty ? nil : copy
-    }
-
-    if groupSort == .updated {
-      var latestByRepo: [String: Date] = [:]
-      for thread in threads where !thread.archived {
-        let current = latestByRepo[thread.repositoryCwd]
-        if current == nil || thread.lastActiveAt > current! {
-          latestByRepo[thread.repositoryCwd] = thread.lastActiveAt
-        }
-      }
-      result.sort { a, b in
-        let da = latestByRepo[a.cwd] ?? .distantPast
-        let db = latestByRepo[b.cwd] ?? .distantPast
-        if da != db { return da > db }
-        return a.name.localizedStandardCompare(b.name) == .orderedAscending
+    let active = threads.filter { !$0.archived }
+    var result = repositories.filter { repoFilter.isEmpty || repoFilter.contains($0.cwd) }
+    if !filterStatuses.isEmpty || !filterProviders.isEmpty {
+      let matching = Set(active.filter { matches($0, repoFilter: repoFilter) }.map(\.worktreePath))
+      result = result.compactMap { repository in
+        var shown = repository
+        shown.worktrees.removeAll { !matching.contains($0.path) }
+        return shown.worktrees.isEmpty ? nil : shown
       }
     }
-
-    return result
+    guard groupSort == .updated else { return result }
+    let latest = Dictionary(active.map { ($0.repositoryCwd, $0.lastActiveAt) }, uniquingKeysWith: max)
+    return result.sorted { a, b in
+      let (atA, atB) = (latest[a.cwd] ?? .distantPast, latest[b.cwd] ?? .distantPast)
+      return atA == atB ? a.name.localizedStandardCompare(b.name) == .orderedAscending : atA > atB
+    }
   }
 }

@@ -40,23 +40,12 @@ public final class ModelPicking {
   /// How far the choices are scrolled.
   @ObservationIgnored public var offset = 0.0
   /// The pointer's way from the open row to its choices, which may cross other rows.
-  @ObservationIgnored private var way: Way?
+  @ObservationIgnored private var way: PointerWay?
   /// Whether the pointer is on another row that is not open yet, and has to be told of again though it does not move.
   @ObservationIgnored public private(set) var isWaiting = false
   private let button: CGRect
   private let window: CGRect
   private let screen: CGRect
-
-  private struct Way {
-    /// Where the pointer was last on the open row.
-    let from: CGPoint
-    /// How far it still was from the choices when it last got nearer to them, and when that was.
-    var distance: Double
-    var since: TimeInterval
-  }
-
-  /// How long the pointer may rest on its way to the choices before the row below it opens.
-  static let restingTime = 0.1
 
   /// Where things are on the screen, with y going down.
   public init(_ menu: ModelMenu, button: CGRect, window: CGRect, screen: CGRect) {
@@ -152,12 +141,14 @@ public final class ModelPicking {
       way = nil
       if item != index { item = index }
     case .section(let index):
-      if section != sections[index], isOnItsWay(at: point, time: time, in: layout) {
+      if section != sections[index], let openIndex,
+        way?.goesOn(at: point, to: layout.items(of: openIndex), beside: layout.menu, time: time) == true
+      {
         item = nil
         isWaiting = true
       } else {
         show(sections[index])
-        way = Way(from: point, distance: Self.distance(from: point, to: layout.items(of: index), in: layout), since: time)
+        way = PointerWay(from: point, to: layout.items(of: index), beside: layout.menu, time: time)
       }
     case .card:
       item = nil
@@ -165,31 +156,6 @@ public final class ModelPicking {
       way = nil
       item = nil
     }
-  }
-
-  /// Whether the pointer still gets nearer to the choices, between the lines from where it left their row to their
-  /// corners.
-  private func isOnItsWay(at point: CGPoint, time: TimeInterval, in layout: ModelMenuLayout) -> Bool {
-    guard let openIndex, var way else { return false }
-    let choices = layout.items(of: openIndex)
-    let distance = Self.distance(from: point, to: choices, in: layout)
-    let start = Self.distance(from: way.from, to: choices, in: layout)
-    guard start > 0, distance < start else { return false }
-    let part = (start - distance) / start
-    let top = way.from.y + (choices.minY - way.from.y) * part
-    let bottom = way.from.y + (choices.maxY - way.from.y) * part
-    guard point.y >= top, point.y <= bottom else { return false }
-    if distance < way.distance {
-      way.distance = distance
-      way.since = time
-      self.way = way
-    }
-    return time - way.since < Self.restingTime
-  }
-
-  /// To the side of the choices that is at the menu.
-  private static func distance(from point: CGPoint, to choices: CGRect, in layout: ModelMenuLayout) -> Double {
-    choices.midX > layout.menu.midX ? choices.minX - point.x : point.x - choices.maxX
   }
 
   // MARK: The keys

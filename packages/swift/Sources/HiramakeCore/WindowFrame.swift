@@ -142,7 +142,7 @@ public final class WindowFrame {
 
   /// Takes in what the page tells of a part, as JSON.
   public func receive(_ json: Data) throws {
-    let decoder = JSONDecoder()
+    let decoder = JSONDecoder.withTimes
     func state<State: Decodable>() throws -> State? { try decoder.decode(Message<State>.self, from: json).state }
     let header = try decoder.decode(Header.self, from: json)
     switch header.part {
