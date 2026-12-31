@@ -136,7 +136,7 @@ test("FilePanel lays Markdown out, opens the files it names, and shows its sourc
   const file = "docs/guide.md";
   Effect.gen(function* () {
     const s = yield* opened(content(file, { content: "# Guide\n" }));
-    s.loaded("files", [file, "src/a.ts"]).expectMount(KeepScroll({ top: 0 }));
+    s.loaded("files", [file, "src/a.ts"]).expectMount(KeepScroll({ top: 0, line: 1 }));
     expect(childProps(s, FileMarkdown)).toEqual({ root: path, file, text: "# Guide\n", files: [file, "src/a.ts"] });
     const reference = { file: "src/a.ts", lines: { from: 2, to: 2 } };
     s.childEmit(FileMarkdown, "markdown", FileMarkdownEvents.OpenedFile(reference)).emitted(
@@ -146,7 +146,46 @@ test("FilePanel lays Markdown out, opens the files it names, and shows its sourc
     expect([hasChild(s, FileMarkdown), hasChild(s, FileLines)]).toEqual([false, true]);
     s.expect(button("Show source")).toHaveAttribute("aria-pressed", "true").click(button("Show source"));
     expect(hasChild(s, FileMarkdown)).toBe(true);
-    s.loaded("files", [file]).expectMount(KeepScroll({ top: 0 }));
+    s.loaded("files", [file]).expectMount(KeepScroll({ top: 0, line: 1 }));
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("FilePanel syncs scroll position between Markdown preview and source", () => {
+  const file = "docs/guide.md";
+  const body = lines(80);
+  Effect.gen(function* () {
+    const s = yield* opened(content(file, { content: body }));
+    s.loaded("files", [file]);
+
+    // Scrolling in preview updates both previewTop and the synced source line.
+    s.mounted(KeepScroll, { top: 240, line: 18 });
+    s.expectMount(KeepScroll({ top: 240, line: 18 }));
+
+    // Returning from another tab restores the exact pixel offset in preview.
+    s.props({ ...open(file), active: false }).props(open(file));
+    s.loaded("content", content(file, { content: body }))
+      .loaded("status", makeGitStatus(path))
+      .loaded("files", [file]);
+    s.expectMount(KeepScroll({ top: 240, line: 18 }));
+
+    // Toggling to source scrolls to the line seen at the top of the preview.
+    s.click(button("Show source"));
+    expect(childProps(s, FileLines).scrollTo).toMatchObject({ target: { index: 17, offset: 0 }, align: "start" });
+
+    // Scrolling in source clears previewTop so returning to preview jumps to the new line.
+    s.childEmit(FileLines, "lines", FileLinesEvents.Scrolled({ place: { index: 49, offset: 5 } }));
+    s.click(button("Show source"));
+    s.loaded("files", [file]).expectMount(KeepScroll({ top: null, line: 50 }));
+  }).pipe(Effect.scoped, Effect.runSync);
+
+  // Opening a Markdown file at a target line and switching to preview jumps to that line.
+  Effect.gen(function* () {
+    const s = yield* opened(content(file, { content: body }), {
+      ...open(file),
+      target: { from: 30, to: 31, count: 1 },
+    });
+    s.click(button("Show source"));
+    s.loaded("files", [file]).expectMount(KeepScroll({ top: null, line: 30 }));
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -220,6 +259,45 @@ test("FileMarkdown opens the files that it names, from its own folder", () => {
       .toBeAbsent()
       .expect(HtmlLocator.role("link", { name: "bun" }))
       .toHaveAttribute("href", "https://bun.sh");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("FileMarkdown separates YAML frontmatter and marks blocks with source line positions", () => {
+  const text = [
+    "---",
+    "name: draw-icons",
+    "tags: [svg, design]",
+    "metadata:",
+    "  homepage: https://example.com",
+    "---",
+    "",
+    "# Heading",
+    "",
+    "Body paragraph.",
+  ].join("\n");
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(FileMarkdown, { root: path, file: "SKILL.md", text, files: ["SKILL.md"] });
+    const fm = Locator.testId("markdown-frontmatter");
+    s.expect(fm)
+      .toExist()
+      .expect(fm)
+      .toHaveAttribute("data-source-line", "1")
+      .expect(fm)
+      .toHaveAttribute("data-source-line-end", "6")
+      .expect(fm)
+      .toHaveText(/draw-icons/)
+      .expect(fm)
+      .toHaveText(/svg/)
+      .expect(fm)
+      .toHaveText(/https:\/\/example\.com/)
+      .expect(Locator.tag("h1"))
+      .toHaveAttribute("data-source-line", "8")
+      .expect(Locator.tag("h1"))
+      .toHaveAttribute("data-source-line-end", "8")
+      .expect(Locator.tag("p"))
+      .toHaveAttribute("data-source-line", "10")
+      .expect(Locator.tag("p"))
+      .toHaveAttribute("data-source-line-end", "10");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

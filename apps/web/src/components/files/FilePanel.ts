@@ -119,6 +119,8 @@ const atTarget = ({ from, to }: FileTarget, before: FilePanelModel["scrollTo"]) 
   sourceShown: true,
   picked: { from, to },
   anchor: from,
+  place: { index: from - 1, offset: 0 },
+  previewTop: null,
   scrollTo: scrollToRow(before, { index: from - 1 }, "center"),
 });
 
@@ -165,8 +167,16 @@ export const FilePanelNoDeps = FilePanelDef.make({
     },
     // Text may be about to be selected, which can be commented on by itself.
     PressedCode: ($) => $.evolve({ picked: null, anchor: null }),
-    ScrolledLines: ($, { place }) => $.evolve({ place }),
-    ScrolledPreview: ($, { top }) => $.evolve({ previewTop: top }),
+    ScrolledLines: ($, { place }) =>
+      $.evolve({
+        place,
+        previewTop: place.index === $.model.place.index ? $.model.previewTop : null,
+      }),
+    ScrolledPreview: ($, { top, line }) =>
+      $.evolve({
+        previewTop: top,
+        place: { index: Math.max(0, line - 1), offset: 0 },
+      }),
     ReceivedTarget: ($, { target }) => $.evolve(atTarget(target, $.model.scrollTo)),
     LeftScreen: ($) => $.evolve({ scrollTo: scrollToRow($.model.scrollTo, $.model.place, "start") }),
     ClickedRefresh: ($) => $.evolve({ copyError: null }).run(RefreshWorktreeGit.make({ path: $.props.path })),
@@ -336,7 +346,11 @@ const drawnFile = FilePanelDef.fragment((h, model: FilePanelModel, preview: File
   return h.div
     .key("markdown")
     .class("flex-1 min-h-0 overflow-auto")
-    .onMount(KeepScroll({ top: model.previewTop }).pipe(Mount.map((top) => FilePanelMessage.ScrolledPreview({ top }))))
+    .onMount(
+      KeepScroll({ top: model.previewTop, line: model.place.index + 1 }).pipe(
+        Mount.map(({ top, line }) => FilePanelMessage.ScrolledPreview({ top, line })),
+      ),
+    )
     .children(
       FileMarkdown(h, {
         key: "markdown",

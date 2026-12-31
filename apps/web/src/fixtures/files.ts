@@ -79,6 +79,21 @@ const agentsMd = `# Backward compatibility
 - git の操作は [\`Git.ts\`](apps/server/src/Git.ts) にあり、ブランチは \`Git.ts:14-21\` で読む。
 `;
 
+const skillMd = `---
+name: effect-ui
+description: Guide for writing Effect UI components and queries.
+tags:
+  - effect
+  - ui
+metadata:
+  homepage: https://effect.website
+---
+
+# Effect UI
+
+\`effect/ui\` のガイドとソースを参照する。
+`;
+
 const logoSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120">
   <rect x="24" y="24" width="72" height="72" rx="16" fill="#3aa99f"/>
   <circle cx="108" cy="60" r="28" fill="#d0a215"/>
@@ -86,7 +101,7 @@ const logoSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120
 `;
 
 const sampleFileContents: Readonly<Record<string, string>> = {
-  ".agents/skills/effect-ui/SKILL.md": agentsMd,
+  ".agents/skills/effect-ui/SKILL.md": skillMd,
   ".gitignore": "node_modules\ndist\n",
   "AGENTS.md": agentsMd,
   "apps/desktop/assets/icon.icns": "",

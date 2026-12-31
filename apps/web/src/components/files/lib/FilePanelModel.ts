@@ -18,8 +18,8 @@ export const FilePanelModel = Schema.Struct({
   /** Where the lines were last scrolled to, which they come back to from another tab. */
   place: RowPlace,
   scrollTo: Schema.NullOr(VirtualListScrollTo),
-  /** The same of a drawn Markdown file, in px. */
-  previewTop: Schema.Finite,
+  /** The pixel scroll of a drawn Markdown file; null once the source view has moved elsewhere. */
+  previewTop: Schema.NullOr(Schema.Finite),
   copyError: Schema.NullOr(Schema.String),
 });
 export type FilePanelModel = typeof FilePanelModel.Type;
@@ -31,7 +31,7 @@ export const FilePanelMessage = UiSchema.TaggedEnum({
   PressedCode: {},
   /** The lines came to rest there. */
   ScrolledLines: { place: RowPlace },
-  ScrolledPreview: { top: Schema.Finite },
+  ScrolledPreview: { top: Schema.Finite, line: Schema.Int },
   ReceivedTarget: { target: FileTarget },
   LeftScreen: {},
   ClickedRefresh: {},

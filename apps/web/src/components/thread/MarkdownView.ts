@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect";
 import { type Html, Markdown, MarkdownParser } from "effect/ui/html";
+import { SOURCE_LINE, SOURCE_LINE_END } from "../comment/lib/commentable";
 import { codeBlockClass, focusRingClass } from "../kit/lib/styles";
 import type { FileReference } from "../files/lib/fileReferences";
 import { arrivalOf, type Arrival, type ArrivingText } from "./lib/arrivingText";
@@ -104,6 +105,11 @@ const ArrivingWords = <Msg>(h: Html.H<Msg>, node: { readonly value: string }, ar
       );
 };
 
+const positionAttrs = (position: Markdown.Position | undefined): Readonly<Record<string, string>> =>
+  position === undefined
+    ? {}
+    : { [SOURCE_LINE]: String(position.start.line), [SOURCE_LINE_END]: String(position.end.line) };
+
 /**
  * How each part of a text looks. The files that it names can be opened with `links`, and its end comes in by `arrival`
  * while it is being written.
@@ -125,22 +131,26 @@ const viewsOf = <Msg, R = never>(
   };
   return {
     ...(arrival !== undefined && { Text: (h: Html.H<Msg>, node: Markdown.Text) => ArrivingWords(h, node, arrival) }),
-    Paragraph: (h, _paragraph, content) => h.p.class("my-[0.5em] first:mt-0 last:mb-0").children(content),
-    Heading: (h, { level }, content) =>
+    Paragraph: (h, paragraph, content) =>
+      h.p.attrs(positionAttrs(paragraph.position)).class("my-[0.5em] first:mt-0 last:mb-0").children(content),
+    Heading: (h, { level, position }, content) =>
       (h[`h${level}`] as typeof h.h1)
+        .attrs(positionAttrs(position))
         .class("mt-[0.8em] mb-[0.35em] leading-[1.3] font-semibold first:mt-0 last:mb-0", headingSizeClasses[level])
         .children(content),
-    List: (h, { isOrdered, startNumber }, items) =>
+    List: (h, { isOrdered, startNumber, position }, items) =>
       (isOrdered
         ? h.ol.class("list-decimal").attr("start", Option.getOrUndefined(Option.map(startNumber, String)))
         : h.ul.class("list-disc [ul_&]:list-[circle]")
       )
+        .attrs(positionAttrs(position))
         .class("my-[0.5em] pl-[1.4em] first:mt-0 last:mb-0")
         .children(items),
     ListItem: (h, item, blocks) => {
-      const { checked } = item;
+      const { checked, position } = item;
       const fade = fades(item);
       return h.li
+        .attrs(positionAttrs(position))
         .class("mt-[0.2em] first:mt-0", fade?.class)
         .style(fade?.style ?? {})
         .children(
@@ -152,11 +162,16 @@ const viewsOf = <Msg, R = never>(
             : blocks,
         );
     },
-    Blockquote: (h, _blockquote, blocks) =>
-      h.blockquote.class("my-[0.6em] py-0.5 first:mt-0 last:mb-0", quoteClass).children(blocks),
-    ThematicBreak: (h) => h.hr.class("border-t border-ui my-[0.9em] first:mt-0 last:mb-0"),
-    Table: (h, _table, headerRow, bodyRows) =>
+    Blockquote: (h, { position }, blocks) =>
+      h.blockquote
+        .attrs(positionAttrs(position))
+        .class("my-[0.6em] py-0.5 first:mt-0 last:mb-0", quoteClass)
+        .children(blocks),
+    ThematicBreak: (h, { position }) =>
+      h.hr.attrs(positionAttrs(position)).class("border-t border-ui my-[0.9em] first:mt-0 last:mb-0"),
+    Table: (h, { position }, headerRow, bodyRows) =>
       h.table
+        .attrs(positionAttrs(position))
         .class("my-[0.6em] text-sm w-full first:mt-0 last:mb-0")
         .children(h.thead.children(headerRow), h.tbody.children(bodyRows)),
     TableCell: (h, _tableCell, content, alignment, isHeader) =>
@@ -184,6 +199,7 @@ const viewsOf = <Msg, R = never>(
       const lang = Option.getOrUndefined(block.language);
       const fade = fades(block);
       return h.div
+        .attrs(positionAttrs(block.position))
         .class("my-[0.6em] border border-ui rounded-xl overflow-hidden bg-bg first:mt-0 last:mb-0", fade?.class)
         .style(fade?.style ?? {})
         .children(
@@ -202,10 +218,14 @@ const viewsOf = <Msg, R = never>(
 
 const textClass = "wrap-anywhere leading-[1.55]";
 
+/** Renders a parsed Markdown document, keeping any block source positions as attributes. */
+export const renderMarkdownDocument = <Msg>(h: Html.H<Msg>, document: Markdown.Document, links?: FileLinks<Msg>) =>
+  Markdown.view(h, document, { views: viewsOf(links) }).class(textClass);
+
 /** Renders Markdown leniently, so partial or raw-HTML text never throws. */
 export const renderMarkdown = <Msg>(h: Html.H<Msg>, text: string, links?: FileLinks<Msg>) => {
   const { document } = MarkdownParser.parseMarkdownLenient(text, { islands: {}, inlineIslands: {} });
-  return Markdown.view(h, document, { views: viewsOf(links) }).class(textClass);
+  return renderMarkdownDocument(h, document, links);
 };
 
 /** `renderMarkdown` for what an agent wrote, with the artifacts it shows. Its end comes in by `arriving`. */
