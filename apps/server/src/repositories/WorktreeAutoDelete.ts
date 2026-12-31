@@ -266,11 +266,9 @@ export class WorktreeAutoDelete extends Context.Service<
       );
 
       // Run once after startup grace, then periodically for time-based retention windows.
-      yield* Effect.sleep(startupGrace).pipe(
-        Effect.andThen(autoDelete.checkAll),
-        Effect.andThen(
-          autoDelete.checkAll.pipe(Effect.delay(sweepInterval), Effect.repeat(Schedule.spaced(sweepInterval))),
-        ),
+      yield* autoDelete.checkAll.pipe(
+        Effect.repeat(Schedule.spaced(sweepInterval)),
+        Effect.delay(startupGrace),
         Effect.forkScoped,
       );
     }),
