@@ -102,6 +102,25 @@ struct CliUpdateToolbarModelTests {
     #expect(!model.isVisible)
   }
 
+  @Test func keepsWhatWasJustUpdatedAsThePopoverOpens() async {
+    let server = FakeCliServer([
+      AgentCli(provider: .claude, version: "2.0.9", availableUpdate: "2.1.0"),
+    ])
+    let store = SettingsStore()
+    store.connect(to: server)
+    let model = CliUpdateToolbarModel(store: store, completionHold: .milliseconds(30))
+
+    await store.loadAgentClis()
+    model.handleUpdatesChange([.claude: .running])
+    await store.updateAgentCli(of: .claude)
+    model.handleUpdatesChange(store.agentCliUpdates)
+
+    model.isOpen = true
+    #expect(model.visibleProviders == [.claude])
+    model.isOpen = false
+    #expect(!model.isVisible)
+  }
+
   @Test func keepsFailedProviderVisibleUntilResolved() async {
     let server = FakeCliServer([
       AgentCli(provider: .claude, version: "2.0.9", availableUpdate: "2.1.0"),

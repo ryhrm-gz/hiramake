@@ -51,29 +51,18 @@ public final class CliUpdateToolbarModel {
     }
   }
 
-  public var runningProviders: [ProviderKind] {
-    ProviderKind.allCases.filter { store.agentCliUpdates[$0] == .running }
-  }
-
   /// Providers shown on the toolbar pill and inside the popover.
   public var visibleProviders: [ProviderKind] {
-    if isOpen {
-      let all = pinnedProviders.union(activeProviders).union(failedProviders)
-      return ProviderKind.allCases.filter { all.contains($0) }
-    }
-    let active = Set(activeProviders).union(failedProviders)
-    if !active.isEmpty { return ProviderKind.allCases.filter { active.contains($0) } }
-    return completedProviders
+    let shown = pinnedProviders.union(activeProviders).union(failedProviders)
+    return shown.isEmpty ? completedProviders : ProviderKind.allCases.filter(shown.contains)
   }
 
-  public var isVisible: Bool {
-    isOpen || !activeProviders.isEmpty || !failedProviders.isEmpty || !completedProviders.isEmpty
-  }
+  public var isVisible: Bool { isOpen || !visibleProviders.isEmpty }
 
-  public var isRunning: Bool { !runningProviders.isEmpty }
+  public var isRunning: Bool { store.agentCliUpdates.values.contains(.running) }
 
   public var isShowingCompletion: Bool {
-    !isRunning && activeProviders.isEmpty && failedProviders.isEmpty && !completedProviders.isEmpty
+    activeProviders.isEmpty && failedProviders.isEmpty && !completedProviders.isEmpty
   }
 
   /// Processes a state transition of `store.agentCliUpdates`. Also exposed for deterministic unit tests.
