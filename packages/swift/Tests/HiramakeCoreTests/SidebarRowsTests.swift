@@ -105,9 +105,11 @@ private func other(than value: Any?) throws -> Any {
     "confirmingRemoval": Changed(projects: [0, 1], repositories: [0, 1], worktrees: [1, 2]),
     // Shown at the bottom, at the top, or in an alert.
     "addingRepository": Changed(),
+    "activeThreadId": Changed(),
+    "isNewThread": Changed(),
     "error": Changed(),
   ]
-  #expect(Set(sidebar.state.keys) == Set(expected.keys).union(["projects", "repositories"]))
+  #expect(Set(sidebar.state.keys) == Set(expected.keys).union(["projects", "repositories", "threads"]))
   for (key, changed) in expected {
     let value = key == "activePath" ? "/wt/two" : try other(than: sidebar.state[key])
     #expect(try sidebar.changed(state: sidebar.state.merging([key: value]) { $1 }) == changed, "\(key)")
@@ -271,4 +273,33 @@ private func word(_ worktree: Fields = [:], standing: String? = nil) throws -> W
   #expect(text(in: 20, .ja) == "8:00 に再開")
   #expect(text(in: 72, .ja) == "8月4日 に再開" && text(in: 72, .en) == "Resumes Aug 4")
   #expect(text(in: nil, .ja) == "停止中" && text(in: nil, .en) == "Stopped")
+}
+
+@MainActor
+@Test func aThreadRowResolvesRepositoryIconAndDropsGitForArchivedThreads() throws {
+  let sidebar = try Sidebar()
+  let frame = WindowFrame()
+  for (part, id, state) in [
+    ("Sidebar", "", sidebar.state),
+    ("WorktreeGit", "/wt/two", sidebar.git),
+    ("WorktreeGit", "/wt/docs", sidebar.git),
+  ] {
+    try frame.receive(JSONSerialization.data(withJSONObject: ["part": part, "id": id, "state": state]))
+  }
+  let shown = try #require(frame.sidebar)
+  let icons = Dictionary(shown.repositories.map { ($0.cwd, $0.icon) }, uniquingKeysWith: { first, _ in first })
+  let active = shown.row(
+    of: shown.threads[0],
+    repositoryIcon: icons[shown.threads[0].repositoryCwd] ?? nil,
+    git: frame.git[shown.threads[0].worktreePath],
+    displayFields: SidebarDisplayField.defaultSet)
+  let archived = shown.row(
+    of: shown.threads[1],
+    repositoryIcon: icons[shown.threads[1].repositoryCwd] ?? nil,
+    git: frame.git[shown.threads[1].worktreePath],
+    displayFields: SidebarDisplayField.defaultSet)
+  #expect(active.repositoryIcon == "🚀")
+  #expect(active.git != nil && active.isActive)
+  #expect(archived.repositoryIcon == nil)
+  #expect(archived.git == nil && !archived.isActive)
 }

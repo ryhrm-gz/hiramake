@@ -97,10 +97,97 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public var id: String { path }
   }
 
+  /// One thread in the sidebar's flat or grouped thread views, across every repository and worktree.
+  public struct Thread: Decodable, Equatable, Identifiable, Sendable {
+    public let threadId: String
+    public let title: String
+    public let naming: Bool
+    public let repositoryCwd: String
+    public let repositoryName: String
+    public let worktreePath: String
+    public let worktreeLabel: String
+    public let isRootWorktree: Bool
+    public let projectName: String?
+    public let projectStatus: ProjectThreadStatus?
+    public let provider: ProviderKind
+    public let running: Bool
+    public let approvalCount: Int
+    public let unread: Bool
+    public let failed: Bool
+    public let stopped: Worktree.Stopped?
+    public let lastActiveAt: Date
+    public let archived: Bool
+
+    public var id: String { threadId }
+
+    public init(
+      threadId: String, title: String, naming: Bool = false, repositoryCwd: String, repositoryName: String,
+      worktreePath: String, worktreeLabel: String, isRootWorktree: Bool = false,
+      projectName: String? = nil, projectStatus: ProjectThreadStatus? = nil, provider: ProviderKind = .claude,
+      running: Bool = false, approvalCount: Int = 0, unread: Bool = false, failed: Bool = false,
+      stopped: Worktree.Stopped? = nil, lastActiveAt: Date = .now, archived: Bool = false
+    ) {
+      self.threadId = threadId
+      self.title = title
+      self.naming = naming
+      self.repositoryCwd = repositoryCwd
+      self.repositoryName = repositoryName
+      self.worktreePath = worktreePath
+      self.worktreeLabel = worktreeLabel
+      self.isRootWorktree = isRootWorktree
+      self.projectName = projectName
+      self.projectStatus = projectStatus
+      self.provider = provider
+      self.running = running
+      self.approvalCount = approvalCount
+      self.unread = unread
+      self.failed = failed
+      self.stopped = stopped
+      self.lastActiveAt = lastActiveAt
+      self.archived = archived
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case threadId, title, naming, repositoryCwd, repositoryName, worktreePath, worktreeLabel
+      case isRootWorktree, projectName, projectStatus, provider, running, approvalCount, unread, failed, stopped
+      case lastActiveAt, archived
+    }
+
+    public init(from decoder: any Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      threadId = try c.decode(String.self, forKey: .threadId)
+      title = try c.decode(String.self, forKey: .title)
+      naming = try c.decode(Bool.self, forKey: .naming)
+      repositoryCwd = try c.decode(String.self, forKey: .repositoryCwd)
+      repositoryName = try c.decode(String.self, forKey: .repositoryName)
+      worktreePath = try c.decode(String.self, forKey: .worktreePath)
+      worktreeLabel = try c.decode(String.self, forKey: .worktreeLabel)
+      isRootWorktree = try c.decode(Bool.self, forKey: .isRootWorktree)
+      projectName = try c.decodeIfPresent(String.self, forKey: .projectName)
+      projectStatus = try c.decodeIfPresent(ProjectThreadStatus.self, forKey: .projectStatus)
+      provider = try c.decode(ProviderKind.self, forKey: .provider)
+      running = try c.decode(Bool.self, forKey: .running)
+      approvalCount = try c.decode(Int.self, forKey: .approvalCount)
+      unread = try c.decode(Bool.self, forKey: .unread)
+      failed = try c.decode(Bool.self, forKey: .failed)
+      stopped = try c.decodeIfPresent(Worktree.Stopped.self, forKey: .stopped)
+      let rawDate = try c.decode(String.self, forKey: .lastActiveAt)
+      if let date = try? Date(rawDate, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) {
+        lastActiveAt = date
+      } else {
+        lastActiveAt = try Date(rawDate, strategy: Date.ISO8601FormatStyle())
+      }
+      archived = try c.decode(Bool.self, forKey: .archived)
+    }
+  }
+
   public let connected: Bool
   public internal(set) var projects: [Project]
   public internal(set) var repositories: [Repository]
+  public let threads: [Thread]
   public internal(set) var activePath: String?
+  public internal(set) var activeThreadId: String?
+  public internal(set) var isNewThread: Bool
   /// Why the last thing asked of the app could not be done, until the user has read it.
   public let error: String?
   public let addingRepository: Bool
@@ -417,7 +504,7 @@ public struct CommentFormState: Decodable, Equatable, Sendable {
 /// The open menu of a button in the page, shown at the button.
 public struct MenuState: Decodable, Equatable, Sendable {
   public struct Item: Decodable, Equatable, Sendable {
-    public enum Icon: String, Decodable, Sendable { case plus }
+    public enum Icon: String, Decodable, CaseIterable, Sendable { case plus, folder, folderPlus, gitBranch, home }
 
     public let value: String
     public let label: String
@@ -443,6 +530,8 @@ public struct MenuState: Decodable, Equatable, Sendable {
 
 /// What the user does with a part, for the page to carry out.
 public enum WindowAction: Equatable, Sendable {
+  /// Opens the standalone new-thread composer where the user picks a repository and worktree.
+  case newSidebarThread
   /// Makes a new folder for it.
   case createRepository
   case addExistingRepository
@@ -461,6 +550,8 @@ public enum WindowAction: Equatable, Sendable {
   case deleteProject(projectId: String)
   /// Or a project, by the folder of its lead.
   case selectWorktree(path: String)
+  /// Opens the thread directly in its worktree.
+  case selectThread(threadId: String)
   case removeWorktree(path: String)
   case openInEditor(path: String)
   case openInTerminal(path: String)
@@ -524,6 +615,7 @@ public enum WindowAction: Equatable, Sendable {
       fields.merging(["_tag": tag]) { $1 }
     }
     return switch self {
+    case .newSidebarThread: (.sidebar, action("ClickedNewThread"))
     case .createRepository: (.sidebar, action("ClickedCreateRepository"))
     case .addExistingRepository: (.sidebar, action("ClickedAddExistingRepository"))
     case .dismissError: (.sidebar, action("DismissedError"))
@@ -539,6 +631,7 @@ public enum WindowAction: Equatable, Sendable {
     case .resumeProject(let id): (.sidebar, action("ClickedResumeProject", ["projectId": id]))
     case .deleteProject(let id): (.sidebar, action("ClickedDeleteProject", ["projectId": id]))
     case .selectWorktree(let path): (.sidebar, action("SelectedWorktree", ["path": path]))
+    case .selectThread(let threadId): (.sidebar, action("SelectedThread", ["threadId": threadId]))
     case .removeWorktree(let path): (.sidebar, action("ClickedRemoveWorktree", ["path": path]))
     case .openInEditor(let path): (.sidebar, action("ClickedOpenInEditor", ["path": path]))
     case .openInTerminal(let path): (.sidebar, action("ClickedOpenInTerminal", ["path": path]))

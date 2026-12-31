@@ -90,11 +90,47 @@ export const SidebarProjectItem = Schema.Struct({
 });
 export type SidebarProjectItem = typeof SidebarProjectItem.Type;
 
+/** One thread in the sidebar's flat/grouped thread views, across every repository and worktree. */
+export const SidebarThreadItem = Schema.Struct({
+  threadId: Schema.String,
+  title: Schema.String,
+  /** A model is making a title to take the place of this one. */
+  naming: Schema.Boolean,
+  repositoryCwd: Schema.String,
+  repositoryName: Schema.String,
+  /** The worktree's folder, or the repository's folder if its worktree was removed. */
+  worktreePath: Schema.String,
+  worktreeLabel: Schema.String,
+  isRootWorktree: Schema.Boolean,
+  /** The project it works for, when it is a member thread. */
+  projectName: Schema.NullOr(Schema.String),
+  projectStatus: Schema.NullOr(ProjectThreadStatus),
+  provider: ProviderKind,
+  running: Schema.Boolean,
+  approvalCount: Schema.Int,
+  unread: Schema.Boolean,
+  failed: Schema.Boolean,
+  stopped: Schema.NullOr(
+    Schema.Struct({
+      resumesAt: Schema.NullOr(Schema.String),
+    }),
+  ),
+  /** ISO timestamp of when the thread was last active. */
+  lastActiveAt: Schema.String,
+  /** True when its worktree was removed since. */
+  archived: Schema.Boolean,
+});
+export type SidebarThreadItem = typeof SidebarThreadItem.Type;
+
 export const SidebarState = Schema.Struct({
   connected: Schema.Boolean,
   projects: Schema.Array(SidebarProjectItem),
   repositories: Schema.Array(SidebarRepositoryItem),
+  threads: Schema.Array(SidebarThreadItem),
   activePath: Schema.NullOr(Schema.String),
+  activeThreadId: Schema.NullOr(Schema.String),
+  /** The standalone "New Thread" composer view is shown. */
+  isNewThread: Schema.Boolean,
   /** Why the last thing asked of the app could not be done, until the user has read it. */
   error: Schema.NullOr(Schema.String),
   addingRepository: Schema.Boolean,
@@ -104,6 +140,8 @@ export const SidebarState = Schema.Struct({
 export type SidebarState = typeof SidebarState.Type;
 
 export const SidebarAction = UiSchema.TaggedEnum({
+  /** Opens the standalone new-thread composer, where the user picks a repository and worktree. */
+  ClickedNewThread: {},
   /** Makes a new folder for it. */
   ClickedCreateRepository: {},
   ClickedAddExistingRepository: {},
@@ -121,6 +159,8 @@ export const SidebarAction = UiSchema.TaggedEnum({
   ClickedDeleteProject: { projectId: Schema.String },
   /** Or a project, by the folder of its lead. */
   SelectedWorktree: { path: Schema.String },
+  /** Opens the thread directly in its worktree. */
+  SelectedThread: { threadId: Schema.String },
   ClickedRemoveWorktree: { path: Schema.String },
   ClickedOpenInEditor: { path: Schema.String },
   ClickedOpenInTerminal: { path: Schema.String },
@@ -501,12 +541,15 @@ export const ProjectFormAction = UiSchema.TaggedEnum({
 });
 export type ProjectFormAction = typeof ProjectFormAction.Type;
 
+export const MenuItemIcon = Schema.Literals(["plus", "folder", "folderPlus", "gitBranch", "home"]);
+export type MenuItemIcon = typeof MenuItemIcon.Type;
+
 export const MenuItem = Schema.Struct({
   value: Schema.String,
   label: Schema.String,
   /** Shown in place of the label, with where it runs and whether it is at work. */
   thread: Schema.NullOr(FoundThread),
-  icon: Schema.NullOr(Schema.Literal("plus")),
+  icon: Schema.NullOr(MenuItemIcon),
   /** It has the check mark. */
   picked: Schema.Boolean,
   /** One that is not is only there to be read. */

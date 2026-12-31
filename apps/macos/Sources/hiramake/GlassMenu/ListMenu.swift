@@ -54,8 +54,10 @@ final class ListMenu {
   }
 
   private func open(_ groups: [[Item]], at place: MenuPopup.Place, onPick: @escaping (Int) -> Void) {
+    let nonEmpty = groups.filter { !$0.isEmpty }
+    guard !nonEmpty.isEmpty else { return }
     self.place = place
-    self.groups = groups.filter { !$0.isEmpty }
+    self.groups = nonEmpty
     self.onPick = onPick
     highlighted = nil
     offset = 0

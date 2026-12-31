@@ -685,5 +685,12 @@
   "usageStop.days": "{days}d",
   "usageStop.hoursMinutes": "{hours}h {minutes}m",
   "usageStop.hours": "{hours}h",
-  "usageStop.minutes": "{minutes}m"
+  "usageStop.minutes": "{minutes}m",
+  "newThread.pickRepository": "Choose repository",
+  "newThread.pickWorktree": "Choose worktree",
+  "newThread.newWorktree": "New Worktree",
+  "newThread.mainWorktree": "{branch} (Root)",
+  "newThread.mainWorktreeFallback": "Root",
+  "newThread.addRepository": "Add Repository…",
+  "newThread.noRepositories": "No repositories"
 }

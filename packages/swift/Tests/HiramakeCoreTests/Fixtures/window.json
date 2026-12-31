@@ -237,7 +237,53 @@
             ]
           }
         ],
+        "threads": [
+          {
+            "threadId": "t1",
+            "title": "ログインを直す",
+            "naming": false,
+            "repositoryCwd": "/code/app",
+            "repositoryName": "app",
+            "worktreePath": "/wt/two",
+            "worktreeLabel": "feat/two",
+            "isRootWorktree": false,
+            "projectName": null,
+            "projectStatus": null,
+            "provider": "claude",
+            "running": true,
+            "approvalCount": 1,
+            "unread": false,
+            "failed": false,
+            "stopped": {
+              "resumesAt": "2026-08-01T06:00:00.000Z"
+            },
+            "lastActiveAt": "2026-08-01T05:00:00.000Z",
+            "archived": false
+          },
+          {
+            "threadId": "t2",
+            "title": "ドキュメント更新",
+            "naming": true,
+            "repositoryCwd": "/other/app",
+            "repositoryName": "app",
+            "worktreePath": "/wt/docs",
+            "worktreeLabel": "docs/guide",
+            "isRootWorktree": false,
+            "projectName": "Docs",
+            "projectStatus": "working",
+            "provider": "antigravity",
+            "running": false,
+            "approvalCount": 0,
+            "unread": true,
+            "failed": true,
+            "stopped": null,
+            "lastActiveAt": "2026-07-31T10:00:00.000Z",
+            "archived": true
+          }
+        ],
         "activePath": "/code/app",
+        "activeThreadId": "t1",
+        "isNewThread": false,
         "error": "Git リポジトリではありません",
         "addingRepository": false,
         "removingRepository": false,
@@ -874,6 +920,13 @@
       "part": "Sidebar",
       "id": "",
       "action": {
+        "_tag": "ClickedNewThread"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
         "_tag": "ClickedCreateRepository"
       }
     },
@@ -980,6 +1033,14 @@
       "action": {
         "_tag": "SelectedWorktree",
         "path": "/wt/two"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
+        "_tag": "SelectedThread",
+        "threadId": "t1"
       }
     },
     {

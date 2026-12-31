@@ -173,11 +173,17 @@ export const threadCommandsFailingLayer = (message: string) =>
 // --- NewThreadPanel --------------------------------------------------------
 
 export const startThreadLayer = Layer.mergeAll(
+  CreateWorktree.toLayer(({ repositoryCwd }) =>
+    Effect.succeed({ path: `${repositoryCwd}/../wt-new`, branch: "new-branch", seq: 1 }).pipe(
+      Effect.delay("400 millis"),
+    ),
+  ),
   StartThread.toLayer(() => Effect.succeed({ threadId: "t-started" }).pipe(Effect.delay("900 millis"))),
   StartGitAction.toLayer(() => Effect.succeed({ threadId: "t-git-action" }).pipe(Effect.delay("900 millis"))),
 );
 export const startThreadFailingLayer = (message: string) =>
   Layer.mergeAll(
+    CreateWorktree.toLayer(() => Effect.fail(new CommandError({ message }))),
     StartThread.toLayer(() => Effect.fail(new CommandError({ message }))),
     StartGitAction.toLayer(() => Effect.fail(new CommandError({ message }))),
   );

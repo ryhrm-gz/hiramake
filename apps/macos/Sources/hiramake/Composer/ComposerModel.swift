@@ -150,18 +150,32 @@ final class ComposerModel {
     return true
   }
 
+  /// True when this composer is the sole standalone composer with no panes (the New Thread screen).
+  private var isStandalone: Bool {
+    frame.panes.isEmpty && frame.composers.contains(where: { $0.id == id })
+  }
+
   /// The text box has the keyboard, so its pane is the one the user is in.
   func tookKeyboard() {
-    guard let pane else { return }
-    composers.keyboardPane = pane
-    frame.perform(.focusPane(pane: pane))
+    if let pane {
+      composers.keyboardPane = pane
+      frame.perform(.focusPane(pane: pane))
+    } else if isStandalone {
+      composers.keyboardPane = "standalone"
+    }
   }
 
   /// The text box of a pane's shown tab goes on with the keyboard of the one before, unless something else has it now.
   func passKeyboard() {
-    guard let pane, composers.keyboardPane == pane, let textView, let window = textView.window,
-      window.firstResponder !== textView
-    else { return }
+    let takes: Bool
+    if let pane {
+      takes = composers.keyboardPane == pane || (composers.keyboardPane == "standalone" && frame.panes.count == 1)
+    } else if isStandalone {
+      takes = true
+    } else {
+      takes = false
+    }
+    guard takes, let textView, let window = textView.window, window.firstResponder !== textView else { return }
     if window.firstResponder === window {
       window.makeFirstResponder(textView)
     } else {

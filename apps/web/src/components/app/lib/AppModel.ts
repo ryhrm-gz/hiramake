@@ -15,6 +15,21 @@ import { ForwardedReply } from "../../thread/lib/forwarding";
 export const AppModel = Schema.Struct({
   /** The folder of the worktree or the project that is shown. */
   selectedPath: Schema.NullOr(Schema.String),
+  /** The standalone "New Thread" screen opened from the top of the sidebar. Kept while hidden so drafts and sends survive switching. */
+  newThread: Schema.NullOr(
+    Schema.Struct({
+      tabId: Schema.String,
+      repositoryCwd: Schema.NullOr(Schema.String),
+      /** Null means create a new worktree on send. */
+      worktreePath: Schema.NullOr(Schema.String),
+    }),
+  ),
+  /** Whether the standalone "New Thread" screen is currently shown in place of the worktree panes. */
+  showingNewThread: Schema.Boolean,
+  /** The repository folder last used, as the default for the standalone "New Thread" screen. */
+  lastRepositoryCwd: Schema.NullOr(Schema.String),
+  /** True while adding a repository from the standalone "New Thread" screen. */
+  addingRepositoryForNewThread: Schema.Boolean,
   /** Workspace seq a just-created repository, worktree or project arrives at. */
   pendingSeq: Schema.NullOr(Schema.Int),
   ...OpenTabs.fields,
@@ -60,6 +75,10 @@ export type AppModel = typeof AppModel.Type;
 /** What the App starts from, with what was saved for it. */
 export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = defaultLayout): AppModel => ({
   selectedPath: null,
+  newThread: null,
+  showingNewThread: false,
+  lastRepositoryCwd: null,
+  addingRepositoryForNewThread: false,
   pendingSeq: null,
   ...openTabs,
   ...layout,
@@ -129,6 +148,13 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedDeleteProject: { projectId: Schema.String, message: Schema.String },
   /** Or a project, by the folder of its lead. */
   SelectedWorktree: { path: Schema.String },
+  /** Opens the standalone New Thread screen from the sidebar. */
+  ClickedSidebarNewThread: {},
+  /** Opens a thread directly from the sidebar's thread list. */
+  SelectedSidebarThread: { threadId: Schema.String },
+  PickedNewThreadRepository: { cwd: Schema.String },
+  PickedNewThreadWorktree: { path: Schema.NullOr(Schema.String) },
+  ClickedAddRepositoryFromNewThread: {},
   /** What the user did with the pane `pane` of the shown worktree, or with its tabs. */
   ActedInPane: { pane: Schema.String, action: PaneAction },
   /** The edge between two panes is dragged: the part before it takes `share` of the room that both have. */
@@ -178,7 +204,12 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedDeleteThread: { message: Schema.String },
   /** On what one of the worktree's tools shows: a diff, a terminal, or the output of a run command. */
   CommentedInTool: { path: Schema.String, comment: PassageComment },
-  StartedNewThread: { tabId: Schema.String, threadId: Schema.String, draftLeft: Schema.Boolean },
+  StartedNewThread: {
+    tabId: Schema.String,
+    threadId: Schema.String,
+    path: Schema.String,
+    draftLeft: Schema.Boolean,
+  },
   /** The composer says itself why. */
   FailedStartGitAction: { tabId: Schema.String },
   ToggledTerminal: {},

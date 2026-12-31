@@ -655,5 +655,12 @@
   "usageStop.days": "{days}日",
   "usageStop.hoursMinutes": "{hours}時間{minutes}分",
   "usageStop.hours": "{hours}時間",
-  "usageStop.minutes": "{minutes}分"
+  "usageStop.minutes": "{minutes}分",
+  "newThread.pickRepository": "リポジトリを選択",
+  "newThread.pickWorktree": "Worktree を選択",
+  "newThread.newWorktree": "新しい Worktree",
+  "newThread.mainWorktree": "{branch}（ルート）",
+  "newThread.mainWorktreeFallback": "ルート",
+  "newThread.addRepository": "リポジトリを追加…",
+  "newThread.noRepositories": "リポジトリがありません"
 }

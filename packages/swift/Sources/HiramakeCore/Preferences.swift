@@ -151,6 +151,15 @@ public final class Preferences {
     didSet { save(usageDisplay.rawValue, "usageDisplay") }
   }
 
+  public var sidebarOptions: SidebarViewOptions {
+    didSet {
+      guard sidebarOptions != oldValue else { return }
+      if let data = try? JSONEncoder().encode(sidebarOptions) {
+        defaults.set(data, forKey: "sidebarOptions")
+      }
+    }
+  }
+
   public var shortcuts: Shortcuts {
     didSet {
       guard shortcuts != oldValue else { return }
@@ -201,6 +210,9 @@ public final class Preferences {
     sendKey = defaults.string(forKey: "sendKey").flatMap(SendKey.init) ?? .modEnter
     followUp = defaults.string(forKey: "followUp").flatMap(FollowUp.init) ?? .steer
     usageDisplay = defaults.string(forKey: "usageDisplay").flatMap(UsageDisplay.init) ?? .used
+    sidebarOptions =
+      defaults.data(forKey: "sidebarOptions").flatMap { try? JSONDecoder().decode(SidebarViewOptions.self, from: $0) }
+      ?? SidebarViewOptions()
     shortcuts = Shortcuts(stored: defaults.dictionary(forKey: "shortcuts") as? [String: [String]] ?? [:])
     notices = Dictionary(
       uniqueKeysWithValues: NoticeKind.allCases.map { kind in

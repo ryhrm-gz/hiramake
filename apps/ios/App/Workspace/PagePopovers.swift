@@ -83,7 +83,17 @@ private struct PageMenu: View {
           Text(thread.place).font(.caption).foregroundStyle(Flexoki.tx2).lineLimit(1)
         }
       } else {
-        if item.icon == .plus { PageIcon.plus.image(size: 16).foregroundStyle(Flexoki.tx2) }
+        if let icon = item.icon {
+          let pageIcon: PageIcon =
+            switch icon {
+            case .plus: .plus
+            case .folder: .folder
+            case .folderPlus: .folderPlus
+            case .gitBranch: .gitBranch
+            case .home: .home
+            }
+          pageIcon.image(size: 16).foregroundStyle(Flexoki.tx2)
+        }
         Text(item.label).foregroundStyle(item.enabled ? Flexoki.tx : Flexoki.tx2).multilineTextAlignment(.leading)
       }
       Spacer(minLength: 0)

@@ -123,10 +123,11 @@ test("App has the shown composer start the thread for a git action where no thre
 
     // What is written in the composer stays beside the thread.
     pickCommit();
-    s.childEmit(NewThreadPanel, composer, NewThreadPanelEvents.Started({ threadId: "t1", draftLeft: true })).resolve(
-      SaveOpenTabs,
-      Component.noop,
-    );
+    s.childEmit(
+      NewThreadPanel,
+      composer,
+      NewThreadPanelEvents.Started({ threadId: "t1", path: "/code/app", draftLeft: true }),
+    ).resolve(SaveOpenTabs, Component.noop);
     expect(running()).toBeNull();
     expect(tabs()).toEqual({ keys: [composer, "t1"], activeKey: "t1" });
   }).pipe(Effect.scoped, Effect.runSync);

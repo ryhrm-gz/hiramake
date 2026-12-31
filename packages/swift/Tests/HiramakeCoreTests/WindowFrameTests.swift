@@ -17,6 +17,7 @@ private struct Fixture {
 
 /// Every action, in the order of the fixture.
 private let actions: [WindowAction] = [
+  .newSidebarThread,
   .createRepository,
   .addExistingRepository,
   .dismissError,
@@ -31,6 +32,7 @@ private let actions: [WindowAction] = [
   .resumeProject(projectId: "p1"),
   .deleteProject(projectId: "p1"),
   .selectWorktree(path: "/wt/two"),
+  .selectThread(threadId: "t1"),
   .removeWorktree(path: "/wt/two"),
   .openInEditor(path: "/wt/two"),
   .openInTerminal(path: "/wt/two"),
@@ -104,6 +106,9 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(sidebar.projects.map(\.name) == ["ログインの改善", "Docs"] && sidebar.projects.map(\.paused) == [false, true])
   #expect(sidebar.repositories[1].worktrees.prefix(6).map(\.projectStatus) == ProjectThreadStatus.allCases)
   #expect(sidebar.repositories[0].worktrees.allSatisfy { $0.projectStatus == nil })
+  #expect(sidebar.threads.map(\.threadId) == ["t1", "t2"])
+  #expect(sidebar.threads.map(\.status) == [.needsYou, .running])
+  #expect(sidebar.activeThreadId == "t1" && !sidebar.isNewThread)
   #expect(frame.git["/wt/two"]?.changedFiles == 3)
   #expect(frame.git["/wt/two"]?.pullRequest?.checksFailed == true)
   #expect(frame.git["/wt/two"]?.standing == .conflicts && frame.runs["/wt/two"]?.names == ["dev"])
@@ -564,4 +569,17 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
 @Test func aFileGoesByItsPath() {
   #expect(ToolTab(rawValue: "file:src/a:b.ts") == .file("src/a:b.ts"))
   #expect(ToolTab.file("src/a:b.ts").rawValue == "file:src/a:b.ts" && ToolTab.file("a.ts").kind == nil)
+}
+
+@MainActor
+@Test func selectingWorktreeClearsActiveThreadAndNewThread() throws {
+  let frame = try frameWithEveryPart()
+  frame.perform(.selectThread(threadId: "t1"))
+  #expect(frame.sidebar?.activeThreadId == "t1")
+  #expect(frame.sidebar?.isNewThread == false)
+
+  frame.perform(.selectWorktree(path: "/code/app"))
+  #expect(frame.sidebar?.activePath == "/code/app")
+  #expect(frame.sidebar?.activeThreadId == nil)
+  #expect(frame.sidebar?.isNewThread == false)
 }

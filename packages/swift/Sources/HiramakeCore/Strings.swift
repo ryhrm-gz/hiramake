@@ -4115,6 +4115,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public var archivedTag: String {
+      switch _language {
+      case .en: "Archived"
+      case .ja: "アーカイブ済み"
+      }
+    }
+
     public var changeIcon: String {
       switch _language {
       case .en: "Change Icon…"
@@ -4151,6 +4158,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "CI failed"
       case .ja: "CI 失敗"
+      }
+    }
+
+    public var clearFilters: String {
+      switch _language {
+      case .en: "Clear Filters"
+      case .ja: "フィルターを解除"
       }
     }
 
@@ -4225,6 +4239,48 @@ public struct Strings: Sendable {
       }
     }
 
+    public var display: String {
+      switch _language {
+      case .en: "Display"
+      case .ja: "表示"
+      }
+    }
+
+    public var displayBranch: String {
+      switch _language {
+      case .en: "Branch"
+      case .ja: "ブランチ"
+      }
+    }
+
+    public var displayProject: String {
+      switch _language {
+      case .en: "Project"
+      case .ja: "プロジェクト"
+      }
+    }
+
+    public var displayPullRequest: String {
+      switch _language {
+      case .en: "PR"
+      case .ja: "PR"
+      }
+    }
+
+    public var displayRepository: String {
+      switch _language {
+      case .en: "Repository"
+      case .ja: "リポジトリ"
+      }
+    }
+
+    public var displayUpdatedAt: String {
+      switch _language {
+      case .en: "Updated time"
+      case .ja: "更新日時"
+      }
+    }
+
     public var empty: String {
       switch _language {
       case .en: "No repositories yet. Create one or add an existing folder."
@@ -4247,6 +4303,83 @@ public struct Strings: Sendable {
         default: "\(count) failed"
         }
       case .ja: "失敗 \(count) 件"
+      }
+    }
+
+    public var filterArchived: String {
+      switch _language {
+      case .en: "Archived"
+      case .ja: "アーカイブ済み"
+      }
+    }
+
+    public func filterCount(count: String) -> String {
+      switch _language {
+      case .en: "\(count)"
+      case .ja: "\(count) 件"
+      }
+    }
+
+    public var filterHeading: String {
+      switch _language {
+      case .en: "Filter"
+      case .ja: "フィルター"
+      }
+    }
+
+    public var filterProvider: String {
+      switch _language {
+      case .en: "Provider"
+      case .ja: "プロバイダー"
+      }
+    }
+
+    public var filterRepository: String {
+      switch _language {
+      case .en: "Repository"
+      case .ja: "リポジトリ"
+      }
+    }
+
+    public var filterStatus: String {
+      switch _language {
+      case .en: "Status"
+      case .ja: "ステータス"
+      }
+    }
+
+    public var groupBy: String {
+      switch _language {
+      case .en: "Group by"
+      case .ja: "グループ化"
+      }
+    }
+
+    public var groupNone: String {
+      switch _language {
+      case .en: "None"
+      case .ja: "なし"
+      }
+    }
+
+    public var groupRepository: String {
+      switch _language {
+      case .en: "Repository"
+      case .ja: "リポジトリ"
+      }
+    }
+
+    public var groupStatus: String {
+      switch _language {
+      case .en: "Status"
+      case .ja: "ステータス"
+      }
+    }
+
+    public var groupUpdated: String {
+      switch _language {
+      case .en: "Updated"
+      case .ja: "更新日時"
       }
     }
 
@@ -4285,10 +4418,24 @@ public struct Strings: Sendable {
       }
     }
 
+    public var newThread: String {
+      switch _language {
+      case .en: "New Thread"
+      case .ja: "新しいスレッド"
+      }
+    }
+
     public func newWorktreeForRepository(name: String) -> String {
       switch _language {
       case .en: "Create new worktree in \(name)"
       case .ja: "\(name) に新しい Worktree を作成"
+      }
+    }
+
+    public var noMatchingThreads: String {
+      switch _language {
+      case .en: "No matching threads"
+      case .ja: "条件に一致するスレッドはありません"
       }
     }
 
@@ -4502,6 +4649,90 @@ public struct Strings: Sendable {
       }
     }
 
+    public var sortAdded: String {
+      switch _language {
+      case .en: "Order added"
+      case .ja: "追加順"
+      }
+    }
+
+    public var sortBy: String {
+      switch _language {
+      case .en: "Sort by"
+      case .ja: "並び順"
+      }
+    }
+
+    public var sortGroups: String {
+      switch _language {
+      case .en: "Groups"
+      case .ja: "グループ"
+      }
+    }
+
+    public var sortStatus: String {
+      switch _language {
+      case .en: "Status"
+      case .ja: "ステータス"
+      }
+    }
+
+    public var sortThreads: String {
+      switch _language {
+      case .en: "Threads"
+      case .ja: "スレッド"
+      }
+    }
+
+    public var sortUpdated: String {
+      switch _language {
+      case .en: "Updated"
+      case .ja: "更新日時"
+      }
+    }
+
+    public var statusIdle: String {
+      switch _language {
+      case .en: "Idle"
+      case .ja: "アイドル"
+      }
+    }
+
+    public var statusNeedsYou: String {
+      switch _language {
+      case .en: "Needs you"
+      case .ja: "対応待ち"
+      }
+    }
+
+    public var statusPaused: String {
+      switch _language {
+      case .en: "Paused"
+      case .ja: "待機・停止"
+      }
+    }
+
+    public var statusReview: String {
+      switch _language {
+      case .en: "Review"
+      case .ja: "確認待ち"
+      }
+    }
+
+    public var statusRunning: String {
+      switch _language {
+      case .en: "Running"
+      case .ja: "実行中"
+      }
+    }
+
+    public var statusUnread: String {
+      switch _language {
+      case .en: "Unread"
+      case .ja: "未読"
+      }
+    }
+
     public var stopped: String {
       switch _language {
       case .en: "Stopped"
@@ -4516,6 +4747,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public var threads: String {
+      switch _language {
+      case .en: "Threads"
+      case .ja: "スレッド"
+      }
+    }
+
     public func unreadCount(count: Int) -> String {
       switch _language {
       case .en:
@@ -4524,6 +4762,41 @@ public struct Strings: Sendable {
         default: "\(count) unread"
         }
       case .ja: "未読 \(count) 件"
+      }
+    }
+
+    public var updatedLast7Days: String {
+      switch _language {
+      case .en: "Last 7 Days"
+      case .ja: "過去 7 日間"
+      }
+    }
+
+    public var updatedOlder: String {
+      switch _language {
+      case .en: "Older"
+      case .ja: "それ以前"
+      }
+    }
+
+    public var updatedToday: String {
+      switch _language {
+      case .en: "Today"
+      case .ja: "今日"
+      }
+    }
+
+    public var updatedYesterday: String {
+      switch _language {
+      case .en: "Yesterday"
+      case .ja: "昨日"
+      }
+    }
+
+    public var viewOptions: String {
+      switch _language {
+      case .en: "View & Filter"
+      case .ja: "表示とフィルター"
       }
     }
 

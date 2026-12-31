@@ -27,6 +27,15 @@ public struct WorktreeRowState: Equatable, Sendable {
   public let canRemove: Bool
 }
 
+public struct ThreadRowState: Equatable, Sendable {
+  public let thread: SidebarState.Thread
+  public let repositoryIcon: String?
+  public let git: WorktreeGitState?
+  public let isActive: Bool
+  public let isConnected: Bool
+  public let displayFields: Set<SidebarDisplayField>
+}
+
 /// The one thing that a worktree's row has words for.
 public enum WorktreeWord: Equatable, Sendable {
   case approvals(Int)
@@ -85,5 +94,18 @@ extension SidebarState {
     WorktreeRowState(
       worktree: worktree, git: git, runs: runs, isActive: activePath == worktree.path, isConnected: connected,
       canRemove: !worktree.isRoot && connected && !worktree.deleting && !confirmingRemoval)
+  }
+
+  public func row(
+    of thread: Thread, repositoryIcon: String?, git: WorktreeGitState?, displayFields: Set<SidebarDisplayField>
+  ) -> ThreadRowState {
+    ThreadRowState(
+      thread: thread,
+      repositoryIcon: repositoryIcon,
+      // Archived threads no longer have an active worktree, so they must not inherit the root worktree's PR.
+      git: thread.archived ? nil : git,
+      isActive: activeThreadId == thread.threadId,
+      isConnected: connected,
+      displayFields: displayFields)
   }
 }

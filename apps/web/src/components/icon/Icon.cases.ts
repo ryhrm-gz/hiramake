@@ -27,6 +27,7 @@ import cubeSvg from "@hiramake/design/icons/cube.svg" with { type: "text" };
 import dotsSvg from "@hiramake/design/icons/dots.svg" with { type: "text" };
 import fileSvg from "@hiramake/design/icons/file.svg" with { type: "text" };
 import fileDiffSvg from "@hiramake/design/icons/file-diff.svg" with { type: "text" };
+import filterSvg from "@hiramake/design/icons/filter.svg" with { type: "text" };
 import flagSvg from "@hiramake/design/icons/flag.svg" with { type: "text" };
 import folderSvg from "@hiramake/design/icons/folder.svg" with { type: "text" };
 import folderPlusSvg from "@hiramake/design/icons/folder-plus.svg" with { type: "text" };
@@ -118,6 +119,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "dots", svg: dotsSvg },
   { name: "file", svg: fileSvg },
   { name: "file-diff", svg: fileDiffSvg },
+  { name: "filter", svg: filterSvg },
   { name: "flag", svg: flagSvg },
   { name: "folder", svg: folderSvg },
   { name: "folder-plus", svg: folderPlusSvg },

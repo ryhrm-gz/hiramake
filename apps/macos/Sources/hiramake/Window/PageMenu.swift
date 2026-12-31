@@ -72,8 +72,15 @@ private final class ButtonPlace: NSView {
 
 extension ListMenu.Item {
   fileprivate init(_ item: MenuState.Item) {
-    self.init(
-      label: item.label, icon: item.icon.map { switch $0 { case .plus: .plus } }, thread: item.thread,
-      isEnabled: item.enabled, isPicked: item.picked)
+    let icon: PageIcon? = item.icon.map {
+      switch $0 {
+      case .plus: .plus
+      case .folder: .folder
+      case .folderPlus: .folderPlus
+      case .gitBranch: .gitBranch
+      case .home: .home
+      }
+    }
+    self.init(label: item.label, icon: icon, thread: item.thread, isEnabled: item.enabled, isPicked: item.picked)
   }
 }

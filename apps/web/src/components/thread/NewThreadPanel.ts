@@ -1,11 +1,11 @@
 import { Layer, Schema, Stream } from "effect";
 import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { AgentSettingsMap, GitAction, ProviderCatalogEntry, ProviderKind } from "@hiramake/protocol";
+import { AgentSettingsMap, GitAction, MessageInput, ProviderCatalogEntry, ProviderKind } from "@hiramake/protocol";
 import { ComposerAction, ComposerDraft, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { HiramakeClient } from "../../services/HiramakeClient";
-import { StartGitAction, StartThread } from "../../services/Commands";
+import { CreateWorktree, StartGitAction, StartThread } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
 import { tellWritten } from "../../services/WrittenDrafts";
 import { ComposerRoom } from "./ComposerRoom";
@@ -21,6 +21,7 @@ import {
 import { mentionableModels, modelsToStart, resolvePicked } from "./lib/modelMenu";
 import { threadsNamedIn } from "./lib/threadNames";
 import { ErrorAlert } from "./ErrorAlert";
+import { NewThreadTarget, NewThreadTargetPicker } from "./NewThreadTargetPicker";
 import { ThreadFooter } from "./ThreadFooter";
 import { newThreadColumnClass, THREAD_PANE, threadPaneClass } from "./lib/styles";
 
@@ -28,18 +29,26 @@ export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   Acted: { action: ComposerAction },
   Commented: PassageComment.fields,
   DismissedError: {},
+  /** Worktree created for this send; `message` is what was submitted so later draft edits do not alter it. */
+  SucceededCreateWorktree: { repositoryCwd: Schema.String, path: Schema.String, message: MessageInput },
   /** `text`: what the thread was started with. */
-  SucceededStartThread: { threadId: Schema.String, text: Schema.String },
+  SucceededStartThread: { threadId: Schema.String, path: Schema.String, text: Schema.String },
   FailedStartThread: { message: Schema.String },
   RequestedGitAction: { action: GitAction },
   SucceededStartGitAction: { threadId: Schema.String },
   FailedStartGitAction: { message: Schema.String },
+  PickedRepository: { cwd: Schema.String },
+  PickedWorktree: { path: Schema.NullOr(Schema.String) },
+  ClickedAddRepository: {},
 });
 
 export const NewThreadPanelEvents = UiSchema.TaggedEnum({
-  /** `draftLeft`: something is written here still, which the thread was not started with. */
-  Started: { threadId: Schema.String, draftLeft: Schema.Boolean },
+  /** `path`: the worktree folder where the thread was started. `draftLeft`: something is written here still. */
+  Started: { threadId: Schema.String, path: Schema.String, draftLeft: Schema.Boolean },
   FailedGitAction: {},
+  PickedRepository: { cwd: Schema.String },
+  PickedWorktree: { path: Schema.NullOr(Schema.String) },
+  ClickedAddRepository: {},
 });
 
 const NewThreadPanelModel = Schema.Struct({
@@ -48,6 +57,8 @@ const NewThreadPanelModel = Schema.Struct({
   effort: Schema.String,
   effortTouched: Schema.Boolean,
   draft: ComposerDraft,
+  /** Worktree already created by a previous send attempt whose `StartThread` failed; reused on retry. */
+  createdWorktree: Schema.NullOr(Schema.Struct({ repositoryCwd: Schema.String, path: Schema.String })),
   /** A thread is on its way. */
   starting: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
@@ -76,6 +87,8 @@ const NewThreadPanelProps = Schema.Struct({
   threads: Schema.optional(Schema.Array(ThreadName)),
   /** The terminals that the draft can name. */
   terminals: Schema.optional(Schema.Array(TerminalName)),
+  /** Present on the standalone New Thread screen to let the user pick repository and worktree. */
+  target: Schema.optional(Schema.NullOr(NewThreadTarget)),
 });
 type NewThreadPanelProps = typeof NewThreadPanelProps.Type;
 
@@ -103,6 +116,7 @@ export const NewThreadPanelNoDeps = Html.component({
     effort: "",
     effortTouched: false,
     draft: emptyDraft,
+    createdWorktree: null,
     starting: false,
     error: null,
   }),
@@ -140,15 +154,39 @@ export const NewThreadPanelNoDeps = Html.component({
         case "Submitted": {
           const message = messageToSend($.model.draft);
           if (message === null || !$.props.connected || $.model.starting) return $.model;
+          const target = $.props.target ?? null;
+          const reused =
+            target !== null &&
+            target.worktreePath === null &&
+            $.model.createdWorktree !== null &&
+            $.model.createdWorktree.repositoryCwd === target.repositoryCwd
+              ? $.model.createdWorktree.path
+              : null;
+          if (target !== null && target.worktreePath === null && reused === null) {
+            return $.evolve({ starting: true, error: null }).run(
+              CreateWorktree.make({ repositoryCwd: target.repositoryCwd }).pipe(
+                Command.match({
+                  onSuccess: ({ path }) =>
+                    NewThreadPanelMessage.SucceededCreateWorktree({
+                      repositoryCwd: target.repositoryCwd,
+                      path,
+                      message,
+                    }),
+                  onFailure: (err) => NewThreadPanelMessage.FailedStartThread({ message: err.message }),
+                }),
+              ),
+            );
+          }
+          const cwd = reused ?? target?.worktreePath ?? $.props.cwd;
           return $.evolve({ starting: true, error: null }).run(
             StartThread.make({
               ...modelToStart($.props, $.model),
-              cwd: $.props.cwd,
+              cwd,
               initialMessage: message,
             }).pipe(
               Command.match({
                 onSuccess: ({ threadId }) =>
-                  NewThreadPanelMessage.SucceededStartThread({ threadId, text: message.text }),
+                  NewThreadPanelMessage.SucceededStartThread({ threadId, path: cwd, text: message.text }),
                 onFailure: (err) => NewThreadPanelMessage.FailedStartThread({ message: err.message }),
               }),
             ),
@@ -162,13 +200,32 @@ export const NewThreadPanelNoDeps = Html.component({
     },
     Commented: ($, comment) => $.evolve({ draft: addComment($.model.draft, comment) }),
     DismissedError: ($) => $.evolve({ error: null }),
-    SucceededStartThread: ($, { threadId, text }) => {
+    SucceededCreateWorktree: ($, { repositoryCwd, path, message }) =>
+      $.evolve({ createdWorktree: { repositoryCwd, path } }).run(
+        StartThread.make({
+          ...modelToStart($.props, $.model),
+          cwd: path,
+          initialMessage: message,
+        }).pipe(
+          Command.match({
+            onSuccess: ({ threadId }) =>
+              NewThreadPanelMessage.SucceededStartThread({ threadId, path, text: message.text }),
+            onFailure: (err) => NewThreadPanelMessage.FailedStartThread({ message: err.message }),
+          }),
+        ),
+      ),
+    SucceededStartThread: ($, { threadId, path, text }) => {
       const draft = clearDraft($.model.draft, text);
-      return $.evolve({ draft, starting: false, error: null }).emit(
-        NewThreadPanelEvents.Started({ threadId, draftLeft: !isEmptyDraft(draft) }),
+      return $.evolve({ draft, createdWorktree: null, starting: false, error: null }).emit(
+        NewThreadPanelEvents.Started({ threadId, path, draftLeft: !isEmptyDraft(draft) }),
       );
     },
     FailedStartThread: ($, { message }) => $.evolve({ starting: false, error: message }),
+    PickedRepository: ($, { cwd }) =>
+      $.evolve({ createdWorktree: null }).emit(NewThreadPanelEvents.PickedRepository({ cwd })),
+    PickedWorktree: ($, { path }) =>
+      $.evolve({ createdWorktree: null }).emit(NewThreadPanelEvents.PickedWorktree({ path })),
+    ClickedAddRepository: ($) => $.emit(NewThreadPanelEvents.ClickedAddRepository()),
     RequestedGitAction: ($, { action }) => {
       // The thread that starts already takes this tab, and is the one to ask.
       if ($.model.starting) return $.emit(NewThreadPanelEvents.FailedGitAction());
@@ -183,7 +240,7 @@ export const NewThreadPanelNoDeps = Html.component({
     },
     SucceededStartGitAction: ($, { threadId }) =>
       $.evolve({ starting: false }).emit(
-        NewThreadPanelEvents.Started({ threadId, draftLeft: !isEmptyDraft($.model.draft) }),
+        NewThreadPanelEvents.Started({ threadId, path: $.props.cwd, draftLeft: !isEmptyDraft($.model.draft) }),
       ),
     FailedStartGitAction: ($, { message }) =>
       $.evolve({ starting: false, error: message }).emit(NewThreadPanelEvents.FailedGitAction()),
@@ -218,7 +275,23 @@ export const NewThreadPanelNoDeps = Html.component({
                 turnStartedAt: null,
                 interrupting: false,
               }),
-              ThreadFooter(h, { ...h.props, composer: id, path: cwd }),
+              ThreadFooter(h, {
+                ...h.props,
+                composer: id,
+                path: cwd,
+                left:
+                  h.props.target != null
+                    ? NewThreadTargetPicker(h, {
+                        key: "target",
+                        props: { target: h.props.target, disabled: model.starting || !connected },
+                        onEmit: {
+                          PickedRepository: ({ cwd }) => NewThreadPanelMessage.PickedRepository({ cwd }),
+                          PickedWorktree: ({ path }) => NewThreadPanelMessage.PickedWorktree({ path }),
+                          ClickedAddRepository: () => NewThreadPanelMessage.ClickedAddRepository(),
+                        },
+                      })
+                    : undefined,
+              }),
             ),
           ),
         )
@@ -238,5 +311,9 @@ const modelToStart = (props: NewThreadPanelProps, state: NewThreadPanelModel) =>
 };
 
 export const NewThreadPanel = NewThreadPanelNoDeps.pipe(
-  Component.provide(Layer.mergeAll(StartThread.layer, StartGitAction.layer).pipe(Layer.provide(HiramakeClient.layer))),
+  Component.provide(
+    Layer.mergeAll(CreateWorktree.layer, StartThread.layer, StartGitAction.layer).pipe(
+      Layer.provide(HiramakeClient.layer),
+    ),
+  ),
 );

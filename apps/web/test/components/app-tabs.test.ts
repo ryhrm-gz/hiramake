@@ -207,10 +207,11 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
       tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "new-1", title: "New Thread" }],
     });
 
-    s.childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.Started({ threadId: "t-new", draftLeft: false })).resolve(
-      SaveOpenTabs,
-      Component.noop,
-    );
+    s.childEmit(
+      NewThreadPanel,
+      "new-1",
+      NewThreadPanelEvents.Started({ threadId: "t-new", path: "/code/app", draftLeft: false }),
+    ).resolve(SaveOpenTabs, Component.noop);
     expect(paneState(s, feat)).toMatchObject({
       activeKey: "t-new",
       tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "t-new", title: "Starting…" }],
@@ -368,7 +369,7 @@ test("App closes the kept tabs of threads that are gone, but not of one that is 
     s.childEmit(
       NewThreadPanel,
       autoTabId(gone),
-      NewThreadPanelEvents.Started({ threadId: "t-new", draftLeft: false }),
+      NewThreadPanelEvents.Started({ threadId: "t-new", path: "/wt/gone", draftLeft: false }),
     ).resolve(SaveOpenTabs, Component.noop);
     expect(paneState(s, gone)).toMatchObject({ tabs: [{ key: "t-new", title: "Starting…" }] });
   }).pipe(Effect.scoped, Effect.runSync);

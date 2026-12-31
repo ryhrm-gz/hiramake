@@ -1,0 +1,226 @@
+import { MenuAction, type MenuContent } from "@hiramake/protocol/window";
+import { Schema } from "effect";
+import { Mount, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
+import chevronDownSvg from "@hiramake/design/icons/chevron-down.svg" with { type: "text" };
+import folderSvg from "@hiramake/design/icons/folder.svg" with { type: "text" };
+import gitBranchSvg from "@hiramake/design/icons/git-branch.svg" with { type: "text" };
+import homeSvg from "@hiramake/design/icons/home.svg" with { type: "text" };
+import plusSvg from "@hiramake/design/icons/plus.svg" with { type: "text" };
+import { AppLocale, t } from "../../services/AppLanguage";
+import { defineIcon } from "../icon/Icon";
+import { menuItem, ShowMenu } from "../kit/lib/ShowMenu";
+
+const FolderIcon = defineIcon(folderSvg, { size: 12 });
+const BranchIcon = defineIcon(gitBranchSvg, { size: 12 });
+const HomeIcon = defineIcon(homeSvg, { size: 12 });
+const PlusIcon = defineIcon(plusSvg, { size: 12 });
+const ChevronIcon = defineIcon(chevronDownSvg, { size: 10 });
+
+const ADD_REPOSITORY = "__add-repository__";
+const NEW_WORKTREE = "__new-worktree__";
+
+export const NewThreadWorktreeOption = Schema.Struct({
+  path: Schema.String,
+  label: Schema.String,
+});
+export type NewThreadWorktreeOption = typeof NewThreadWorktreeOption.Type;
+
+export const NewThreadRepositoryOption = Schema.Struct({
+  cwd: Schema.String,
+  name: Schema.String,
+  branch: Schema.NullOr(Schema.String),
+  worktrees: Schema.Array(NewThreadWorktreeOption),
+});
+export type NewThreadRepositoryOption = typeof NewThreadRepositoryOption.Type;
+
+export const NewThreadTarget = Schema.Struct({
+  repositories: Schema.Array(NewThreadRepositoryOption),
+  repositoryCwd: Schema.String,
+  /** Null means create a new worktree on send. */
+  worktreePath: Schema.NullOr(Schema.String),
+});
+export type NewThreadTarget = typeof NewThreadTarget.Type;
+
+const OpenMenu = Schema.NullOr(Schema.Literals(["repository", "worktree"]));
+
+const TargetPickerMessage = UiSchema.TaggedEnum({
+  ClickedRepository: {},
+  ClickedWorktree: {},
+  ActedRepository: { action: MenuAction },
+  ActedWorktree: { action: MenuAction },
+});
+
+export const TargetPickerEvents = UiSchema.TaggedEnum({
+  PickedRepository: { cwd: Schema.String },
+  PickedWorktree: { path: Schema.NullOr(Schema.String) },
+  ClickedAddRepository: {},
+});
+
+const pickerButtonClass = (active: boolean) =>
+  [
+    "relative inline-flex items-center gap-1.5 h-6 px-2 rounded-md text-2xs font-medium",
+    "transition-colors select-none cursor-pointer disabled:opacity-50 disabled:cursor-default",
+    active ? "bg-ui text-tx" : "text-tx-2 hover:text-tx hover:bg-ui/70",
+  ].join(" ");
+
+/**
+ * Repository and worktree pickers placed in the left side of `ThreadFooter` on the standalone New Thread screen.
+ * Each opens a native `PageMenu` (`ShowMenu`) above the button.
+ */
+export const NewThreadTargetPicker = Html.component({
+  name: "NewThreadTargetPicker",
+  props: Schema.Struct({
+    target: NewThreadTarget,
+    disabled: Schema.Boolean,
+  }),
+  model: Schema.Struct({ open: OpenMenu }),
+  message: TargetPickerMessage,
+  events: TargetPickerEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
+}).make({
+  init: () => ({ open: null }),
+  update: {
+    ClickedRepository: ($) =>
+      $.props.disabled ? $.model : $.evolve({ open: $.model.open === "repository" ? null : "repository" }),
+    ClickedWorktree: ($) =>
+      $.props.disabled ? $.model : $.evolve({ open: $.model.open === "worktree" ? null : "worktree" }),
+    ActedRepository: ($, { action }) => {
+      const closed = $.evolve({ open: null });
+      if (action._tag === "Closed") return closed;
+      if (action.value === ADD_REPOSITORY) return closed.emit(TargetPickerEvents.ClickedAddRepository());
+      return closed.emit(TargetPickerEvents.PickedRepository({ cwd: action.value }));
+    },
+    ActedWorktree: ($, { action }) => {
+      const closed = $.evolve({ open: null });
+      if (action._tag === "Closed") return closed;
+      return closed.emit(
+        TargetPickerEvents.PickedWorktree({ path: action.value === NEW_WORKTREE ? null : action.value }),
+      );
+    },
+  },
+  view: (h, { open }) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
+    const { target, disabled } = h.props;
+    const currentRepo = target.repositories.find((repo) => repo.cwd === target.repositoryCwd) ?? target.repositories[0];
+    if (currentRepo === undefined) return h.div.class("text-2xs text-tx-2").children(tr("newThread.noRepositories"));
+
+    const isRoot = target.worktreePath === currentRepo.cwd;
+    const currentWorktree =
+      target.worktreePath === null || isRoot
+        ? null
+        : (currentRepo.worktrees.find((wt) => wt.path === target.worktreePath) ?? null);
+    const rootLabel =
+      currentRepo.branch !== null
+        ? tr("newThread.mainWorktree", { branch: currentRepo.branch })
+        : tr("newThread.mainWorktreeFallback");
+    const worktreeLabel =
+      target.worktreePath === null
+        ? tr("newThread.newWorktree")
+        : isRoot
+          ? rootLabel
+          : (currentWorktree?.label ?? tr("newThread.newWorktree"));
+
+    return h.div.class("min-w-0 flex items-center gap-1").children(
+      Button(h, { props: { disabled }, onPress: TargetPickerMessage.ClickedRepository() })
+        .attrs({
+          "aria-label": tr("newThread.pickRepository"),
+          "aria-haspopup": "menu",
+          "aria-expanded": open === "repository" ? "true" : "false",
+        })
+        .class(pickerButtonClass(open === "repository"), "min-w-0 max-w-44")
+        .children(
+          FolderIcon(h).class("shrink-0"),
+          h.span.class("truncate").children(currentRepo.name),
+          ChevronIcon(h).class("shrink-0 opacity-70"),
+          open === "repository" &&
+            h.span.class("absolute inset-0 pointer-events-none").onMount(
+              ShowMenu({
+                id: h.id("repo-menu"),
+                menu: repositoryMenu(target, lang),
+              }).pipe(Mount.map((action) => TargetPickerMessage.ActedRepository({ action }))),
+            ),
+        ),
+      Button(h, { props: { disabled }, onPress: TargetPickerMessage.ClickedWorktree() })
+        .attrs({
+          "aria-label": tr("newThread.pickWorktree"),
+          "aria-haspopup": "menu",
+          "aria-expanded": open === "worktree" ? "true" : "false",
+        })
+        .class(pickerButtonClass(open === "worktree"), "min-w-0 max-w-52")
+        .children(
+          target.worktreePath === null
+            ? PlusIcon(h).class("shrink-0 text-cy")
+            : isRoot
+              ? HomeIcon(h).class("shrink-0")
+              : BranchIcon(h).class("shrink-0"),
+          h.span.class("truncate").children(worktreeLabel),
+          ChevronIcon(h).class("shrink-0 opacity-70"),
+          open === "worktree" &&
+            h.span.class("absolute inset-0 pointer-events-none").onMount(
+              ShowMenu({
+                id: h.id("wt-menu"),
+                menu: worktreeMenu(currentRepo, target.worktreePath, rootLabel, lang),
+              }).pipe(Mount.map((action) => TargetPickerMessage.ActedWorktree({ action }))),
+            ),
+        ),
+    );
+  },
+});
+
+const repositoryMenu = (target: NewThreadTarget, language?: Language): MenuContent => ({
+  groups: [
+    target.repositories.map((repo) =>
+      menuItem({
+        value: repo.cwd,
+        label: repo.name,
+        icon: "folder",
+        picked: repo.cwd === target.repositoryCwd,
+      }),
+    ),
+    [menuItem({ value: ADD_REPOSITORY, label: t(language)("newThread.addRepository"), icon: "folderPlus" })],
+  ],
+  width: 240,
+  side: "top",
+});
+
+const worktreeMenu = (
+  repo: NewThreadRepositoryOption,
+  worktreePath: string | null,
+  rootLabel: string,
+  language?: Language,
+): MenuContent => ({
+  groups: [
+    [
+      menuItem({
+        value: NEW_WORKTREE,
+        label: t(language)("newThread.newWorktree"),
+        icon: "plus",
+        picked: worktreePath === null,
+      }),
+      menuItem({
+        value: repo.cwd,
+        label: rootLabel,
+        icon: "home",
+        picked: worktreePath === repo.cwd,
+      }),
+    ],
+    ...(repo.worktrees.length > 0
+      ? [
+          repo.worktrees.map((wt) =>
+            menuItem({
+              value: wt.path,
+              label: wt.label,
+              icon: "gitBranch",
+              picked: worktreePath === wt.path,
+            }),
+          ),
+        ]
+      : []),
+  ],
+  width: 260,
+  side: "top",
+});

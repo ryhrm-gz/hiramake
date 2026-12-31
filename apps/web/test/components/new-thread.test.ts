@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import { defaultSettings, type Settings } from "@hiramake/protocol";
-import { CommentFormAction, ComposerAction, type ComposerState, GitButtonAction } from "@hiramake/protocol/window";
+import {
+  CommentFormAction,
+  ComposerAction,
+  type ComposerState,
+  GitButtonAction,
+  SidebarAction,
+} from "@hiramake/protocol/window";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
@@ -9,12 +15,23 @@ import { Locator, TestHost } from "effect/ui/testing";
 import { AppNoDeps } from "../../src/components/app/App";
 import { autoTabId } from "../../src/components/app/lib/panes";
 import { ShowGitButton } from "../../src/components/app/lib/windowParts";
-import { CommandError, StartGitAction, StartThread } from "../../src/services/Commands";
+import { SidebarNoDeps } from "../../src/components/app/Sidebar";
+import {
+  CommandError,
+  ConfirmRemoveWorktree,
+  CreateWorktree,
+  RemoveWorktree,
+  StartGitAction,
+  StartThread,
+  WorktreeRemovalResult,
+} from "../../src/services/Commands";
+import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { providerModelsLayer } from "../../src/fixtures/commands";
 import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
-import { makeRepository, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { makeRepository, makeWorkspace, makeWorktree, sampleProviderCatalog } from "../../src/fixtures/workspace";
 import {
+  NewThreadPanel,
   NewThreadPanelEvents,
   NewThreadPanelMessage,
   NewThreadPanelNoDeps,
@@ -28,7 +45,7 @@ import { noOpenTabs } from "../../src/state/OpenTabs";
 import { act, shownComposer, typed } from "../composer";
 import { makeGitStatus } from "../../src/fixtures/git";
 import { unusedGitLayers, unusedRepositoryLayers, unusedTerminalLayers } from "./lib/layers";
-import { childProps } from "./lib/scene";
+import { childProps, loadedModels } from "./lib/scene";
 
 const agentsSettings: Settings["agents"] = {
   claude: {
@@ -113,7 +130,7 @@ test("NewThreadPanel starts a thread with what is picked, and emits Started", ()
     });
     expect(shown()).toMatchObject({ sending: true, modelFixed: true });
     s.resolve(StartThread, { threadId: "t-agy" }).emitted(
-      NewThreadPanelEvents.Started({ threadId: "t-agy", draftLeft: false }),
+      NewThreadPanelEvents.Started({ threadId: "t-agy", path: "/workspace", draftLeft: false }),
     );
     expect(shown().draft.text).toBe("");
   }).pipe(Effect.scoped, Effect.runSync);
@@ -130,7 +147,7 @@ test("NewThreadPanel takes a comment made elsewhere, also while a thread starts"
     s.keepPending(StartThread);
     comment("b", false);
     s.resolve(StartThread, { threadId: "t1" }).emitted(
-      NewThreadPanelEvents.Started({ threadId: "t1", draftLeft: true }),
+      NewThreadPanelEvents.Started({ threadId: "t1", path: "/workspace", draftLeft: true }),
     );
     expect(shown().draft.text).toBe("> b\n\nwhy?");
   }).pipe(Effect.scoped, Effect.runSync);
@@ -165,7 +182,7 @@ test("NewThreadPanel starts a thread for a git action with what is picked, once,
       .keepPending(StartGitAction);
     act(ComposerAction.Submitted({ followUp: "steer" })).expectExact(StartGitAction);
     s.resolve(StartGitAction, { threadId: "t-git" }).emitted(
-      NewThreadPanelEvents.Started({ threadId: "t-git", draftLeft: true }),
+      NewThreadPanelEvents.Started({ threadId: "t-git", path: "/workspace", draftLeft: true }),
     );
     expect(shown().draft.text).toBe("Next");
 
@@ -178,7 +195,7 @@ test("NewThreadPanel starts a thread for a git action with what is picked, once,
       .emitted(NewThreadPanelEvents.FailedGitAction())
       .expectExact(StartThread)
       .resolve(StartThread, { threadId: "t-next" })
-      .emitted(NewThreadPanelEvents.Started({ threadId: "t-next", draftLeft: false }));
+      .emitted(NewThreadPanelEvents.Started({ threadId: "t-next", path: "/workspace", draftLeft: false }));
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -349,4 +366,117 @@ test("App has the shown composer start a thread for a git action, with the model
       },
     ]);
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
+});
+
+test("NewThreadPanel creates a new worktree on send when target.worktreePath is null", () => {
+  Effect.gen(function* () {
+    const { s, act } = yield* makeScene({
+      ...props,
+      target: {
+        repositories: [
+          {
+            cwd: "/workspace",
+            name: "app",
+            branch: "main",
+            worktrees: [{ path: "/wt/existing", label: "feat/existing" }],
+          },
+        ],
+        repositoryCwd: "/workspace",
+        worktreePath: null,
+      },
+    });
+    act(typed("Start in new worktree"));
+    act(ComposerAction.Submitted({ followUp: "steer" })).expectExact(CreateWorktree);
+    expect(s.pending[0]?.command.args).toEqual({ repositoryCwd: "/workspace" });
+    s.resolve(CreateWorktree, { path: "/wt/fresh", branch: "fresh", seq: 2 }).expectExact(StartThread);
+    expect(s.pending[0]?.command.args).toEqual({
+      provider: "claude",
+      cwd: "/wt/fresh",
+      model: "opus",
+      effort: "xhigh",
+      initialMessage: { text: "Start in new worktree" },
+    });
+    s.resolve(StartThread, { threadId: "t-fresh" }).emitted(
+      NewThreadPanelEvents.Started({ threadId: "t-fresh", path: "/wt/fresh", draftLeft: false }),
+    );
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("NewThreadPanel reuses created worktree on retry after StartThread fails and sends captured message", () => {
+  Effect.gen(function* () {
+    const { s, act } = yield* makeScene({
+      ...props,
+      target: {
+        repositories: [{ cwd: "/workspace", name: "app", branch: "main", worktrees: [] }],
+        repositoryCwd: "/workspace",
+        worktreePath: null,
+      },
+    });
+    act(typed("Initial prompt"));
+    act(ComposerAction.Submitted({ followUp: "steer" }))
+      .expectExact(CreateWorktree)
+      .keepPending(CreateWorktree);
+    // Editing while CreateWorktree is in flight must not alter the submitted message.
+    act(typed("Edited later", 2));
+    s.resolve(CreateWorktree, { path: "/wt/reused", branch: "reused", seq: 2 }).expectExact(StartThread);
+    expect(s.pending[0]?.command.args).toMatchObject({
+      cwd: "/wt/reused",
+      initialMessage: { text: "Initial prompt" },
+    });
+    s.fail(StartThread, new CommandError({ message: "Temporary failure" }));
+
+    // Retrying must reuse `/wt/reused` instead of calling CreateWorktree again.
+    act(ComposerAction.Submitted({ followUp: "steer" })).expectExact(StartThread);
+    expect(s.pending[0]?.command.args).toMatchObject({
+      cwd: "/wt/reused",
+      initialMessage: { text: "Edited later" },
+    });
+    s.resolve(StartThread, { threadId: "t-reused" }).emitted(
+      NewThreadPanelEvents.Started({ threadId: "t-reused", path: "/wt/reused", draftLeft: false }),
+    );
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App keeps standalone New Thread composer across switching and background worktree removal, and disambiguates unnamed worktrees", () => {
+  const repo = "/Users/me/hiramake";
+  const wt = "/Users/me/wt/swift-owl";
+  const workspace = makeWorkspace({
+    lastSeq: 2,
+    repositories: new Map([[repo, makeRepository(repo)]]),
+    worktrees: new Map([[wt, makeWorktree(wt, repo, "swift-owl", { title: null, createdSeq: 2 })]]),
+  });
+
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded("workspace", workspace).loadedMany("providerModels", loadedModels);
+    s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: wt }));
+
+    // Start removing the selected worktree (teardown in flight).
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: wt }))
+      .resolve(ConfirmRemoveWorktree, true)
+      .keepPending(RemoveWorktree);
+
+    // Meanwhile, open standalone New Thread screen.
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedNewThread());
+    expect(childProps(s, SidebarNoDeps).isNewThread).toBe(true);
+    const standalone = childProps(s, NewThreadPanel, "new-1");
+    expect(standalone.target?.worktreePath).toBeNull();
+    // Unnamed existing worktree is disambiguated with its folder name so it does not collide with "New Worktree".
+    expect(standalone.target?.repositories[0]?.worktrees).toEqual([{ path: wt, label: "New Worktree (swift-owl)" }]);
+
+    // Background removal of the previously selected worktree completes and must NOT close the New Thread screen.
+    s.resolve(RemoveWorktree, WorktreeRemovalResult.Removed({ branchError: null })).resolve(
+      SaveOpenTabs,
+      Component.noop,
+    );
+    expect(childProps(s, SidebarNoDeps).isNewThread).toBe(true);
+
+    // Leaving and returning to New Thread preserves the same composer key (tabId) and picked repository/worktree.
+    s.childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.PickedWorktree({ path: repo }));
+    s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: repo }));
+    expect(childProps(s, SidebarNoDeps).isNewThread).toBe(false);
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedNewThread());
+    expect(childProps(s, SidebarNoDeps).isNewThread).toBe(true);
+    expect(childProps(s, NewThreadPanel, "new-1").target?.worktreePath).toBe(repo);
+  }).pipe(Effect.scoped, Effect.runSync);
 });

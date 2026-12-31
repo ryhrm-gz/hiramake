@@ -238,8 +238,20 @@ public final class WindowFrame {
     case .renameProject(let id, let name):
       guard let index = sidebar?.projects.firstIndex(where: { $0.projectId == id }) else { break }
       sidebar?.projects[index].name = name
+    case .newSidebarThread:
+      sidebar?.isNewThread = true
+      sidebar?.activePath = nil
+      sidebar?.activeThreadId = nil
     case .selectWorktree(let path):
+      sidebar?.isNewThread = false
       sidebar?.activePath = path
+      sidebar?.activeThreadId = nil
+    case .selectThread(let threadId):
+      sidebar?.isNewThread = false
+      sidebar?.activeThreadId = threadId
+      if let path = sidebar?.threads.first(where: { $0.threadId == threadId })?.worktreePath {
+        sidebar?.activePath = path
+      }
     case .pickRepositoryIcon(let cwd, let icon):
       guard let index = sidebar?.repositories.firstIndex(where: { $0.cwd == cwd }) else { break }
       sidebar?.repositories[index].icon = icon

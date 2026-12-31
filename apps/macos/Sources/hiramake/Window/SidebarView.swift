@@ -8,12 +8,16 @@ struct SidebarView: View {
   let onOpenSettings: () -> Void
   let onOpenResources: () -> Void
   @Environment(Preferences.self) private var preferences
+  @State private var collapsedSections: Set<String> = []
 
   var body: some View {
     let state = frame.sidebar
+    let options = preferences.sidebarOptions
     VStack(spacing: 0) {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
+          NewThreadRow(frame: frame, isActive: state?.isNewThread == true, isConnected: state?.connected == true)
+            .padding(.bottom, 8)
           if let state, !state.projects.isEmpty || !state.repositories.isEmpty {
             ProjectsHeading(frame: frame, isConnected: state.connected)
             VStack(spacing: 1) {
@@ -23,13 +27,68 @@ struct SidebarView: View {
             }
             .padding(.bottom, 12)
           }
-          RepositoriesHeading(frame: frame, state: state)
-          if let state, !state.repositories.isEmpty {
-            VStack(spacing: 1) {
-              ForEach(state.repositories) { RepositoryGroup(frame: frame, state: state, repository: $0) }
+          if let state, options.hasActiveFilters(in: state.repositories) {
+            ActiveFilterStrip(repositories: state.repositories)
+              .padding(.bottom, 8)
+          }
+          if options.groupBy == .repository {
+            RepositoriesHeading(frame: frame, state: state)
+            if let state, !state.repositories.isEmpty {
+              let visibleRepos = options.filteredRepositories(from: state.repositories, threads: state.threads)
+              if visibleRepos.isEmpty {
+                NoMatchingThreads()
+              } else {
+                VStack(spacing: 1) {
+                  ForEach(visibleRepos) { RepositoryGroup(frame: frame, state: state, repository: $0) }
+                }
+              }
+            } else {
+              NoRepositories(isConnected: state?.connected ?? false)
+            }
+          } else if let state {
+            if state.repositories.isEmpty {
+              NoRepositories(isConnected: state.connected)
+            } else {
+              let repoIcons = Dictionary(
+                state.repositories.map { ($0.cwd, $0.icon) },
+                uniquingKeysWith: { first, _ in first }
+              )
+              TimelineView(.everyMinute) { timeline in
+                let sections = options.threadSections(
+                  from: state.threads,
+                  repositories: state.repositories,
+                  now: timeline.date,
+                  language: preferences.language
+                )
+                if sections.isEmpty {
+                  NoMatchingThreads()
+                } else {
+                  VStack(alignment: .leading, spacing: 8) {
+                    ForEach(sections) { section in
+                      ThreadSectionView(
+                        frame: frame,
+                        state: state,
+                        section: section,
+                        repositoryIcons: repoIcons,
+                        displayFields: options.displayFields,
+                        isCollapsed: collapsedSections.contains(section.id),
+                        now: timeline.date,
+                        language: preferences.language,
+                        onToggle: {
+                          if collapsedSections.contains(section.id) {
+                            collapsedSections.remove(section.id)
+                          } else {
+                            collapsedSections.insert(section.id)
+                          }
+                        }
+                      )
+                    }
+                  }
+                }
+              }
             }
           } else {
-            NoRepositories(isConnected: state?.connected ?? false)
+            NoRepositories(isConnected: false)
           }
         }
         // Also while there is nothing in it as wide as the sidebar.
@@ -38,10 +97,325 @@ struct SidebarView: View {
         .padding(.vertical, 4)
       }
       .scrollBounceBehavior(.basedOnSize)
-      SidebarFooter(onOpenSettings: onOpenSettings, onOpenResources: onOpenResources)
+      SidebarFooter(
+        repositories: state?.repositories ?? [],
+        onOpenSettings: onOpenSettings,
+        onOpenResources: onOpenResources
+      )
     }
     .foregroundStyle(Flexoki.tx)
     .background { Flexoki.side.ignoresSafeArea() }
+  }
+}
+
+/// Top entry point for starting a thread regardless of how the sidebar below is grouped.
+private struct NewThreadRow: View {
+  @Environment(Preferences.self) private var preferences
+  let frame: WindowFrame
+  let isActive: Bool
+  let isConnected: Bool
+  @State private var isHovered = false
+
+  var body: some View {
+    let s = preferences.language.strings.sidebar
+    SidebarRow(isActive: isActive, isLit: isHovered, action: { frame.perform(.newSidebarThread) }) {
+      PageIcon.squarePlus.image(size: 15)
+        .foregroundStyle(Flexoki.tx2)
+        .accessibilityHidden(true)
+      Text(s.newThread).truncationMode(.tail)
+      Spacer(minLength: 0)
+    }
+    .disabled(!isConnected)
+    .opacity(isConnected ? 1 : 0.5)
+    .accessibilityAddTraits(isActive ? .isSelected : [])
+    .onHover { isHovered = $0 }
+    .help(s.newThread)
+  }
+}
+
+/// Compact chips for active filters so filtered-out threads are never a surprise.
+private struct ActiveFilterStrip: View {
+  @Environment(Preferences.self) private var preferences
+  let repositories: [SidebarState.Repository]
+
+  var body: some View {
+    let lang = preferences.language
+    let s = lang.strings.sidebar
+    let opts = preferences.sidebarOptions
+    ScrollView(.horizontal) {
+      HStack(spacing: 4) {
+        ForEach(SidebarThreadStatus.allCases.filter { opts.filterStatuses.contains($0) }) { status in
+          FilterChip(
+            label: status.label(in: lang),
+            isAttention: status == .needsYou
+          ) {
+            preferences.sidebarOptions.toggle(status)
+          }
+        }
+        ForEach(repositories.filter { opts.filterRepositories.contains($0.cwd) }) { repo in
+          FilterChip(label: repo.name) {
+            preferences.sidebarOptions.toggleRepository(repo.cwd)
+          }
+        }
+        ForEach(ProviderKind.allCases.filter { opts.filterProviders.contains($0) }, id: \.self) { provider in
+          FilterChip(label: provider.label) {
+            preferences.sidebarOptions.toggle(provider)
+          }
+        }
+        if opts.isArchivedFilterEffective {
+          FilterChip(label: s.archivedTag) {
+            preferences.sidebarOptions.showArchived = false
+          }
+        }
+        Button {
+          preferences.sidebarOptions.clearFilters()
+        } label: {
+          Text(s.clearFilters)
+            .font(.system(size: 11))
+            .foregroundStyle(Flexoki.tx2)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+      }
+      .padding(.horizontal, 6)
+    }
+    .scrollIndicators(.never)
+  }
+}
+
+private struct FilterChip: View {
+  let label: String
+  var isAttention = false
+  let onRemove: () -> Void
+
+  var body: some View {
+    Button(action: onRemove) {
+      HStack(spacing: 3) {
+        Text(label).lineLimit(1)
+        PageIcon.close.image(size: 9).opacity(0.75)
+      }
+      .font(.system(size: 11, weight: .medium))
+      .foregroundStyle(isAttention ? Flexoki.yeTx : Flexoki.cyTx)
+      .padding(.horizontal, 6)
+      .padding(.vertical, 2)
+      .background(isAttention ? Flexoki.yeBg : Flexoki.cyBg, in: .rect(cornerRadius: 5))
+      .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(isAttention ? Flexoki.yeUi : Flexoki.cyUi) }
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+private struct NoMatchingThreads: View {
+  @Environment(Preferences.self) private var preferences
+
+  var body: some View {
+    Text(preferences.language.strings.sidebar.noMatchingThreads)
+      .font(.system(size: 12))
+      .foregroundStyle(Flexoki.tx2)
+      .padding(.vertical, 6)
+      .padding(.horizontal, 10)
+  }
+}
+
+private struct ThreadSectionView: View {
+  let frame: WindowFrame
+  let state: SidebarState
+  let section: SidebarThreadSection
+  let repositoryIcons: [String: String?]
+  let displayFields: Set<SidebarDisplayField>
+  let isCollapsed: Bool
+  let now: Date
+  let language: AppLanguage
+  let onToggle: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 1) {
+      Button(action: onToggle) {
+        HStack(spacing: 4) {
+          PageIcon.chevronRight.image(size: 11)
+            .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+            .foregroundStyle(section.isAttention ? Flexoki.yeTx : Flexoki.tx2)
+          Text(section.title)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(section.isAttention ? Flexoki.yeTx : Flexoki.tx2)
+          Spacer(minLength: 0)
+          Text("\(section.threads.count)")
+            .font(.system(size: 11))
+            .monospacedDigit()
+            .foregroundStyle(Flexoki.tx2)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 26)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+
+      if !isCollapsed {
+        ForEach(section.threads) { thread in
+          SidebarThreadRow(
+            frame: frame,
+            state: state.row(
+              of: thread,
+              repositoryIcon: repositoryIcons[thread.repositoryCwd] ?? nil,
+              git: frame.git[thread.worktreePath],
+              displayFields: displayFields
+            ),
+            now: now,
+            language: language
+          ).equatable()
+        }
+      }
+    }
+  }
+}
+
+private struct SidebarThreadRow: View, @MainActor Equatable {
+  let frame: WindowFrame
+  let state: ThreadRowState
+  let now: Date
+  let language: AppLanguage
+  @State private var isHovered = false
+  @State private var menu = ListMenu()
+
+  static func == (a: Self, b: Self) -> Bool {
+    a.frame === b.frame && a.state == b.state && a.language == b.language
+      && (!a.state.displayFields.contains(.updatedAt) || Int(a.now.timeIntervalSince1970 / 60) == Int(b.now.timeIntervalSince1970 / 60))
+  }
+
+  private var thread: SidebarState.Thread { state.thread }
+
+  var body: some View {
+    let displayFields = state.displayFields
+    let showRepo = displayFields.contains(.repository)
+    let showBranch = displayFields.contains(.branch)
+    let showProject = displayFields.contains(.project) && thread.projectName != nil
+    let showPR = displayFields.contains(.pullRequest) && state.git?.pullRequest != nil
+    let hasMeta = showRepo || showBranch || showProject || showPR
+    let fill: Color = state.isActive ? Flexoki.side3 : (isHovered || menu.popup.isOpen) ? Flexoki.side2 : .clear
+
+    Button {
+      frame.perform(.selectThread(threadId: thread.threadId))
+    } label: {
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 8) {
+          ThreadRowMark(thread: thread, language: language).frame(width: 14, height: 14)
+          NameText(text: thread.title, isNaming: thread.naming, color: thread.archived ? Flexoki.tx2 : Flexoki.tx)
+            .font(.system(size: 12.5, weight: state.isActive || thread.status == .needsYou ? .medium : .regular))
+            .lineLimit(1)
+          Spacer(minLength: 4)
+          ThreadRowTrailing(thread: thread, showUpdatedAt: displayFields.contains(.updatedAt), now: now, language: language)
+        }
+        if hasMeta {
+          HStack(spacing: 5) {
+            if showRepo {
+              HStack(spacing: 3) {
+                RepositoryIconView(icon: state.repositoryIcon).scaleEffect(0.72).frame(width: 11, height: 11)
+                Text(thread.repositoryName).lineLimit(1)
+              }
+            }
+            if showRepo && showBranch {
+              Text("/").foregroundStyle(Flexoki.tx3)
+            }
+            if showBranch {
+              Text(thread.worktreeLabel).lineLimit(1).truncationMode(.tail)
+            }
+            if showProject, let projectName = thread.projectName {
+              HStack(spacing: 2) {
+                PageIcon.flag.image(size: 10)
+                Text(projectName).lineLimit(1)
+              }
+              .padding(.horizontal, 4)
+              .padding(.vertical, 1)
+              .background(Flexoki.side2, in: .rect(cornerRadius: 4))
+            }
+            Spacer(minLength: 0)
+            if showPR, let pr = state.git?.pullRequest {
+              HStack(spacing: 3) {
+                if pr.checksFailed { ChecksFailedIcon(language: language) }
+                PullRequestIcon(pullRequest: pr, language: language)
+              }
+            }
+          }
+          .font(.system(size: 11))
+          .foregroundStyle(Flexoki.tx2)
+          .padding(.leading, 22)
+        }
+      }
+      .padding(.horizontal, 10)
+      .padding(.vertical, 6)
+      .frame(maxWidth: .infinity, minHeight: hasMeta ? 42 : 30, alignment: .leading)
+      .background(fill, in: .rect(cornerRadius: 8))
+      .contentShape(.rect)
+    }
+    .buttonStyle(SidebarRowStyle())
+    .accessibilityAddTraits(state.isActive ? .isSelected : [])
+    .onHover { isHovered = $0 }
+    .help("\(thread.title)\n\(thread.repositoryName) · \(thread.worktreeLabel)")
+    .contextMenu(menu, actions)
+  }
+
+  private var actions: [[MenuAction]] {
+    let s = language.strings.sidebar
+    if thread.archived { return [] }
+    return [
+      [
+        MenuAction(s.openInEditor, icon: .code, isEnabled: state.isConnected) {
+          frame.perform(.openInEditor(path: thread.worktreePath))
+        },
+        MenuAction(s.openInTerminal, icon: .terminal, isEnabled: state.isConnected) {
+          frame.perform(.openInTerminal(path: thread.worktreePath))
+        },
+        MenuAction(s.copyPath, icon: .copy) { frame.perform(.copyPath(thread.worktreePath)) },
+      ]
+    ]
+  }
+}
+
+private struct ThreadRowMark: View {
+  let thread: SidebarState.Thread
+  let language: AppLanguage
+
+  var body: some View {
+    switch thread.status {
+    case .needsYou:
+      WaitingIcon().accessibilityHidden(true)
+    case .running:
+      LoadingIcon().accessibilityElement().accessibilityLabel(language.strings.common.running)
+    case .unread:
+      UnreadDot(count: 1, failedCount: thread.failed ? 1 : 0, language: language)
+    case .paused:
+      let label = language.strings.sidebar.stoppedTip
+      PageIcon.clockPause.image(size: 13).foregroundStyle(Flexoki.tx2).help(label).accessibilityLabel(label)
+    case .review, .idle:
+      Color.clear
+    }
+  }
+}
+
+private struct ThreadRowTrailing: View {
+  let thread: SidebarState.Thread
+  let showUpdatedAt: Bool
+  let now: Date
+  let language: AppLanguage
+
+  var body: some View {
+    Group {
+      if thread.approvalCount > 0 {
+        ApprovalsText(count: thread.approvalCount, language: language)
+      } else if thread.projectStatus == .needsYou {
+        Text(ProjectThreadStatus.needsYou.label(in: language)).foregroundStyle(Flexoki.yeTx)
+      } else if let stopped = thread.stopped {
+        Text(stopped.text(in: language)).foregroundStyle(Flexoki.tx2)
+      } else if thread.projectStatus == .review {
+        Text(ProjectThreadStatus.review.label(in: language)).foregroundStyle(Flexoki.tx2)
+      } else if showUpdatedAt {
+        Text(thread.activity(at: now, in: language)).foregroundStyle(Flexoki.tx2)
+      }
+    }
+    .font(.system(size: 11))
+    .monospacedDigit()
+    .fixedSize()
   }
 }
 
@@ -128,22 +502,59 @@ private struct SidebarHeading<AddButton: View>: View {
   }
 }
 
-/// Stays below the repositories while they scroll: the settings and the resources, which have windows of their own.
+/// Stays below the list while it scrolls: settings, resources, and the view/filter options menu.
 private struct SidebarFooter: View {
   @Environment(Preferences.self) private var preferences
+  let repositories: [SidebarState.Repository]
   let onOpenSettings: () -> Void
   let onOpenResources: () -> Void
+  @State private var viewMenu = SidebarViewMenu()
+  @State private var isFilterHovered = false
 
   var body: some View {
     let s = preferences.language.strings.sidebar
+    let hasFilters = preferences.sidebarOptions.hasActiveFilters(in: repositories)
     HStack(spacing: 4) {
       SidebarIconButton(label: s.settings, icon: .settings, isRound: true, action: onOpenSettings).help(s.settings)
       SidebarIconButton(label: s.resources, icon: .pulse, isRound: true, action: onOpenResources).help(s.resources)
       Spacer()
+      SidebarIconButton(
+        label: s.viewOptions,
+        icon: .filter,
+        isRound: true,
+        isLit: isFilterHovered || viewMenu.popup.isOpen || hasFilters,
+        action: toggleMenu
+      )
+      .overlay(alignment: .topTrailing) {
+        if hasFilters {
+          Circle()
+            .fill(Flexoki.cy)
+            .frame(width: 6, height: 6)
+            .offset(x: -3, y: 3)
+            .allowsHitTesting(false)
+        }
+      }
+      .overlay { PopupAnchor(popup: viewMenu.popup) { toggleMenu() }.accessibilityHidden(true) }
+      .onHover { isFilterHovered = $0 }
+      .onChange(of: repositories) {
+        viewMenu.update(preferences: preferences, repositories: repositories)
+      }
+      .onChange(of: preferences.sidebarOptions) {
+        viewMenu.update(preferences: preferences, repositories: repositories)
+      }
+      .onChange(of: preferences.language) {
+        viewMenu.update(preferences: preferences, repositories: repositories)
+      }
+      .onDisappear { viewMenu.popup.close() }
+      .help(s.viewOptions)
     }
     // The icons are in line with those of the rows.
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
+  }
+
+  private func toggleMenu() {
+    viewMenu.toggle(preferences: preferences, repositories: repositories)
   }
 }
 

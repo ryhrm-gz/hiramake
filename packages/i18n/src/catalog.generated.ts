@@ -550,6 +550,13 @@ export interface WebParams {
   readonly "history.removedTooltip": never;
   readonly "history.unread": never;
   readonly "history.waitingApproval": { readonly count: string | number };
+  readonly "newThread.addRepository": never;
+  readonly "newThread.mainWorktree": { readonly branch: string | number };
+  readonly "newThread.mainWorktreeFallback": never;
+  readonly "newThread.newWorktree": never;
+  readonly "newThread.noRepositories": never;
+  readonly "newThread.pickRepository": never;
+  readonly "newThread.pickWorktree": never;
   readonly "notices.approval": never;
   readonly "notices.checksFailed": never;
   readonly "notices.checksPassed": never;
@@ -1263,6 +1270,13 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "history.removedTooltip": "History of a deleted worktree (read-only)",
     "history.unread": "Unread",
     "history.waitingApproval": "Approval {count}",
+    "newThread.addRepository": "Add Repository…",
+    "newThread.mainWorktree": "{branch} (Root)",
+    "newThread.mainWorktreeFallback": "Root",
+    "newThread.newWorktree": "New Worktree",
+    "newThread.noRepositories": "No repositories",
+    "newThread.pickRepository": "Choose repository",
+    "newThread.pickWorktree": "Choose worktree",
     "notices.approval": "Approval Required",
     "notices.checksFailed": "CI Failed",
     "notices.checksPassed": "CI Passed",
@@ -2003,6 +2017,13 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "history.removedTooltip": "削除された Worktree の履歴（読み取り専用）",
     "history.unread": "未読",
     "history.waitingApproval": "承認待ち {count}",
+    "newThread.addRepository": "リポジトリを追加…",
+    "newThread.mainWorktree": "{branch}（ルート）",
+    "newThread.mainWorktreeFallback": "ルート",
+    "newThread.newWorktree": "新しい Worktree",
+    "newThread.noRepositories": "リポジトリがありません",
+    "newThread.pickRepository": "リポジトリを選択",
+    "newThread.pickWorktree": "Worktree を選択",
     "notices.approval": "承認待ち",
     "notices.checksFailed": "CI 失敗",
     "notices.checksPassed": "CI 成功",
