@@ -16,6 +16,7 @@ export class WorktreeFileList extends Query.Service<WorktreeFileList>()("hiramak
       const client = yield* HiramakeClient;
       return ({ path }) =>
         client.listFiles({ query: { path } }).pipe(
+          Effect.tapErrorTag(["WorktreeNotFound", "NotAGitRepository"], () => Query.clearSuccess),
           Effect.map(({ files }) => files),
           orCommandError,
         );
@@ -32,7 +33,14 @@ export class WorktreeFileContent extends Query.Service<WorktreeFileContent>()("h
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path, file }) => client.readFile({ query: { path, file } }).pipe(orCommandError);
+      return ({ path, file }) =>
+        client.readFile({ query: { path, file } }).pipe(
+          Effect.tapErrorTag(
+            ["FileNotFound", "WorktreeNotFound", "NotAGitRepository", "InvalidGitFilePath"],
+            () => Query.clearSuccess,
+          ),
+          orCommandError,
+        );
     }),
   );
 }
