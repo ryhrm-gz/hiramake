@@ -11,7 +11,7 @@ import {
 import { type DiffHunk, type DiffLineKind, parseUnifiedDiff, signOf } from "../../../parsers/DiffParser";
 import type { CommandError } from "../../../services/Commands";
 import { CODE_ROW_HEIGHT, TAB_SIZE } from "../../code/CodeRows";
-import { contextOf, type DiffRow, type HiddenLines, hiddenBefore, highlightSidesWithStatus } from "./diffRows";
+import { contextOf, type DiffRow, type HiddenLines, hiddenBefore, highlightSides } from "./diffRows";
 import type { ChangesPlace } from "./GitDiffPanelModel";
 import type { ChangesSection, ShownFile } from "./shownChanges";
 
@@ -170,7 +170,7 @@ const highlighted = new WeakMap<CodeBlock, ReadonlyArray<CodeLine>>();
 export const diffRowOf = ({ block, index }: Extract<ChangesRow, { readonly _tag: "Line" }>): DiffRow => {
   let code = highlighted.get(block);
   if (code === undefined) {
-    const result = highlightSidesWithStatus(block.lines, block.language);
+    const result = highlightSides(block.lines, block.language);
     code = result.lines;
     if (result.ready) highlighted.set(block, code);
   }

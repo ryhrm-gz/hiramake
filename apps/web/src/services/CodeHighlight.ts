@@ -55,7 +55,7 @@ const readCache = (key: string): ReadonlyArray<CodeLine> | undefined => {
 };
 
 const writeCache = (key: string, lines: ReadonlyArray<CodeLine>): void => {
-  if (cache.has(key)) cache.delete(key);
+  cache.delete(key);
   cache.set(key, lines);
   while (cache.size > MAX_CACHE_ENTRIES) {
     const oldest = cache.keys().next().value;
@@ -100,53 +100,46 @@ const completeRequest = (key: string, lines: ReadonlyArray<CodeLine>): void => {
   scheduleFlush();
 };
 
-const canUseWorker = (): boolean => typeof window !== "undefined" && typeof Worker !== "undefined" && !workerFailed;
-
+/** Null outside the browser, and once the worker has failed: code then stays plain. */
 const ensureWorker = (): Worker | null => {
   if (worker !== null) return worker;
-  if (!canUseWorker()) return null;
-  try {
-    const instance = new Worker(new URL("../workers/highlight.worker.ts", import.meta.url), {
-      type: "module",
-    });
-    instance.addEventListener("message", (event: MessageEvent<HighlightResponse>) => {
-      const { id, lines } = event.data;
-      const key = pendingById.get(id);
-      if (key === undefined) return;
-      completeRequest(key, lines);
-    });
-    instance.addEventListener("error", () => {
-      workerFailed = true;
-      instance.terminate();
-      worker = null;
-      inFlight.clear();
-      pendingById.clear();
-    });
-    worker = instance;
-    return instance;
-  } catch {
+  if (workerFailed || typeof window === "undefined") return null;
+  const instance = new Worker(new URL("../workers/highlight.worker.ts", import.meta.url), { type: "module" });
+  instance.addEventListener("message", (event: MessageEvent<HighlightResponse>) => {
+    const { id, lines } = event.data;
+    const key = pendingById.get(id);
+    if (key !== undefined) completeRequest(key, lines);
+  });
+  instance.addEventListener("error", () => {
     workerFailed = true;
-    return null;
-  }
+    instance.terminate();
+    worker = null;
+    inFlight.clear();
+    pendingById.clear();
+  });
+  worker = instance;
+  return instance;
+};
+
+const registerRequest = (key: string): number => {
+  const id = nextRequestId++;
+  inFlight.set(key, id);
+  pendingById.set(id, key);
+  return id;
 };
 
 const requestHighlight = (key: string, lines: ReadonlyArray<string>, language: HighlightLanguage): void => {
   if (cache.has(key) || inFlight.has(key)) return;
   if (customDispatcher !== null) {
-    const id = nextRequestId++;
-    inFlight.set(key, id);
-    pendingById.set(id, key);
+    const id = registerRequest(key);
     customDispatcher(lines, language, (highlighted) => {
-      if (pendingById.get(id) === key) completeRequest(key, highlighted);
+      if (pendingById.has(id)) completeRequest(key, highlighted);
     });
     return;
   }
   const instance = ensureWorker();
   if (instance === null) return;
-  const id = nextRequestId++;
-  inFlight.set(key, id);
-  pendingById.set(id, key);
-  const request: HighlightRequest = { id, lines, language };
+  const request: HighlightRequest = { id: registerRequest(key), lines, language };
   instance.postMessage(request);
 };
 
@@ -166,18 +159,12 @@ export const lookupHighlightedLines = (
 ): HighlightResult => {
   if (lines.length === 0) return { lines: [], ready: true };
   const key = highlightKey(lines, language);
-  if (key === null) return { lines: plainLines(lines), ready: true };
+  if (key === null || language === null) return { lines: plainLines(lines), ready: true };
   const hit = readCache(key);
   if (hit !== undefined) return { lines: hit, ready: true };
-  requestHighlight(key, lines, language!);
+  requestHighlight(key, lines, language);
   return { lines: plainLines(lines), ready: false };
 };
-
-/** Shorthand returning just the lines from `lookupHighlightedLines`. */
-export const highlightLines = (
-  lines: ReadonlyArray<string>,
-  language: HighlightLanguage | null,
-): ReadonlyArray<CodeLine> => lookupHighlightedLines(lines, language).lines;
 
 /**
  * One-shot stream that emits a revision number as soon as `lines` in `language` finishes highlighting,
@@ -191,7 +178,7 @@ export const awaitHighlight = (
     Effect.acquireRelease(
       Effect.sync(() => {
         const key = highlightKey(lines, language);
-        if (key === null) {
+        if (key === null || language === null) {
           Queue.endUnsafe(queue);
           return null;
         }
@@ -210,7 +197,7 @@ export const awaitHighlight = (
           keyListeners.set(key, listeners);
         }
         listeners.add(listener);
-        requestHighlight(key, lines, language!);
+        requestHighlight(key, lines, language);
         return { key, listener };
       }),
       (registered) =>

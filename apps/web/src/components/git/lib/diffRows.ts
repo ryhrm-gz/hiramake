@@ -3,7 +3,7 @@ import type { CodeLine, HighlightLanguage } from "../../../parsers/CodeHighlight
 import { type DiffHunk, type DiffLineKind, type ParsedDiff, signOf } from "../../../parsers/DiffParser";
 import type { TextDiffRow } from "../../../parsers/ToolCallParser";
 import { currentLanguage, t } from "../../../services/AppLanguage";
-import { lookupHighlightedLines } from "../../../services/CodeHighlight";
+import { type HighlightResult, lookupHighlightedLines } from "../../../services/CodeHighlight";
 
 /** A line of the drawn diff: one of the file's, or a gap that stands for the unchanged lines left out. */
 export type DiffRow =
@@ -48,10 +48,10 @@ export const hiddenBefore = (previous: DiffHunk | undefined, hunk: DiffHunk): Hi
  * The code of each of the lines, which follow each other in the file. Each side is highlighted as the code it was, the
  * added lines with the new file's context and the deleted ones with the old file's.
  */
-export const highlightSidesWithStatus = (
+export const highlightSides = (
   lines: ReadonlyArray<{ readonly kind: DiffLineKind; readonly text: string }>,
   language: HighlightLanguage | null,
-): { readonly lines: ReadonlyArray<CodeLine>; readonly ready: boolean } => {
+): HighlightResult => {
   const side = (skipped: DiffLineKind) => {
     const at = lines.flatMap((line, index) => (line.kind === skipped || line.kind === "meta" ? [] : [index]));
     const result = lookupHighlightedLines(
@@ -74,11 +74,6 @@ export const highlightSidesWithStatus = (
   };
 };
 
-export const highlightSides = (
-  lines: ReadonlyArray<{ readonly kind: DiffLineKind; readonly text: string }>,
-  language: HighlightLanguage | null,
-): ReadonlyArray<CodeLine> => highlightSidesWithStatus(lines, language).lines;
-
 /** The rows of a whole diff, its code highlighted as `language`. */
 export const diffRows = (
   diff: ParsedDiff,
@@ -98,7 +93,7 @@ export const diffRows = (
       }
     }
     // A merge conflict's diff has a sign per parent in front of each line, so it is not code to highlight.
-    const code = highlightSides(hunk.lines, hunk.combined ? null : language);
+    const code = highlightSides(hunk.lines, hunk.combined ? null : language).lines;
     hunk.lines.forEach((line, at) =>
       rows.push({
         _tag: "Line",
@@ -134,7 +129,7 @@ export const textDiffRows = (
       lines.push(line);
       start++;
     }
-    const code = highlightSides(lines, language);
+    const code = highlightSides(lines, language).lines;
     lines.forEach(({ kind, segments }, index) =>
       out.push({
         _tag: "Line",

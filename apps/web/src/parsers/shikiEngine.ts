@@ -96,37 +96,32 @@ const LANG_LOADERS: Readonly<Record<HighlightLanguage, GrammarLoader>> = {
 };
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;
-const loadedLangs = new Set<HighlightLanguage>();
-const loadingLangs = new Map<HighlightLanguage, Promise<boolean>>();
+/** Whether each language could be loaded. One that failed is not kept, so it is tried again. */
+const languages = new Map<HighlightLanguage, Promise<boolean>>();
 
-const getHighlighter = (): Promise<HighlighterCore> => {
-  if (highlighterPromise === null) {
-    highlighterPromise = createHighlighterCore({
-      themes: [FLEXOKI_THEME],
-      langs: [],
-      engine: createJavaScriptRegexEngine({ forgiving: true }),
-    });
+const getHighlighter = (): Promise<HighlighterCore> =>
+  (highlighterPromise ??= createHighlighterCore({
+    themes: [FLEXOKI_THEME],
+    langs: [],
+    engine: createJavaScriptRegexEngine({ forgiving: true }),
+  }));
+
+const loadLanguage = async (language: HighlightLanguage): Promise<boolean> => {
+  try {
+    const [highlighter, grammar] = await Promise.all([getHighlighter(), LANG_LOADERS[language]()]);
+    await highlighter.loadLanguage([...grammar.default]);
+    return true;
+  } catch {
+    languages.delete(language);
+    return false;
   }
-  return highlighterPromise;
 };
 
 const ensureLanguage = (language: HighlightLanguage): Promise<boolean> => {
-  if (loadedLangs.has(language)) return Promise.resolve(true);
-  const existing = loadingLangs.get(language);
-  if (existing !== undefined) return existing;
-  const loading = (async () => {
-    try {
-      const [highlighter, grammar] = await Promise.all([getHighlighter(), LANG_LOADERS[language]()]);
-      await highlighter.loadLanguage([...grammar.default]);
-      loadedLangs.add(language);
-      return true;
-    } catch {
-      return false;
-    } finally {
-      loadingLangs.delete(language);
-    }
-  })();
-  loadingLangs.set(language, loading);
+  const known = languages.get(language);
+  if (known !== undefined) return known;
+  const loading = loadLanguage(language);
+  languages.set(language, loading);
   return loading;
 };
 
@@ -159,22 +154,17 @@ export const highlightLinesAsync = async (
   if (language === null) return plainLines(lines);
 
   let totalLength = lines.length - 1;
-  let hasLongLine = false;
   for (const line of lines) {
     totalLength += line.length;
     if (totalLength > MAX_HIGHLIGHT_LENGTH) return plainLines(lines);
-    if (line.length > MAX_HIGHLIGHT_LINE_LENGTH) hasLongLine = true;
   }
 
-  const ready = await ensureLanguage(language);
-  if (!ready) return plainLines(lines);
+  if (!(await ensureLanguage(language))) return plainLines(lines);
 
   try {
     const highlighter = await getHighlighter();
     // Replace overly long lines with empty strings before tokenizing so minified lines never stall the grammar.
-    const code = hasLongLine
-      ? lines.map((line) => (line.length > MAX_HIGHLIGHT_LINE_LENGTH ? "" : line)).join("\n")
-      : lines.join("\n");
+    const code = lines.map((line) => (line.length > MAX_HIGHLIGHT_LINE_LENGTH ? "" : line)).join("\n");
     const tokenLines = highlighter.codeToTokensBase(code, {
       lang: language,
       theme: FLEXOKI_THEME_NAME,

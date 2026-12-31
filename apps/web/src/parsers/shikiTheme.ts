@@ -2,27 +2,7 @@ import type { ThemeRegistrationRaw } from "@shikijs/core";
 
 export const FLEXOKI_THEME_NAME = "flexoki";
 
-/**
- * Semantic token scopes produced by `FLEXOKI_THEME` and mapped to Flexoki Tailwind classes in `tokenClass.ts`.
- * `"fg"` is plain unstyled text and becomes `scope: null` in `CodeToken`.
- */
-export type HighlightScope =
-  | "keyword"
-  | "string"
-  | "regexp"
-  | "comment"
-  | "number"
-  | "literal"
-  | "function"
-  | "section"
-  | "type"
-  | "property"
-  | "strong"
-  | "emphasis"
-  | "addition"
-  | "deletion";
-
-const VALID_SCOPES: ReadonlySet<string> = new Set<HighlightScope>([
+const HIGHLIGHT_SCOPES = [
   "keyword",
   "string",
   "regexp",
@@ -37,10 +17,16 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<HighlightScope>([
   "emphasis",
   "addition",
   "deletion",
-]);
+] as const;
+
+/**
+ * Semantic token scopes produced by `FLEXOKI_THEME` and mapped to Flexoki Tailwind classes in `tokenClass.ts`.
+ * `"fg"` is plain unstyled text and becomes `scope: null` in `CodeToken`.
+ */
+export type HighlightScope = (typeof HIGHLIGHT_SCOPES)[number];
 
 export const parseHighlightScope = (color: string | undefined): HighlightScope | null =>
-  color !== undefined && VALID_SCOPES.has(color) ? (color as HighlightScope) : null;
+  HIGHLIGHT_SCOPES.find((scope) => scope === color) ?? null;
 
 /**
  * Flexoki syntax theme for Shiki. Uses semantic scope names as `foreground` values so `codeToTokensBase` emits
