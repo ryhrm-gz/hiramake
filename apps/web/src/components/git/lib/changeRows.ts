@@ -1,11 +1,17 @@
 import type { FileContent, GitComparedFile, GitComparison } from "@hiramake/protocol";
 import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { type CodeLine, columnsOf, languageOf, splitLines } from "../../../parsers/CodeHighlighter";
+import {
+  type CodeLine,
+  columnsOf,
+  type HighlightLanguage,
+  languageOf,
+  splitLines,
+} from "../../../parsers/CodeHighlighter";
 import { type DiffHunk, type DiffLineKind, parseUnifiedDiff, signOf } from "../../../parsers/DiffParser";
 import type { CommandError } from "../../../services/Commands";
 import { CODE_ROW_HEIGHT, TAB_SIZE } from "../../code/CodeRows";
-import { contextOf, type DiffRow, type HiddenLines, hiddenBefore, highlightSides } from "./diffRows";
+import { contextOf, type DiffRow, type HiddenLines, hiddenBefore, highlightSidesWithStatus } from "./diffRows";
 import type { ChangesPlace } from "./GitDiffPanelModel";
 import type { ChangesSection, ShownFile } from "./shownChanges";
 
@@ -17,7 +23,7 @@ const END_HEIGHT = 64;
 
 /** Lines of one file that follow each other, and are highlighted together. */
 interface CodeBlock {
-  readonly language: string | null;
+  readonly language: HighlightLanguage | null;
   readonly lines: ReadonlyArray<{
     readonly kind: DiffLineKind;
     readonly text: string;
@@ -84,7 +90,7 @@ interface PatchBody {
   readonly lastNumber: number;
 }
 
-const blockOf = (hunk: DiffHunk, language: string | null): CodeBlock => ({
+const blockOf = (hunk: DiffHunk, language: HighlightLanguage | null): CodeBlock => ({
   language,
   lines: hunk.lines.map((line, index) => ({
     kind: line.kind,
@@ -163,7 +169,11 @@ const highlighted = new WeakMap<CodeBlock, ReadonlyArray<CodeLine>>();
 /** The line as it is drawn. Its code is highlighted only once a line of its block is in view. */
 export const diffRowOf = ({ block, index }: Extract<ChangesRow, { readonly _tag: "Line" }>): DiffRow => {
   let code = highlighted.get(block);
-  if (code === undefined) highlighted.set(block, (code = highlightSides(block.lines, block.language)));
+  if (code === undefined) {
+    const result = highlightSidesWithStatus(block.lines, block.language);
+    code = result.lines;
+    if (result.ready) highlighted.set(block, code);
+  }
   const { kind, number, sign } = block.lines[index]!;
   return { _tag: "Line", kind, number, sign, code: code[index]! };
 };

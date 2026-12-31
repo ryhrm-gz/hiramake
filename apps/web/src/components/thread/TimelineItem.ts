@@ -14,6 +14,7 @@ import {
 import { ComposerAgent, TerminalName, ThreadName } from "@hiramake/protocol/window";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
 import { AppLocale, t } from "../../services/AppLanguage";
+import { highlightUpdates } from "../../services/CodeHighlight";
 import {
   type AssistantMessageItem,
   type ContextCompactedItem,
@@ -39,7 +40,7 @@ import { renderMarkdown, renderReply } from "./MarkdownView";
 import { MessageFooter } from "./MessageFooter";
 import { ForwardedQuote, MentionText, type Names } from "./MentionText";
 import { ToolCallOutput } from "./ToolCallOutput";
-import { renderToolInput } from "./ToolCallView";
+import { hasHighlightedToolInput, renderToolInput } from "./ToolCallView";
 import { TurnFigures } from "./TurnFigures";
 import { defineIcon, type IconView } from "../icon/Icon";
 import { LineStats } from "../git/ChangeMark";
@@ -122,6 +123,7 @@ export const TimelineItemMessage = UiSchema.TaggedEnum({
   ClickedFile: { reference: FileReference },
   Forwarded: ForwardedReply.fields,
   ClickedRewind: {},
+  Highlighted: { highlighted: Schema.Int },
 });
 type TimelineItemMessage = typeof TimelineItemMessage.Type;
 
@@ -173,12 +175,13 @@ export const TimelineItemView = Html.component({
     toolCallOpen: Schema.Boolean,
     /** How the end of the reply comes in, from its second piece on until all of it is there. */
     arriving: Schema.NullOr(ArrivingText),
+    highlighted: Schema.Int,
   }),
   message: TimelineItemMessage,
   events: TimelineItemEvents,
   reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
-  init: () => ({ toolCallOpen: false, arriving: null }),
+  init: () => ({ toolCallOpen: false, arriving: null, highlighted: 0 }),
   onPropsChange: ({ item }, { item: before }) =>
     item !== before && item._tag === "AssistantMessage" && before._tag === "AssistantMessage" && before.streaming
       ? TimelineItemMessage.ReceivedText({
@@ -194,11 +197,19 @@ export const TimelineItemView = Html.component({
         "arrival",
         Stream.fromEffect(Effect.as(Effect.sleep(ARRIVED_AFTER), TimelineItemMessage.FinishedArrival())),
       ),
+    item._tag === "ToolCall" &&
+      model.toolCallOpen &&
+      hasHighlightedToolInput(parsedToolCall(item)) &&
+      Subscription.make(
+        "highlights",
+        highlightUpdates().pipe(Stream.map((highlighted) => TimelineItemMessage.Highlighted({ highlighted }))),
+      ),
   ],
   update: {
     ToggledToolCall: ($, { open }) => $.evolve({ toolCallOpen: open }),
     ReceivedText: ($, piece) => $.evolve({ arriving: arrive($.model.arriving, piece) }),
     FinishedArrival: ($) => $.evolve({ arriving: null }),
+    Highlighted: ($, { highlighted }) => $.evolve({ highlighted }),
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineItemEvents.OpenedSubagent({ toolUseId })),
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedThread({ threadId })),

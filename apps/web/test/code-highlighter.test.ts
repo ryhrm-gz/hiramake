@@ -1,21 +1,45 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
+import { Effect, Stream } from "effect";
+import { HtmlPlay } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
+import { FileLines } from "../src/components/files/FileLines";
 import { diffRows, textDiffRows } from "../src/components/git/lib/diffRows";
 import {
   type CodeLine,
   columnsOf,
-  highlightLines,
   languageOf,
   MAX_HIGHLIGHT_LENGTH,
+  MAX_HIGHLIGHT_LINE_LENGTH,
   splitLines,
 } from "../src/parsers/CodeHighlighter";
 import { parseUnifiedDiff } from "../src/parsers/DiffParser";
+import { highlightLinesAsync } from "../src/parsers/shikiEngine";
+import {
+  awaitHighlight,
+  clearHighlightCache,
+  highlightUpdates,
+  isHighlighted,
+  lookupHighlightedLines,
+  primeHighlightCache,
+  setHighlightDispatcher,
+} from "../src/services/CodeHighlight";
 
 const textOf = (line: CodeLine) => line.map((token) => token.text).join("");
 
+afterEach(() => {
+  clearHighlightCache();
+});
+
 test("languageOf goes by the file's name, then its extension", () => {
-  expect(languageOf("src/App.ts")).toBe("ts");
-  expect(languageOf("deep/Makefile")).toBe("makefile");
-  expect(languageOf("bun.lock")).toBe("json");
+  expect(languageOf("src/App.ts")).toBe("typescript");
+  expect(languageOf("src/App.tsx")).toBe("tsx");
+  expect(languageOf("Sources/App.swift")).toBe("swift");
+  expect(languageOf("src/App.vue")).toBe("vue");
+  expect(languageOf("src/App.svelte")).toBe("svelte");
+  expect(languageOf("deep/Makefile")).toBe("make");
+  expect(languageOf("Dockerfile.prod")).toBe("docker");
+  expect(languageOf(".env.local")).toBe("dotenv");
+  expect(languageOf("bun.lock")).toBe("jsonc");
   expect(languageOf("LICENSE")).toBeNull();
   expect(languageOf("photo.unknown")).toBeNull();
   for (const name of ["constructor", "a.constructor", "a.__proto__"]) expect(languageOf(name)).toBeNull();
@@ -27,19 +51,39 @@ test("splitLines takes any line end and adds no line after the last one", () => 
   expect(splitLines("a\n\n")).toEqual(["a", ""]);
 });
 
-test("highlightLines keeps every line's text and carries a comment over lines", () => {
+test("highlightLinesAsync keeps every line's text and carries a comment over lines", async () => {
   const lines = ["/* one", "", "two */ const a = `x${1}`"];
-  const highlighted = highlightLines(lines, "ts");
+  const highlighted = await highlightLinesAsync(lines, "typescript");
   expect(highlighted.map(textOf)).toEqual(lines);
   expect(highlighted[0]).toEqual([{ text: "/* one", scope: "comment" }]);
   expect(highlighted[2]![0]).toEqual({ text: "two */", scope: "comment" });
   expect(highlighted[2]).toContainEqual({ text: "const", scope: "keyword" });
+  expect(highlighted[2]).toContainEqual({ text: "1", scope: "number" });
 });
 
-test("highlightLines leaves unknown languages and very long code plain", () => {
-  expect(highlightLines(["const a = 1"], null)).toEqual([[{ text: "const a = 1", scope: null }]]);
+test("highlightLinesAsync highlights TSX, Swift, and Vue accurately", async () => {
+  const tsx = await highlightLinesAsync(['export const Button = () => <button type="button">Go</button>;'], "tsx");
+  expect(tsx[0]).toContainEqual({ text: "export", scope: "keyword" });
+  expect(tsx[0]).toContainEqual({ text: "button", scope: "property" });
+
+  const swift = await highlightLinesAsync(["struct App { let count: Int = 42 }"], "swift");
+  expect(swift[0]).toContainEqual({ text: "struct", scope: "keyword" });
+  expect(swift[0]).toContainEqual({ text: "42", scope: "number" });
+
+  const vue = await highlightLinesAsync(['<script setup lang="ts">const n = 1</script>'], "vue");
+  expect(vue[0]).toContainEqual({ text: "const", scope: "keyword" });
+});
+
+test("highlightLinesAsync leaves unknown languages, very long code, and minified lines plain", async () => {
+  expect(await highlightLinesAsync(["const a = 1"], null)).toEqual([[{ text: "const a = 1", scope: null }]]);
   const long = "const a = 1 ".repeat(MAX_HIGHLIGHT_LENGTH / 12 + 1);
-  expect(highlightLines([long], "ts")).toEqual([[{ text: long, scope: null }]]);
+  expect(await highlightLinesAsync([long], "typescript")).toEqual([[{ text: long, scope: null }]]);
+
+  const minified = `const x = "${"a".repeat(MAX_HIGHLIGHT_LINE_LENGTH)}";`;
+  const mixed = await highlightLinesAsync(["const ok = 1;", minified, "const after = 2;"], "typescript");
+  expect(mixed[0]).toContainEqual({ text: "const", scope: "keyword" });
+  expect(mixed[1]).toEqual([{ text: minified, scope: null }]);
+  expect(mixed[2]).toContainEqual({ text: "const", scope: "keyword" });
 });
 
 test("columnsOf counts tabs to the next stop and wide characters as two", () => {
@@ -47,10 +91,58 @@ test("columnsOf counts tabs to the next stop and wide characters as two", () => 
   expect(columnsOf("日本", 2)).toBe(4);
 });
 
+test("CodeHighlight deduplicates in-flight requests, caches results, and notifies subscribers", async () => {
+  const lines = ["const count = 42;"];
+  let dispatched = 0;
+  let deliver: ((highlighted: ReadonlyArray<CodeLine>) => void) | null = null;
+  setHighlightDispatcher((_lines, _language, done) => {
+    dispatched++;
+    deliver = done;
+  });
+
+  const first = lookupHighlightedLines(lines, "typescript");
+  expect(first).toEqual({ lines: [[{ text: "const count = 42;", scope: null }]], ready: false });
+  expect(isHighlighted(lines, "typescript")).toBe(false);
+
+  // Repeated lookups while in-flight do not dispatch duplicate worker requests.
+  expect(lookupHighlightedLines(lines, "typescript").ready).toBe(false);
+  expect(dispatched).toBe(1);
+
+  const awaited = Effect.runPromise(Stream.runCollect(awaitHighlight(lines, "typescript")));
+  const updated = Effect.runPromise(Stream.runCollect(highlightUpdates().pipe(Stream.take(1))));
+
+  const tokens = await highlightLinesAsync(lines, "typescript");
+  deliver!(tokens);
+
+  expect([...(await awaited)]).toEqual([1]);
+  expect([...(await updated)]).toEqual([1]);
+  expect(isHighlighted(lines, "typescript")).toBe(true);
+  expect(lookupHighlightedLines(lines, "typescript")).toEqual({ lines: tokens, ready: true });
+});
+
+test("FileLines upgrades from plain text to Flexoki-colored tokens when the highlight completes", async () => {
+  const source = "const answer = 42;\n";
+  setHighlightDispatcher((lines, language, deliver) => {
+    void highlightLinesAsync(lines, language).then(deliver);
+  });
+
+  await Effect.gen(function* () {
+    const play = yield* HtmlPlay.make(FileLines, {
+      content: { file: "src/answer.ts", content: source, binary: false, truncated: false, image: null },
+      diff: null,
+      untracked: false,
+      picked: null,
+      scrollTo: null,
+    });
+    yield* play.expect(Locator.className("text-gr")).toHaveText("const");
+    yield* play.expect(Locator.className("text-pu")).toHaveText("42");
+  }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise);
+});
+
 const rowsOf = (...hunks: ReadonlyArray<string>) =>
   diffRows(
     parseUnifiedDiff(["diff --git a/a.ts b/a.ts", "--- a/a.ts", "+++ b/a.ts", ...hunks, ""].join("\n")),
-    "ts",
+    "typescript",
   ).map((row) => (row._tag === "Gap" ? row.text : `${row.kind} ${row.number} ${textOf(row.code)}`));
 
 test("diffRows numbers lines by their own side and counts the unchanged ones between hunks", () => {
@@ -91,7 +183,17 @@ test("diffRows counts right when a hunk has no lines on one side", () => {
   expect(rowsOf("@@ -0,0 +1 @@", "+only")).toEqual(["add 1 only"]);
 });
 
-test("textDiffRows highlights an edit and marks what changed in a line, also within a word of the code", () => {
+test("textDiffRows highlights an edit and marks what changed in a line, also within a word of the code", async () => {
+  primeHighlightCache(
+    ["const limit = 10;"],
+    "typescript",
+    await highlightLinesAsync(["const limit = 10;"], "typescript"),
+  );
+  primeHighlightCache(
+    ["const limit = 125;"],
+    "typescript",
+    await highlightLinesAsync(["const limit = 125;"], "typescript"),
+  );
   const line = (kind: "add" | "delete", parts: ReadonlyArray<readonly [text: string, changed: boolean]>) => ({
     _tag: "Line" as const,
     kind,
@@ -112,7 +214,7 @@ test("textDiffRows highlights an edit and marks what changed in a line, also wit
         [";", false],
       ]),
     ],
-    "ts",
+    "typescript",
   );
   const changedIn = (row: (typeof rows)[number]) =>
     row._tag === "Gap" ? row.text : row.code.filter(({ changed }) => changed).map(({ text }) => text);

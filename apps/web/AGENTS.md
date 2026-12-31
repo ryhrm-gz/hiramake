@@ -6,7 +6,7 @@
 - `styles/`: the Tailwind entry and base styles (`global.css`); the Flexoki theme is in `packages/design/theme.css` (`@hiramake/design/theme.css`).
 - `services/`: Effect services (`Session`, `ServerConnection`, `HiramakeClient`, `HiramakeEvents`, `EventFeed`, `Commands`, `*Queries`).
 - `state/`: what views read from the workspace (`WorkspaceState.ts`; the state itself and `applyStoredEvent` are in `@hiramake/protocol`, shared with the server) and its live projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), the panes of each worktree and the tabs in them (`OpenTabs`, kept in `localStorage` by `services/OpenTabsStore.ts`), and which repositories are collapsed (`Layout`, by `services/LayoutStore.ts`).
-- `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`, and `CodeHighlighter`, which turns code into lines of scoped tokens with `lowlight`).
+- `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`, and `CodeHighlighter` / `shikiEngine`, which turns code into lines of Flexoki-scoped tokens with Shiki's JS RegExp engine and lazy-loaded TextMate grammars inside `workers/highlight.worker.ts`, cached and subscribed to through `services/CodeHighlight.ts`).
 - `components/`: UI components grouped by feature (`app/`, `thread/`, `project/`, `comment/`, `files/`, `git/`, `code/`, `terminal/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
 

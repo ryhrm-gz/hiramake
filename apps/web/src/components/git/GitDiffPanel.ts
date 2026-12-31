@@ -6,6 +6,7 @@ import { Tabs, VirtualListScrollTarget, type VirtualListScrollTo } from "effect/
 import { type Language } from "@hiramake/i18n";
 import type { FileContent } from "@hiramake/protocol";
 import { AppLocale, t } from "../../services/AppLanguage";
+import { highlightUpdates } from "../../services/CodeHighlight";
 import { type CommandError, CopyText, failureMessage, ShowToast } from "../../services/Commands";
 import {
   RefreshWorktreeGit,
@@ -261,9 +262,10 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
     scrollTo: null,
     lastTurn: null,
     now: null,
+    highlighted: 0,
   }),
   onPropsChange: ({ active }, previous) => (previous.active && !active ? GitDiffPanelMessage.LeftScreen() : undefined),
-  subscriptions: () => [
+  subscriptions: ({ props: { active } }) => [
     Subscription.make(
       "clock",
       Stream.tick("1 minute").pipe(
@@ -272,11 +274,17 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
         ),
       ),
     ),
+    active &&
+      Subscription.make(
+        "highlights",
+        highlightUpdates().pipe(Stream.map((highlighted) => GitDiffPanelMessage.Highlighted({ highlighted }))),
+      ),
   ],
   update: {
     PickedView: ($, { view }) =>
       view === $.model.view ? $.model : $.evolve({ view, scrollTo: backToPlace($.model, view) }),
     Ticked: ($, { now }) => $.evolve({ now }),
+    Highlighted: ($, { highlighted }) => $.evolve({ highlighted }),
     ReceivedTurns: ($) => {
       const { lastTurn, places, sections } = $.model;
       const next = lastTurnOf($.queries.turns);

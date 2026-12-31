@@ -13,6 +13,7 @@ export const ApprovalCardModel = Schema.Struct({
   questionDrafts: Schema.Record(Schema.String, QuestionAnswerDraft),
   elicitationDrafts: ElicitationDrafts,
   resolving: Schema.Boolean,
+  highlighted: Schema.Int,
 });
 export type ApprovalCardModel = typeof ApprovalCardModel.Type;
 
@@ -51,6 +52,7 @@ export const ApprovalCardMessage = UiSchema.TaggedEnum({
   SubmittedElicitation: { content: ElicitationContent },
   SucceededApproval: {},
   FailedApproval: { message: Schema.String },
+  Highlighted: { highlighted: Schema.Int },
 });
 export type ApprovalCardMessage = typeof ApprovalCardMessage.Type;
 

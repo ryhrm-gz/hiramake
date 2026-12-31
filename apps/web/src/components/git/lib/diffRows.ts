@@ -1,8 +1,9 @@
 import { type Language } from "@hiramake/i18n";
-import { type CodeLine, highlightLines } from "../../../parsers/CodeHighlighter";
+import type { CodeLine, HighlightLanguage } from "../../../parsers/CodeHighlighter";
 import { type DiffHunk, type DiffLineKind, type ParsedDiff, signOf } from "../../../parsers/DiffParser";
 import type { TextDiffRow } from "../../../parsers/ToolCallParser";
 import { currentLanguage, t } from "../../../services/AppLanguage";
+import { lookupHighlightedLines } from "../../../services/CodeHighlight";
 
 /** A line of the drawn diff: one of the file's, or a gap that stands for the unchanged lines left out. */
 export type DiffRow =
@@ -47,29 +48,41 @@ export const hiddenBefore = (previous: DiffHunk | undefined, hunk: DiffHunk): Hi
  * The code of each of the lines, which follow each other in the file. Each side is highlighted as the code it was, the
  * added lines with the new file's context and the deleted ones with the old file's.
  */
-export const highlightSides = (
+export const highlightSidesWithStatus = (
   lines: ReadonlyArray<{ readonly kind: DiffLineKind; readonly text: string }>,
-  language: string | null,
-): ReadonlyArray<CodeLine> => {
+  language: HighlightLanguage | null,
+): { readonly lines: ReadonlyArray<CodeLine>; readonly ready: boolean } => {
   const side = (skipped: DiffLineKind) => {
     const at = lines.flatMap((line, index) => (line.kind === skipped || line.kind === "meta" ? [] : [index]));
-    const code = highlightLines(
+    const result = lookupHighlightedLines(
       at.map((index) => lines[index]!.text),
       language,
     );
-    return new Map(at.map((index, position) => [index, code[position]!]));
+    return {
+      ready: result.ready,
+      byIndex: new Map(at.map((index, position) => [index, result.lines[position]!])),
+    };
   };
   const before = side("add");
   const after = side("delete");
-  return lines.map(
-    (line, index) => (line.kind === "delete" ? before : after).get(index) ?? [{ text: line.text, scope: null }],
-  );
+  return {
+    ready: before.ready && after.ready,
+    lines: lines.map(
+      (line, index) =>
+        (line.kind === "delete" ? before.byIndex : after.byIndex).get(index) ?? [{ text: line.text, scope: null }],
+    ),
+  };
 };
+
+export const highlightSides = (
+  lines: ReadonlyArray<{ readonly kind: DiffLineKind; readonly text: string }>,
+  language: HighlightLanguage | null,
+): ReadonlyArray<CodeLine> => highlightSidesWithStatus(lines, language).lines;
 
 /** The rows of a whole diff, its code highlighted as `language`. */
 export const diffRows = (
   diff: ParsedDiff,
-  language: string | null,
+  language: HighlightLanguage | null,
   uiLanguage: Language = currentLanguage(),
 ): ReadonlyArray<DiffRow> =>
   diff.hunks.flatMap((hunk, index) => {
@@ -103,7 +116,7 @@ const SIGNS = { add: "+", delete: "-", context: " " } as const;
 /** The rows of an edit, of which only the text that it replaces is known, not where in the file that is. */
 export const textDiffRows = (
   rows: ReadonlyArray<TextDiffRow>,
-  language: string | null,
+  language: HighlightLanguage | null,
   uiLanguage: Language = currentLanguage(),
 ): ReadonlyArray<DiffRow> => {
   const out: Array<DiffRow> = [];

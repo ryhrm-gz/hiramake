@@ -1,7 +1,7 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { type Language } from "@hiramake/i18n";
-import { languageOf, splitLines } from "../../parsers/CodeHighlighter";
+import { type HighlightLanguage, languageOf, splitLines } from "../../parsers/CodeHighlighter";
 import { parseUnifiedDiff } from "../../parsers/DiffParser";
 import { formatToolPath, type ParsedToolInput, summarizeToolInput } from "../../parsers/ToolCallParser";
 import { t } from "../../services/AppLanguage";
@@ -89,14 +89,18 @@ const MAX_WRITE_PREVIEW_LINES = 400;
 const MAX_HIGHLIGHTED_DIFF = 32 * 1024;
 
 /** What to highlight `code` as, a change to `file`. */
-const shownLanguage = (file: string | null, code: string): string | null =>
+const shownLanguage = (file: string | null, code: string): HighlightLanguage | null =>
   file === null || code.length > MAX_HIGHLIGHTED_DIFF ? null : languageOf(file);
 
-const languageOfEdit = ({ filePath, edits }: Parsed<"Edit">): string | null =>
+const languageOfEdit = ({ filePath, edits }: Parsed<"Edit">): HighlightLanguage | null =>
   shownLanguage(
     filePath,
     edits.flatMap(({ diff }) => diff.rows.map((row) => (row._tag === "Line" ? row.text : ""))).join("\n"),
   );
+
+/** Whether `parsed` renders syntax-highlighted code lines. */
+export const hasHighlightedToolInput = (parsed: ParsedToolInput): boolean =>
+  parsed._tag === "Edit" || parsed._tag === "Patch";
 
 const formatTimeout = (ms: number): string => {
   if (ms >= 1000) {

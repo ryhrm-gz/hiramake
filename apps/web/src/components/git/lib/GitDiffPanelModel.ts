@@ -32,12 +32,15 @@ export const GitDiffPanelModel = Schema.Struct({
   lastTurn: Schema.NullOr(Schema.String),
   /** Null only until the clock first ticks, right after the start. */
   now: Schema.NullOr(Schema.String),
+  /** Bumped as the highlight worker finishes visible diff blocks. */
+  highlighted: Schema.Int,
 });
 export type GitDiffPanelModel = typeof GitDiffPanelModel.Type;
 
 export const GitDiffPanelMessage = UiSchema.TaggedEnum({
   PickedView: { view: ChangesView },
   Ticked: { now: Schema.String },
+  Highlighted: { highlighted: Schema.Int },
   /** The turns were read. */
   ReceivedTurns: {},
   /** A comparison was read. */

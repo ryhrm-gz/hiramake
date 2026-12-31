@@ -1,55 +1,286 @@
-import { common, createLowlight } from "lowlight";
+import type { HighlightScope } from "./shikiTheme";
 
-/** A run of code in one highlight scope, such as `keyword` or `title.function`; null is plain text. */
-interface CodeToken {
+/** A run of code in one Flexoki highlight scope; null is plain text. */
+export interface CodeToken {
   readonly text: string;
-  readonly scope: string | null;
+  readonly scope: HighlightScope | null;
   /** In a diff's line, that the line had something else there before. */
   readonly changed?: boolean;
 }
 
 export type CodeLine = ReadonlyArray<CodeToken>;
 
-/** Longer code is shown plain: highlighting it would block the page for too long. */
+/** Longer code is shown plain: highlighting it would take too much work and memory. */
 export const MAX_HIGHLIGHT_LENGTH = 256 * 1024;
 
-const lowlight = createLowlight(common);
+/** A line longer than this (such as minified code) is left plain to keep TextMate regexes bounded. */
+export const MAX_HIGHLIGHT_LINE_LENGTH = 4096;
 
-const LANGUAGE_BY_NAME: ReadonlyMap<string, string> = new Map(
+/** Languages supported by the lazy Shiki grammar loader (`shikiEngine.ts`). */
+export type HighlightLanguage =
+  | "astro"
+  | "bash"
+  | "c"
+  | "clojure"
+  | "cmake"
+  | "cpp"
+  | "csharp"
+  | "css"
+  | "csv"
+  | "dart"
+  | "diff"
+  | "docker"
+  | "dotenv"
+  | "elixir"
+  | "elm"
+  | "erlang"
+  | "fish"
+  | "gleam"
+  | "go"
+  | "graphql"
+  | "groovy"
+  | "haskell"
+  | "hcl"
+  | "html"
+  | "http"
+  | "ini"
+  | "java"
+  | "javascript"
+  | "jinja"
+  | "json"
+  | "jsonc"
+  | "jsonl"
+  | "jsx"
+  | "julia"
+  | "kotlin"
+  | "latex"
+  | "less"
+  | "lisp"
+  | "lua"
+  | "make"
+  | "markdown"
+  | "mdx"
+  | "mermaid"
+  | "nginx"
+  | "nim"
+  | "nix"
+  | "objc"
+  | "ocaml"
+  | "perl"
+  | "php"
+  | "powershell"
+  | "prisma"
+  | "proto"
+  | "python"
+  | "r"
+  | "regexp"
+  | "ruby"
+  | "rust"
+  | "sass"
+  | "scala"
+  | "scheme"
+  | "scss"
+  | "solidity"
+  | "sql"
+  | "svelte"
+  | "swift"
+  | "terraform"
+  | "toml"
+  | "tsx"
+  | "typescript"
+  | "typst"
+  | "vue"
+  | "wasm"
+  | "wgsl"
+  | "xml"
+  | "yaml"
+  | "zig";
+
+const LANGUAGE_BY_NAME: ReadonlyMap<string, HighlightLanguage> = new Map(
   Object.entries({
-    makefile: "makefile",
+    makefile: "make",
+    gnumakefile: "make",
+    dockerfile: "docker",
+    containerfile: "docker",
+    cmakelists: "cmake",
+    "cmakelists.txt": "cmake",
     gemfile: "ruby",
     rakefile: "ruby",
+    podfile: "ruby",
+    fastfile: "ruby",
+    vagrantfile: "ruby",
+    brewfile: "ruby",
+    justfile: "make",
     ".bashrc": "bash",
+    ".bash_profile": "bash",
+    ".bash_aliases": "bash",
     ".zshrc": "bash",
+    ".zprofile": "bash",
+    ".zshenv": "bash",
+    ".profile": "bash",
+    ".env": "dotenv",
     ".gitconfig": "ini",
     ".editorconfig": "ini",
-  }),
+    ".npmrc": "ini",
+    ".yarnrc": "yaml",
+    ".prettierrc": "json",
+    ".eslintrc": "json",
+    "bun.lock": "jsonc",
+    "flake.lock": "json",
+    "package-lock.json": "json",
+    "tsconfig.json": "jsonc",
+    "jsconfig.json": "jsonc",
+    nginx: "nginx",
+    "nginx.conf": "nginx",
+  }) as ReadonlyArray<readonly [string, HighlightLanguage]>,
 );
 
-// The extensions highlight.js does not know as a language's name or alias.
-const LANGUAGE_BY_EXTENSION: ReadonlyMap<string, string> = new Map(
+const LANGUAGE_BY_EXTENSION: ReadonlyMap<string, HighlightLanguage> = new Map(
   Object.entries({
-    lock: "json",
-    jsonl: "json",
+    astro: "astro",
+    sh: "bash",
+    bash: "bash",
+    zsh: "bash",
+    ksh: "bash",
+    c: "c",
+    h: "c",
+    clj: "clojure",
+    cljs: "clojure",
+    cljc: "clojure",
+    edn: "clojure",
+    cmake: "cmake",
+    cc: "cpp",
+    cpp: "cpp",
+    cxx: "cpp",
+    hh: "cpp",
+    hpp: "cpp",
+    hxx: "cpp",
+    cs: "csharp",
+    csx: "csharp",
+    css: "css",
+    csv: "csv",
+    dart: "dart",
+    diff: "diff",
+    patch: "diff",
+    dockerfile: "docker",
+    env: "dotenv",
+    ex: "elixir",
+    exs: "elixir",
+    elm: "elm",
+    erl: "erlang",
+    hrl: "erlang",
+    fish: "fish",
+    gleam: "gleam",
+    go: "go",
+    gql: "graphql",
+    graphql: "graphql",
+    groovy: "groovy",
+    gradle: "groovy",
+    hs: "haskell",
+    lhs: "haskell",
+    hcl: "hcl",
+    htm: "html",
+    html: "html",
+    http: "http",
+    ini: "ini",
+    cfg: "ini",
+    conf: "ini",
+    properties: "ini",
+    java: "java",
+    js: "javascript",
+    mjs: "javascript",
+    cjs: "javascript",
+    j2: "jinja",
+    jinja: "jinja",
+    jinja2: "jinja",
+    json: "json",
     webmanifest: "json",
-    env: "bash",
-    htm: "xml",
-    vue: "xml",
-    svelte: "xml",
-  }),
+    lock: "json",
+    jsonc: "jsonc",
+    jsonl: "jsonl",
+    ndjson: "jsonl",
+    jsx: "jsx",
+    jl: "julia",
+    kt: "kotlin",
+    kts: "kotlin",
+    tex: "latex",
+    latex: "latex",
+    less: "less",
+    lisp: "lisp",
+    lsp: "lisp",
+    el: "lisp",
+    lua: "lua",
+    mk: "make",
+    mak: "make",
+    md: "markdown",
+    markdown: "markdown",
+    mdx: "mdx",
+    mmd: "mermaid",
+    mermaid: "mermaid",
+    nim: "nim",
+    nix: "nix",
+    m: "objc",
+    mm: "objc",
+    ml: "ocaml",
+    mli: "ocaml",
+    pl: "perl",
+    pm: "perl",
+    php: "php",
+    ps1: "powershell",
+    psm1: "powershell",
+    prisma: "prisma",
+    proto: "proto",
+    py: "python",
+    pyi: "python",
+    pyw: "python",
+    r: "r",
+    rb: "ruby",
+    gemspec: "ruby",
+    rs: "rust",
+    sass: "sass",
+    scala: "scala",
+    sc: "scala",
+    scm: "scheme",
+    ss: "scheme",
+    scss: "scss",
+    sol: "solidity",
+    sql: "sql",
+    svelte: "svelte",
+    swift: "swift",
+    tf: "terraform",
+    tfvars: "terraform",
+    toml: "toml",
+    tsx: "tsx",
+    ts: "typescript",
+    mts: "typescript",
+    cts: "typescript",
+    typ: "typst",
+    vue: "vue",
+    wat: "wasm",
+    wast: "wasm",
+    wgsl: "wgsl",
+    xml: "xml",
+    svg: "xml",
+    plist: "xml",
+    xcconfig: "ini",
+    entitlements: "xml",
+    yaml: "yaml",
+    yml: "yaml",
+    zig: "zig",
+  }) as ReadonlyArray<readonly [string, HighlightLanguage]>,
 );
 
 /** The language a file is highlighted as, by its name, or null to show it plain. */
-export const languageOf = (file: string): string | null => {
+export const languageOf = (file: string): HighlightLanguage | null => {
   const name = file.slice(file.lastIndexOf("/") + 1).toLowerCase();
   const byName = LANGUAGE_BY_NAME.get(name);
   if (byName !== undefined) return byName;
+  if (name.startsWith(".env.")) return "dotenv";
+  if (name.startsWith("dockerfile.")) return "docker";
   const dot = name.lastIndexOf(".");
   if (dot < 0) return null;
   const extension = name.slice(dot + 1);
-  const language = LANGUAGE_BY_EXTENSION.get(extension) ?? extension;
-  return lowlight.registered(language) ? language : null;
+  return LANGUAGE_BY_EXTENSION.get(extension) ?? null;
 };
 
 /** The code's lines; a line end that closes the last line adds no empty one. */
@@ -60,42 +291,9 @@ export const splitLines = (code: string): ReadonlyArray<string> => {
   return lines;
 };
 
-const plainLine = (text: string): CodeLine => (text === "" ? [] : [{ text, scope: null }]);
+export const plainLine = (text: string): CodeLine => (text === "" ? [] : [{ text, scope: null }]);
 
-type HighlightNode = ReturnType<typeof lowlight.highlight>["children"][number];
-
-/** `["hljs-title", "function_"]` → `title.function`. */
-const scopeOf = (className: unknown): string | null =>
-  Array.isArray(className)
-    ? className
-        .map((part) =>
-          String(part)
-            .replace(/^hljs-/, "")
-            .replace(/_+$/, ""),
-        )
-        .join(".")
-    : null;
-
-/** Highlights `lines` as one piece of code, so strings and comments may span them. */
-export const highlightLines = (lines: ReadonlyArray<string>, language: string | null): ReadonlyArray<CodeLine> => {
-  const code = lines.join("\n");
-  if (language === null || code.length > MAX_HIGHLIGHT_LENGTH) return lines.map(plainLine);
-
-  const out: Array<Array<CodeToken>> = [[]];
-  const visit = (node: HighlightNode, scope: string | null): void => {
-    if (node.type === "text") {
-      node.value.split("\n").forEach((text, index) => {
-        if (index > 0) out.push([]);
-        if (text !== "") out[out.length - 1]!.push({ text, scope });
-      });
-    } else if (node.type === "element") {
-      const own = scopeOf(node.properties.className);
-      for (const child of node.children) visit(child, own ?? scope);
-    }
-  };
-  for (const node of lowlight.highlight(language, code).children) visit(node, null);
-  return out;
-};
+export const plainLines = (lines: ReadonlyArray<string>): ReadonlyArray<CodeLine> => lines.map(plainLine);
 
 /** How many columns a line takes in a monospace font: a tab goes to the next stop, and CJK takes two. */
 export const columnsOf = (line: string, tabSize: number): number => {

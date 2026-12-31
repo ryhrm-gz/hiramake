@@ -1,10 +1,11 @@
 import { FileContent, GitFileDiff } from "@hiramake/protocol";
-import { Schema } from "effect";
-import { UiSchema } from "effect/ui";
+import { Schema, Stream } from "effect";
+import { Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { VirtualListScrollTo } from "effect/ui/kit";
-import { type CodeLine, highlightLines, languageOf, splitLines } from "../../parsers/CodeHighlighter";
+import { type CodeLine, languageOf, splitLines } from "../../parsers/CodeHighlighter";
 import { AppLocale, t } from "../../services/AppLanguage";
+import { awaitHighlight, isHighlighted, lookupHighlightedLines } from "../../services/CodeHighlight";
 import { type CodeRow, CodeRows } from "../code/CodeRows";
 import { RowPlace } from "../kit/VirtualRows";
 import { type LineMark, lineMarks } from "./lib/fileChanges";
@@ -14,6 +15,7 @@ export const FileLinesMessage = UiSchema.TaggedEnum({
   ClickedNumber: { line: Schema.Int, extend: Schema.Boolean },
   PressedCode: {},
   CameToRest: { place: RowPlace },
+  Highlighted: { revision: Schema.Int },
 });
 
 export const FileLinesEvents = UiSchema.TaggedEnum({
@@ -22,16 +24,36 @@ export const FileLinesEvents = UiSchema.TaggedEnum({
   Scrolled: { place: RowPlace },
 });
 
+const rawLines = new WeakMap<FileContent, ReadonlyArray<string>>();
+const rawLinesOf = (content: FileContent): ReadonlyArray<string> => {
+  let lines = rawLines.get(content);
+  if (lines === undefined) {
+    lines = splitLines(content.content);
+    rawLines.set(content, lines);
+  }
+  return lines;
+};
+
+const contentIds = new WeakMap<FileContent, number>();
+let nextContentId = 1;
+const contentIdOf = (content: FileContent): number => {
+  let id = contentIds.get(content);
+  if (id === undefined) {
+    id = nextContentId++;
+    contentIds.set(content, id);
+  }
+  return id;
+};
+
 const highlighted = new WeakMap<FileContent, ReadonlyArray<CodeLine>>();
 
 /** The file's lines in color, worked out once however often some of them are picked. */
 const linesOf = (content: FileContent): ReadonlyArray<CodeLine> => {
-  let lines = highlighted.get(content);
-  if (lines === undefined) {
-    lines = highlightLines(splitLines(content.content), languageOf(content.file));
-    highlighted.set(content, lines);
-  }
-  return lines;
+  const cached = highlighted.get(content);
+  if (cached !== undefined) return cached;
+  const result = lookupHighlightedLines(rawLinesOf(content), languageOf(content.file));
+  if (result.ready) highlighted.set(content, result.lines);
+  return result.lines;
 };
 
 const markClasses: Readonly<Record<LineMark, string>> = {
@@ -56,16 +78,30 @@ export const FileLines = Html.component({
     picked: Schema.NullOr(LineRange),
     scrollTo: Schema.NullOr(VirtualListScrollTo),
   }),
-  model: Schema.Null,
+  model: Schema.Struct({ highlighted: Schema.Int }),
   message: FileLinesMessage,
   events: FileLinesEvents,
   reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
-  init: () => null,
+  init: () => ({ highlighted: 0 }),
+  subscriptions: ({ props: { content } }) => {
+    if (highlighted.has(content)) return [];
+    const lines = rawLinesOf(content);
+    const language = languageOf(content.file);
+    return isHighlighted(lines, language)
+      ? []
+      : [
+          Subscription.make(
+            `highlight:${contentIdOf(content)}`,
+            awaitHighlight(lines, language).pipe(Stream.map((revision) => FileLinesMessage.Highlighted({ revision }))),
+          ),
+        ];
+  },
   update: {
     ClickedNumber: ($, { line, extend }) => $.emit(FileLinesEvents.Picked({ line, extend })),
     PressedCode: ($) => ($.props.picked === null ? $.model : $.emit(FileLinesEvents.PressedCode())),
     CameToRest: ($, { place }) => $.emit(FileLinesEvents.Scrolled({ place })),
+    Highlighted: ($, { revision }) => $.evolve({ highlighted: revision }),
   },
   view: (h) => {
     const { content, diff, untracked, picked, scrollTo } = h.props;

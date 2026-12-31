@@ -1,11 +1,12 @@
-import { Schema } from "effect";
-import { Command } from "effect/ui";
+import { Schema, Stream } from "effect";
+import { Command, Subscription } from "effect/ui";
 import type { Html as HtmlNS } from "effect/ui/html";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type ApprovalOption, type ApprovalOptionKind, PendingApproval } from "@hiramake/protocol";
 import { type ParsedToolInput, parseToolInput } from "../../parsers/ToolCallParser";
 import { AppLocale, t } from "../../services/AppLanguage";
+import { highlightUpdates } from "../../services/CodeHighlight";
 import { RespondToApproval } from "../../services/Commands";
 import bracesSvg from "@hiramake/design/icons/braces.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
@@ -25,7 +26,7 @@ import { approvalTitle } from "./lib/approvalTitle";
 import { updateQuestionDraft } from "./lib/questionDrafts";
 import { ElicitationCard } from "./ElicitationCard";
 import { QuestionCard } from "./QuestionCard";
-import { AskedRawInput, AskedToolInput } from "./ToolCallView";
+import { AskedRawInput, AskedToolInput, hasHighlightedToolInput } from "./ToolCallView";
 
 const RawIcon = defineIcon(bracesSvg, { size: 14 });
 
@@ -69,7 +70,16 @@ export const ApprovalCardNoDeps = Html.component({
     questionDrafts: {},
     elicitationDrafts: {},
     resolving: false,
+    highlighted: 0,
   }),
+  subscriptions: ({ props: { approval } }) => [
+    approval.elicitation === undefined &&
+      hasHighlightedToolInput(parseToolInput(approval.toolName, approval.inputJson)) &&
+      Subscription.make(
+        "highlights",
+        highlightUpdates().pipe(Stream.map((highlighted) => ApprovalCardMessage.Highlighted({ highlighted }))),
+      ),
+  ],
   update: {
     ClickedWriteReason: ($) => $.evolve({ writingReason: true }).run(focusReason),
     UpdatedDenyReason: ($, { value }) => $.evolve({ denyReason: value }),
@@ -129,6 +139,7 @@ export const ApprovalCardNoDeps = Html.component({
     // The card goes once `/events` tells of it. Until then it can't be answered again.
     SucceededApproval: ($) => $.model,
     FailedApproval: ($, { message }) => $.evolve({ resolving: false }).emit(ApprovalCardEvents.Failed({ message })),
+    Highlighted: ($, { highlighted }) => $.evolve({ highlighted }),
   },
   view: (h, model) => {
     const lang = h.reads.lang;
