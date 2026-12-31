@@ -7,6 +7,7 @@ import {
   type GitAction,
   isAtWork,
   type ModelChoice,
+  orderedRepositories,
   type ProjectAction,
   type ProjectRole,
   type ProjectState,
@@ -31,7 +32,7 @@ import { repositoriesOf } from "./projectInstructions";
 import { memoTitled, ProjectMemos } from "./ProjectMemos";
 import { ProjectRunner } from "./ProjectRunner";
 import { memberPendingApprovals, WAIT_MILLIS } from "./projectRules";
-import { ProjectService } from "./ProjectService";
+import { errorText, ProjectService } from "./ProjectService";
 
 /** Why a tool did nothing, in words for the agent. */
 export class ToolRefused extends Schema.TaggedError<ToolRefused>()("ToolRefused", { message: Schema.String }) {}
@@ -71,8 +72,7 @@ const checks = { none: "none", pending: "running", passed: "passed", failed: "fa
 const pullRequestLine = (pullRequest: PullRequest): string =>
   `Pull request: #${pullRequest.number} ${pullRequest.url}, ${pullRequest.isDraft ? "draft" : pullRequest.state}, checks ${checks[checksState(pullRequest)]}, merge ${pullRequest.mergeState}`;
 
-const errorText = (err: { readonly _tag: string; readonly message?: string }): string =>
-  err.message && err.message.trim() !== "" ? err.message : err._tag;
+const refusing = Effect.mapError((err: { readonly _tag: string; readonly message?: string }) => refuse(errorText(err)));
 
 /**
  * What the agents of a project can do in it, with the tools of `McpHttp.ts`. High-impact actions (merges, pushes,
@@ -379,9 +379,7 @@ export class ProjectAgents extends Context.Service<
         }
         const awaitedUntil = yield* waiting;
         if (steer && isAtWork(to)) {
-          yield* providers
-            .steerTurn(to.threadId, { text: text.trim(), fromThread: threadId })
-            .pipe(Effect.mapError((err) => refuse(errorText(err))));
+          yield* providers.steerTurn(to.threadId, { text: text.trim(), fromThread: threadId }).pipe(refusing);
           yield* store.append({
             _tag: "ProjectThreadChanged",
             projectId: project.projectId,
@@ -466,7 +464,7 @@ export class ProjectAgents extends Context.Service<
           return yield* refuse(`Thread "${item.title}" has already started and cannot be declined.`);
         }
         if (item.stage === "declined") return `Thread "${item.title}" is already declined.`;
-        yield* projects.declineThread(project.projectId, itemId).pipe(Effect.mapError((err) => refuse(errorText(err))));
+        yield* projects.declineThread(project.projectId, itemId).pipe(refusing);
         return `Declined proposed thread "${item.title}".`;
       });
 
@@ -480,9 +478,7 @@ export class ProjectAgents extends Context.Service<
         if (item.stage !== "started") {
           return yield* refuse(`Thread "${item.title}" has not started yet.`);
         }
-        yield* projects
-          .completeThread(project.projectId, itemId, completed)
-          .pipe(Effect.mapError((err) => refuse(errorText(err))));
+        yield* projects.completeThread(project.projectId, itemId, completed).pipe(refusing);
         return completed ? `Marked "${item.title}" as completed.` : `Reopened "${item.title}".`;
       });
 
@@ -503,7 +499,7 @@ export class ProjectAgents extends Context.Service<
           );
           return `Cleared ${valid.length} timer(s).`;
         }
-        yield* projects.clearWaits(project.projectId).pipe(Effect.mapError((err) => refuse(errorText(err))));
+        yield* projects.clearWaits(project.projectId).pipe(refusing);
         return "Cleared all active timers and thread waits.";
       });
 
@@ -522,9 +518,7 @@ export class ProjectAgents extends Context.Service<
             `Running \`${action}\` pushes to a remote, and this turn was not requested by the user. Propose \`${kind}\` with \`propose_actions\` instead so the user can approve it.`,
           );
         }
-        yield* gitActions
-          .send({ threadId: to.threadId, action })
-          .pipe(Effect.mapError((err) => refuse(errorText(err))));
+        yield* gitActions.send({ threadId: to.threadId, action }).pipe(refusing);
         const awaitedUntil = yield* waiting;
         yield* store.append({
           _tag: "ProjectThreadChanged",
@@ -546,7 +540,7 @@ export class ProjectAgents extends Context.Service<
       ) {
         const { workspace, project } = yield* as(threadId, "lead");
         const { item, to } = yield* startedMemberOf(workspace, project, itemId);
-        const refreshed = yield* pullRequests.refresh(to.cwd).pipe(Effect.mapError((err) => refuse(errorText(err))));
+        const refreshed = yield* pullRequests.refresh(to.cwd).pipe(refusing);
         if (refreshed.pullRequest === null) {
           return refreshed.problem !== null
             ? `Could not read pull request for "${item.title}": ${refreshed.problem}`
@@ -577,56 +571,25 @@ export class ProjectAgents extends Context.Service<
         project: ProjectState,
         action: ProjectAction,
       ): Effect.fn.Return<ProjectAction, ToolRefused> {
-        switch (action._tag) {
-          case "MergeIntoBase":
-          case "MergeFromBase":
-          case "PushBranch":
-          case "CommitAndPush":
-          case "CreatePullRequest":
-          case "MergePullRequest":
-          case "CancelAutoMerge":
-          case "MarkPullRequestReady":
-          case "RerunFailedChecks":
-          case "RemoveWorktree":
-          case "DeleteThread":
-          case "RewindThread": {
-            yield* startedMemberOf(workspace, project, action.itemId);
-            return action;
-          }
-          case "UpdateProject": {
-            const { patch, appendInstructions } = action;
-            if (patch.settings?.threadModel !== undefined) {
-              yield* checkModelChoice(patch.settings.threadModel);
-            }
-            if (patch.repositoryIds !== undefined) {
-              const allRepos = [...workspace.repositories.values()].filter((repo) => !repo.removed);
-              const resolved = yield* Effect.forEach(
-                patch.repositoryIds,
-                Effect.fnUntraced(function* (named) {
-                  const found = allRepos.find(
-                    (repo) => repo.repositoryId === named || repositoryName(repo) === named || repo.cwd === named,
-                  );
-                  if (found === undefined) return yield* refuse(`Repository not found: ${named}`);
-                  return found.repositoryId;
-                }),
-              );
-              return {
-                _tag: "UpdateProject",
-                patch: { ...patch, repositoryIds: resolved },
-                ...(appendInstructions === undefined ? {} : { appendInstructions }),
-              };
-            }
-            return action;
-          }
-          case "PauseProject":
-          case "ResumeProject":
-          case "DeleteProject":
-            return action;
-          case "AddRepository": {
-            if (action.path.trim() === "") return yield* refuse("Repository path cannot be empty");
-            return { ...action, path: action.path.trim() };
-          }
+        if ("itemId" in action) {
+          yield* startedMemberOf(workspace, project, action.itemId);
+          return action;
         }
+        if (action._tag !== "UpdateProject") return action;
+        const { patch } = action;
+        if (patch.settings?.threadModel !== undefined) yield* checkModelChoice(patch.settings.threadModel);
+        if (patch.repositoryIds === undefined) return action;
+        const repositories = orderedRepositories(workspace);
+        const repositoryIds = yield* Effect.forEach(
+          patch.repositoryIds,
+          Effect.fnUntraced(function* (named) {
+            const found = repositories.find(
+              (other) => other.repositoryId === named || repositoryName(other) === named || other.cwd === named,
+            );
+            return found?.repositoryId ?? (yield* refuse(`Repository not found: ${named}`));
+          }),
+        );
+        return { ...action, patch: { ...patch, repositoryIds } };
       });
 
       const proposeActions = Effect.fn("ProjectAgents.proposeActions")(function* (
@@ -663,7 +626,7 @@ export class ProjectAgents extends Context.Service<
             "This turn was not requested by the user. Propose `pause_project` via `propose_actions` instead so the user can approve it.",
           );
         }
-        yield* projects.pause(project.projectId).pipe(Effect.mapError((err) => refuse(errorText(err))));
+        yield* projects.pause(project.projectId).pipe(refusing);
         return "Project paused.";
       });
 
@@ -674,7 +637,7 @@ export class ProjectAgents extends Context.Service<
             "This turn was not requested by the user. Propose `resume_project` via `propose_actions` instead so the user can approve it.",
           );
         }
-        yield* projects.resume(project.projectId).pipe(Effect.mapError((err) => refuse(errorText(err))));
+        yield* projects.resume(project.projectId).pipe(refusing);
         return "Project resumed.";
       });
 
@@ -732,9 +695,7 @@ export class ProjectAgents extends Context.Service<
         if (missing.length > 0 || unknown.length > 0) {
           return yield* refuse(`Answer each of these questions by exact text: ${JSON.stringify(questions)}`);
         }
-        yield* providers
-          .respondToApproval(askerThreadId, requestId, { decision: "allow", answers })
-          .pipe(Effect.mapError((err) => refuse(errorText(err))));
+        yield* providers.respondToApproval(askerThreadId, requestId, { decision: "allow", answers }).pipe(refusing);
         return "Answered the member thread's question.";
       });
 
@@ -768,7 +729,7 @@ export class ProjectAgents extends Context.Service<
             decision,
             ...(reason !== undefined && reason.trim() !== "" ? { message: reason.trim() } : {}),
           })
-          .pipe(Effect.mapError((err) => refuse(errorText(err))));
+          .pipe(refusing);
         return `${decision === "allow" ? "Approved" : "Denied"} the request on "${item.title}".`;
       });
 
@@ -861,7 +822,7 @@ export class ProjectAgents extends Context.Service<
         const { project } = yield* as(threadId, "lead");
         const memo = memoTitled(project, title);
         if (memo === undefined) return yield* refuse(`Memo not found: ${title}. \`list_memos\` has the titles`);
-        yield* memos.delete(project.projectId, memo.memoId).pipe(Effect.mapError((err) => refuse(errorText(err))));
+        yield* memos.delete(project.projectId, memo.memoId).pipe(refusing);
         return `Deleted memo "${memo.title}".`;
       });
 

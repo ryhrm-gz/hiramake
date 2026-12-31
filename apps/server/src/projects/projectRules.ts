@@ -104,44 +104,19 @@ export const settledFixes = (fixes: ReadonlyArray<ProjectFix>): ReadonlyArray<Pr
   // Reviewers that are programs may never run out of remarks, so those are still counted.
   fixes.filter(({ action }) => action === "addressReview");
 
-const QuestionsSchema = Schema.fromJsonString(
-  Schema.Struct({
-    questions: Schema.NonEmptyArray(
-      Schema.Struct({
-        question: Schema.String,
-        options: Schema.optional(
-          Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optional(Schema.String) })),
-        ),
-        multiSelect: Schema.optional(Schema.Boolean),
-      }),
-    ),
-  }),
-);
-const decodeQuestions = Schema.decodeUnknownOption(QuestionsSchema);
+const Questions = Schema.Struct({ questions: Schema.NonEmptyArray(Schema.Struct({ question: Schema.String })) });
+const decodeQuestions = Schema.decodeUnknownOption(Schema.fromJsonString(Questions));
 
 export type ClassifiedApproval =
-  | { readonly kind: "form" }
-  | {
-      readonly kind: "question";
-      readonly questions: ReadonlyArray<{
-        readonly question: string;
-        readonly options?:
-          ReadonlyArray<{ readonly label: string; readonly description?: string | undefined }> | undefined;
-        readonly multiSelect?: boolean | undefined;
-      }>;
-    }
-  | { readonly kind: "approval" };
+  { readonly kind: "form" } | ({ readonly kind: "question" } & typeof Questions.Type) | { readonly kind: "approval" };
 
-/** Classifies a pending approval into a user-only MCP form, an AskUserQuestion, or a tool approval. */
-export const classifyApproval = (approval: PendingApproval): ClassifiedApproval => {
-  if (approval.elicitation !== undefined) {
-    const { fields, url } = approval.elicitation;
-    if (fields.length > 0 || url !== null) return { kind: "form" };
-    return { kind: "approval" };
+/** Tells a form or a page of an MCP server, which only the user can see to, and a question from a tool to approve. */
+export const classifyApproval = ({ elicitation, inputJson }: PendingApproval): ClassifiedApproval => {
+  if (elicitation !== undefined) {
+    return { kind: elicitation.fields.length > 0 || elicitation.url !== null ? "form" : "approval" };
   }
-  const asked = decodeQuestions(approval.inputJson);
-  if (Option.isSome(asked)) return { kind: "question", questions: asked.value.questions };
-  return { kind: "approval" };
+  const asked = decodeQuestions(inputJson);
+  return Option.isSome(asked) ? { kind: "question", ...asked.value } : { kind: "approval" };
 };
 
 export interface MemberPendingApproval {

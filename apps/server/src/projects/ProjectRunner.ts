@@ -497,7 +497,9 @@ export class ProjectRunner extends Context.Service<
 
       const tellActionsSettled = Effect.fnUntraced(function* (project: ProjectState) {
         const { projectId, leadId, actions } = project;
-        const settled = actions.filter((proposal) => proposal.decision !== null && !proposal.notified);
+        const settled = actions.flatMap((proposal) =>
+          proposal.decision === null || proposal.notified ? [] : [{ ...proposal, decision: proposal.decision }],
+        );
         if (settled.length === 0) return;
         const actionIds = settled.map(({ actionId }) => actionId);
         yield* store.append({ _tag: "ProjectActionsNotified", projectId, actionIds });
@@ -508,7 +510,7 @@ export class ProjectRunner extends Context.Service<
             actions: settled.map(({ actionId, summary, decision, outcome }) => ({
               actionId,
               summary,
-              decision: decision!,
+              decision,
               ok: outcome === null ? null : outcome._tag === "Succeeded",
             })),
           },

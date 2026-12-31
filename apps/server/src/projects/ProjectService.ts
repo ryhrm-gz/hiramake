@@ -14,6 +14,7 @@ import {
   type ProjectThreadUsage,
   ProviderEffortLevels,
   type ProviderUnavailable,
+  type ThreadState,
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { GitActionService } from "../git/GitActionService";
@@ -62,6 +63,10 @@ const checkedModel = ({ provider, model, effort }: ModelChoice) =>
   effort !== null && !ProviderEffortLevels[provider].includes(effort)
     ? Effect.fail(invalid(serverMessages()("settings.unsupportedEffort", { effort, provider })))
     : Effect.succeed({ provider, model: model?.trim() || null, effort });
+
+/** What went wrong, for an agent or the user to read. */
+export const errorText = (err: { readonly _tag: string; readonly message?: string }): string =>
+  err.message?.trim() || err._tag;
 
 /** What the user does with projects. What a project does by itself is up to `ProjectRunner`. */
 export class ProjectService extends Context.Service<
@@ -259,17 +264,14 @@ export class ProjectService extends Context.Service<
           const { threads } = yield* store.workspace;
           const saving = threadIdsOf(project).filter((id) => threads.get(id)?.usageStop?.reached != null);
           if (saving.length > 0) {
-            const hitProactiveLine = saving.some((id) => (threads.get(id)?.usageStop?.reached?.remaining ?? 0) > 0);
-            // Whoever has it go on after a proactive line no longer wants it to stop for that;
-            // continuing after a hard 0% limit keeps the project's proactive `usageLine` intact.
-            if (hitProactiveLine && project.settings.usageLine !== null) {
+            const hitLine = saving.some((id) => (threads.get(id)?.usageStop?.reached?.remaining ?? 0) > 0);
+            // Whoever has it go on at the line no longer wants it to stop there. The line stays if the plan itself ran out.
+            if (hitLine && project.settings.usageLine !== null) {
               yield* store.append({ _tag: "ProjectUpdated", projectId, settings: { usageLine: null } });
               yield* Effect.forEach(
                 threadIdsOf(project).filter((id) => !saving.includes(id)),
                 usageStops.clear,
-                {
-                  discard: true,
-                },
+                { discard: true },
               );
             }
             yield* Effect.forEach(saving, (id) => Effect.ignore(usageStops.continueNow(id)), { discard: true });
@@ -376,195 +378,143 @@ export class ProjectService extends Context.Service<
           ]),
         );
 
-        const errorMessage = (err: { readonly _tag: string; readonly message?: string }): string =>
-          err.message && err.message.trim() !== "" ? err.message : err._tag;
-
         const memberThreadOf = (workspace: WorkspaceState, project: ProjectState, itemId: string) => {
           const item = project.threads.find((other) => other.itemId === itemId);
-          if (item === undefined) return Effect.fail(`Thread not found in project: ${itemId}`);
+          if (item === undefined) return Effect.fail(invalid(`Thread not found in project: ${itemId}`));
           const thread = workspace.threads.get(item.threadId ?? "");
-          if (thread === undefined) return Effect.fail(`Thread has not started or was deleted: ${item.title}`);
-          return Effect.succeed({ item, thread });
+          return thread === undefined
+            ? Effect.fail(invalid(`Thread has not started or was deleted: ${item.title}`))
+            : Effect.succeed(thread);
         };
 
         const openPullRequestOf = Effect.fnUntraced(function* (cwd: string) {
-          const refreshed = yield* pullRequests.refresh(cwd).pipe(Effect.mapError((err) => errorMessage(err)));
-          if (refreshed.pullRequest === null) {
-            return yield* Effect.fail(refreshed.problem ?? `No pull request found for ${cwd}`);
-          }
-          return refreshed.pullRequest;
+          const { pullRequest, problem } = yield* pullRequests.refresh(cwd);
+          return pullRequest ?? (yield* invalid(problem ?? `No pull request found for ${cwd}`));
         });
 
-        const executeAction = Effect.fnUntraced(function* (
-          projectId: string,
-          action: ProjectAction,
-        ): Effect.fn.Return<string, string> {
-          const workspace = yield* store.workspace;
-          const project = workspace.projects.get(projectId);
-          if (project === undefined) return yield* Effect.fail("Project not found");
+        /** Does what the user approved to one of the project's threads. Tells the lead what came of it. */
+        const actOnThread = Effect.fnUntraced(function* (
+          { threadId, cwd }: ThreadState,
+          action: Extract<ProjectAction, { readonly itemId: string }>,
+        ) {
           switch (action._tag) {
-            case "MergeIntoBase": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              yield* git.mergeIntoBase(thread.cwd).pipe(Effect.mapError(errorMessage));
+            case "MergeIntoBase":
+              yield* git.mergeIntoBase(cwd);
               return "Merged branch into base branch.";
-            }
-            case "MergeFromBase": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              yield* git.mergeFromBase(thread.cwd).pipe(Effect.mapError(errorMessage));
+            case "MergeFromBase":
+              yield* git.mergeFromBase(cwd);
               return "Merged base branch into worktree.";
-            }
-            case "PushBranch": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              yield* git.push(thread.cwd).pipe(Effect.mapError(errorMessage));
-              yield* pullRequests.startRefresh(thread.cwd);
+            case "PushBranch":
+              yield* git.push(cwd);
+              yield* pullRequests.startRefresh(cwd);
               return "Pushed branch to remote.";
-            }
-            case "CommitAndPush": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              yield* gitActions
-                .send({ threadId: thread.threadId, action: "commitAndPush" })
-                .pipe(Effect.mapError(errorMessage));
+            case "CommitAndPush":
+              yield* gitActions.send({ threadId, action: "commitAndPush" });
               return "Started commit and push in the thread.";
-            }
-            case "CreatePullRequest": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              yield* gitActions
-                .send({ threadId: thread.threadId, action: "createPullRequest" })
-                .pipe(Effect.mapError(errorMessage));
+            case "CreatePullRequest":
+              yield* gitActions.send({ threadId, action: "createPullRequest" });
               return "Started pull request creation in the thread.";
-            }
             case "MergePullRequest": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              const pr = yield* openPullRequestOf(thread.cwd);
-              const method = action.method ?? pr.mergeMethods[0] ?? "merge";
-              const auto = action.auto ?? false;
-              const { merged } = yield* pullRequests
-                .merge({ path: thread.cwd, number: pr.number, headOid: pr.headOid, method, auto })
-                .pipe(Effect.mapError(errorMessage));
+              const { number, headOid, mergeMethods } = yield* openPullRequestOf(cwd);
+              const { method = mergeMethods[0] ?? "merge", auto = false } = action;
+              const { merged } = yield* pullRequests.merge({ path: cwd, number, headOid, method, auto });
               return merged
-                ? `Merged pull request #${pr.number} (${method}).`
-                : `Enabled auto-merge for pull request #${pr.number} (${method}).`;
+                ? `Merged pull request #${number} (${method}).`
+                : `Enabled auto-merge for pull request #${number} (${method}).`;
             }
             case "CancelAutoMerge": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              const pr = yield* openPullRequestOf(thread.cwd);
-              yield* pullRequests
-                .cancelAutoMerge({ path: thread.cwd, number: pr.number })
-                .pipe(Effect.mapError(errorMessage));
-              return `Canceled auto-merge for pull request #${pr.number}.`;
+              const { number } = yield* openPullRequestOf(cwd);
+              yield* pullRequests.cancelAutoMerge({ path: cwd, number });
+              return `Canceled auto-merge for pull request #${number}.`;
             }
             case "MarkPullRequestReady": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              const pr = yield* openPullRequestOf(thread.cwd);
-              yield* pullRequests
-                .markReady({ path: thread.cwd, number: pr.number })
-                .pipe(Effect.mapError(errorMessage));
-              return `Marked pull request #${pr.number} as ready for review.`;
+              const { number } = yield* openPullRequestOf(cwd);
+              yield* pullRequests.markReady({ path: cwd, number });
+              return `Marked pull request #${number} as ready for review.`;
             }
             case "RerunFailedChecks": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              const pr = yield* openPullRequestOf(thread.cwd);
-              yield* pullRequests
-                .rerunFailedChecks({ path: thread.cwd, number: pr.number })
-                .pipe(Effect.mapError(errorMessage));
-              return `Reran failed checks for pull request #${pr.number}.`;
+              const { number } = yield* openPullRequestOf(cwd);
+              yield* pullRequests.rerunFailedChecks({ path: cwd, number });
+              return `Reran failed checks for pull request #${number}.`;
             }
-            case "RemoveWorktree": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              yield* worktrees
-                .removeWorktree(thread.cwd, { skipTeardown: action.skipTeardown === true })
-                .pipe(Effect.mapError(errorMessage));
-              return `Removed worktree ${thread.cwd}.`;
-            }
-            case "DeleteThread": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              yield* providers.deleteThread(thread.threadId);
-              return `Deleted thread ${thread.threadId}.`;
-            }
-            case "RewindThread": {
-              const { thread } = yield* memberThreadOf(workspace, project, action.itemId);
-              yield* providers.rewindThread(thread.threadId, action.turnId).pipe(Effect.mapError(errorMessage));
+            case "RemoveWorktree":
+              yield* worktrees.removeWorktree(cwd, { skipTeardown: action.skipTeardown === true });
+              return `Removed worktree ${cwd}.`;
+            case "DeleteThread":
+              yield* providers.deleteThread(threadId);
+              return `Deleted thread ${threadId}.`;
+            case "RewindThread":
+              yield* providers.rewindThread(threadId, action.turnId);
               return `Rewound thread to turn ${action.turnId}.`;
-            }
+          }
+        });
+
+        const executeAction = Effect.fnUntraced(function* (projectId: string, action: ProjectAction) {
+          const workspace = yield* store.workspace;
+          const project = yield* find(projectId);
+          if ("itemId" in action) {
+            return yield* actOnThread(yield* memberThreadOf(workspace, project, action.itemId), action);
+          }
+          switch (action._tag) {
             case "UpdateProject": {
+              const { patch, appendInstructions } = action;
               const appended =
-                action.appendInstructions !== undefined && action.patch.instructions === undefined
-                  ? [project.instructions, action.appendInstructions.trim()].filter((text) => text !== "").join("\n")
-                  : undefined;
-              const patch: ProjectPatch =
-                appended === undefined ? action.patch : { ...action.patch, instructions: appended };
-              yield* update(projectId, patch).pipe(Effect.mapError(errorMessage));
+                appendInstructions === undefined || patch.instructions !== undefined
+                  ? {}
+                  : { instructions: `${project.instructions}\n${appendInstructions}` };
+              yield* update(projectId, { ...patch, ...appended });
               return "Updated project.";
             }
-            case "PauseProject": {
-              yield* pause(projectId).pipe(Effect.mapError(errorMessage));
+            case "PauseProject":
+              yield* pause(projectId);
               return "Paused project.";
-            }
-            case "ResumeProject": {
-              yield* resume(projectId).pipe(Effect.mapError(errorMessage));
+            case "ResumeProject":
+              yield* resume(projectId);
               return "Resumed project.";
-            }
-            case "DeleteProject": {
+            case "DeleteProject":
               yield* remove(projectId);
               return "Deleted project.";
-            }
             case "AddRepository": {
-              const known = placeAt(workspace, action.path)?.repository;
-              let repoId = known?.repositoryId;
-              if (repoId === undefined) {
-                const { cwd } = yield* repositories.addRepository(action.path).pipe(Effect.mapError(errorMessage));
-                repoId = placeAt(yield* store.workspace, cwd)?.repository.repositoryId;
+              let place = placeAt(workspace, action.path);
+              if (place === undefined) {
+                const { cwd } = yield* repositories.addRepository(action.path);
+                place = placeAt(yield* store.workspace, cwd);
               }
-              if (repoId !== undefined && action.attachToProject && !project.repositoryIds.includes(repoId)) {
-                yield* update(projectId, { repositoryIds: [...project.repositoryIds, repoId] }).pipe(
-                  Effect.mapError(errorMessage),
-                );
+              if (!action.attachToProject) return `Added repository ${action.path} to hiramake.`;
+              const { repositoryIds } = project;
+              if (place !== undefined && !repositoryIds.includes(place.repository.repositoryId)) {
+                yield* update(projectId, { repositoryIds: [...repositoryIds, place.repository.repositoryId] });
               }
-              return action.attachToProject
-                ? `Added repository ${action.path} to hiramake and this project.`
-                : `Added repository ${action.path} to hiramake.`;
+              return `Added repository ${action.path} to hiramake and this project.`;
             }
           }
         });
 
         const settleActions: ProjectService["Service"]["settleActions"] = Effect.fn("ProjectService.settleActions")(
           function* (projectId, { actionIds, approved }) {
-            yield* find(projectId);
             for (const actionId of actionIds) {
-              const project = (yield* store.workspace).projects.get(projectId);
-              if (project === undefined) return;
-              const proposal = project.actions.find((other) => other.actionId === actionId);
+              const { actions } = yield* find(projectId);
+              const proposal = actions.find((other) => other.actionId === actionId);
               if (proposal === undefined || proposal.decision !== null) continue;
-              if (!approved) {
-                yield* store.append({
-                  _tag: "ProjectActionSettled",
-                  projectId,
-                  actionId,
-                  decision: "declined",
-                  outcome: null,
-                });
-                continue;
-              }
-              const outcome: ProjectActionOutcome = yield* executeAction(projectId, proposal.action).pipe(
-                Effect.match({
-                  onSuccess: (message): ProjectActionOutcome => ({ _tag: "Succeeded", message }),
-                  onFailure: (error): ProjectActionOutcome => ({ _tag: "Failed", error }),
-                }),
-              );
-              // DeleteProject removes the project and its lead thread; nothing left to record.
-              if ((yield* store.workspace).projects.has(projectId)) {
-                yield* store.append({
-                  _tag: "ProjectActionSettled",
-                  projectId,
-                  actionId,
-                  decision: "approved",
-                  outcome,
-                });
-              }
+              const outcome = approved
+                ? yield* executeAction(projectId, proposal.action).pipe(
+                    Effect.match({
+                      onSuccess: (message): ProjectActionOutcome => ({ _tag: "Succeeded", message }),
+                      onFailure: (err): ProjectActionOutcome => ({ _tag: "Failed", error: errorText(err) }),
+                    }),
+                  )
+                : null;
+              // The action may have been to delete the project.
+              if (!(yield* store.workspace).projects.has(projectId)) return;
+              yield* store.append({
+                _tag: "ProjectActionSettled",
+                projectId,
+                actionId,
+                decision: approved ? "approved" : "declined",
+                outcome,
+              });
             }
-            if ((yield* store.workspace).projects.has(projectId)) {
-              yield* runner.look(projectId);
-            }
+            yield* runner.look(projectId);
           },
         );
 

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Array, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
@@ -168,12 +168,10 @@ export const ActionProposalNoDeps = Html.component({
           h.div.class(pendingIds.length > 1 ? askActionsClass : "mt-1", askInsetClass).children(
             note !== "" && h.p.class("flex-1 min-w-0", askNoteClass).children(tr("project.nextStep", { note })),
             pendingIds.length > 1 &&
+              Array.isReadonlyArrayNonEmpty(pendingIds) &&
               Button(h, {
                 props: { disabled },
-                onPress: ActionProposalMessage.ClickedSettle({
-                  actionIds: pendingIds as [string, ...Array<string>],
-                  approved: true,
-                }),
+                onPress: ActionProposalMessage.ClickedSettle({ actionIds: pendingIds, approved: true }),
               })
                 .class("shrink-0", buttonClass("primary", "sm"))
                 .children(tr("project.approveAllActions")),
