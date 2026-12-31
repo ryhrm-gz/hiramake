@@ -368,6 +368,7 @@ export interface WebParams {
   readonly "changeMark.renamed": never;
   readonly "changeMark.typechange": never;
   readonly "comment.button": never;
+  readonly "comment.clearSelection": never;
   readonly "comment.onLine": { readonly line: string | number };
   readonly "comment.onLines": { readonly from: string | number; readonly to: string | number };
   readonly "common.cancel": never;
@@ -1050,6 +1051,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "changeMark.renamed": "Renamed",
     "changeMark.typechange": "Type changed",
     "comment.button": "Comment",
+    "comment.clearSelection": "Clear selection",
     "comment.onLine": "Comment on line {line}",
     "comment.onLines": "Comment on lines {from}–{to}",
     "common.cancel": "Cancel",
@@ -1799,6 +1801,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "changeMark.renamed": "名前変更",
     "changeMark.typechange": "ファイル種別変更",
     "comment.button": "コメント",
+    "comment.clearSelection": "選択を解除",
     "comment.onLine": "{line} 行目にコメント",
     "comment.onLines": "{from}–{to} 行目にコメント",
     "common.cancel": "キャンセル",

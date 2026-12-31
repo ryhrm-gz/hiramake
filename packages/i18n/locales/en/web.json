@@ -157,6 +157,7 @@
   "comment.button": "Comment",
   "comment.onLine": "Comment on line {line}",
   "comment.onLines": "Comment on lines {from}–{to}",
+  "comment.clearSelection": "Clear selection",
   "confirm.removeRepositoryTitle": "Remove \"{name}\" from the list?",
   "confirm.removeRepositoryDetail": "Its open terminals will be closed. Your folder, worktrees, and threads remain on disk and will be restored if you add it again.",
   "confirm.removeWorktreeTitle": "Delete worktree \"{branch}\"?",

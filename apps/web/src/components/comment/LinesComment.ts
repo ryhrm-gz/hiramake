@@ -3,34 +3,51 @@ import { Schema } from "effect";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import arrowDownSvg from "@hiramake/design/icons/arrow-down.svg" with { type: "text" };
+import arrowUpSvg from "@hiramake/design/icons/arrow-up.svg" with { type: "text" };
+import closeSvg from "@hiramake/design/icons/close.svg" with { type: "text" };
+import messageSvg from "@hiramake/design/icons/message.svg" with { type: "text" };
 import { AppLocale, t } from "../../services/AppLanguage";
 import { PassageComment } from "../../services/PassageComments";
 import { defineIcon } from "../icon/Icon";
-import messageSvg from "@hiramake/design/icons/message.svg" with { type: "text" };
-import { floatingButtonClass } from "../kit/lib/styles";
+import { focusRingClass } from "../kit/lib/styles";
+import { FollowLines, LineDock } from "./lib/FollowLines";
 import { ShowCommentForm } from "./lib/ShowCommentForm";
 
 const CommentIcon = defineIcon(messageSvg, { size: 14 });
+const CloseIcon = defineIcon(closeSvg, { size: 12 });
+const ArrowUpIcon = defineIcon(arrowUpSvg, { size: 12 });
+const ArrowDownIcon = defineIcon(arrowDownSvg, { size: 12 });
 
 const LinesCommentMessage = UiSchema.TaggedEnum({
+  Docked: { dock: LineDock },
   ClickedComment: {},
+  ClickedClear: {},
   /** In the form, which the app draws. */
   Acted: { action: CommentFormAction },
 });
 
 export const LinesCommentEvents = UiSchema.TaggedEnum({
+  Opened: {},
+  Closed: {},
+  Cleared: {},
   Commented: PassageComment.fields,
 });
 
+const pillPositionClass =
+  "pointer-events-auto absolute left-0 translate-x-[min(0px,calc(var(--room)-100%-8px))] group-data-[place=below]/anchor:top-full group-data-[place=below]/anchor:mt-1.5 group-data-[place=above]/anchor:bottom-full group-data-[place=above]/anchor:mb-1.5 group-data-[place=docked]/anchor:top-0";
+
 /**
- * A button over the end of a pane with code, to comment on the lines that are picked there. It opens the same form as
- * `SelectionComment`, which is for text that is selected. It stands in the pane's corner, as the lines may be scrolled
- * out of view.
+ * A floating comment action anchored right beside the picked lines in a file pane, or docked gently at the viewport
+ * edge when those lines are scrolled out of view. Opens the same native form as `SelectionComment` (`ShowCommentForm`),
+ * either when its button is pressed or immediately when `open` is true (as after clicking or dragging the gutter `+`).
  *
  * ```
- * div corner
- * ├─ button 12–14 行目にコメント
- * └─ div (while the form is open)  ShowCommentForm
+ * div anchor  FollowLines
+ * ├─ div pill (while not open and not dragging)
+ * │  ├─ button 12–14 行目にコメント
+ * │  └─ button 選択を解除
+ * └─ div (while open and not dragging)  ShowCommentForm
  * ```
  */
 export const LinesComment = Html.component({
@@ -42,43 +59,80 @@ export const LinesComment = Html.component({
     passage: Schema.String,
     /** The tab whose composer gets the comment. */
     composer: Schema.String,
+    /** The scrolling element of `FileLines` that holds the picked lines. */
+    viewportId: Schema.String,
+    /** Whether the comment form is currently open. */
+    open: Schema.Boolean,
+    /** Hidden while the user drags a line range so the button does not jump under the pointer. */
+    dragging: Schema.Boolean,
   }),
-  model: Schema.Struct({ open: Schema.Boolean }),
+  model: Schema.Struct({ dock: LineDock }),
   message: LinesCommentMessage,
   events: LinesCommentEvents,
   reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
-  init: () => ({ open: false }),
+  init: () => ({ dock: "line" as const }),
   update: {
-    ClickedComment: ($) => $.evolve({ open: true }),
+    Docked: ($, { dock }) => $.evolve({ dock }),
+    ClickedComment: ($) => $.emit(LinesCommentEvents.Opened()),
+    ClickedClear: ($) => $.emit(LinesCommentEvents.Cleared()),
     Acted: ($, { action }) => {
       // A second press may come before the app has heard of the first.
-      if (!$.model.open) return $.model;
-      const closed = $.evolve({ open: false });
-      if (action._tag === "Closed") return closed;
+      if (!$.props.open) return $.model;
+      if (action._tag === "Closed") return $.emit(LinesCommentEvents.Closed());
       const { comment, send } = action;
-      return closed.emit(LinesCommentEvents.Commented({ passage: $.props.passage, comment, send }));
+      return $.emit(LinesCommentEvents.Commented({ passage: $.props.passage, comment, send }));
     },
   },
-  view: (h, { open }) => {
-    const { from, to, passage, composer } = h.props;
+  view: (h, { dock }) => {
+    const { from, to, passage, composer, viewportId, open, dragging } = h.props;
     const tr = t(h.reads.lang);
-    return h.div.class("absolute right-3 bottom-3 z-10").children(
-      Button(h, { onPress: LinesCommentMessage.ClickedComment() })
-        .attrs({ "aria-haspopup": "dialog", "aria-expanded": open ? "true" : "false" })
-        .class(floatingButtonClass)
-        .children(
-          CommentIcon(h),
-          from === to ? tr("comment.onLine", { line: from }) : tr("comment.onLines", { from, to }),
-        ),
-      open &&
-        h.div
-          .class("absolute inset-0 pointer-events-none")
-          .onMount(
-            ShowCommentForm({ id: h.id("form"), passage, composer }).pipe(
-              Mount.map((action) => LinesCommentMessage.Acted({ action })),
+    const formKey = `form-${from}-${to}`;
+    return h.div
+      .class("group/anchor absolute z-10 w-0 pointer-events-none")
+      .onMount(
+        FollowLines({ viewportId, from, to }).pipe(Mount.map((next) => LinesCommentMessage.Docked({ dock: next }))),
+      )
+      .children(
+        !open &&
+          !dragging &&
+          h.div
+            .class(
+              pillPositionClass,
+              "inline-flex items-center h-8 rounded-full border border-ui-2 bg-bg-2 text-tx shadow-popup overflow-hidden",
+            )
+            .children(
+              Button(h, { onPress: LinesCommentMessage.ClickedComment() })
+                .attrs({ "aria-haspopup": "dialog", "aria-expanded": "false" })
+                .class(
+                  "inline-flex items-center justify-center gap-1.5 h-full pl-2.5 pr-2.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-120 enabled:hover:bg-ui",
+                  focusRingClass,
+                )
+                .children(
+                  dock === "above" && ArrowUpIcon(h),
+                  dock === "below" && ArrowDownIcon(h),
+                  CommentIcon(h),
+                  from === to ? tr("comment.onLine", { line: from }) : tr("comment.onLines", { from, to }),
+                ),
+              h.span.attr("aria-hidden", "true").class("w-px h-4 bg-ui-2 shrink-0"),
+              Button(h, { onPress: LinesCommentMessage.ClickedClear() })
+                .attr("aria-label", tr("comment.clearSelection"))
+                .class(
+                  "inline-flex items-center justify-center w-7 h-full text-tx-2 cursor-pointer transition-colors duration-120 enabled:hover:bg-ui enabled:hover:text-tx",
+                  focusRingClass,
+                )
+                .children(CloseIcon(h)),
             ),
-          ),
-    );
+        open &&
+          !dragging &&
+          h.div
+            .key(formKey)
+            .class("absolute inset-0 pointer-events-none")
+            .onMount(
+              ShowCommentForm({ id: h.id(formKey), passage, composer }).pipe(
+                Mount.map((action) => LinesCommentMessage.Acted({ action })),
+              ),
+            ),
+      );
   },
 });

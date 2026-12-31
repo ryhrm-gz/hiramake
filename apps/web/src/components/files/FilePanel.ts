@@ -119,6 +119,9 @@ const atTarget = ({ from, to }: FileTarget, before: FilePanelModel["scrollTo"]) 
   sourceShown: true,
   picked: { from, to },
   anchor: from,
+  dragging: false,
+  commenting: false,
+  autoComment: false,
   place: { index: from - 1, offset: 0 },
   previewTop: null,
   scrollTo: scrollToRow(before, { index: from - 1 }, "center"),
@@ -140,6 +143,9 @@ export const FilePanelNoDeps = FilePanelDef.make({
     sourceShown: false,
     picked: null,
     anchor: null,
+    dragging: false,
+    commenting: false,
+    autoComment: false,
     place: { index: 0, offset: 0 },
     scrollTo: null,
     previewTop: 0,
@@ -155,18 +161,69 @@ export const FilePanelNoDeps = FilePanelDef.make({
       $.evolve({
         sourceShown: (shown) => !shown,
         picked: null,
+        anchor: null,
+        dragging: false,
+        commenting: false,
+        autoComment: false,
         scrollTo: scrollToRow($.model.scrollTo, $.model.place, "start"),
       }),
     PickedLine: ($, { line, extend }) => {
       const { picked, anchor } = $.model;
       if (extend && picked !== null && anchor !== null) {
-        return $.evolve({ picked: { from: Math.min(anchor, line), to: Math.max(anchor, line) } });
+        return $.evolve({
+          picked: { from: Math.min(anchor, line), to: Math.max(anchor, line) },
+          dragging: false,
+          commenting: false,
+          autoComment: false,
+        });
       }
-      const isOnly = picked?.from === line && picked.to === line;
-      return $.evolve(isOnly ? { picked: null, anchor: null } : { picked: { from: line, to: line }, anchor: line });
+      const isOnly = picked?.from === line && picked.to === line && !$.model.commenting;
+      return $.evolve(
+        isOnly
+          ? { picked: null, anchor: null, dragging: false, commenting: false, autoComment: false }
+          : { picked: { from: line, to: line }, anchor: line, dragging: false, commenting: false, autoComment: false },
+      );
     },
-    // Text may be about to be selected, which can be commented on by itself.
-    PressedCode: ($) => $.evolve({ picked: null, anchor: null }),
+    CommentedLine: ($, { line }) =>
+      $.props.composer === null
+        ? $.model
+        : $.evolve({
+            picked: { from: line, to: line },
+            anchor: line,
+            dragging: false,
+            commenting: true,
+            autoComment: true,
+          }),
+    DraggedLines: ($, { from, to }) =>
+      $.evolve({
+        picked: { from, to },
+        anchor: from,
+        dragging: true,
+        commenting: false,
+      }),
+    FinishedLineDrag: ($, { from, to, comment }) => {
+      const open = comment && $.props.composer !== null;
+      return $.evolve({
+        picked: { from, to },
+        anchor: from,
+        dragging: false,
+        commenting: open,
+        autoComment: open,
+      });
+    },
+    CancelledLineDrag: ($) => $.evolve({ dragging: false }),
+    OpenedLinesComment: ($) =>
+      $.model.picked === null || $.props.composer === null
+        ? $.model
+        : $.evolve({ commenting: true, autoComment: false }),
+    ClosedLinesComment: ($) =>
+      $.model.autoComment
+        ? $.evolve({ picked: null, anchor: null, commenting: false, autoComment: false })
+        : $.evolve({ commenting: false }),
+    ClearedLines: ($) =>
+      $.evolve({ picked: null, anchor: null, dragging: false, commenting: false, autoComment: false }),
+    // Text may be about to be selected, which can be commented on by itself. Keep picked lines while a form is open.
+    PressedCode: ($) => ($.model.commenting ? $.model : $.evolve({ picked: null, anchor: null, dragging: false })),
     ScrolledLines: ($, { place }) =>
       $.evolve({
         place,
@@ -178,7 +235,13 @@ export const FilePanelNoDeps = FilePanelDef.make({
         place: { index: Math.max(0, line - 1), offset: 0 },
       }),
     ReceivedTarget: ($, { target }) => $.evolve(atTarget(target, $.model.scrollTo)),
-    LeftScreen: ($) => $.evolve({ scrollTo: scrollToRow($.model.scrollTo, $.model.place, "start") }),
+    LeftScreen: ($) =>
+      $.evolve({
+        dragging: false,
+        commenting: false,
+        autoComment: false,
+        scrollTo: scrollToRow($.model.scrollTo, $.model.place, "start"),
+      }),
     ClickedRefresh: ($) => $.evolve({ copyError: null }).run(RefreshWorktreeGit.make({ path: $.props.path })),
     ClickedShowInList: ($) => $.emit(FilePanelEvents.ShownInList()),
     ClickedCopyPath: ($) =>
@@ -194,7 +257,10 @@ export const FilePanelNoDeps = FilePanelDef.make({
       $.run(ShowToast.make({ id: "copied-path", title: t()("app.copiedPath"), description: file })),
     FailedCopyPath: ($, { message }) => $.evolve({ copyError: message }),
     ClickedReference: ($, { file, lines }) => $.emit(FilePanelEvents.OpenedFile({ file, lines })),
-    Commented: ($, comment) => $.evolve({ picked: null, anchor: null }).emit(FilePanelEvents.Commented(comment)),
+    Commented: ($, comment) =>
+      $.evolve({ picked: null, anchor: null, dragging: false, commenting: false, autoComment: false }).emit(
+        FilePanelEvents.Commented(comment),
+      ),
   },
   view: (h, model) => {
     const lang = h.reads.lang;
@@ -206,6 +272,11 @@ export const FilePanelNoDeps = FilePanelDef.make({
     return h.section
       .attrs({ id, "aria-label": file })
       .class("relative flex-1 min-h-0 flex flex-col overflow-hidden")
+      .on("keydown", ({ key, composing }) =>
+        !composing && key === "Escape" && model.picked !== null && !model.commenting
+          ? FilePanelMessage.ClearedLines()
+          : undefined,
+      )
       .children(
         composer !== null &&
           SelectionComment(h, {
@@ -316,6 +387,7 @@ const loadedFile = FilePanelDef.fragment((h, model: FilePanelModel, content: Fil
     return CenterState(h, { heading: tr("files.binaryHeading"), text: tr("files.binaryText") });
   }
   if (content.content === "") return CenterState(h, { text: tr("files.emptyFile") });
+  const viewportId = h.id("lines");
   return [
     content.truncated && h.div.key("truncated").class(paneNoticeClass).children(tr("files.truncatedNotice")),
     FileLines(h, {
@@ -325,15 +397,21 @@ const loadedFile = FilePanelDef.fragment((h, model: FilePanelModel, content: Fil
         diff: AsyncResult.isSuccess(h.queries.diff) ? h.queries.diff.value : null,
         untracked: changeOf(h.props.file, h.queries)?.scope === "untracked",
         picked: model.picked,
+        canComment: h.props.composer !== null,
+        viewportId,
         scrollTo: model.scrollTo,
       },
       onEmit: {
         Picked: ({ line, extend }) => FilePanelMessage.PickedLine({ line, extend }),
+        CommentedLine: ({ line }) => FilePanelMessage.CommentedLine({ line }),
+        DraggedLines: ({ from, to }) => FilePanelMessage.DraggedLines({ from, to }),
+        FinishedDrag: ({ from, to, comment }) => FilePanelMessage.FinishedLineDrag({ from, to, comment }),
+        CancelledDrag: () => FilePanelMessage.CancelledLineDrag(),
         PressedCode: () => FilePanelMessage.PressedCode(),
         Scrolled: ({ place }) => FilePanelMessage.ScrolledLines({ place }),
       },
     }),
-    linesComment(h, model, content),
+    linesComment(h, model, content, viewportId),
   ];
 });
 
@@ -366,19 +444,29 @@ const drawnFile = FilePanelDef.fragment((h, model: FilePanelModel, preview: File
 });
 
 /** The button for a comment on the lines that are picked, as far as the file has them. */
-const linesComment = FilePanelDef.fragment((h, { picked }: FilePanelModel, { file, content }: FileContent) => {
-  const { composer } = h.props;
-  if (picked === null || composer === null) return null;
-  const lines = splitLines(content).slice(picked.from - 1, picked.to);
-  if (lines.length === 0) return null;
-  return LinesComment(h, {
-    key: "lines-comment",
-    props: {
-      from: picked.from,
-      to: picked.from + lines.length - 1,
-      passage: passageOfLines(file, lines, picked.from),
-      composer,
-    },
-    onEmit: { Commented: (comment) => FilePanelMessage.Commented(comment) },
-  });
-});
+const linesComment = FilePanelDef.fragment(
+  (h, { picked, commenting, dragging }: FilePanelModel, { file, content }: FileContent, viewportId: string) => {
+    const { composer } = h.props;
+    if (picked === null || composer === null) return null;
+    const lines = splitLines(content).slice(picked.from - 1, picked.to);
+    if (lines.length === 0) return null;
+    return LinesComment(h, {
+      key: "lines-comment",
+      props: {
+        from: picked.from,
+        to: picked.from + lines.length - 1,
+        passage: passageOfLines(file, lines, picked.from),
+        composer,
+        viewportId,
+        open: commenting,
+        dragging,
+      },
+      onEmit: {
+        Opened: () => FilePanelMessage.OpenedLinesComment(),
+        Closed: () => FilePanelMessage.ClosedLinesComment(),
+        Cleared: () => FilePanelMessage.ClearedLines(),
+        Commented: (comment) => FilePanelMessage.Commented(comment),
+      },
+    });
+  },
+);

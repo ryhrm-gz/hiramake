@@ -7,12 +7,15 @@ import { type CodeLine, languageOf, splitLines } from "../../parsers/CodeHighlig
 import { AppLocale, t } from "../../services/AppLanguage";
 import { awaitHighlight, isHighlighted, lookupHighlightedLines } from "../../services/CodeHighlight";
 import { type CodeRow, CodeRows } from "../code/CodeRows";
+import { LineDragEvent } from "../code/lib/FollowLineDrag";
 import { RowPlace } from "../kit/VirtualRows";
 import { type LineMark, lineMarks } from "./lib/fileChanges";
 import { LineRange } from "./lib/fileReferences";
 
 export const FileLinesMessage = UiSchema.TaggedEnum({
   ClickedNumber: { line: Schema.Int, extend: Schema.Boolean },
+  ClickedComment: { line: Schema.Int },
+  Dragged: { event: LineDragEvent },
   PressedCode: {},
   CameToRest: { place: RowPlace },
   Highlighted: { revision: Schema.Int },
@@ -20,6 +23,10 @@ export const FileLinesMessage = UiSchema.TaggedEnum({
 
 export const FileLinesEvents = UiSchema.TaggedEnum({
   Picked: { line: Schema.Int, extend: Schema.Boolean },
+  CommentedLine: { line: Schema.Int },
+  DraggedLines: { from: Schema.Int, to: Schema.Int },
+  FinishedDrag: { from: Schema.Int, to: Schema.Int, comment: Schema.Boolean },
+  CancelledDrag: {},
   PressedCode: {},
   Scrolled: { place: RowPlace },
 });
@@ -76,6 +83,10 @@ export const FileLines = Html.component({
     /** Whether git doesn't know the file yet, so that all of it is new. */
     untracked: Schema.Boolean,
     picked: Schema.NullOr(LineRange),
+    /** Whether lines can be commented on from the gutter (`+` trigger). */
+    canComment: Schema.Boolean,
+    /** Element id on the scrolling viewport, so `LinesComment` can follow picked lines inside it. */
+    viewportId: Schema.String,
     scrollTo: Schema.NullOr(VirtualListScrollTo),
   }),
   model: Schema.Struct({ highlighted: Schema.Int }),
@@ -99,17 +110,29 @@ export const FileLines = Html.component({
   },
   update: {
     ClickedNumber: ($, { line, extend }) => $.emit(FileLinesEvents.Picked({ line, extend })),
+    ClickedComment: ($, { line }) => $.emit(FileLinesEvents.CommentedLine({ line })),
+    Dragged: ($, { event }) => {
+      switch (event._tag) {
+        case "Updated":
+          return $.emit(FileLinesEvents.DraggedLines({ from: event.from, to: event.to }));
+        case "Finished":
+          return $.emit(FileLinesEvents.FinishedDrag({ from: event.from, to: event.to, comment: event.comment }));
+        case "Cancelled":
+          return $.emit(FileLinesEvents.CancelledDrag());
+      }
+    },
     PressedCode: ($) => ($.props.picked === null ? $.model : $.emit(FileLinesEvents.PressedCode())),
     CameToRest: ($, { place }) => $.emit(FileLinesEvents.Scrolled({ place })),
     Highlighted: ($, { revision }) => $.evolve({ highlighted: revision }),
   },
   view: (h) => {
-    const { content, diff, untracked, picked, scrollTo } = h.props;
+    const { content, diff, untracked, picked, canComment, viewportId, scrollTo } = h.props;
     const tr = t(h.reads.lang);
     const marks = diff === null ? null : lineMarks(diff);
     const isPicked = (line: number) => picked !== null && line >= picked.from && line <= picked.to;
     return CodeRows(h, {
       testId: "file-lines",
+      viewportId,
       commentable: content.file,
       rows: linesOf(content).map((code, index): CodeRow => {
         const number = index + 1;
@@ -128,6 +151,14 @@ export const FileLines = Html.component({
         isPicked,
         onPick: (line, extend) => FileLinesMessage.ClickedNumber({ line, extend }),
         onPressCode: FileLinesMessage.PressedCode(),
+        onDrag: (event) => FileLinesMessage.Dragged({ event }),
+        comment: canComment
+          ? {
+              label: (line) => tr("comment.onLine", { line }),
+              isActive: (line) => picked !== null && line === picked.to,
+              onComment: (line) => FileLinesMessage.ClickedComment({ line }),
+            }
+          : undefined,
       },
       scrolling: { to: scrollTo, onRest: (place) => FileLinesMessage.CameToRest({ place }) },
     });

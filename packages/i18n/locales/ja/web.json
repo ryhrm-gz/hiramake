@@ -150,6 +150,7 @@
   "comment.button": "コメント",
   "comment.onLine": "{line} 行目にコメント",
   "comment.onLines": "{from}–{to} 行目にコメント",
+  "comment.clearSelection": "選択を解除",
   "confirm.removeRepositoryTitle": "「{name}」を一覧から外しますか？",
   "confirm.removeRepositoryDetail": "開いているターミナルは終了します。フォルダ、Worktree、スレッドは残るため、もう一度追加すると元に戻ります。",
   "confirm.removeWorktreeTitle": "Worktree「{branch}」を削除しますか？",

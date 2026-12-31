@@ -15,6 +15,12 @@ export const FilePanelModel = Schema.Struct({
   picked: Schema.NullOr(LineRange),
   /** The line from which Shift picks up to another. */
   anchor: Schema.NullOr(Schema.Int),
+  /** Whether the user is actively dragging a line range in the gutter. */
+  dragging: Schema.Boolean,
+  /** Whether the native comment popover for `picked` lines is currently open. */
+  commenting: Schema.Boolean,
+  /** True when `commenting` was opened directly from the gutter `+` (dismissing clears `picked`). */
+  autoComment: Schema.Boolean,
   /** Where the lines were last scrolled to, which they come back to from another tab. */
   place: RowPlace,
   scrollTo: Schema.NullOr(VirtualListScrollTo),
@@ -28,6 +34,14 @@ export const FilePanelMessage = UiSchema.TaggedEnum({
   ToggledSource: {},
   /** With `extend`, all lines up to it from the one that was picked before. */
   PickedLine: { line: Schema.Int, extend: Schema.Boolean },
+  /** Gutter `+` trigger pressed on a single line, opening the comment form immediately. */
+  CommentedLine: { line: Schema.Int },
+  DraggedLines: { from: Schema.Int, to: Schema.Int },
+  FinishedLineDrag: { from: Schema.Int, to: Schema.Int, comment: Schema.Boolean },
+  CancelledLineDrag: {},
+  OpenedLinesComment: {},
+  ClosedLinesComment: {},
+  ClearedLines: {},
   PressedCode: {},
   /** The lines came to rest there. */
   ScrolledLines: { place: RowPlace },

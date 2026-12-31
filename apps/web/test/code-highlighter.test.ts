@@ -132,6 +132,8 @@ test("FileLines upgrades from plain text to Flexoki-colored tokens when the high
       diff: null,
       untracked: false,
       picked: null,
+      canComment: false,
+      viewportId: "lines",
       scrollTo: null,
     });
     yield* play.expect(Locator.className("text-gr")).toHaveText("const");

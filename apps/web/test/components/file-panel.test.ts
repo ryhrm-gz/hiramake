@@ -5,9 +5,11 @@ import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { LinesComment, LinesCommentEvents } from "../../src/components/comment/LinesComment";
+import { FollowLines } from "../../src/components/comment/lib/FollowLines";
 import { ShowCommentForm } from "../../src/components/comment/lib/ShowCommentForm";
+import { LinesComment, LinesCommentEvents } from "../../src/components/comment/LinesComment";
 import { SelectionComment } from "../../src/components/comment/SelectionComment";
+import { FollowLineDrag, LineDragEvent } from "../../src/components/code/lib/FollowLineDrag";
 import { FileImage } from "../../src/components/files/FileImage";
 import { FileLines, FileLinesEvents } from "../../src/components/files/FileLines";
 import { FileMarkdown, FileMarkdownEvents } from "../../src/components/files/FileMarkdown";
@@ -16,7 +18,7 @@ import { KeepScroll } from "../../src/components/files/lib/KeepScroll";
 import { FilePanelEvents } from "../../src/components/files/lib/FilePanelModel";
 import { makeGitStatus, modifiedFile, untrackedFile } from "../../src/fixtures/git";
 import { CommandError, CopyText, ShowToast } from "../../src/services/Commands";
-import { childProps, hasChild } from "./lib/scene";
+import { childProps, hasChild, mountArgs } from "./lib/scene";
 
 const path = "/Users/me/wt/feat";
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name });
@@ -57,7 +59,14 @@ test("FilePanel shows a file's lines with what has changed in them", () => {
       .toExist()
       .expect(button("Show source"))
       .toBeAbsent();
-    expect(childProps(s, FileLines)).toEqual({ content: value, diff, untracked: false, picked: null, scrollTo: null });
+    expect(childProps(s, FileLines)).toMatchObject({
+      content: value,
+      diff,
+      untracked: false,
+      picked: null,
+      canComment: true,
+      scrollTo: null,
+    });
   }).pipe(Effect.scoped, Effect.runSync);
 
   // All of a file that git doesn't know is new, so there is no diff to read
@@ -82,17 +91,51 @@ test("lines are picked by their numbers, with Shift up to another, and commented
     expect(picked()).toEqual({ from: 4, to: 6 });
     // From the line that was picked first, also to one above it
     press(pick(2, true));
-    expect(childProps(s, LinesComment)).toEqual({
+    expect(childProps(s, LinesComment)).toMatchObject({
       from: 2,
       to: 4,
       passage: "src/index.ts:2-4\nline 2\nline 3\nline 4",
       composer: "t1",
+      viewportId: childProps(s, FileLines).viewportId,
+      open: false,
+      dragging: false,
     });
+    // Opening from the pill keeps lines picked if the form is dismissed
+    s.childEmit(LinesComment, "lines-comment", LinesCommentEvents.Opened());
+    expect(childProps(s, LinesComment).open).toBe(true);
+    // Pressing code while the form is open leaves picked lines intact
+    press(FileLinesEvents.PressedCode());
+    expect(picked()).toEqual({ from: 2, to: 4 });
+    s.childEmit(LinesComment, "lines-comment", LinesCommentEvents.Closed());
+    expect(picked()).toEqual({ from: 2, to: 4 });
+    expect(childProps(s, LinesComment).open).toBe(false);
+
+    // Clearing from the pill drops the selection
+    s.childEmit(LinesComment, "lines-comment", LinesCommentEvents.Cleared());
+    expect(picked()).toBeNull();
+
+    // Clicking or dragging the gutter `+` opens the comment form immediately, and dismissing clears picked lines
+    press(FileLinesEvents.CommentedLine({ line: 5 }));
+    expect(picked()).toEqual({ from: 5, to: 5 });
+    expect(childProps(s, LinesComment)).toMatchObject({ from: 5, to: 5, open: true, dragging: false });
+    s.childEmit(LinesComment, "lines-comment", LinesCommentEvents.Closed());
+    expect(picked()).toBeNull();
+
+    // Dragging across lines hides the pill while dragging and opens on release when started from `+`
+    press(FileLinesEvents.DraggedLines({ from: 2, to: 4 }));
+    expect(childProps(s, LinesComment)).toMatchObject({ from: 2, to: 4, open: false, dragging: true });
+    press(FileLinesEvents.FinishedDrag({ from: 2, to: 4, comment: true }));
+    expect(childProps(s, LinesComment)).toMatchObject({ from: 2, to: 4, open: true, dragging: false });
+
     const comment = { passage: "src/index.ts:2-4\nline 2", comment: "Why?", send: false };
     s.childEmit(LinesComment, "lines-comment", LinesCommentEvents.Commented(comment)).emitted(
       FilePanelEvents.Commented(comment),
     );
     expect(picked()).toBeNull();
+
+    // Dragging line numbers (not `+`) picks the range without forcing the form open
+    press(FileLinesEvents.FinishedDrag({ from: 1, to: 3, comment: false }));
+    expect(childProps(s, LinesComment)).toMatchObject({ from: 1, to: 3, open: false, dragging: false });
 
     // A press on the same number, or on the code, gives them up
     press(pick(3));
@@ -105,6 +148,7 @@ test("lines are picked by their numbers, with Shift up to another, and commented
     // Without a composer there is nowhere to write
     press(pick(3));
     s.props({ ...open(file), composer: null });
+    expect(childProps(s, FileLines).canComment).toBe(false);
     expect([hasChild(s, LinesComment), hasChild(s, SelectionComment)]).toEqual([false, false]);
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -225,21 +269,41 @@ test("FilePanel copies the file's path, and shows it in the list", () => {
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("FileLines marks what has changed, and reports what is pressed", () => {
+test("FileLines marks what has changed, and reports line picks, gutter comments, and drags", () => {
   const value = content("a.ts", { content: lines(3) });
   const patch = ["@@ -1,2 +1,3 @@", " line 1", "-old", "+line 2", "+line 3", ""].join("\n");
   const diff: GitFileDiff = { file: "a.ts", scope: "uncommitted", patch, binary: false, truncated: false };
   const marks = (color: string) => Locator.className(color);
   Effect.gen(function* () {
-    const props = { content: value, diff, untracked: false, picked: null, scrollTo: null };
+    const props = {
+      content: value,
+      diff,
+      untracked: false,
+      picked: null,
+      canComment: true,
+      viewportId: "lines",
+      scrollTo: null,
+    };
     const s = yield* HtmlScene.make(FileLines, props);
+    s.expectMount(FollowLineDrag({ lineCount: 3, rowHeight: 20 }));
     s.expect(marks("bg-ye")).toHaveCount(1).expect(marks("bg-gr")).toHaveCount(1);
     s.click(button("Select line 2")).emitted(FileLinesEvents.Picked({ line: 2, extend: false }));
+    s.click(button("Comment on line 2")).emitted(FileLinesEvents.CommentedLine({ line: 2 }));
+    s.mounted(FollowLineDrag, LineDragEvent.Updated({ from: 1, to: 3 })).emitted(
+      FileLinesEvents.DraggedLines({ from: 1, to: 3 }),
+    );
+    s.mounted(FollowLineDrag, LineDragEvent.Finished({ from: 1, to: 3, comment: true })).emitted(
+      FileLinesEvents.FinishedDrag({ from: 1, to: 3, comment: true }),
+    );
+    s.mounted(FollowLineDrag, LineDragEvent.Cancelled()).emitted(FileLinesEvents.CancelledDrag());
     s.props({ ...props, picked: { from: 2, to: 3 } })
       .expect(button("Select line 3"))
       .toHaveAttribute("aria-pressed", "true")
       .expect(button("Select line 1"))
       .toHaveAttribute("aria-pressed", "false");
+    s.props({ ...props, canComment: false })
+      .expect(button("Comment on line 2"))
+      .toBeAbsent();
     s.props({ ...props, diff: null, untracked: true })
       .expect(marks("bg-gr"))
       .toHaveCount(3);
@@ -301,15 +365,42 @@ test("FileMarkdown separates YAML frontmatter and marks blocks with source line 
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("LinesComment opens the form for its lines, and reports what is submitted", () => {
-  const props = { from: 12, to: 14, passage: "a.ts:12-14\na\nb\nc", composer: "t1" };
+test("LinesComment follows its lines, opens the form, and reports actions", () => {
+  const props = {
+    from: 12,
+    to: 14,
+    passage: "a.ts:12-14\na\nb\nc",
+    composer: "t1",
+    viewportId: "lines",
+    open: false,
+    dragging: false,
+  };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(LinesComment, props);
+    s.expectMount(FollowLines({ viewportId: "lines", from: 12, to: 14 }));
+    s.click(button("Comment on lines 12–14")).emitted(LinesCommentEvents.Opened());
+    s.click(button("Clear selection")).emitted(LinesCommentEvents.Cleared());
+
+    // Hidden while dragging
+    s.props({ ...props, dragging: true })
+      .expect(button("Comment on lines 12–14"))
+      .toBeAbsent();
+
+    // When open, hides the pill and mounts ShowCommentForm; reports submit and close
+    s.props({ ...props, open: true })
+      .expect(button("Comment on lines 12–14"))
+      .toBeAbsent();
+    const form = mountArgs(s.view, ShowCommentForm)!;
+    expect(form.passage).toBe(props.passage);
     const submitted = CommentFormAction.Submitted({ comment: "Why?", send: true });
-    s.click(button("Comment on lines 12–14"))
-      .mounted(ShowCommentForm, submitted)
-      .emitted(LinesCommentEvents.Commented({ passage: props.passage, comment: "Why?", send: true }));
+    s.mounted(ShowCommentForm, submitted).emitted(
+      LinesCommentEvents.Commented({ passage: props.passage, comment: "Why?", send: true }),
+    );
+    s.mounted(ShowCommentForm, CommentFormAction.Closed()).emitted(LinesCommentEvents.Closed());
+
+    // Updates dock attribute when scrolled out of view, and singular label for a single line
     s.props({ ...props, to: 12 })
+      .mounted(FollowLines, "above")
       .expect(button("Comment on line 12"))
       .toHaveAttribute("aria-expanded", "false");
   }).pipe(Effect.scoped, Effect.runSync);
