@@ -129,14 +129,10 @@ const validateEntry = (lang: string, ns: Namespace, key: string, value: unknown)
     return value;
   }
   if (isPluralEntry(value)) {
-    const entries = Object.entries(value);
-    if (
-      typeof (value as Record<string, unknown>).other !== "string" ||
-      (value as Record<string, unknown>).other === ""
-    ) {
+    if (!value.other) {
       throw new Error(`[i18n] Plural entry "${key}" in ${lang}/${ns}.json must include a non-empty "other" form`);
     }
-    for (const [cat, text] of entries) {
+    for (const [cat, text] of Object.entries(value)) {
       if (!PLURAL_CATEGORIES.has(cat)) {
         throw new Error(`[i18n] Unknown plural category "${cat}" for "${key}" in ${lang}/${ns}.json`);
       }

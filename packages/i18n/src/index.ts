@@ -8,8 +8,6 @@ import {
   LANGUAGES,
   type Language,
   LanguageCodes,
-  type PluralCategory,
-  type PluralEntry,
   PROMPT_CATALOG,
   SERVER_CATALOG,
   type ServerListKey,
@@ -41,15 +39,10 @@ export const isLanguage = (value: unknown): value is Language => typeof value ==
 /** Picks the first supported language from BCP-47 preference tags, falling back to `DEFAULT_LANGUAGE`. */
 export const resolveLanguage = (preferred: ReadonlyArray<string>): Language => {
   for (const tag of preferred) {
-    const normalized = tag.trim().toLowerCase().replace(/_/g, "-");
-    if (normalized === "") continue;
-    const exact = LanguageCodes.find((code) => code.toLowerCase() === normalized);
-    if (exact !== undefined) return exact;
-    const primary = normalized.split("-")[0];
-    if (primary !== undefined) {
-      const match = LanguageCodes.find((code) => code.toLowerCase() === primary);
-      if (match !== undefined) return match;
-    }
+    const normalized = tag.trim().toLowerCase().replaceAll("_", "-");
+    const named = (name: string | undefined) => LanguageCodes.find((code) => code.toLowerCase() === name);
+    const match = named(normalized) ?? named(normalized.split("-")[0]);
+    if (match !== undefined) return match;
   }
   return DEFAULT_LANGUAGE;
 };
@@ -78,14 +71,13 @@ const interpolate = (template: string, params?: Record<string, string | number>)
     .replace(/\u0000/g, "{")
     .replace(/\u0001/g, "}");
 
+const isList = (entry: CatalogEntry | undefined): entry is ReadonlyArray<string> => Array.isArray(entry);
+
 const formatEntry = (lang: Language, entry: CatalogEntry, params?: Record<string, string | number>): string => {
   if (typeof entry === "string") return interpolate(entry, params);
-  if (Array.isArray(entry)) return entry.join("\n");
-  const plural = entry as PluralEntry;
+  if (isList(entry)) return entry.join("\n");
   const count = typeof params?.count === "number" ? params.count : 0;
-  const category = pluralRulesOf(lang).select(count) as PluralCategory;
-  const chosen = plural[category] ?? plural.other;
-  return interpolate(chosen, params);
+  return interpolate(entry[pluralRulesOf(lang).select(count)] ?? entry.other, params);
 };
 
 export type Translator<ParamsMap, ListKey extends string = never> = {
@@ -94,7 +86,7 @@ export type Translator<ParamsMap, ListKey extends string = never> = {
   ): string;
   readonly lang: Language;
   readonly locale: string;
-  readonly list: [ListKey] extends [never] ? never : (key: ListKey) => ReadonlyArray<string>;
+  readonly list: (key: ListKey) => ReadonlyArray<string>;
 };
 
 const makeTranslator = <ParamsMap, ListKey extends string = never>(
@@ -110,10 +102,10 @@ const makeTranslator = <ParamsMap, ListKey extends string = never>(
   return Object.assign(fn, {
     lang,
     locale: localeTag(lang),
-    list: ((key: string) => {
+    list: (key: string) => {
       const entry = dict[key];
-      return Array.isArray(entry) ? entry : [];
-    }) as unknown as Translator<ParamsMap, ListKey>["list"],
+      return isList(entry) ? entry : [];
+    },
   }) as Translator<ParamsMap, ListKey>;
 };
 
@@ -121,36 +113,22 @@ export type CommonTranslator = Translator<CommonParams, CommonListKey>;
 export type WebTranslator = Translator<WebParams, WebListKey>;
 export type ServerTranslator = Translator<ServerParams, ServerListKey>;
 
-const commonCache = new Map<Language, CommonTranslator>();
-const webCache = new Map<Language, WebTranslator>();
-const serverCache = new Map<Language, ServerTranslator>();
-
-export const commonT = (lang: Language = DEFAULT_LANGUAGE): CommonTranslator => {
-  let cached = commonCache.get(lang);
-  if (cached === undefined) {
-    cached = makeTranslator<CommonParams, CommonListKey>(COMMON_CATALOG, lang);
-    commonCache.set(lang, cached);
-  }
-  return cached;
+/** Gives the translator into a language, which is made when first asked for. */
+const translators = <ParamsMap, ListKey extends string>(catalogs: Record<Language, Record<string, CatalogEntry>>) => {
+  const made = new Map<Language, Translator<ParamsMap, ListKey>>();
+  return (lang: Language = DEFAULT_LANGUAGE): Translator<ParamsMap, ListKey> => {
+    let translator = made.get(lang);
+    if (translator === undefined) {
+      translator = makeTranslator(catalogs, lang);
+      made.set(lang, translator);
+    }
+    return translator;
+  };
 };
 
-export const webT = (lang: Language = DEFAULT_LANGUAGE): WebTranslator => {
-  let cached = webCache.get(lang);
-  if (cached === undefined) {
-    cached = makeTranslator<WebParams, WebListKey>(WEB_CATALOG, lang);
-    webCache.set(lang, cached);
-  }
-  return cached;
-};
-
-export const serverT = (lang: Language = DEFAULT_LANGUAGE): ServerTranslator => {
-  let cached = serverCache.get(lang);
-  if (cached === undefined) {
-    cached = makeTranslator<ServerParams, ServerListKey>(SERVER_CATALOG, lang);
-    serverCache.set(lang, cached);
-  }
-  return cached;
-};
+export const commonT = translators<CommonParams, CommonListKey>(COMMON_CATALOG);
+export const webT = translators<WebParams, WebListKey>(WEB_CATALOG);
+export const serverT = translators<ServerParams, ServerListKey>(SERVER_CATALOG);
 
 /** The text of a part of a built-in prompt, by `<prompt>.<part>`, with its variables as they are written: `{branch}`. */
 export const builtInPrompt = (lang: Language, key: string): string => PROMPT_CATALOG[lang][key] ?? "";
