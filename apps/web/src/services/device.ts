@@ -6,4 +6,4 @@ import { WindowBridge } from "@hiramake/protocol/window";
  */
 export const onPhone = (): boolean =>
   typeof document !== "undefined" &&
-  document.documentElement?.dataset?.[WindowBridge.dataset.device] === WindowBridge.phoneDevice;
+  document.documentElement.dataset[WindowBridge.dataset.device] === WindowBridge.phoneDevice;

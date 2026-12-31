@@ -9,7 +9,7 @@ import { dataAttribute, rootAttribute } from "./rootAttribute";
 export const currentLanguage = (): Language => {
   if (typeof document === "undefined") return DEFAULT_LANGUAGE;
   const raw = document.documentElement.dataset[WindowBridge.dataset.language] ?? document.documentElement.lang;
-  return raw !== undefined && isLanguage(raw) ? raw : DEFAULT_LANGUAGE;
+  return isLanguage(raw) ? raw : DEFAULT_LANGUAGE;
 };
 
 /** Sets the page's language attribute (used by workbench and tests). */

@@ -1087,7 +1087,7 @@ export class Git extends Context.Service<
         ]);
         return new Map(
           stdout.split("\0").flatMap((line) => {
-            const [entry = "", path] = [line.slice(0, line.indexOf("\t")), line.slice(line.indexOf("\t") + 1)];
+            const [entry, path] = [line.slice(0, line.indexOf("\t")), line.slice(line.indexOf("\t") + 1)];
             const [mode = "", , oid = ""] = entry.split(" ");
             return oid === "" ? [] : [[path, `${mode} ${oid}`] as const];
           }),

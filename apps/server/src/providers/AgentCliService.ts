@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os";
 import { stripVTControlCharacters } from "node:util";
-import { Clock, Context, Effect, Fiber, Layer, Option, Schema, Stream } from "effect";
+import { Clock, Context, Effect, Fiber, Layer, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   type AgentCli,
@@ -29,25 +29,13 @@ const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
 const CLAUDE_LATEST_URL = "https://downloads.claude.ai/claude-code-releases/latest";
 const ANTIGRAVITY_MANIFEST_BASE = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
 
-const decodeAntigravityManifest = Schema.decodeUnknownOption(Schema.Struct({ version: Schema.String }));
+const ANTIGRAVITY_PLATFORM = process.arch === "arm64" ? "darwin_arm64" : "darwin_amd64";
+
+const decodeAntigravityManifest = Schema.decodeUnknownSync(Schema.Struct({ version: Schema.String }));
 
 const parseVersion = (raw: string): string | null => {
   const trimmed = raw.trim();
   return SEMVER_PATTERN.test(trimmed) ? trimmed : null;
-};
-
-const isNewerVersion = (current: string, latest: string): boolean => {
-  try {
-    return Bun.semver.order(current, latest) < 0;
-  } catch {
-    return false;
-  }
-};
-
-const antigravityPlatform = (): string | null => {
-  const os = process.platform === "darwin" ? "darwin" : process.platform === "linux" ? "linux" : null;
-  const arch = process.arch === "arm64" ? "arm64" : process.arch === "x64" ? "amd64" : null;
-  return os !== null && arch !== null ? `${os}_${arch}` : null;
 };
 
 /** Queries the CLI's public release endpoint for the latest available version, returning null on any failure. */
@@ -59,12 +47,9 @@ const fetchLatestRelease = (provider: ProviderKind): Effect.Effect<string | null
       if (!response.ok) return null;
       return parseVersion(await response.text());
     }
-    const platform = antigravityPlatform();
-    if (platform === null) return null;
-    const response = await fetch(`${ANTIGRAVITY_MANIFEST_BASE}/${platform}.json`, { signal });
+    const response = await fetch(`${ANTIGRAVITY_MANIFEST_BASE}/${ANTIGRAVITY_PLATFORM}.json`, { signal });
     if (!response.ok) return null;
-    const manifest = Option.getOrUndefined(decodeAntigravityManifest(await response.json()));
-    return manifest === undefined ? null : parseVersion(manifest.version);
+    return parseVersion(decodeAntigravityManifest(await response.json()).version);
   }).pipe(Effect.orElseSucceed(() => null));
 
 /** The last lines of `output` as a terminal would show them, where a progress bar writes over itself. */
@@ -133,7 +118,7 @@ export class AgentCliService extends Context.Service<
                 Effect.map((latest): AgentCli => ({
                   provider,
                   version,
-                  availableUpdate: latest !== null && isNewerVersion(version, latest) ? latest : null,
+                  availableUpdate: latest !== null && Bun.semver.order(version, latest) < 0 ? latest : null,
                   error: null,
                 })),
               );
