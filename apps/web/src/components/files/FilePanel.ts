@@ -114,14 +114,14 @@ const FilePanelDef = Html.component({
   },
 });
 
+const nothingPicked = { picked: null, anchor: null, dragging: false, commenting: false, autoComment: false };
+
+const linesPicked = (from: number, to: number) => ({ ...nothingPicked, picked: { from, to }, anchor: from });
+
 /** What shows the lines of `target`: picked, in the middle, and as text also in a file that is drawn otherwise. */
 const atTarget = ({ from, to }: FileTarget, before: FilePanelModel["scrollTo"]) => ({
+  ...linesPicked(from, to),
   sourceShown: true,
-  picked: { from, to },
-  anchor: from,
-  dragging: false,
-  commenting: false,
-  autoComment: false,
   place: { index: from - 1, offset: 0 },
   previewTop: null,
   scrollTo: scrollToRow(before, { index: from - 1 }, "center"),
@@ -140,12 +140,8 @@ const atTarget = ({ from, to }: FileTarget, before: FilePanelModel["scrollTo"]) 
  */
 export const FilePanelNoDeps = FilePanelDef.make({
   init: ($) => ({
+    ...nothingPicked,
     sourceShown: false,
-    picked: null,
-    anchor: null,
-    dragging: false,
-    commenting: false,
-    autoComment: false,
     place: { index: 0, offset: 0 },
     scrollTo: null,
     previewTop: 0,
@@ -159,71 +155,36 @@ export const FilePanelNoDeps = FilePanelDef.make({
   update: {
     ToggledSource: ($) =>
       $.evolve({
+        ...nothingPicked,
         sourceShown: (shown) => !shown,
-        picked: null,
-        anchor: null,
-        dragging: false,
-        commenting: false,
-        autoComment: false,
         scrollTo: scrollToRow($.model.scrollTo, $.model.place, "start"),
       }),
     PickedLine: ($, { line, extend }) => {
       const { picked, anchor } = $.model;
       if (extend && picked !== null && anchor !== null) {
-        return $.evolve({
-          picked: { from: Math.min(anchor, line), to: Math.max(anchor, line) },
-          dragging: false,
-          commenting: false,
-          autoComment: false,
-        });
+        return $.evolve({ ...linesPicked(Math.min(anchor, line), Math.max(anchor, line)), anchor });
       }
       const isOnly = picked?.from === line && picked.to === line && !$.model.commenting;
-      return $.evolve(
-        isOnly
-          ? { picked: null, anchor: null, dragging: false, commenting: false, autoComment: false }
-          : { picked: { from: line, to: line }, anchor: line, dragging: false, commenting: false, autoComment: false },
-      );
+      return $.evolve(isOnly ? nothingPicked : linesPicked(line, line));
     },
     CommentedLine: ($, { line }) =>
       $.props.composer === null
         ? $.model
-        : $.evolve({
-            picked: { from: line, to: line },
-            anchor: line,
-            dragging: false,
-            commenting: true,
-            autoComment: true,
-          }),
-    DraggedLines: ($, { from, to }) =>
-      $.evolve({
-        picked: { from, to },
-        anchor: from,
-        dragging: true,
-        commenting: false,
-      }),
+        : $.evolve({ ...linesPicked(line, line), commenting: true, autoComment: true }),
+    DraggedLines: ($, { from, to }) => $.evolve({ ...linesPicked(from, to), dragging: true }),
     FinishedLineDrag: ($, { from, to, comment }) => {
       const open = comment && $.props.composer !== null;
-      return $.evolve({
-        picked: { from, to },
-        anchor: from,
-        dragging: false,
-        commenting: open,
-        autoComment: open,
-      });
+      return $.evolve({ ...linesPicked(from, to), commenting: open, autoComment: open });
     },
     CancelledLineDrag: ($) => $.evolve({ dragging: false }),
     OpenedLinesComment: ($) =>
       $.model.picked === null || $.props.composer === null
         ? $.model
         : $.evolve({ commenting: true, autoComment: false }),
-    ClosedLinesComment: ($) =>
-      $.model.autoComment
-        ? $.evolve({ picked: null, anchor: null, commenting: false, autoComment: false })
-        : $.evolve({ commenting: false }),
-    ClearedLines: ($) =>
-      $.evolve({ picked: null, anchor: null, dragging: false, commenting: false, autoComment: false }),
+    ClosedLinesComment: ($) => $.evolve($.model.autoComment ? nothingPicked : { commenting: false }),
+    ClearedLines: ($) => $.evolve(nothingPicked),
     // Text may be about to be selected, which can be commented on by itself. Keep picked lines while a form is open.
-    PressedCode: ($) => ($.model.commenting ? $.model : $.evolve({ picked: null, anchor: null, dragging: false })),
+    PressedCode: ($) => ($.model.commenting ? $.model : $.evolve(nothingPicked)),
     ScrolledLines: ($, { place }) =>
       $.evolve({
         place,
@@ -257,10 +218,7 @@ export const FilePanelNoDeps = FilePanelDef.make({
       $.run(ShowToast.make({ id: "copied-path", title: t()("app.copiedPath"), description: file })),
     FailedCopyPath: ($, { message }) => $.evolve({ copyError: message }),
     ClickedReference: ($, { file, lines }) => $.emit(FilePanelEvents.OpenedFile({ file, lines })),
-    Commented: ($, comment) =>
-      $.evolve({ picked: null, anchor: null, dragging: false, commenting: false, autoComment: false }).emit(
-        FilePanelEvents.Commented(comment),
-      ),
+    Commented: ($, comment) => $.evolve(nothingPicked).emit(FilePanelEvents.Commented(comment)),
   },
   view: (h, model) => {
     const lang = h.reads.lang;

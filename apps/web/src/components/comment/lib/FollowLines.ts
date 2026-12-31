@@ -1,7 +1,7 @@
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import { CODE_ROW_HEIGHT } from "../../code/CodeRows";
-import { CODE_GUTTER_ATTR } from "../../code/lib/FollowLineDrag";
+import { CODE_GUTTER_ATTR, rowsPadTop } from "../../code/lib/FollowLineDrag";
 
 /** Where the anchor stands relative to the viewport: on the picked line, or docked at the top/bottom edge. */
 export const LineDock = Schema.Literals(["line", "above", "below"]);
@@ -30,7 +30,6 @@ export interface LineAnchorGeometry {
   readonly padTop: number;
   readonly gutterWidth: number;
   readonly to: number;
-  readonly rowHeight?: number;
 }
 
 export interface LineAnchorLayout {
@@ -52,10 +51,9 @@ export const computeLineAnchor = ({
   padTop,
   gutterWidth,
   to,
-  rowHeight = CODE_ROW_HEIGHT,
 }: LineAnchorGeometry): LineAnchorLayout => {
-  const lastLineTop = viewTop + padTop + (to - 1) * rowHeight - scrollTop;
-  const lastLineBottom = lastLineTop + rowHeight;
+  const lastLineTop = viewTop + padTop + (to - 1) * CODE_ROW_HEIGHT - scrollTop;
+  const lastLineBottom = lastLineTop + CODE_ROW_HEIGHT;
   const left = Math.min(viewLeft + gutterWidth + GUTTER_GAP, Math.max(viewLeft + 8, viewRight - 12));
   const room = Math.max(0, viewRight - left);
 
@@ -66,9 +64,9 @@ export const computeLineAnchor = ({
     const top = Math.max(viewTop + DOCK_INSET, viewBottom - PILL_HEIGHT - DOCK_INSET);
     return { left, top, height: PILL_HEIGHT, room, dock: "below", place: "docked" };
   }
-  const top = Math.min(Math.max(lastLineTop, viewTop), Math.max(viewTop, viewBottom - rowHeight));
-  const above = top + rowHeight + BUTTON_ROOM > viewBottom;
-  return { left, top, height: rowHeight, room, dock: "line", place: above ? "above" : "below" };
+  const top = Math.min(Math.max(lastLineTop, viewTop), Math.max(viewTop, viewBottom - CODE_ROW_HEIGHT));
+  const above = top + CODE_ROW_HEIGHT + BUTTON_ROOM > viewBottom;
+  return { left, top, height: CODE_ROW_HEIGHT, room, dock: "line", place: above ? "above" : "below" };
 };
 
 /**
@@ -78,7 +76,7 @@ export const computeLineAnchor = ({
  */
 export const FollowLines = Mount.makeStream(
   "FollowLines",
-  { args: { viewportId: Schema.String, from: Schema.Int, to: Schema.Int } },
+  { args: { viewportId: Schema.String, to: Schema.Int } },
   (element: HTMLElement, args, changes) =>
     Stream.callback<LineDock>(
       Effect.fnUntraced(function* (queue) {
@@ -93,7 +91,6 @@ export const FollowLines = Mount.makeStream(
 
 interface Target {
   readonly viewportId: string;
-  readonly from: number;
   readonly to: number;
 }
 
@@ -102,7 +99,6 @@ const followLines = (element: HTMLElement, initial: Target, report: (dock: LineD
   let lastDock: LineDock = "line";
   let observedViewport: HTMLElement | null = null;
   let scrollAbort: AbortController | null = null;
-  let initialFrame = 0;
 
   const place = () => {
     const viewport = document.getElementById(target.viewportId);
@@ -118,19 +114,15 @@ const followLines = (element: HTMLElement, initial: Target, report: (dock: LineD
       return;
     }
 
-    const list = viewport.firstElementChild;
-    const padTop = list instanceof HTMLElement ? parseFloat(getComputedStyle(list).paddingTop) || 0 : 0;
-    const gutter = list?.querySelector(`[${CODE_GUTTER_ATTR}]`) ?? null;
-    const gutterWidth = gutter instanceof HTMLElement ? gutter.getBoundingClientRect().width : FALLBACK_GUTTER_WIDTH;
-
+    const gutter = viewport.querySelector(`[${CODE_GUTTER_ATTR}]`);
     const layout = computeLineAnchor({
       viewTop: viewRect.top,
       viewBottom: viewRect.top + viewport.clientHeight,
       viewLeft: viewRect.left,
       viewRight: viewRect.left + viewport.clientWidth,
       scrollTop: viewport.scrollTop,
-      padTop,
-      gutterWidth,
+      padTop: rowsPadTop(viewport),
+      gutterWidth: gutter?.getBoundingClientRect().width ?? FALLBACK_GUTTER_WIDTH,
       to: target.to,
     });
 
@@ -164,7 +156,7 @@ const followLines = (element: HTMLElement, initial: Target, report: (dock: LineD
 
   place();
   // Catch programmatic `scrollTo` adjustments that settle on the frame after mount.
-  initialFrame = requestAnimationFrame(place);
+  const initialFrame = requestAnimationFrame(place);
 
   return {
     update: (next: Target) => {

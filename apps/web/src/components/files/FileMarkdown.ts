@@ -5,6 +5,7 @@ import { COMMENTABLE, SOURCE_LINE, SOURCE_LINE_END } from "../comment/lib/commen
 import { renderMarkdownDocument } from "../thread/MarkdownView";
 import {
   formatFrontmatterYaml,
+  frontmatterEntries,
   type FrontmatterEntry,
   type ParsedFrontmatter,
   parseFileMarkdown,
@@ -41,20 +42,22 @@ const FrontmatterValue = <M>(h: Html.H<M>, value: unknown, depth: number): View.
           value.map((item) => h.span.class("rounded-sm bg-ui px-1.5 py-0.5 text-xs text-tx").children(String(item))),
         );
     }
-    return h.pre
-      .class("font-mono text-xs leading-[1.4] whitespace-pre-wrap wrap-anywhere text-tx")
-      .children(formatFrontmatterYaml(value));
+    return YamlBlock(h, value);
   }
   if (Predicate.isReadonlyObject(value)) {
-    const entries = Object.entries(value).map(([key, entryValue]) => ({ key, value: entryValue }));
+    const entries = frontmatterEntries(value);
     if (entries.length === 0) return h.span.class("font-mono text-xs text-tx-3").children("{}");
     if (depth < MAX_NESTED_DEPTH) return FrontmatterTable(h, entries, depth + 1);
-    return h.pre
-      .class("font-mono text-xs leading-[1.4] whitespace-pre-wrap wrap-anywhere text-tx")
-      .children(formatFrontmatterYaml(value));
+    return YamlBlock(h, value);
   }
   return h.span.children(String(value));
 };
+
+/** `pre`: a value with too much in it to lay out. */
+const YamlBlock = <M>(h: Html.H<M>, value: unknown) =>
+  h.pre
+    .class("font-mono text-xs leading-[1.4] whitespace-pre-wrap wrap-anywhere text-tx")
+    .children(formatFrontmatterYaml(value));
 
 /** `table`: key-value rows of a frontmatter mapping. */
 const FrontmatterTable = <M>(h: Html.H<M>, entries: ReadonlyArray<FrontmatterEntry>, depth: number): View.Content<M> =>

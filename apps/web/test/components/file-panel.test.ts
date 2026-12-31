@@ -377,7 +377,7 @@ test("LinesComment follows its lines, opens the form, and reports actions", () =
   };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(LinesComment, props);
-    s.expectMount(FollowLines({ viewportId: "lines", from: 12, to: 14 }));
+    s.expectMount(FollowLines({ viewportId: "lines", to: 14 }));
     s.click(button("Comment on lines 12–14")).emitted(LinesCommentEvents.Opened());
     s.click(button("Clear selection")).emitted(LinesCommentEvents.Cleared());
 

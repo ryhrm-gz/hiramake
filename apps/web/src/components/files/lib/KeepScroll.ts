@@ -24,12 +24,11 @@ const leafSourcedElements = (container: Element): ReadonlyArray<Element> => {
 };
 
 const sourcedBoxes = (container: Element): ReadonlyArray<SourcedBox> =>
-  leafSourcedElements(container).flatMap((el) => {
+  leafSourcedElements(container).map((el) => {
     const start = Number(el.getAttribute(SOURCE_LINE));
     const end = Number(el.getAttribute(SOURCE_LINE_END) ?? start);
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return [];
     const { top, bottom } = el.getBoundingClientRect();
-    return [{ start, end, top, bottom }];
+    return { start, end, top, bottom };
   });
 
 /** The 1-based source line at the top edge of `container` (`containerTop` in viewport coordinates). */
@@ -84,9 +83,7 @@ export const KeepScroll = Mount.makeStream(
   { args: { top: Schema.NullOr(Schema.Finite), line: Schema.Int } },
   (element: HTMLElement, { top, line }) => {
     element.scrollTop =
-      top !== null
-        ? top
-        : scrollTopForLine(sourcedBoxes(element), element.getBoundingClientRect().top, element.scrollTop, line);
+      top ?? scrollTopForLine(sourcedBoxes(element), element.getBoundingClientRect().top, element.scrollTop, line);
     return Stream.fromEventListener(element, "scroll", { passive: true }).pipe(
       Stream.debounce("100 millis"),
       Stream.map(() => ({
