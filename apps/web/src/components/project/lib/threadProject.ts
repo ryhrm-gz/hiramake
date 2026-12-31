@@ -1,9 +1,12 @@
 import { Schema } from "effect";
 import {
   awaitedThreads,
+  PendingApproval,
+  ProjectActionOutcome,
   ProjectRole,
   ProjectState,
   ProjectThreadStatus,
+  ProviderKind,
   projectOf,
   projectThreadStatus,
   repositoryName,
@@ -25,13 +28,30 @@ export const NamedProjectThread = Schema.Struct({
 });
 export type NamedProjectThread = typeof NamedProjectThread.Type;
 
+export const SettledActionView = Schema.Struct({
+  actionId: Schema.String,
+  decision: Schema.NullOr(Schema.Literals(["approved", "declined"])),
+  outcome: Schema.NullOr(ProjectActionOutcome),
+});
+export type SettledActionView = typeof SettledActionView.Type;
+
+/** A pending approval from a project member (or its delegate), shown aggregated in the lead's panel. */
+export const MemberApprovalView = Schema.Struct({
+  threadId: Schema.String,
+  title: Schema.String,
+  cwd: Schema.String,
+  provider: ProviderKind,
+  approval: PendingApproval,
+});
+export type MemberApprovalView = typeof MemberApprovalView.Type;
+
 /** What the timeline of a thread, or an item in it, shows of the project that the thread is of. */
 export const TimelineProject = Schema.Struct({
   projectId: Schema.String,
   leadId: Schema.String,
   connected: Schema.Boolean,
   threads: Schema.Array(NamedProjectThread),
-  suggestions: Schema.Array(Schema.Struct({ suggestionId: Schema.String, added: Schema.NullOr(Schema.Boolean) })),
+  actions: Schema.Array(SettledActionView),
 });
 export type TimelineProject = typeof TimelineProject.Type;
 
@@ -46,6 +66,8 @@ export const ThreadProjectView = Schema.Struct({
   awaited: Schema.Int,
   /** When it goes on by itself, if it wants to. */
   timerAt: Schema.NullOr(Schema.String),
+  /** Pending approvals on member threads (and their delegates), aggregated for the lead's panel. */
+  memberApprovals: Schema.Array(MemberApprovalView),
 });
 export type ThreadProjectView = typeof ThreadProjectView.Type;
 
@@ -54,6 +76,22 @@ export const repositoryNameOf = ({ repositories }: WorkspaceState, repositoryId:
   const repository = repositories.get(repositoryId);
   return repository === undefined ? "" : repositoryName(repository);
 };
+
+const memberApprovalsOf = (workspace: WorkspaceState, project: ProjectState): ReadonlyArray<MemberApprovalView> =>
+  project.threads.flatMap((item) => {
+    const member = item.threadId === null ? undefined : workspace.threads.get(item.threadId);
+    if (member === undefined) return [];
+    const askers = [member, ...member.delegates.flatMap((delegateId) => workspace.threads.get(delegateId) ?? [])];
+    return askers.flatMap((asker) =>
+      asker.pendingApprovals.map((approval) => ({
+        threadId: asker.threadId,
+        title: item.title,
+        cwd: asker.cwd,
+        provider: asker.provider,
+        approval,
+      })),
+    );
+  });
 
 /** Null for a thread of no project, and once its project is deleted. */
 export const threadProjectOf = (
@@ -81,12 +119,15 @@ export const threadProjectOf = (
             threadId: item.threadId !== null && workspace.threads.has(item.threadId) ? item.threadId : null,
           }))
         : [],
-      suggestions: ofLead ? project.suggestions.map(({ suggestionId, added }) => ({ suggestionId, added })) : [],
+      actions: ofLead
+        ? project.actions.map(({ actionId, decision, outcome }) => ({ actionId, decision, outcome }))
+        : [],
     },
     paused: ofLead ? paused : null,
     limited: project.settings.usageLine !== null,
     awaited: ofLead ? awaitedThreads(project).length : 0,
     timerAt: ofLead ? (project.timers.map(({ at }) => at).toSorted()[0] ?? null) : null,
+    memberApprovals: ofLead ? memberApprovalsOf(workspace, project) : [],
   };
 };
 
@@ -95,7 +136,7 @@ export const projectPartOf = (project: TimelineProject, item: TimelineItem): Tim
   const withThreads = (itemIds: ReadonlyArray<string>): TimelineProject => ({
     ...project,
     threads: project.threads.filter(({ itemId }) => itemIds.includes(itemId)),
-    suggestions: [],
+    actions: [],
   });
   switch (item._tag) {
     case "UserMessage":
@@ -104,12 +145,14 @@ export const projectPartOf = (project: TimelineProject, item: TimelineItem): Tim
       return withThreads(item.threads.map(({ itemId }) => itemId));
     case "ProjectNote":
       return "items" in item.message ? withThreads(item.message.items.map(({ itemId }) => itemId)) : undefined;
-    case "InstructionsSuggested":
+    case "ActionsProposed": {
+      const ids = new Set(item.actions.map(({ actionId }) => actionId));
       return {
         ...project,
         threads: [],
-        suggestions: project.suggestions.filter(({ suggestionId }) => suggestionId === item.suggestionId),
+        actions: project.actions.filter(({ actionId }) => ids.has(actionId)),
       };
+    }
     default:
       return undefined;
   }

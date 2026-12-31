@@ -161,15 +161,20 @@ export class ClearProjectWaits extends Command.Service<ClearProjectWaits>()("hir
   );
 }
 
-/** Adds what the lead suggested to the project's instructions, or declines it. */
-export class SettleSuggestion extends Command.Service<SettleSuggestion>()("hiramake/web/SettleSuggestion", {
-  args: { projectId: Schema.String, suggestionId: Schema.String, add: Schema.Boolean },
+/** Approves or declines actions that the lead proposed, running each approved action on the server. */
+export class SettleProjectActions extends Command.Service<SettleProjectActions>()("hiramake/web/SettleProjectActions", {
+  args: {
+    projectId: Schema.String,
+    actionIds: Schema.NonEmptyArray(Schema.String),
+    approved: Schema.Boolean,
+  },
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ add, ...params }) => client.settleSuggestion({ params, payload: { add } }).pipe(orCommandError);
+      return ({ projectId, actionIds, approved }) =>
+        client.settleProjectActions({ params: { projectId }, payload: { actionIds, approved } }).pipe(orCommandError);
     }),
   );
 }

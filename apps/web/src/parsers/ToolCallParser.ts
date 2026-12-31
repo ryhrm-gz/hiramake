@@ -943,16 +943,21 @@ type ProjectTool = (typeof LEAD_TOOLS | typeof MEMBER_TOOLS | typeof MEMO_TOOLS)
 const decodeProposed = Schema.decodeUnknownOption(
   Schema.Struct({ threads: Schema.Array(Schema.Struct({ title: Schema.String })) }),
 );
+const decodeProposedActions = Schema.decodeUnknownOption(
+  Schema.Struct({ actions: Schema.Array(Schema.Struct({ summary: Schema.String })) }),
+);
 
 /** The fields that say what such a call is about, and what it writes. */
 const PROJECT_TOOL_FIELDS: { readonly [Tool in ProjectTool]?: { readonly subject: string; readonly text?: string } } = {
   message_thread: { subject: "message", text: "message" },
+  run_git_action: { subject: "action" },
   wait_until: { subject: "note" },
-  propose_instructions: { subject: "text", text: "text" },
   finish_work: { subject: "summary", text: "summary" },
   read_memo: { subject: "title" },
   write_memo: { subject: "title", text: "text" },
   edit_memo: { subject: "title", text: "to" },
+  delete_memo: { subject: "title" },
+  respond_to_member_approval: { subject: "decision", text: "reason" },
 };
 
 const parseProjectTool = (tool: ProjectTool, raw: Record<string, unknown>): ParsedToolInput => {
@@ -962,10 +967,16 @@ const parseProjectTool = (tool: ProjectTool, raw: Record<string, unknown>): Pars
   };
   const fields = PROJECT_TOOL_FIELDS[tool];
   const proposed = tool === "propose_threads" ? Option.getOrNull(decodeProposed(raw)) : null;
+  const proposedActions = tool === "propose_actions" ? Option.getOrNull(decodeProposedActions(raw)) : null;
   return {
     _tag: "Project",
     tool,
-    subject: proposed !== null ? proposed.threads.map(({ title }) => title).join(", ") : textOf(fields?.subject),
+    subject:
+      proposed !== null
+        ? proposed.threads.map(({ title }) => title).join(", ")
+        : proposedActions !== null
+          ? proposedActions.actions.map(({ summary }) => summary).join(", ")
+          : textOf(fields?.subject),
     text: textOf(fields?.text),
   };
 };

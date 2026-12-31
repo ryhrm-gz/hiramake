@@ -53,7 +53,7 @@ const startOf = (before: TimelineItem | undefined, first: ActivityItem): string 
     case "DelegateReport":
     case "ProjectNote":
     case "ThreadsProposed":
-    case "InstructionsSuggested":
+    case "ActionsProposed":
     case "AssistantMessage":
       return before.turnId === first.turnId ? before.at : null;
     // The agent did not wait for the subagent, or that would be over later than what came after it.
@@ -167,18 +167,30 @@ const projectVerb = (tool: Extract<ParsedToolInput, { readonly _tag: "Project" }
   const tr = t(language);
   switch (tool) {
     case "project_status":
+    case "list_member_approvals":
+    case "refresh_pull_request":
       return { done: tr("activity.projectStatusDone"), running: tr("activity.projectStatusRunning") };
     case "propose_threads":
       return { done: tr("activity.proposeDone"), running: tr("activity.proposeRunning") };
     case "start_threads":
       return { done: tr("activity.startThreadsDone"), running: tr("activity.startThreadsRunning") };
     case "message_thread":
+    case "run_git_action":
+    case "answer_member_question":
+    case "respond_to_member_approval":
       return { done: tr("activity.messageThreadDone"), running: tr("activity.messageThreadRunning") };
     case "read_thread":
       return { done: tr("activity.readThreadDone"), running: tr("activity.readThreadRunning") };
+    case "stop_thread":
+    case "decline_thread":
+    case "complete_thread":
+    case "clear_waits":
+    case "pause_project":
+    case "resume_project":
+      return { done: tr("activity.toolDone"), running: tr("activity.toolRunning") };
     case "wait_until":
       return { done: tr("activity.waitDone"), running: tr("activity.waitRunning") };
-    case "propose_instructions":
+    case "propose_actions":
       return { done: tr("activity.suggestDone"), running: tr("activity.suggestRunning") };
     case "finish_work":
       return { done: tr("activity.finishDone"), running: tr("activity.finishRunning") };
@@ -187,6 +199,7 @@ const projectVerb = (tool: Extract<ParsedToolInput, { readonly _tag: "Project" }
       return { done: tr("activity.readMemoDone"), running: tr("activity.readMemoRunning") };
     case "write_memo":
     case "edit_memo":
+    case "delete_memo":
       return { done: tr("activity.writeMemoDone"), running: tr("activity.writeMemoRunning") };
   }
 };

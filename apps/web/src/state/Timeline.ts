@@ -9,6 +9,7 @@ import {
   formatJson,
   GitAction,
   OutputCut,
+  ProjectActionsProposed,
   ProjectMessage,
   ProjectThreadsProposed,
   type StoredEvent,
@@ -155,15 +156,15 @@ export const ThreadsProposedItem = Schema.TaggedStruct("ThreadsProposed", {
 });
 export type ThreadsProposedItem = typeof ThreadsProposedItem.Type;
 
-/** The lead would like to have this in the project's instructions, which is up to the user. */
-export const InstructionsSuggestedItem = Schema.TaggedStruct("InstructionsSuggested", {
+/** High-impact actions the lead proposes for the user to approve before the server runs them. */
+export const ActionsProposedItem = Schema.TaggedStruct("ActionsProposed", {
   id: Schema.String,
   turnId: Schema.String,
-  suggestionId: Schema.String,
-  text: Schema.String,
+  note: Schema.String,
+  actions: ProjectActionsProposed.fields.actions,
   at: Schema.String,
 });
-export type InstructionsSuggestedItem = typeof InstructionsSuggestedItem.Type;
+export type ActionsProposedItem = typeof ActionsProposedItem.Type;
 
 /** Why the server had an agent of a project go on. */
 export const ProjectNoteItem = Schema.TaggedStruct("ProjectNote", {
@@ -196,7 +197,7 @@ export const TimelineItem = Schema.Union([
   DelegateReportItem,
   UsageNoteItem,
   ThreadsProposedItem,
-  InstructionsSuggestedItem,
+  ActionsProposedItem,
   ProjectNoteItem,
   PatrolReportItem,
 ]);
@@ -496,9 +497,9 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
       items.push({ _tag: "ThreadsProposed", id, turnId, note, threads, at });
       return true;
     }
-    case "InstructionsSuggested": {
-      const { turnId, suggestionId, text } = event;
-      items.push({ _tag: "InstructionsSuggested", id, turnId, suggestionId, text, at });
+    case "ProjectActionsProposed": {
+      const { turnId, note, actions } = event;
+      items.push({ _tag: "ActionsProposed", id, turnId, note, actions, at });
       return true;
     }
     case "ProjectPatrolled":

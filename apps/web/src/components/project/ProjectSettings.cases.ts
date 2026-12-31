@@ -24,6 +24,7 @@ export const ProjectSettingsCases = Case.make(ProjectSettingsNoDeps, {
         newThreads: "start",
         maxRunning: 5,
         autoFix: false,
+        memberApprovals: "lead",
         patrol: "daily",
         usageLine: { window: "fiveHour", remaining: 20 },
       },

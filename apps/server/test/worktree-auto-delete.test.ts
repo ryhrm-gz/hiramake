@@ -217,6 +217,7 @@ test("skips worktrees belonging to a project until the project is deleted", () =
         patrol: "off",
         threadModel: { provider: "claude", model: null, effort: null },
         usageLine: null,
+        memberApprovals: "user",
       };
       yield* store.append({
         _tag: "ProjectCreated",

@@ -1,7 +1,9 @@
+import { Option, Schema } from "effect";
 import {
   checksState,
   type GitAction,
   isAtWork,
+  type PendingApproval,
   type ProjectFix,
   type ProjectState,
   type ProjectThread,
@@ -101,3 +103,69 @@ export const answerTo = (
 export const settledFixes = (fixes: ReadonlyArray<ProjectFix>): ReadonlyArray<ProjectFix> =>
   // Reviewers that are programs may never run out of remarks, so those are still counted.
   fixes.filter(({ action }) => action === "addressReview");
+
+const QuestionsSchema = Schema.fromJsonString(
+  Schema.Struct({
+    questions: Schema.NonEmptyArray(
+      Schema.Struct({
+        question: Schema.String,
+        options: Schema.optional(
+          Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optional(Schema.String) })),
+        ),
+        multiSelect: Schema.optional(Schema.Boolean),
+      }),
+    ),
+  }),
+);
+const decodeQuestions = Schema.decodeUnknownOption(QuestionsSchema);
+
+export type ClassifiedApproval =
+  | { readonly kind: "form" }
+  | {
+      readonly kind: "question";
+      readonly questions: ReadonlyArray<{
+        readonly question: string;
+        readonly options?:
+          ReadonlyArray<{ readonly label: string; readonly description?: string | undefined }> | undefined;
+        readonly multiSelect?: boolean | undefined;
+      }>;
+    }
+  | { readonly kind: "approval" };
+
+/** Classifies a pending approval into a user-only MCP form, an AskUserQuestion, or a tool approval. */
+export const classifyApproval = (approval: PendingApproval): ClassifiedApproval => {
+  if (approval.elicitation !== undefined) {
+    const { fields, url } = approval.elicitation;
+    if (fields.length > 0 || url !== null) return { kind: "form" };
+    return { kind: "approval" };
+  }
+  const asked = decodeQuestions(approval.inputJson);
+  if (Option.isSome(asked)) return { kind: "question", questions: asked.value.questions };
+  return { kind: "approval" };
+};
+
+export interface MemberPendingApproval {
+  readonly item: ProjectThread;
+  readonly askerThreadId: string;
+  readonly approval: PendingApproval;
+  readonly classified: ClassifiedApproval;
+}
+
+/** All pending approvals across a project's member threads and their delegates. */
+export const memberPendingApprovals = (
+  workspace: Pick<WorkspaceState, "threads">,
+  project: ProjectState,
+): ReadonlyArray<MemberPendingApproval> =>
+  project.threads.flatMap((item) => {
+    const member = item.threadId === null ? undefined : workspace.threads.get(item.threadId);
+    if (member === undefined) return [];
+    const askers = [member, ...member.delegates.flatMap((delegateId) => workspace.threads.get(delegateId) ?? [])];
+    return askers.flatMap((asker) =>
+      asker.pendingApprovals.map((approval) => ({
+        item,
+        askerThreadId: asker.threadId,
+        approval,
+        classified: classifyApproval(approval),
+      })),
+    );
+  });

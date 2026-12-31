@@ -92,7 +92,8 @@ const mcpConnections = (options: Partial<McpConnectionsOptions> = {}) =>
 const projects = Layer.unwrap(
   Effect.gen(function* () {
     const folders = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({ prefix: "hiramake-projects-" });
-    return Layer.mergeAll(ProjectService.layer({ folders }), ProjectAgents.layer).pipe(
+    return ProjectAgents.layer.pipe(
+      Layer.provideMerge(ProjectService.layer({ folders })),
       Layer.provideMerge(ProjectRunner.layer),
       Layer.provideMerge(ProjectMemos.layer),
     );

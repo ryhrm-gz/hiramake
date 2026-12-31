@@ -43,10 +43,11 @@ const initial = Effect.gen(function* () {
     lead_id        TEXT NOT NULL,
     settings       TEXT NOT NULL, -- JSON
     paused         TEXT,
-    threads        TEXT NOT NULL, -- JSON
-    timers         TEXT NOT NULL, -- JSON
-    suggestions    TEXT NOT NULL, -- JSON
-    memos          TEXT NOT NULL, -- JSON, without their texts
+    threads            TEXT NOT NULL, -- JSON
+    timers             TEXT NOT NULL, -- JSON
+    actions            TEXT NOT NULL, -- JSON
+    notified_approvals TEXT NOT NULL, -- JSON
+    memos              TEXT NOT NULL, -- JSON, without their texts
     patrol         TEXT NOT NULL, -- JSON
     created_seq    INTEGER NOT NULL
   ) STRICT`;

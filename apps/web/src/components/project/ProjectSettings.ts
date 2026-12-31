@@ -336,6 +336,18 @@ const WorkSettings = (h: H, { settings, connected }: ProjectSettingsProps, langu
       onPick: (value) => changed({ autoFix: value === "auto" }),
     }),
     PickSetting(h, {
+      key: "memberApprovals",
+      label: tr("project.memberApprovals"),
+      hint: tr("project.memberApprovalsHint"),
+      value: settings.memberApprovals,
+      options: [
+        { value: "user", label: tr("project.memberApprovalsUser") },
+        { value: "lead", label: tr("project.memberApprovalsLead") },
+      ],
+      disabled,
+      onPick: (value) => changed({ memberApprovals: value === "lead" ? "lead" : "user" }),
+    }),
+    PickSetting(h, {
       key: "patrol",
       label: tr("project.patrol"),
       hint: tr("project.patrolHint"),

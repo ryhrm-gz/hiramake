@@ -104,7 +104,25 @@ const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()));
 const withProject = Layer.mergeAll(
   liveWorkspaceLayer(
     sampleProjectWorkspace(
-      sampleProject({ suggestions: [{ suggestionId: "s1", text: "設定の行は、必ず共通の部品で書く。", added: null }] }),
+      sampleProject({
+        actions: [
+          {
+            actionId: "a1",
+            batch: "turn-1",
+            note: "指示を更新して次のページに進めます",
+            summary: "プロジェクトの指示に追記する",
+            reason: "設定の行を共通の部品でそろえるため",
+            action: {
+              _tag: "UpdateProject",
+              patch: {},
+              appendInstructions: "設定の行は、必ず共通の部品で書く。",
+            },
+            decision: null,
+            outcome: null,
+            notified: false,
+          },
+        ],
+      }),
     ),
   ),
   liveThreadsLayer((threadId) => (threadId === "lead" ? leadTimeline() : [])),

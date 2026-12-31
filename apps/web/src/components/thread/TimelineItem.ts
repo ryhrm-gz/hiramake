@@ -46,7 +46,7 @@ import { LineStats } from "../git/ChangeMark";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { SubagentLine } from "./SubagentLine";
-import { InstructionsSuggestionNoDeps } from "../project/InstructionsSuggestion";
+import { ActionProposalNoDeps } from "../project/ActionProposal";
 import { PatrolReport, ProjectNote } from "../project/ProjectNote";
 import { ThreadProposalNoDeps } from "../project/ThreadProposal";
 import { TimelineProject } from "../project/lib/threadProject";
@@ -303,9 +303,9 @@ const TimelineEntry = (
         props: { note: item.note, threads: item.threads, project },
         onEmit: { OpenedThread: ({ threadId }) => TimelineItemMessage.ClickedThread({ threadId }) },
       });
-    case "InstructionsSuggested":
-      return InstructionsSuggestionNoDeps(h, {
-        props: { suggestionId: item.suggestionId, text: item.text, project },
+    case "ActionsProposed":
+      return ActionProposalNoDeps(h, {
+        props: { note: item.note, actions: item.actions, project },
       });
     case "ProjectNote":
       return ProjectNote(h, item.message, {

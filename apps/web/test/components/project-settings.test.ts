@@ -51,6 +51,7 @@ test("ProjectSettings saves what is picked at once, and says what went wrong", (
       ["newThreads", "start", { newThreads: "start" }],
       ["maxRunning", "5", { maxRunning: 5 }],
       ["autoFix", "manual", { autoFix: false }],
+      ["memberApprovals", "lead", { memberApprovals: "lead" }],
       ["patrol", "daily", { patrol: "daily" }],
     ] as const;
     for (const [key, value, settings] of picks) {

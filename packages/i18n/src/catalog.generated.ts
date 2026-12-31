@@ -620,7 +620,17 @@ export interface WebParams {
   readonly "pr.summaryNone": never;
   readonly "pr.summaryPassed": { readonly count: string | number };
   readonly "pr.summaryPending": { readonly count: string | number };
-  readonly "project.addSuggestion": never;
+  readonly "project.actionApproved": never;
+  readonly "project.actionDeclined": never;
+  readonly "project.actionFailed": never;
+  readonly "project.actionNoteApproved": { readonly summary: string | number };
+  readonly "project.actionNoteDeclined": { readonly summary: string | number };
+  readonly "project.actionNoteFailed": { readonly summary: string | number };
+  readonly "project.actionProposalTitle": never;
+  readonly "project.actionProposalTitleMany": never;
+  readonly "project.approvalNeeded": { readonly title: string | number; readonly tool: string | number };
+  readonly "project.approveAction": never;
+  readonly "project.approveAllActions": never;
   readonly "project.autoFix": never;
   readonly "project.autoFixAuto": never;
   readonly "project.autoFixHint": never;
@@ -629,6 +639,7 @@ export interface WebParams {
   readonly "project.complete": never;
   readonly "project.completeNamed": { readonly title: string | number };
   readonly "project.decline": never;
+  readonly "project.declineAction": never;
   readonly "project.declineNamed": { readonly title: string | number };
   readonly "project.declined": never;
   readonly "project.delete": never;
@@ -645,6 +656,11 @@ export interface WebParams {
   readonly "project.leadModelHint": never;
   readonly "project.maxRunning": never;
   readonly "project.maxRunningHint": never;
+  readonly "project.memberApprovalOpen": { readonly title: string | number };
+  readonly "project.memberApprovals": never;
+  readonly "project.memberApprovalsHint": never;
+  readonly "project.memberApprovalsLead": never;
+  readonly "project.memberApprovalsUser": never;
   readonly "project.memoForm": never;
   readonly "project.memoLoadFailed": never;
   readonly "project.memoOutdated": never;
@@ -703,8 +719,6 @@ export interface WebParams {
   readonly "project.startAll": never;
   readonly "project.startNamed": { readonly title: string | number };
   readonly "project.stopWaiting": never;
-  readonly "project.suggestionAdded": never;
-  readonly "project.suggestionTitle": never;
   readonly "project.threadCount": { readonly count: number };
   readonly "project.threadModel": never;
   readonly "project.threadModelHint": never;
@@ -1330,7 +1344,17 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "pr.summaryNone": "No checks have run",
     "pr.summaryPassed": "{count} passed",
     "pr.summaryPending": "{count} running",
-    "project.addSuggestion": "Add",
+    "project.actionApproved": "Approved",
+    "project.actionDeclined": "Declined",
+    "project.actionFailed": "Failed",
+    "project.actionNoteApproved": "Approved: {summary}",
+    "project.actionNoteDeclined": "Declined: {summary}",
+    "project.actionNoteFailed": "Failed: {summary}",
+    "project.actionProposalTitle": "Requested action",
+    "project.actionProposalTitleMany": "Requested actions",
+    "project.approvalNeeded": "\"{title}\" is waiting for approval ({tool})",
+    "project.approveAction": "Approve",
+    "project.approveAllActions": "Approve all",
     "project.autoFix": "Conflicts, CI, and reviews",
     "project.autoFixAuto": "Automatic",
     "project.autoFixHint": "Let the assigned thread fix them automatically",
@@ -1339,6 +1363,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.complete": "Mark as done",
     "project.completeNamed": "Mark \"{title}\" as done",
     "project.decline": "Skip",
+    "project.declineAction": "Decline",
     "project.declineNamed": "Skip \"{title}\"",
     "project.declined": "Skipped",
     "project.delete": "Delete project…",
@@ -1355,6 +1380,11 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.leadModelHint": "Can't be changed while the lead is working.",
     "project.maxRunning": "Concurrent threads",
     "project.maxRunningHint": "Additional threads are queued",
+    "project.memberApprovalOpen": "Open \"{title}\"",
+    "project.memberApprovals": "Member approvals",
+    "project.memberApprovalsHint": "Who decides when a member thread asks to run a tool",
+    "project.memberApprovalsLead": "Let lead decide",
+    "project.memberApprovalsUser": "Ask me",
     "project.memoForm": "Edit shared note",
     "project.memoLoadFailed": "Could not load shared note",
     "project.memoOutdated": "This note was updated while you were editing. Save again to overwrite it — the other change will stay in version history.",
@@ -1413,8 +1443,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.startAll": "Start all",
     "project.startNamed": "Start \"{title}\"",
     "project.stopWaiting": "Stop waiting",
-    "project.suggestionAdded": "Added to instructions",
-    "project.suggestionTitle": "Suggested instruction",
     "project.threadCount": {
       "one": "{count} thread",
       "other": "{count} threads"
@@ -2051,7 +2079,17 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "pr.summaryNone": "実行されたチェックはありません",
     "pr.summaryPassed": "{count} 件成功",
     "pr.summaryPending": "{count} 件実行中",
-    "project.addSuggestion": "追加",
+    "project.actionApproved": "承認済み",
+    "project.actionDeclined": "却下しました",
+    "project.actionFailed": "失敗",
+    "project.actionNoteApproved": "承認しました: {summary}",
+    "project.actionNoteDeclined": "却下しました: {summary}",
+    "project.actionNoteFailed": "失敗しました: {summary}",
+    "project.actionProposalTitle": "操作の承認リクエスト",
+    "project.actionProposalTitleMany": "操作の承認リクエスト",
+    "project.approvalNeeded": "「{title}」が承認を待っています（{tool}）",
+    "project.approveAction": "承認",
+    "project.approveAllActions": "すべて承認",
     "project.autoFix": "競合・CI・レビューへの対応",
     "project.autoFixAuto": "自動",
     "project.autoFixHint": "自動にすると、担当スレッドが修正します",
@@ -2060,6 +2098,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.complete": "完了にする",
     "project.completeNamed": "「{title}」を完了にする",
     "project.decline": "見送る",
+    "project.declineAction": "却下",
     "project.declineNamed": "「{title}」を見送る",
     "project.declined": "見送りました",
     "project.delete": "プロジェクトを削除…",
@@ -2076,6 +2115,11 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.leadModelHint": "リードの作業中は変更できません。",
     "project.maxRunning": "同時に動かす数",
     "project.maxRunningHint": "超えた分は順番を待ちます",
+    "project.memberApprovalOpen": "「{title}」を開く",
+    "project.memberApprovals": "メンバーの承認",
+    "project.memberApprovalsHint": "メンバーがツール実行の承認を求めたときの判断",
+    "project.memberApprovalsLead": "リードに任せる",
+    "project.memberApprovalsUser": "自分で判断する",
     "project.memoForm": "共有メモを編集",
     "project.memoLoadFailed": "共有メモを読み込めませんでした",
     "project.memoOutdated": "編集中に別の変更が保存されました。もう一度保存すると上書きします（保存された内容は以前の版に残ります）。",
@@ -2134,8 +2178,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "project.startAll": "すべて始める",
     "project.startNamed": "「{title}」を始める",
     "project.stopWaiting": "待つのをやめる",
-    "project.suggestionAdded": "指示に追加しました",
-    "project.suggestionTitle": "指示への追加提案",
     "project.threadCount": {
       "other": "{count} 件のスレッド"
     },

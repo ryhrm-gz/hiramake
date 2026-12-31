@@ -1,4 +1,10 @@
-import type { ProjectMessage, ProjectOutcome, ProjectState, ProjectThread } from "@hiramake/protocol";
+import type {
+  ProjectActionProposal,
+  ProjectMessage,
+  ProjectOutcome,
+  ProjectState,
+  ProjectThread,
+} from "@hiramake/protocol";
 
 /**
  * What the server writes to the agents of a project (`ProjectMessage`). The user sees a line for each in the
@@ -118,6 +124,52 @@ Go on from where you were. Files may have changed since, so look before you edit
 }
 </resumed>`;
 
+export const actionsSettledText = (actions: ReadonlyArray<ProjectActionProposal>, asked: string | null): string => {
+  const lines = actions.map(({ actionId, summary, decision, outcome }) => {
+    const result =
+      decision === "declined"
+        ? "Declined by the user."
+        : outcome === null
+          ? "Approved."
+          : outcome._tag === "Succeeded"
+            ? `Approved and succeeded: ${outcome.message}`
+            : `Approved, but failed: ${outcome.error}`;
+    return `<action id="${actionId}" summary=${JSON.stringify(summary)}>\n${result}\n</action>`;
+  });
+  const notes = [...new Set(actions.map(({ note }) => note).filter((note) => note !== ""))];
+  return joined(
+    `<action_results>\n${lines.join("\n")}\n</action_results>`,
+    context(asked, notes),
+    `The user has decided on the actions you proposed. ${byServer} Continue from here, or tell the user if an approved action failed or if something else needs their decision.`,
+  );
+};
+
+export interface PendingMemberApproval {
+  readonly itemId: string;
+  readonly title: string;
+  readonly requestId: string;
+  readonly tool: string;
+  readonly reason: string | null;
+  readonly input: string;
+  readonly isQuestion: boolean;
+}
+
+export const approvalsNeededText = (items: ReadonlyArray<PendingMemberApproval>, asked: string | null): string => {
+  const lines = items.map(({ itemId, title, requestId, tool, reason, input, isQuestion }) =>
+    [
+      `<approval itemId="${itemId}" title=${JSON.stringify(title)} requestId="${requestId}" kind="${isQuestion ? "question" : "approval"}" tool=${JSON.stringify(tool)}>`,
+      ...(reason ? [`Reason: ${reason}`] : []),
+      input,
+      `</approval>`,
+    ].join("\n"),
+  );
+  return joined(
+    `<member_approvals>\n${lines.join("\n")}\n</member_approvals>`,
+    context(asked, []),
+    `Member threads are waiting for approval, and this project delegates approval judgment to you. ${byServer} Inspect each request carefully against the project goal and instructions. Use \`respond_to_member_approval\` (or \`answer_member_question\` for questions) for requests you can safely decide. If a request is risky, destructive, or needs the user's own judgment, leave it open and ask the user in a few sentences.`,
+  );
+};
+
 /** What the server found when it looked at the project by itself, which the lead has not heard of. */
 export const patrolNote = (report: string): string => `<project_check>
 hiramake looked at the project while you did not work, and told the user this in this conversation:
@@ -142,5 +194,13 @@ export const projectMessageEntry = (message: ProjectMessage, text: string): stri
       return `(hiramake woke you at a time you had set: ${message.note})`;
     case "Resumed":
       return "(hiramake had you go on after you were cut short)";
+    case "ActionsSettled":
+      return `(hiramake told you of settled actions: ${message.actions
+        .map(({ summary, decision, ok }) => `"${summary}": ${decision}${ok === false ? " (failed)" : ""}`)
+        .join(", ")})`;
+    case "ApprovalsNeeded":
+      return `(hiramake woke you for member approvals: ${message.items
+        .map(({ title, tool }) => `"${title}" (${tool})`)
+        .join(", ")})`;
   }
 };

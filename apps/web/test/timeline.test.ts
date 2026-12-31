@@ -249,12 +249,20 @@ test("what a project has its agents do is no message of the user's, but for what
     items: [{ itemId: "i1", title: "一般", outcome: "review" }],
     overdue: false,
   } as const;
+  const proposedActions = [
+    {
+      actionId: "a1",
+      summary: "指示に追記する",
+      reason: "統一するため",
+      action: { _tag: "UpdateProject" as const, patch: {}, appendInstructions: "小さく分ける" },
+    },
+  ];
   const lead = applyToTimeline(
     [],
     log(
       { _tag: "TurnStarted", ...turn, text: "", project: { _tag: "Welcome" } },
       { _tag: "ProjectThreadsProposed", ...ofProject, note: "次へ", items },
-      { _tag: "InstructionsSuggested", ...ofProject, suggestionId: "s1", text: "小さく分ける" },
+      { _tag: "ProjectActionsProposed", ...ofProject, note: "承認後", actions: proposedActions },
       { _tag: "TurnStarted", ...turn, turnId: "turn-2", text: "", project: results },
       { _tag: "ProjectPatrolled", projectId: "p1", threadId: "t1", seen: "", report: null },
       { _tag: "ProjectPatrolled", projectId: "p1", threadId: "t1", seen: "", report: "変化がありました" },
@@ -262,7 +270,7 @@ test("what a project has its agents do is no message of the user's, but for what
   );
   expect(lead).toMatchObject([
     { _tag: "ThreadsProposed", note: "次へ", threads: items },
-    { _tag: "InstructionsSuggested", suggestionId: "s1", text: "小さく分ける" },
+    { _tag: "ActionsProposed", note: "承認後", actions: proposedActions },
     { _tag: "ProjectNote", message: results },
     { _tag: "PatrolReport", text: "変化がありました" },
   ]);

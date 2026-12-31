@@ -25,10 +25,19 @@ import { WorktreeService } from "../repositories/WorktreeService";
 import { EventStore } from "../store/EventStore";
 import { PATROL_ENDS_MILLIS, PATROL_MILLIS, patrolFacts, patrolPrompt, patrolReport } from "./patrol";
 import { requestText } from "./projectInstructions";
-import { mergedText, resultsText, resumedText, type ThreadResult, timerText } from "./projectMessages";
+import {
+  actionsSettledText,
+  approvalsNeededText,
+  mergedText,
+  resultsText,
+  resumedText,
+  type ThreadResult,
+  timerText,
+} from "./projectMessages";
 import {
   answerTo,
   isFollowed,
+  memberPendingApprovals,
   nextToWork,
   resultsDue,
   roomIn,
@@ -59,7 +68,10 @@ const TELLING: ReadonlySet<AppEvent["_tag"]> = new Set<AppEvent["_tag"]>([
   "DelegateEnded",
   "ThreadDeleted",
   "WorktreeRemoved",
+  "ApprovalRequested",
+  "ApprovalResolved",
   "ProjectThreadChanged",
+  "ProjectActionSettled",
   "ProjectUpdated",
   "ProjectPaused",
 ]);
@@ -81,9 +93,13 @@ const concerned = (
     case "MessageUnqueued":
     case "DelegateEnded":
       return having(({ threadId }) => threadId === event.threadId);
+    case "ApprovalRequested":
+    case "ApprovalResolved":
+      return having(({ threadId, delegates }) => threadId === event.threadId || delegates.includes(event.threadId));
     case "PullRequestUpdated":
       return having(({ cwd }) => cwd === event.path);
     case "ProjectThreadChanged":
+    case "ProjectActionSettled":
     case "ProjectUpdated":
     case "ProjectPaused":
       return [event.projectId];
@@ -420,7 +436,7 @@ export class ProjectRunner extends Context.Service<
           const isWanted = project?.threads.some((other) => other.itemId === itemId && other.stage === "waiting");
           if (project === undefined || project.paused !== null || isWanted !== true) return yield* discard;
           const lead = workspace.threads.get(project.leadId);
-          const { provider, model, effort } = project.settings.threadModel;
+          const { provider, model, effort } = item.model ?? project.settings.threadModel;
           const { threadId } = yield* providers
             .startThread({
               provider,
@@ -471,6 +487,66 @@ export class ProjectRunner extends Context.Service<
           if (project === undefined || next === undefined) return;
           yield* next.held !== null ? goOn(project, next) : startThread(projectId, next);
         }
+      });
+
+      const tellActionsSettled = Effect.fnUntraced(function* (project: ProjectState) {
+        const { projectId, leadId, actions } = project;
+        const settled = actions.filter((proposal) => proposal.decision !== null && !proposal.notified);
+        if (settled.length === 0) return;
+        const actionIds = settled.map(({ actionId }) => actionId);
+        yield* store.append({ _tag: "ProjectActionsNotified", projectId, actionIds });
+        yield* tellLead(
+          project,
+          {
+            _tag: "ActionsSettled",
+            actions: settled.map(({ actionId, summary, decision, outcome }) => ({
+              actionId,
+              summary,
+              decision: decision!,
+              ok: outcome === null ? null : outcome._tag === "Succeeded",
+            })),
+          },
+          actionsSettledText(settled, yield* askedLast(leadId)),
+        );
+      });
+
+      const tellApprovalsNeeded = Effect.fnUntraced(function* (project: ProjectState) {
+        if (project.settings.memberApprovals !== "lead") return;
+        const workspace = yield* store.workspace;
+        const notified = new Set(project.notifiedApprovals);
+        const pending = memberPendingApprovals(workspace, project).filter(
+          ({ approval, classified }) => classified.kind !== "form" && !notified.has(approval.requestId),
+        );
+        if (pending.length === 0) return;
+        yield* store.append({
+          _tag: "ProjectApprovalsNotified",
+          projectId: project.projectId,
+          requestIds: pending.map(({ approval }) => approval.requestId),
+        });
+        yield* tellLead(
+          project,
+          {
+            _tag: "ApprovalsNeeded",
+            items: pending.map(({ item, approval }) => ({
+              itemId: item.itemId,
+              title: item.title,
+              requestId: approval.requestId,
+              tool: approval.toolName,
+            })),
+          },
+          approvalsNeededText(
+            pending.map(({ item, approval, classified }) => ({
+              itemId: item.itemId,
+              title: item.title,
+              requestId: approval.requestId,
+              tool: approval.toolName,
+              reason: approval.reason ?? approval.elicitation?.message ?? null,
+              input: approval.inputJson,
+              isQuestion: classified.kind === "question",
+            })),
+            yield* askedLast(project.leadId),
+          ),
+        );
       });
 
       const runTimers = Effect.fnUntraced(function* (project: ProjectState) {
@@ -557,6 +633,8 @@ export class ProjectRunner extends Context.Service<
         yield* step((project) =>
           Effect.forEach(project.threads.filter(isFollowed), (item) => repair(project, item), { discard: true }),
         );
+        yield* step(tellActionsSettled);
+        yield* step(tellApprovalsNeeded);
         yield* step(tellResults);
         yield* step(runTimers);
         yield* putToWork(projectId);

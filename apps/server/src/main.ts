@@ -84,10 +84,11 @@ delete process.env.CLAUDE_CODE_ENTRYPOINT;
 mkdirSync(stateDir, { recursive: true });
 
 /** What the agents and the user do with projects, and the server by itself. */
-const ProjectsLive = Layer.mergeAll(
-  ProjectService.layer({ folders: join(stateDir, "projects") }),
-  ProjectAgents.layer,
-).pipe(Layer.provideMerge(ProjectRunner.layer), Layer.provideMerge(ProjectMemos.layer));
+const ProjectsLive = ProjectAgents.layer.pipe(
+  Layer.provideMerge(ProjectService.layer({ folders: join(stateDir, "projects") })),
+  Layer.provideMerge(ProjectRunner.layer),
+  Layer.provideMerge(ProjectMemos.layer),
+);
 
 const ServicesLive = Layer.mergeAll(
   BranchNamingLive,

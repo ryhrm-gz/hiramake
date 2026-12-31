@@ -192,8 +192,7 @@ const ProjectsHandlers = HttpApiBuilder.group(
       completeProjectThread: ({ params, payload }) =>
         projects.completeThread(params.projectId, params.itemId, payload.completed),
       clearProjectWaits: ({ params }) => projects.clearWaits(params.projectId),
-      settleSuggestion: ({ params, payload }) =>
-        projects.settleSuggestion(params.projectId, params.suggestionId, payload.add),
+      settleProjectActions: ({ params, payload }) => projects.settleActions(params.projectId, payload),
       getProjectMemo: ({ params }) =>
         memos.versions(params.projectId, params.memoId).pipe(Effect.map((versions) => ({ versions }))),
       saveProjectMemo: ({ params, payload }) => memos.save(params.projectId, { ...payload, by: null }),

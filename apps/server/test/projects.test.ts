@@ -6,7 +6,7 @@ import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { Clock, Effect, Layer, Schedule } from "effect";
 import { HttpServer } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Api, type ProjectPatch, type ProjectState, type ProjectThread } from "@hiramake/protocol";
+import { Api, LEAD_TOOLS, type ProjectPatch, type ProjectState, type ProjectThread } from "@hiramake/protocol";
 import { CliAccess, MCP_PATH } from "../src/cli/CliAccess";
 import { CliService } from "../src/cli/CliService";
 import { ProjectAgents } from "../src/projects/ProjectAgents";
@@ -492,17 +492,30 @@ test("what the user changes goes to the agents with the next message", () =>
       const p = yield* makeProject(claude, makeRepo(), { goal: "" });
       yield* p.leadIsTold(1);
       expect(claude.at(p.folder).messages[0]).toContain("Ask what they want to get done");
-      yield* p.agents.suggestInstructions(p.leadId, "Write tests first.");
+      yield* p.agents.proposeActions(p.leadId, {
+        actions: [
+          {
+            summary: "Add test rule",
+            reason: "Keep coverage high",
+            action: { _tag: "UpdateProject", patch: {}, appendInstructions: "Write tests first." },
+          },
+        ],
+        next: "Continue after instructions update",
+      });
       yield* p.leadSays("Noted.");
-      const [suggestion] = (yield* p.project).suggestions;
-      const { suggestionId } = suggestion!;
-      yield* p.client.settleSuggestion({ params: { ...p.params, suggestionId }, payload: { add: true } });
-      expect(yield* p.project).toMatchObject({ instructions: "Write tests first.", suggestions: [{ added: true }] });
-      const send = (text: string) => p.client.steerTurn({ params: { threadId: p.leadId }, payload: { text } });
-      yield* send("Go on");
+      const [proposed] = (yield* p.project).actions;
+      const { actionId } = proposed!;
+      yield* p.client.settleProjectActions({ params: p.params, payload: { actionIds: [actionId], approved: true } });
+      expect(yield* p.project).toMatchObject({
+        instructions: "Write tests first.",
+        actions: [{ decision: "approved", outcome: { _tag: "Succeeded" } }],
+      });
+      // Settling the action wakes the lead with the result and the updated brief.
       yield* p.leadIsTold(2);
       expect(claude.at(p.folder).messages[1]).toContain("Write tests first.");
+      expect(claude.at(p.folder).messages[1]).toContain("Approved and succeeded");
       yield* p.leadSays("Yes.");
+      const send = (text: string) => p.client.steerTurn({ params: { threadId: p.leadId }, payload: { text } });
       yield* send("And now?");
       yield* p.leadIsTold(3);
       expect(claude.at(p.folder).messages[2]).toBe("And now?");
@@ -575,18 +588,7 @@ test("an agent has the tools for its part in the project, and any other has none
         });
       const memos = ["edit_memo", "list_memos", "read_memo", "show_artifact", "write_memo"];
       const lead = yield* toolsOf(p.leadId);
-      expect(lead.names).toEqual(
-        [
-          ...memos,
-          "message_thread",
-          "project_status",
-          "propose_instructions",
-          "propose_threads",
-          "read_thread",
-          "start_threads",
-          "wait_until",
-        ].sort(),
-      );
+      expect(lead.names).toEqual([...memos, ...LEAD_TOOLS].sort());
       expect((yield* toolsOf(member.threadId)).names).toEqual([...memos, "finish_work"].sort());
       expect((yield* toolsOf(own.threadId)).names).toEqual(["show_artifact"]);
 
@@ -1019,5 +1021,254 @@ test("the lead discards eligible worktrees only in a turn the user asked for", (
       yield* p.leadIsTold(5);
       yield* cli.discardWorktree(lead, working.cwd);
       expect(existsSync(working.cwd)).toBe(false);
+    }),
+  ));
+
+test("lead direct tools control threads, memos, timers, git actions, and pause/resume", () =>
+  run(
+    Effect.fnUntraced(function* (claude) {
+      const repo = makeRepo();
+      const p = yield* makeProject(claude, repo);
+      yield* p.leadIsTold(1);
+
+      // Pause/resume is refused in an autonomous (Welcome) turn.
+      expect((yield* Effect.flip(p.agents.pauseProject(p.leadId))).message).toContain("propose_actions");
+
+      // Propose a thread with a model override and another to decline.
+      yield* p.agents.propose(p.leadId, {
+        threads: [
+          {
+            repository: "app",
+            title: "Build",
+            request: "Build it",
+            doneWhen: "It builds",
+            model: { provider: "claude", model: "sonnet", effort: "high" },
+          },
+          { repository: "app", title: "Unused", request: "Skip", doneWhen: "None" },
+        ],
+        next: "Check build",
+      });
+      yield* p.leadSays("Proposed.");
+
+      // Decline proposed thread directly.
+      const unused = yield* p.item("Unused");
+      yield* p.agents.decline(p.leadId, unused.itemId);
+      expect((yield* p.item("Unused")).stage).toBe("declined");
+
+      // Start Build and verify model override was applied.
+      yield* p.start("Build");
+      const buildItem = yield* p.item("Build");
+      const buildThread = yield* p.threadOf("Build");
+      expect(claude.at(buildThread.cwd).options).toMatchObject({ model: "sonnet", effort: "high" });
+
+      // Steer running member directly and stop it.
+      yield* p.agents.message(p.leadId, {
+        itemId: buildItem.itemId,
+        text: "Focus on tests",
+        next: "Verify tests",
+        steer: true,
+      });
+      yield* p.until(
+        "build steered",
+        Effect.sync(() => claude.at(buildThread.cwd).messages.length >= 2),
+      );
+      expect(claude.at(buildThread.cwd).messages.at(-1)).toContain("Focus on tests");
+      yield* p.agents.stop(p.leadId, buildItem.itemId);
+      yield* p.until(
+        "build idle",
+        Effect.map(p.store.workspace, ({ threads }) => threads.get(buildThread.threadId)?.status === "idle"),
+      );
+
+      // Mark completed and reopen.
+      yield* p.agents.complete(p.leadId, buildItem.itemId, true);
+      expect((yield* p.item("Build")).completed).toBe("user");
+      yield* p.agents.complete(p.leadId, buildItem.itemId, false);
+      expect((yield* p.item("Build")).completed).toBeNull();
+
+      // Write and delete a memo.
+      yield* p.agents.writeMemo(p.leadId, "Scratch", "Temporary");
+      yield* p.agents.deleteMemo(p.leadId, "Scratch");
+      expect(yield* p.agents.listMemos(p.leadId)).toBe("There are no memos yet.");
+
+      // Clear timers.
+      yield* p.agents.waitUntil(p.leadId, { minutes: 10, note: "Later" });
+      expect((yield* p.project).timers).toHaveLength(1);
+      yield* p.agents.clearWaits(p.leadId);
+      expect((yield* p.project).timers).toEqual([]);
+
+      // Uncommitted change: commitAndPush is refused in an autonomous turn, allowed in a user-asked turn.
+      writeFileSync(join(buildThread.cwd, "new.txt"), "hello");
+      expect(
+        (yield* Effect.flip(
+          p.agents.runGitAction(p.leadId, { itemId: buildItem.itemId, action: "commitAndPush", next: "Done" }),
+        )).message,
+      ).toContain("propose_actions");
+
+      // In a user-asked turn, pauseProject and resumeProject run immediately.
+      yield* p.client.steerTurn({ params: { threadId: p.leadId }, payload: { text: "Pause and commit" } });
+      yield* p.leadIsTold(2);
+      yield* p.agents.runGitAction(p.leadId, { itemId: buildItem.itemId, action: "commit", next: "Check commit" });
+      yield* p.agents.pauseProject(p.leadId);
+      expect((yield* p.project).paused).toBe("user");
+      yield* p.client.resumeProject({ params: p.params });
+      expect((yield* p.project).paused).toBeNull();
+    }),
+  ));
+
+test("lead proposed actions execute on approval and wake lead with results", () =>
+  run(
+    Effect.fnUntraced(function* (claude) {
+      const repo = makeRepo();
+      const p = yield* makeProject(claude, repo);
+      yield* p.propose("Feature");
+      yield* p.leadSays("Proposed.");
+      yield* p.start("Feature");
+      const item = yield* p.item("Feature");
+      const member = yield* p.threadOf("Feature");
+      commitFile(member.cwd, "feature.txt", "shipped");
+      claude.at(member.cwd).say("Ready to merge.");
+      yield* p.untilItem("Feature", "review", ({ report }) => report?.outcome === "review");
+      yield* p.leadIsTold(2);
+
+      // Lead proposes merging into base + a second action that the user will decline.
+      yield* p.agents.proposeActions(p.leadId, {
+        actions: [
+          {
+            summary: "Merge Feature into base branch",
+            reason: "Diff verified",
+            action: { _tag: "MergeIntoBase", itemId: item.itemId },
+          },
+          {
+            summary: "Pause the project",
+            reason: "Done for today",
+            action: { _tag: "PauseProject" },
+          },
+        ],
+        next: "Report merge status",
+      });
+      yield* p.leadSays("Please approve.");
+
+      const [mergeAction, pauseAction] = (yield* p.project).actions;
+      yield* p.client.settleProjectActions({
+        params: p.params,
+        payload: { actionIds: [mergeAction!.actionId], approved: true },
+      });
+      yield* p.client.settleProjectActions({
+        params: p.params,
+        payload: { actionIds: [pauseAction!.actionId], approved: false },
+      });
+
+      expect(readFileSync(join(repo, "feature.txt"), "utf8")).toBe("shipped");
+      expect((yield* p.project).paused).toBeNull();
+      yield* p.untilProject("actions notified", ({ actions }) => actions.every((action) => action.notified));
+      yield* p.until(
+        "lead received action results",
+        Effect.sync(() => claude.at(p.folder).messages.slice(2).join("\n").includes("Approved and succeeded")),
+      );
+      const wakeMsg = claude.at(p.folder).messages.slice(2).join("\n");
+      expect(wakeMsg).toContain("Merge Feature into base branch");
+      expect(wakeMsg).toContain("Approved and succeeded");
+      expect(wakeMsg).toContain("Declined by the user");
+    }),
+  ));
+
+test("lead handles member approvals when user asks or when project delegates memberApprovals", () =>
+  run(
+    Effect.fnUntraced(function* (claude) {
+      const repo = makeRepo();
+      const p = yield* makeProject(claude, repo);
+      yield* p.propose("Worker");
+      yield* p.leadSays("Proposed.");
+      yield* p.start("Worker");
+      const item = yield* p.item("Worker");
+      const member = yield* p.threadOf("Worker");
+
+      // Member asks for a Bash tool approval.
+      const askTool = (command: string) =>
+        claude.at(member.cwd).options.canUseTool("Bash", { command }, { signal: new AbortController().signal });
+      const firstDecision = askTool("bun test");
+      yield* p.until(
+        "first pending approval",
+        Effect.map(
+          p.store.workspace,
+          ({ threads }) => (threads.get(member.threadId)?.pendingApprovals.length ?? 0) === 1,
+        ),
+      );
+      const firstReqId = (yield* p.store.workspace).threads.get(member.threadId)!.pendingApprovals[0]!.requestId;
+
+      // Default memberApprovals is "user", and the lead is idle / not in a user-asked turn -> refused.
+      expect(
+        (yield* Effect.flip(
+          p.agents.respondToMemberApproval(p.leadId, {
+            itemId: item.itemId,
+            requestId: firstReqId,
+            decision: "allow",
+          }),
+        )).message,
+      ).toContain("member_approvals");
+
+      // When the user asks the lead in a turn to judge and approve, it is allowed immediately.
+      yield* p.client.steerTurn({
+        params: { threadId: p.leadId },
+        payload: { text: "Please judge and approve the test run" },
+      });
+      yield* p.leadIsTold(2);
+      expect(yield* p.agents.listMemberApprovals(p.leadId)).toContain(firstReqId);
+      yield* p.agents.respondToMemberApproval(p.leadId, {
+        itemId: item.itemId,
+        requestId: firstReqId,
+        decision: "allow",
+      });
+      expect(yield* Effect.promise(() => firstDecision)).toMatchObject({ behavior: "allow" });
+      yield* p.leadSays("Approved.");
+
+      // When memberApprovals is set to "lead", the server wakes the lead automatically for new member approvals.
+      yield* p.client.updateProject({ params: p.params, payload: { settings: { memberApprovals: "lead" } } });
+      const secondDecision = askTool("git status");
+      yield* p.until(
+        "second pending approval",
+        Effect.map(
+          p.store.workspace,
+          ({ threads }) => (threads.get(member.threadId)?.pendingApprovals.length ?? 0) === 1,
+        ),
+      );
+      yield* p.leadIsTold(3);
+      expect(claude.at(p.folder).messages[2]).toContain("<member_approvals>");
+      expect(claude.at(p.folder).messages[2]).toContain("git status");
+      const secondReqId = (yield* p.store.workspace).threads.get(member.threadId)!.pendingApprovals[0]!.requestId;
+      yield* p.agents.respondToMemberApproval(p.leadId, {
+        itemId: item.itemId,
+        requestId: secondReqId,
+        decision: "deny",
+        reason: "Not needed",
+      });
+      expect(yield* Effect.promise(() => secondDecision)).toMatchObject({ behavior: "deny", message: "Not needed" });
+      yield* p.leadSays("Denied.");
+
+      // Member questions can be answered directly via answerMemberQuestion.
+      const qDecision = claude
+        .at(member.cwd)
+        .options.canUseTool(
+          "AskUserQuestion",
+          { questions: [{ question: "Which format?", options: [{ label: "JSON" }, { label: "YAML" }] }] },
+          { signal: new AbortController().signal },
+        );
+      yield* p.until(
+        "question pending",
+        Effect.map(
+          p.store.workspace,
+          ({ threads }) => (threads.get(member.threadId)?.pendingApprovals.length ?? 0) === 1,
+        ),
+      );
+      const qReqId = (yield* p.store.workspace).threads.get(member.threadId)!.pendingApprovals[0]!.requestId;
+      yield* p.agents.answerMemberQuestion(p.leadId, {
+        itemId: item.itemId,
+        requestId: qReqId,
+        answers: { "Which format?": "JSON" },
+      });
+      expect(yield* Effect.promise(() => qDecision)).toMatchObject({
+        behavior: "allow",
+        updatedInput: expect.objectContaining({ answers: { "Which format?": "JSON" } }),
+      });
     }),
   ));

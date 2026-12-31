@@ -28,7 +28,7 @@ test("TimelineList shows what to do in an empty thread, until its first message"
 });
 
 test("TimelineList leaves an empty thread of a project blank, as its agent begins by itself", () => {
-  const project = { projectId: "p1", leadId: "lead", connected: true, threads: [], suggestions: [] };
+  const project = { projectId: "p1", leadId: "lead", connected: true, threads: [], actions: [] };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineList, { ...list, items: [], project });
     s.expectMount(KeepAtEnd({ returns: 0 }))

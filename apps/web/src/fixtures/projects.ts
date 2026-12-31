@@ -21,7 +21,7 @@ import {
   ResumeProject,
   SavedMemo,
   SaveProjectMemo,
-  SettleSuggestion,
+  SettleProjectActions,
   StartProjectThreads,
   UpdateProject,
 } from "../services/ProjectCommands";
@@ -78,11 +78,13 @@ export const makeProject = (overrides: Partial<ProjectState> = {}): ProjectState
     patrol: "off",
     threadModel: { provider: "claude", model: null, effort: null },
     usageLine: null,
+    memberApprovals: "user",
   },
   paused: null,
   threads: [],
   timers: [],
-  suggestions: [],
+  actions: [],
+  notifiedApprovals: [],
   memos: [],
   patrol: { at: null, seen: "", report: null },
   createdSeq: 10,
@@ -224,12 +226,23 @@ export const leadTimeline = (): ReadonlyArray<TimelineItem> => [
     at: at(620),
   }),
   {
-    _tag: "InstructionsSuggested",
-    id: "lead-suggestion",
+    _tag: "ActionsProposed",
+    id: "lead-action",
     turnId: "turn-1",
     at: at(630),
-    suggestionId: "s1",
-    text: "設定の行は、必ず共通の部品で書く。",
+    note: "指示を更新して次のページに進めます",
+    actions: [
+      {
+        actionId: "a1",
+        summary: "プロジェクトの指示に追記する",
+        reason: "設定の行を共通の部品でそろえるため",
+        action: {
+          _tag: "UpdateProject",
+          patch: {},
+          appendInstructions: "設定の行は、必ず共通の部品で書く。",
+        },
+      },
+    ],
   },
 ];
 
@@ -242,7 +255,7 @@ const threadCommands = (answer: Answer) =>
   Layer.mergeAll(
     StartProjectThreads.toLayer(() => answer(undefined)),
     DeclineProjectThread.toLayer(() => answer(undefined)),
-    SettleSuggestion.toLayer(() => answer(undefined)),
+    SettleProjectActions.toLayer(() => answer(undefined)),
     ClearProjectWaits.toLayer(() => answer(undefined)),
     ResumeProject.toLayer(() => answer(undefined)),
   );

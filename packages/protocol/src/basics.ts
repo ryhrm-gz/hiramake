@@ -49,3 +49,6 @@ export const GitActions = [
 ] as const;
 export const GitAction = Schema.Literals(GitActions);
 export type GitAction = typeof GitAction.Type;
+
+export const MergeMethod = Schema.Literals(["merge", "squash", "rebase"]);
+export type MergeMethod = typeof MergeMethod.Type;

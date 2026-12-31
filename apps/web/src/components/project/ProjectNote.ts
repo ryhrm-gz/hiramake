@@ -49,6 +49,20 @@ const linesOf = (message: ProjectNoteItem["message"], language?: Language): Read
       return [{ text: message.note === "" ? tr("project.timer") : tr("project.timerNamed", { note: message.note }) }];
     case "Resumed":
       return [{ text: tr("project.resumed") }];
+    case "ActionsSettled":
+      return message.actions.map(({ summary, decision, ok }) => ({
+        text:
+          decision === "declined"
+            ? tr("project.actionNoteDeclined", { summary })
+            : ok === false
+              ? tr("project.actionNoteFailed", { summary })
+              : tr("project.actionNoteApproved", { summary }),
+      }));
+    case "ApprovalsNeeded":
+      return message.items.map(({ itemId, title, tool }) => ({
+        itemId,
+        text: tr("project.approvalNeeded", { title, tool }),
+      }));
     case "Welcome":
     case "Request":
       return [];

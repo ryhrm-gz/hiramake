@@ -2,13 +2,14 @@ import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { InstructionsSuggestionNoDeps } from "../../src/components/project/InstructionsSuggestion";
+import type { ProjectActionOutcome } from "@hiramake/protocol";
+import { ActionProposalNoDeps } from "../../src/components/project/ActionProposal";
 import { projectPartOf, threadProjectOf } from "../../src/components/project/lib/threadProject";
 import { ThreadProposalEvents, ThreadProposalNoDeps } from "../../src/components/project/ThreadProposal";
 import { leadTimeline, makeProjectThread, sampleProject, sampleProjectWorkspace } from "../../src/fixtures/projects";
 import { CommandError } from "../../src/services/Commands";
-import { DeclineProjectThread, SettleSuggestion, StartProjectThreads } from "../../src/services/ProjectCommands";
-import type { ThreadsProposedItem } from "../../src/state/Timeline";
+import { DeclineProjectThread, SettleProjectActions, StartProjectThreads } from "../../src/services/ProjectCommands";
+import type { ActionsProposedItem, ThreadsProposedItem } from "../../src/state/Timeline";
 
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name });
 const proposal = leadTimeline().find((item): item is ThreadsProposedItem => item._tag === "ThreadsProposed")!;
@@ -68,25 +69,69 @@ test("ThreadProposal starts all that are proposed with one button", () => {
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("InstructionsSuggestion asks the user, and then only says what they decided", () => {
-  const suggestion = { suggestionId: "s1", text: "設定の行は、必ず共通の部品で書く。" };
-  const withAnswer = (added: boolean | null) => ({
-    ...suggestion,
-    project: viewOf(sampleProject({ suggestions: [{ ...suggestion, added }] })),
+test("ActionProposal asks the user, executes on approve, and shows approved, failed, or declined states", () => {
+  const actionItem = leadTimeline().find((item): item is ActionsProposedItem => item._tag === "ActionsProposed")!;
+  const proposed = actionItem.actions[0]!;
+  const withDecision = (decision: "approved" | "declined" | null, outcome: ProjectActionOutcome | null = null) => ({
+    note: actionItem.note,
+    actions: actionItem.actions,
+    project: viewOf(
+      sampleProject({
+        actions: [{ ...proposed, batch: "turn-1", note: actionItem.note, decision, outcome, notified: false }],
+      }),
+    ),
   });
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(InstructionsSuggestionNoDeps, withAnswer(null));
-    s.click(button("Add")).expectExact(SettleSuggestion);
-    expect(s.pending[0]?.command.args).toEqual({ projectId: "p1", suggestionId: "s1", add: true });
-    const card = HtmlLocator.role("region", { name: "Suggested instruction" });
-    s.resolve(SettleSuggestion, Component.noop)
-      .props(withAnswer(true))
-      .expect(button("Add"))
+    const s = yield* HtmlScene.make(ActionProposalNoDeps, withDecision(null));
+    s.click(button("Approve")).expectExact(SettleProjectActions);
+    expect(s.pending[0]?.command.args).toEqual({ projectId: "p1", actionIds: ["a1"], approved: true });
+    const card = HtmlLocator.role("region", { name: "Requested action" });
+    s.resolve(SettleProjectActions, Component.noop)
+      .props(withDecision("approved", { _tag: "Succeeded", message: "Updated project." }))
+      .expect(button("Approve"))
       .toBeAbsent()
       .expect(card)
-      .toHaveText(/Added to instructions/)
-      .props(withAnswer(false))
+      .toHaveText(/Approved/)
+      .props(withDecision("approved", { _tag: "Failed", error: "Merge conflict" }))
       .expect(card)
-      .toHaveText(/Skipped/);
+      .toHaveText(/Failed: Merge conflict/)
+      .props(withDecision("declined"))
+      .expect(card)
+      .toHaveText(/Declined/);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("ActionProposal supports approving multiple actions at once", () => {
+  const actions: ActionsProposedItem["actions"] = [
+    {
+      actionId: "a1",
+      summary: "Merge branch",
+      reason: "Tests pass",
+      action: { _tag: "MergeIntoBase", itemId: "i-general" },
+    },
+    {
+      actionId: "a2",
+      summary: "Push branch",
+      reason: "Ready to share",
+      action: { _tag: "PushBranch", itemId: "i-general" },
+    },
+  ];
+  const project = viewOf(
+    sampleProject({
+      actions: actions.map((item) => ({
+        ...item,
+        batch: "turn-1",
+        note: "Continue",
+        decision: null,
+        outcome: null,
+        notified: false,
+      })),
+    }),
+  );
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ActionProposalNoDeps, { note: "Continue", actions, project });
+    s.click(button("Approve all")).expectExact(SettleProjectActions);
+    expect(s.pending[0]?.command.args).toEqual({ projectId: "p1", actionIds: ["a1", "a2"], approved: true });
+    s.resolve(SettleProjectActions, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
 });

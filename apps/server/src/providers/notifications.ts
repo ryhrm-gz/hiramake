@@ -52,9 +52,34 @@ const follow = (state: State, message: EventMessage): readonly [State, ReadonlyA
   ];
 };
 
+const isHandledByLead = (
+  workspace: WorkspaceState,
+  thread: ThreadState,
+  approval: {
+    readonly requestId: string;
+    readonly elicitation?: { readonly fields: ReadonlyArray<unknown>; readonly url: string | null } | undefined;
+  },
+): boolean => {
+  const project = projectOf(workspace, thread);
+  if (project === undefined || project.settings.memberApprovals !== "lead") return false;
+  if (thread.project?.role === "lead") return false;
+  if (
+    approval.elicitation !== undefined &&
+    (approval.elicitation.fields.length > 0 || approval.elicitation.url !== null)
+  ) {
+    return false;
+  }
+  const lead = workspace.threads.get(project.leadId);
+  return lead?.status === "running" || !project.notifiedApprovals.includes(approval.requestId);
+};
+
 const waitingThreads = (workspace: WorkspaceState): WaitingThreads["threads"] =>
   [...workspace.threads.values()]
-    .filter((thread) => thread.pendingApprovals.length > 0 && isListed(workspace, thread))
+    .filter(
+      (thread) =>
+        isListed(workspace, thread) &&
+        thread.pendingApprovals.some((approval) => !isHandledByLead(workspace, thread, approval)),
+    )
     .sort((a, b) => a.pendingApprovals[0]!.at.localeCompare(b.pendingApprovals[0]!.at))
     .map((thread) => named(workspace, thread))
     // More than one can wait in the same thread, with those that work for it.
@@ -109,7 +134,12 @@ const nextLastWords = (lastWords: State["lastWords"], event: AppEvent): State["l
 };
 
 const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["lastWords"]): ThreadNotice | null => {
-  if (event._tag !== "ApprovalRequested" && event._tag !== "TurnCompleted" && event._tag !== "ProjectPatrolled") {
+  if (
+    event._tag !== "ApprovalRequested" &&
+    event._tag !== "TurnCompleted" &&
+    event._tag !== "ProjectPatrolled" &&
+    event._tag !== "ProjectActionsProposed"
+  ) {
     return null;
   }
   const thread = workspace.threads.get(event.threadId);
@@ -120,7 +150,13 @@ const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["
     kind,
     text: plain(text),
   });
+  if (event._tag === "ProjectActionsProposed") {
+    const first = event.actions[0]?.summary;
+    return first === undefined ? null : notice("approval", first);
+  }
   if (event._tag === "ApprovalRequested") {
+    const owner = workspace.threads.get(thread.delegatedBy ?? "") ?? thread;
+    if (isHandledByLead(workspace, owner, event)) return null;
     const { elicitation } = event;
     if (elicitation !== undefined) return notice("question", `${elicitation.server}: ${elicitation.message}`);
     const question = questionOf(event.input);

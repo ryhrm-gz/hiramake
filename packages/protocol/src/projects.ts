@@ -4,7 +4,7 @@
  * the threads, waits for them and has the lead go on once there is something to look at (`apps/server/src/projects`).
  */
 import { Schema } from "effect";
-import { GitAction, ModelChoice, UsageLine } from "./basics";
+import { GitAction, MergeMethod, ModelChoice, UsageLine } from "./basics";
 import type { ThreadState, WorkspaceState } from "./index";
 
 /** What a thread is to a project. */
@@ -13,6 +13,10 @@ export type ProjectRole = typeof ProjectRole.Type;
 
 export const PatrolInterval = Schema.Literals(["off", "fourHours", "daily"]);
 export type PatrolInterval = typeof PatrolInterval.Type;
+
+/** Who decides on tool approval requests from a project's member threads. */
+export const MemberApprovalMode = Schema.Literals(["user", "lead"]);
+export type MemberApprovalMode = typeof MemberApprovalMode.Type;
 
 export const MAX_RUNNING_THREADS = 10;
 
@@ -29,8 +33,30 @@ export const ProjectSettings = Schema.Struct({
   threadModel: ModelChoice,
   /** Stops all of the project once no more than this is left of the user's plan. */
   usageLine: Schema.NullOr(UsageLine),
+  /** Whether member tool approval requests wait for the user, or wake the lead to judge and decide. */
+  memberApprovals: MemberApprovalMode,
 });
 export type ProjectSettings = typeof ProjectSettings.Type;
+
+/** What the user (or an approved action of the lead's) can change of a project. Only the fields present change. */
+export const ProjectPatch = Schema.Struct({
+  name: Schema.optional(Schema.String),
+  goal: Schema.optional(Schema.String),
+  instructions: Schema.optional(Schema.String),
+  repositoryIds: Schema.optional(Schema.Array(Schema.String)),
+  settings: Schema.optional(
+    Schema.Struct({
+      newThreads: Schema.optional(ProjectSettings.fields.newThreads),
+      maxRunning: Schema.optional(ProjectSettings.fields.maxRunning),
+      autoFix: Schema.optional(ProjectSettings.fields.autoFix),
+      patrol: Schema.optional(ProjectSettings.fields.patrol),
+      threadModel: Schema.optional(ProjectSettings.fields.threadModel),
+      usageLine: Schema.optional(ProjectSettings.fields.usageLine),
+      memberApprovals: Schema.optional(ProjectSettings.fields.memberApprovals),
+    }),
+  ),
+});
+export type ProjectPatch = typeof ProjectPatch.Type;
 
 /**
  * How the work of a thread stands at the end of its turn. The agent says which of the first three it is. `done`: there is
@@ -52,6 +78,8 @@ export const ProjectRequest = Schema.Struct({
   text: Schema.String,
   /** By what anyone can tell that it is done. */
   doneWhen: Schema.String,
+  /** Overrides `project.settings.threadModel` for this thread when set. */
+  model: Schema.optional(ModelChoice),
 });
 export type ProjectRequest = typeof ProjectRequest.Type;
 
@@ -132,14 +160,64 @@ export const ProjectTimer = Schema.Struct({
 });
 export type ProjectTimer = typeof ProjectTimer.Type;
 
-/** What the lead wants to have in the project's instructions. Only the user can put it there. */
-export const ProjectSuggestion = Schema.Struct({
-  suggestionId: Schema.String,
-  text: Schema.String,
+/** An action the lead cannot run by itself, which the server executes once the user approves it. */
+export const ProjectAction = Schema.Union([
+  Schema.TaggedStruct("MergeIntoBase", { itemId: Schema.String }),
+  Schema.TaggedStruct("MergeFromBase", { itemId: Schema.String }),
+  Schema.TaggedStruct("PushBranch", { itemId: Schema.String }),
+  Schema.TaggedStruct("CommitAndPush", { itemId: Schema.String }),
+  Schema.TaggedStruct("CreatePullRequest", { itemId: Schema.String }),
+  Schema.TaggedStruct("MergePullRequest", {
+    itemId: Schema.String,
+    method: Schema.optional(MergeMethod),
+    auto: Schema.optional(Schema.Boolean),
+  }),
+  Schema.TaggedStruct("CancelAutoMerge", { itemId: Schema.String }),
+  Schema.TaggedStruct("MarkPullRequestReady", { itemId: Schema.String }),
+  Schema.TaggedStruct("RerunFailedChecks", { itemId: Schema.String }),
+  Schema.TaggedStruct("RemoveWorktree", {
+    itemId: Schema.String,
+    skipTeardown: Schema.optional(Schema.Boolean),
+  }),
+  Schema.TaggedStruct("DeleteThread", { itemId: Schema.String }),
+  Schema.TaggedStruct("RewindThread", { itemId: Schema.String, turnId: Schema.String }),
+  Schema.TaggedStruct("UpdateProject", {
+    patch: ProjectPatch,
+    /** Text to append as a new line to `project.instructions`. */
+    appendInstructions: Schema.optional(Schema.String),
+  }),
+  Schema.TaggedStruct("PauseProject", {}),
+  Schema.TaggedStruct("ResumeProject", {}),
+  Schema.TaggedStruct("DeleteProject", {}),
+  Schema.TaggedStruct("AddRepository", {
+    path: Schema.String,
+    attachToProject: Schema.Boolean,
+  }),
+]);
+export type ProjectAction = typeof ProjectAction.Type;
+
+export const ProjectActionOutcome = Schema.Union([
+  Schema.TaggedStruct("Succeeded", { message: Schema.String }),
+  Schema.TaggedStruct("Failed", { error: Schema.String }),
+]);
+export type ProjectActionOutcome = typeof ProjectActionOutcome.Type;
+
+/** What the lead asks the user to approve before the server runs it. */
+export const ProjectActionProposal = Schema.Struct({
+  actionId: Schema.String,
+  batch: Schema.String,
+  note: Schema.String,
+  summary: Schema.String,
+  reason: Schema.String,
+  action: ProjectAction,
   /** Null until the user has decided. */
-  added: Schema.NullOr(Schema.Boolean),
+  decision: Schema.NullOr(Schema.Literals(["approved", "declined"])),
+  /** Result of running the action when approved. */
+  outcome: Schema.NullOr(ProjectActionOutcome),
+  /** Whether the lead has been told of the decision and outcome. */
+  notified: Schema.Boolean,
 });
-export type ProjectSuggestion = typeof ProjectSuggestion.Type;
+export type ProjectActionProposal = typeof ProjectActionProposal.Type;
 
 /** A page of what the project's agents share. Its text is at `getProjectMemo`. */
 export const ProjectMemo = Schema.Struct({
@@ -171,7 +249,9 @@ export const ProjectState = Schema.Struct({
   paused: Schema.NullOr(Schema.Literals(["user", "usage"])),
   threads: Schema.Array(ProjectThread),
   timers: Schema.Array(ProjectTimer),
-  suggestions: Schema.Array(ProjectSuggestion),
+  actions: Schema.Array(ProjectActionProposal),
+  /** Request IDs of member approvals that the lead has already been woken for. */
+  notifiedApprovals: Schema.Array(Schema.String),
   memos: Schema.Array(ProjectMemo),
   patrol: Schema.Struct({
     /** When the server last had a look; null if it never did. */
@@ -194,8 +274,20 @@ export const LEAD_TOOLS = [
   "start_threads",
   "message_thread",
   "read_thread",
+  "stop_thread",
+  "decline_thread",
+  "complete_thread",
+  "clear_waits",
+  "run_git_action",
+  "refresh_pull_request",
   "wait_until",
-  "propose_instructions",
+  "propose_actions",
+  "pause_project",
+  "resume_project",
+  "delete_memo",
+  "list_member_approvals",
+  "answer_member_question",
+  "respond_to_member_approval",
 ] as const;
 export const MEMBER_TOOLS = ["finish_work"] as const;
 export const MEMO_TOOLS = ["list_memos", "read_memo", "write_memo", "edit_memo"] as const;
@@ -220,6 +312,21 @@ export const ProjectMessage = Schema.Union([
   Schema.TaggedStruct("Timer", { note: Schema.String }),
   /** The user has the project go on, and the agent with it. */
   Schema.TaggedStruct("Resumed", {}),
+  /** Actions the lead proposed were approved or declined by the user. */
+  Schema.TaggedStruct("ActionsSettled", {
+    actions: Schema.Array(
+      Schema.Struct({
+        actionId: Schema.String,
+        summary: Schema.String,
+        decision: Schema.Literals(["approved", "declined"]),
+        ok: Schema.NullOr(Schema.Boolean),
+      }),
+    ),
+  }),
+  /** Member threads need approval decisions while the lead is delegated to judge them. */
+  Schema.TaggedStruct("ApprovalsNeeded", {
+    items: Schema.Array(Schema.Struct({ ...Named, requestId: Schema.String, tool: Schema.String })),
+  }),
 ]);
 export type ProjectMessage = typeof ProjectMessage.Type;
 
@@ -236,24 +343,6 @@ export const ProjectCreated = Schema.TaggedStruct("ProjectCreated", {
   leadId: Schema.String,
   settings: ProjectSettings,
 });
-/** What the user can change of a project. Only the fields present change. */
-export const ProjectPatch = Schema.Struct({
-  name: Schema.optional(Schema.String),
-  goal: Schema.optional(Schema.String),
-  instructions: Schema.optional(Schema.String),
-  repositoryIds: Schema.optional(Schema.Array(Schema.String)),
-  settings: Schema.optional(
-    Schema.Struct({
-      newThreads: Schema.optional(ProjectSettings.fields.newThreads),
-      maxRunning: Schema.optional(ProjectSettings.fields.maxRunning),
-      autoFix: Schema.optional(ProjectSettings.fields.autoFix),
-      patrol: Schema.optional(ProjectSettings.fields.patrol),
-      threadModel: Schema.optional(ProjectSettings.fields.threadModel),
-      usageLine: Schema.optional(ProjectSettings.fields.usageLine),
-    }),
-  ),
-});
-export type ProjectPatch = typeof ProjectPatch.Type;
 export const ProjectUpdated = Schema.TaggedStruct("ProjectUpdated", { ...ofProject, ...ProjectPatch.fields });
 export const ProjectPaused = Schema.TaggedStruct("ProjectPaused", {
   ...ofProject,
@@ -281,18 +370,34 @@ export const ProjectTimerCleared = Schema.TaggedStruct("ProjectTimerCleared", {
   ...ofProject,
   timerId: Schema.String,
 });
-export const InstructionsSuggested = Schema.TaggedStruct("InstructionsSuggested", {
+export const ProjectActionsProposed = Schema.TaggedStruct("ProjectActionsProposed", {
   ...ofProject,
   threadId: Schema.String,
   turnId: Schema.String,
-  suggestionId: Schema.String,
-  text: Schema.String,
+  note: Schema.String,
+  actions: Schema.Array(
+    Schema.Struct({
+      actionId: Schema.String,
+      summary: Schema.String,
+      reason: Schema.String,
+      action: ProjectAction,
+    }),
+  ),
 });
-/** The user has decided. If it is added, a `ProjectUpdated` with the instructions goes along. */
-export const SuggestionSettled = Schema.TaggedStruct("SuggestionSettled", {
+/** The user has decided on a proposed action, and the server recorded its outcome if approved. */
+export const ProjectActionSettled = Schema.TaggedStruct("ProjectActionSettled", {
   ...ofProject,
-  suggestionId: Schema.String,
-  added: Schema.Boolean,
+  actionId: Schema.String,
+  decision: Schema.Literals(["approved", "declined"]),
+  outcome: Schema.NullOr(ProjectActionOutcome),
+});
+export const ProjectActionsNotified = Schema.TaggedStruct("ProjectActionsNotified", {
+  ...ofProject,
+  actionIds: Schema.Array(Schema.String),
+});
+export const ProjectApprovalsNotified = Schema.TaggedStruct("ProjectApprovalsNotified", {
+  ...ofProject,
+  requestIds: Schema.Array(Schema.String),
 });
 /** Every version of a memo stays in the log, for as long as the project is there. */
 export const ProjectMemoSaved = Schema.TaggedStruct("ProjectMemoSaved", {
@@ -323,8 +428,10 @@ export const ProjectEvents = [
   ProjectThreadChanged,
   ProjectTimerSet,
   ProjectTimerCleared,
-  InstructionsSuggested,
-  SuggestionSettled,
+  ProjectActionsProposed,
+  ProjectActionSettled,
+  ProjectActionsNotified,
+  ProjectApprovalsNotified,
   ProjectMemoSaved,
   ProjectMemoDeleted,
   ProjectPatrolled,
@@ -382,17 +489,41 @@ const applyToProject = (project: ProjectState, event: ProjectEvent, seq: number,
       return { ...project, timers: [...project.timers, event.timer] };
     case "ProjectTimerCleared":
       return { ...project, timers: project.timers.filter(({ timerId }) => timerId !== event.timerId) };
-    case "InstructionsSuggested": {
-      const { suggestionId, text } = event;
-      return { ...project, suggestions: [...project.suggestions, { suggestionId, text, added: null }] };
+    case "ProjectActionsProposed": {
+      const { turnId, note, actions } = event;
+      const added = actions.map((item): ProjectActionProposal => ({
+        ...item,
+        batch: turnId,
+        note,
+        decision: null,
+        outcome: null,
+        notified: false,
+      }));
+      return { ...project, actions: [...project.actions, ...added] };
     }
-    case "SuggestionSettled":
+    case "ProjectActionSettled":
       return {
         ...project,
-        suggestions: project.suggestions.map((suggestion) =>
-          suggestion.suggestionId === event.suggestionId ? { ...suggestion, added: event.added } : suggestion,
+        actions: project.actions.map((proposal) =>
+          proposal.actionId === event.actionId
+            ? { ...proposal, decision: event.decision, outcome: event.outcome }
+            : proposal,
         ),
       };
+    case "ProjectActionsNotified": {
+      const notified = new Set(event.actionIds);
+      return {
+        ...project,
+        actions: project.actions.map((proposal) =>
+          notified.has(proposal.actionId) ? { ...proposal, notified: true } : proposal,
+        ),
+      };
+    }
+    case "ProjectApprovalsNotified": {
+      const existing = new Set(project.notifiedApprovals);
+      const added = event.requestIds.filter((id) => !existing.has(id));
+      return added.length === 0 ? project : { ...project, notifiedApprovals: [...project.notifiedApprovals, ...added] };
+    }
     case "ProjectMemoSaved": {
       const { memoId, title, by } = event;
       const memo = { memoId, title, version: seq, updatedAt: at, updatedBy: by };
@@ -428,7 +559,8 @@ export const applyProjectEvent = (
       paused: null,
       threads: [],
       timers: [],
-      suggestions: [],
+      actions: [],
+      notifiedApprovals: [],
       memos: [],
       patrol: { at: null, seen: "", report: null },
       createdSeq: seq,
@@ -533,10 +665,21 @@ export const projectThreadStatus = (
   const thread = workspace.threads.get(item.threadId);
   // The user deleted it.
   if (thread === undefined) return "completed";
-  const asks = [thread.threadId, ...thread.delegates].some(
-    (threadId) => (workspace.threads.get(threadId)?.pendingApprovals.length ?? 0) > 0,
+  const pending = [thread.threadId, ...thread.delegates].flatMap(
+    (threadId) => workspace.threads.get(threadId)?.pendingApprovals ?? [],
   );
-  if (asks) return "needsYou";
+  if (pending.length > 0) {
+    if (project.settings.memberApprovals !== "lead") return "needsYou";
+    const lead = workspace.threads.get(project.leadId);
+    const leadHandling =
+      lead?.status === "running" ||
+      pending.some(
+        ({ requestId, elicitation }) =>
+          (elicitation === undefined || (elicitation.fields.length === 0 && elicitation.url === null)) &&
+          !project.notifiedApprovals.includes(requestId),
+      );
+    return leadHandling ? "working" : "needsYou";
+  }
   if (item.held !== null) return "waiting";
   if (item.report === null || isAtWork(thread)) return "working";
   switch (item.report.outcome) {

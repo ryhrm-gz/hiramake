@@ -7,8 +7,11 @@ import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
 import { ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
 import { ApprovalCardEvents } from "../../src/components/thread/lib/ApprovalCardModel";
+import { threadProjectOf } from "../../src/components/project/lib/threadProject";
+import { ThreadPanelEvents } from "../../src/components/thread/ThreadPanel";
 import { ThreadTimeline, TimelineEvents } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
+import { sampleProject, sampleProjectWorkspace } from "../../src/fixtures/projects";
 import { approval, assistantMessage, claudeProps, makeThread } from "../../src/fixtures/workspace";
 import { CommandError, ConfirmRewindThread, RewindThread } from "../../src/services/Commands";
 import { AddPassageComment } from "../../src/services/PassageComments";
@@ -164,5 +167,42 @@ test("ThreadPanel takes its thread back to before a message once the user agrees
     expect(rewindable(s)).toBe(false);
     s.props({ ...props, archived: true });
     expect(rewindable(s)).toBe(false);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("ThreadPanel for a project lead aggregates pending member approvals and opens the member thread", () => {
+  const baseWorkspace = sampleProjectWorkspace(sampleProject());
+  const member = baseWorkspace.threads.get("t-agents")!;
+  const memberApproval = approval("Bash", { command: "bun test" }, { requestId: "req-member-1" });
+  const workspace = {
+    ...baseWorkspace,
+    threads: new Map(baseWorkspace.threads).set(member.threadId, {
+      ...member,
+      pendingApprovals: [memberApproval],
+    }),
+  };
+  const lead = workspace.threads.get("lead")!;
+  const project = threadProjectOf(workspace, lead, true);
+  Effect.gen(function* () {
+    const s = yield* threadPanelScene({
+      thread: lead,
+      connected: true,
+      ...claudeProps,
+      project,
+    });
+    s.expectBound({
+      composer: { key: "composer" },
+      queue: { key: "queue" },
+      approvals: ["req-member-1"],
+    });
+    expect(childProps(s, ApprovalCardNoDeps, "req-member-1")).toEqual({
+      threadId: "t-agents",
+      cwd: member.cwd,
+      approval: memberApproval,
+      connected: true,
+    });
+    s.click(HtmlLocator.role("button", { name: 'Open "エージェントのページ"' })).emitted(
+      ThreadPanelEvents.OpenedThread({ threadId: "t-agents" }),
+    );
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -34,7 +34,7 @@ import {
   ClearProjectWaits,
   DeclineProjectThread,
   ResumeProject,
-  SettleSuggestion,
+  SettleProjectActions,
   StartProjectThreads,
 } from "../../services/ProjectCommands";
 import { LiveUsage } from "../../services/ProviderQueries";
@@ -60,7 +60,7 @@ import { ThreadPlan } from "./ThreadPlan";
 import { ThreadTimeline } from "./Timeline";
 import { UsageStopCardNoDeps } from "./UsageStopCard";
 import { hasProjectCard, ProjectCardNoDeps } from "../project/ProjectCards";
-import { ThreadProjectView } from "../project/lib/threadProject";
+import { type MemberApprovalView, ThreadProjectView } from "../project/lib/threadProject";
 import { SlideThreads } from "./lib/SlideThreads";
 import { noticeCardClass, THREAD_PANE, threadColumnClass, threadPaneClass } from "./lib/styles";
 
@@ -152,10 +152,10 @@ const ThreadPanelDef = Html.component({
     approvals: Component.childMany<typeof ApprovalCardNoDeps, ThreadPanelMessage>(ApprovalCardNoDeps, {
       keys: pendingApprovals($.props).map(({ approval }) => approval.requestId),
       props: (requestId) => {
-        const { thread, approval } = pendingApprovals($.props).find(
+        const { threadId, cwd, approval } = pendingApprovals($.props).find(
           ({ approval }) => approval.requestId === requestId,
         )!;
-        return { threadId: thread.threadId, cwd: thread.cwd, approval, connected: $.props.connected };
+        return { threadId, cwd, approval, connected: $.props.connected };
       },
       onEmit: showErrors,
     }),
@@ -168,11 +168,32 @@ const noLines: ReadonlyArray<UsageLine> = [];
 interface Threads {
   readonly thread: ThreadState;
   readonly delegates?: ReadonlyArray<ThreadState> | undefined;
+  readonly project?: ThreadProjectView | null | undefined;
 }
 
-/** What the thread and its delegates wait for the user to allow, each with the thread that asks. */
-const pendingApprovals = ({ thread, delegates = [] }: Threads) =>
-  [thread, ...delegates].flatMap((asker) => asker.pendingApprovals.map((approval) => ({ thread: asker, approval })));
+/** What the thread, its delegates, and (for a project lead) its member threads wait for the user to allow. */
+const pendingApprovals = ({ thread, delegates = [], project = null }: Threads) => [
+  ...thread.pendingApprovals.map((approval) => ({
+    threadId: thread.threadId,
+    cwd: thread.cwd,
+    approval,
+    source: { _tag: "Own" as const },
+  })),
+  ...delegates.flatMap((asker) =>
+    asker.pendingApprovals.map((approval) => ({
+      threadId: asker.threadId,
+      cwd: asker.cwd,
+      approval,
+      source: { _tag: "Delegate" as const, thread: asker },
+    })),
+  ),
+  ...(project?.memberApprovals ?? []).map((member) => ({
+    threadId: member.threadId,
+    cwd: member.cwd,
+    approval: member.approval,
+    source: { _tag: "Member" as const, member },
+  })),
+];
 
 /** The delegates that the thread's agent waits for. */
 const delegatesAtWork = ({ thread, delegates = [] }: Threads) =>
@@ -329,13 +350,14 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
                     .class("max-h-[55vh] overflow-y-auto")
                     .children(
                       h.div.class("flex flex-col gap-2.5", threadColumnClass).children(
-                        approvals.map(({ thread: asker, approval }) =>
+                        approvals.map(({ approval, source }) =>
                           h.div
                             .key(approval.requestId)
                             .attr(CARD, "")
                             .class("shrink-0 flex flex-col gap-1.5")
                             .children(
-                              asker !== thread && DelegateAsks(h, asker, mentionable, lang),
+                              source._tag === "Delegate" && DelegateAsks(h, source.thread, mentionable, lang),
+                              source._tag === "Member" && MemberAsks(h, source.member, lang),
                               h.children.approvals(approval.requestId),
                             ),
                         ),
@@ -453,6 +475,18 @@ const DelegateAsks = (h: H, delegate: ThreadState, mentionable: ReadonlyArray<Co
         .children(`${mentionedName(mentionable, delegate)} · ${threadTitle(delegate, language)}`),
     );
 
+/** `div`: which member thread of the project asks for what the card below it says. */
+const MemberAsks = (h: H, member: MemberApprovalView, language?: Language) => {
+  const tr = t(language);
+  return h.div.class("flex items-center gap-2 px-2 text-xs text-tx-2").children(
+    ProviderLogo(h, member.provider, { size: "12px", label: providerLabel(member.provider) }),
+    Button(h, { onPress: ThreadPanelMessage.ClickedThread({ threadId: member.threadId }) })
+      .attr("aria-label", tr("project.memberApprovalOpen", { title: member.title }))
+      .class("min-w-0 truncate cursor-pointer hover:text-tx")
+      .children(member.title),
+  );
+};
+
 /** Takes the composer's place while the thread of a delegate is shown, which only the agent writes to. */
 const DelegateNotice = (
   h: H,
@@ -566,7 +600,7 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       ForwardTargets.layer,
       StartProjectThreads.layer,
       DeclineProjectThread.layer,
-      SettleSuggestion.layer,
+      SettleProjectActions.layer,
       ClearProjectWaits.layer,
       ResumeProject.layer,
     ).pipe(Layer.provide(HiramakeClient.layer)),

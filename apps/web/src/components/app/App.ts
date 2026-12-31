@@ -105,7 +105,7 @@ import {
   RefreshProjectMemos,
   ResumeProject,
   SaveProjectMemo,
-  SettleSuggestion,
+  SettleProjectActions,
   StartProjectThreads,
   UpdateProject,
 } from "../../services/ProjectCommands";
@@ -2151,7 +2151,7 @@ const AppDomainLive = Layer.mergeAll(
     DeclineProjectThread.layer,
     CompleteProjectThread.layer,
     ClearProjectWaits.layer,
-    SettleSuggestion.layer,
+    SettleProjectActions.layer,
     SaveProjectMemo.layer,
     DeleteProjectMemo.layer,
     ProjectMemoVersions.layer,

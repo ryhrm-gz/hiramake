@@ -167,6 +167,7 @@ test("in a project the lead tells of the threads, but for what only the user can
     patrol: "off",
     threadModel: { provider: "claude", model: null, effort: null },
     usageLine: null,
+    memberApprovals: "user",
   } as const;
   const project = { projectId: "site", name: "Site" };
   const item = { itemId: "i", repositoryId: "p", title: "Header", text: "Do it", doneWhen: "It works" };
@@ -210,6 +211,36 @@ test("in a project the lead tells of the threads, but for what only the user can
     kind: "approval",
     text: "Bash: ls",
   });
+  // Proposed actions notify the user on the lead thread.
+  expect(
+    heard(...setup, {
+      _tag: "ProjectActionsProposed",
+      projectId: "site",
+      ...lead,
+      note: "",
+      actions: [
+        {
+          actionId: "a1",
+          summary: "Merge Header into main",
+          reason: "Ready",
+          action: { _tag: "MergeIntoBase", itemId: "i" },
+        },
+      ],
+    }),
+  ).toContainEqual({
+    _tag: "ThreadNotice",
+    threadId: "lead",
+    title: "Site",
+    place: "Lead",
+    kind: "approval",
+    text: "Merge Header into main",
+  });
+  // When member approvals are delegated to the lead, immediate desktop approval notices are suppressed.
+  const delegated = [
+    ...setup,
+    { _tag: "ProjectUpdated" as const, projectId: "site", settings: { memberApprovals: "lead" as const } },
+  ];
+  expect(heard(...delegated, asks("Bash", { command: "ls" }))).toEqual([]);
   // Nobody else tells of it.
   expect(heard(...setup, changed({ awaitedUntil: null }), says("Done"), ends("completed"))).toEqual([
     { _tag: "ThreadNotice", ...place, kind: "completed", text: "Done" },

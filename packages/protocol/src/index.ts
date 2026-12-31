@@ -22,6 +22,7 @@ import {
   EffortLevel,
   EffortLevels,
   GitAction,
+  MergeMethod,
   ModelChoice,
   ProviderKind,
   ProviderKinds,
@@ -1131,9 +1132,6 @@ export const PullRequestReview = Schema.Struct({
   text: Schema.String,
 });
 export type PullRequestReview = typeof PullRequestReview.Type;
-
-export const MergeMethod = Schema.Literals(["merge", "squash", "rebase"]);
-export type MergeMethod = typeof MergeMethod.Type;
 
 /**
  * Whether GitHub would merge it now. `ready` says nothing of checks that the base branch does not require. `behind`:
@@ -2955,10 +2953,13 @@ class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
     success: HttpApiSchema.NoContent,
     error: ProjectNotFound,
   }),
-  /** Adds what the lead suggested to the project's instructions, or declines it. */
-  HttpApiEndpoint.post("settleSuggestion", "/projects/:projectId/suggestions/:suggestionId", {
-    params: { ...ProjectParams, suggestionId: Schema.String },
-    payload: Schema.Struct({ add: Schema.Boolean }),
+  /** Approves or declines actions that the lead proposed, running each approved action on the server. */
+  HttpApiEndpoint.post("settleProjectActions", "/projects/:projectId/actions", {
+    params: ProjectParams,
+    payload: Schema.Struct({
+      actionIds: Schema.NonEmptyArray(Schema.String),
+      approved: Schema.Boolean,
+    }),
     success: HttpApiSchema.NoContent,
     error: ProjectNotFound,
   }),

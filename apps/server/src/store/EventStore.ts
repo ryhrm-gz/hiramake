@@ -119,7 +119,8 @@ const ProjectRow = Schema.Struct({
   settings: Schema.fromJsonString(ProjectState.fields.settings),
   threads: Schema.fromJsonString(ProjectState.fields.threads),
   timers: Schema.fromJsonString(ProjectState.fields.timers),
-  suggestions: Schema.fromJsonString(ProjectState.fields.suggestions),
+  actions: Schema.fromJsonString(ProjectState.fields.actions),
+  notifiedApprovals: Schema.fromJsonString(ProjectState.fields.notifiedApprovals),
   memos: Schema.fromJsonString(ProjectState.fields.memos),
   patrol: Schema.fromJsonString(ProjectState.fields.patrol),
 });
