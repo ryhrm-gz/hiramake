@@ -418,7 +418,7 @@ private struct RepositoryRow: View, @MainActor Equatable {
     .onHover { isHovered = $0 }
     .help(repository.cwd)
     .instantPopover(isPresented: $isPickingIcon, edge: .maxX, takesKeyboard: true) {
-      RepositoryIconPicker(icon: repository.icon) {
+      RepositoryIconPicker(icon: repository.icon, language: language) {
         isPickingIcon = false
         pickIcon($0)
       }

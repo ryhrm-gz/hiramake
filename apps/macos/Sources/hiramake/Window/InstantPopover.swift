@@ -1,4 +1,5 @@
 import AppKit
+import HiramakeCore
 import SwiftUI
 
 /// A popover that is there at once, as the menu of a model is. The system's takes half a second to open and to close,
@@ -73,13 +74,28 @@ extension View {
   func instantPopover(
     isPresented: Binding<Bool>, edge: NSRectEdge, takesKeyboard: Bool = false, @ViewBuilder content: () -> some View
   ) -> some View {
-    background(
-      InstantPopoverAnchor(isPresented: isPresented, edge: edge, takesKeyboard: takesKeyboard, content: content()))
+    modifier(
+      InstantPopoverModifier(isPresented: isPresented, edge: edge, takesKeyboard: takesKeyboard, content: content()))
   }
 
   /// Over the popover's own glass, as much as in the menu of a model: the card's edge, which it lies across, would
   /// otherwise show through as a line.
   func popoverGround() -> some View { background { Flexoki.bg2.opacity(0.6).ignoresSafeArea() } }
+}
+
+private struct InstantPopoverModifier<PopoverContent: View>: ViewModifier {
+  @Environment(Preferences.self) private var preferences: Preferences?
+  @Binding var isPresented: Bool
+  let edge: NSRectEdge
+  let takesKeyboard: Bool
+  let content: PopoverContent
+
+  func body(content base: Content) -> some View {
+    base.background(
+      InstantPopoverAnchor(
+        isPresented: $isPresented, edge: edge, takesKeyboard: takesKeyboard,
+        content: content.environment(preferences)))
+  }
 }
 
 private struct InstantPopoverAnchor<Content: View>: NSViewRepresentable {

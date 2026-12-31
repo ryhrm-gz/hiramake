@@ -34,8 +34,6 @@ struct RepositoryIconView: View {
 
 /// Offers emoji, a field for any other, an image, and the folder again.
 struct RepositoryIconPicker: View {
-  @Environment(Preferences.self) private var preferences
-
   enum Pick {
     /// Nil is the folder.
     case icon(RepositoryIcon?)
@@ -44,6 +42,7 @@ struct RepositoryIconPicker: View {
   }
 
   let icon: String?
+  let language: AppLanguage
   let onPick: (Pick) -> Void
   @State private var typed = ""
   @FocusState private var isTyping: Bool
@@ -55,7 +54,7 @@ struct RepositoryIconPicker: View {
   ]
 
   var body: some View {
-    let s = preferences.language.strings.repositoryIcon
+    let s = language.strings.repositoryIcon
     VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
         TextField(s.emoji, text: $typed, prompt: Text(s.emojiPrompt).foregroundStyle(Flexoki.tx3))
@@ -87,7 +86,10 @@ struct RepositoryIconPicker: View {
     .fixedSize()
     .padding(12)
     .popoverGround()
-    .onAppear { isTyping = true }
+    .onAppear {
+      typed = ""
+      isTyping = true
+    }
   }
 }
 
