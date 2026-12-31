@@ -182,14 +182,9 @@ const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["
   const reached = thread.usageStop?.reached;
   if (reached != null) {
     const tr = serverMessages();
-    const window =
-      reached.window === null ? null : tr(reached.window === "fiveHour" ? "usage.fiveHour" : "usage.weekly");
-    if (reached.remaining === 0 || window === null) {
-      return notice(
-        "completed",
-        window === null ? tr("notification.usageLimitReachedAny") : tr("notification.usageLimitReached", { window }),
-      );
-    }
+    if (reached.window === null) return notice("completed", tr("notification.usageLimitReachedAny"));
+    const window = tr(reached.window === "fiveHour" ? "usage.fiveHour" : "usage.weekly");
+    if (reached.remaining === 0) return notice("completed", tr("notification.usageLimitReached", { window }));
     return notice("completed", tr("notification.usageStopped", { window, percent: reached.remaining }));
   }
   switch (event.status) {

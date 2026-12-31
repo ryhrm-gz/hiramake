@@ -19,7 +19,7 @@ import { defineIcon } from "../icon/Icon";
 import { buttonClass } from "../kit/lib/styles";
 import { CARD } from "./lib/MoveCards";
 import { onComposerCardClass, threadColumnClass } from "./lib/styles";
-import { timeUntil, usageWindowName } from "./lib/usageStop";
+import { resetDetail, usageWindowName } from "./lib/usageStop";
 import clockPauseSvg from "@hiramake/design/icons/clock-pause.svg" with { type: "text" };
 
 const StopIcon = defineIcon(clockPauseSvg, { size: 14 });
@@ -150,18 +150,9 @@ export const UsageStopCardNoDeps = Html.component({
         language: lang,
       });
     }
-    const duration = reached.resetsAt === null || now === null ? null : timeUntil(reached.resetsAt, now, lang);
-    const resetText = duration === null ? null : tr("usageStop.resetsIn", { duration });
-    const resumeText = duration === null ? tr("usageStop.resumesLater") : tr("usageStop.resumesIn", { duration });
-    const title =
-      reached.remaining === 0 || reached.window === null
-        ? reached.window === null
-          ? tr("usageStop.limitReachedAny")
-          : tr("usageStop.limitReached", { window: usageWindowName(reached.window, lang) })
-        : tr("usageStop.stopped", { window: usageWindowName(reached.window, lang), percent: reached.remaining });
     return Card(h, {
-      title,
-      detail: stop.resume ? resumeText : resetText,
+      title: stoppedTitle(reached, lang),
+      detail: resetDetail({ resetsAt: reached.resetsAt, resumes: stop.resume }, now, lang),
       buttons: [
         button("continue", tr("usageStop.continueNow"), UsageStopCardMessage.ClickedContinue(), "secondary"),
         stop.resume
@@ -177,6 +168,18 @@ export const UsageStopCardNoDeps = Html.component({
     });
   },
 });
+
+/** What stopped the thread: the plan itself that ran out, or a line of the user's before that. */
+const stoppedTitle = (
+  { window, remaining }: NonNullable<UsageStop["reached"]>,
+  language: Language | undefined,
+): string => {
+  const tr = t(language);
+  if (window === null) return tr("usageStop.limitReachedAny");
+  const name = usageWindowName(window, language);
+  if (remaining === 0) return tr("usageStop.limitReached", { window: name });
+  return tr("usageStop.stopped", { window: name, percent: remaining });
+};
 
 /** How much more can be used until the first of the lines is reached; null while that is not known. */
 const percentLeft = (lines: ReadonlyArray<UsageLine>, { windows }: ProviderUsage, model: string | null) => {

@@ -569,15 +569,12 @@ export class ProjectRunner extends Context.Service<
         const workspace = yield* store.workspace;
         const project = workspace.projects.get(projectId);
         if (project === undefined || project.paused === "user") return;
-        const threadIds = [project.leadId, ...project.threads.flatMap(({ threadId }) => threadId ?? [])];
-        if (project.usageResume !== null) {
-          const toSync = threadIds.filter((threadId) => {
-            const stop = workspace.threads.get(threadId)?.usageStop;
-            return stop?.reached != null && stop.resume !== project.usageResume;
-          });
-          yield* Effect.forEach(toSync, (threadId) => usageStops.setResume(threadId, project.usageResume!), {
-            discard: true,
-          });
+        const { leadId, threads: items, usageResume } = project;
+        if (usageResume !== null) {
+          const stopped = [leadId, ...items.flatMap(({ threadId }) => threadId ?? [])].filter(
+            (threadId) => workspace.threads.get(threadId)?.usageStop?.reached != null,
+          );
+          yield* Effect.forEach(stopped, (threadId) => usageStops.setResume(threadId, usageResume), { discard: true });
         }
         yield* store.appendFrom(({ projects, threads }) => {
           const current = projects.get(projectId);

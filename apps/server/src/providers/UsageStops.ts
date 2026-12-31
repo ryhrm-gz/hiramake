@@ -21,6 +21,8 @@ const GRACE = Duration.toMillis(Duration.minutes(USAGE_STOP_GRACE_MINUTES));
 const MIN_RETRY_MILLIS = Duration.toMillis(Duration.minutes(1));
 const MAX_RETRY_MILLIS = Duration.toMillis(Duration.minutes(15));
 
+type Reached = NonNullable<UsageStop["reached"]>;
+
 const retryDelayMillis = (attempt: number): number => Math.min(MIN_RETRY_MILLIS * 2 ** attempt, MAX_RETRY_MILLIS);
 
 /** What is left of the window of a line, or undefined while that is not known. */
@@ -43,22 +45,21 @@ const reachedLine = ({ lines }: UsageStop, model: string | null, windows: Readon
     .toSorted((a, b) => resetTime(b.resetsAt) - resetTime(a.resetsAt))[0];
 
 /**
- * Earliest time a hard-limit stop (`remaining === 0`) may attempt to resume.
- * Always enforces a cooldown and exponential backoff on consecutive rejections or missing/past reset timestamps
- * so a still-limited or misclassified error can never spin-loop.
+ * Earliest time a hard-limit stop (`remaining === 0`) may attempt to resume. Without a reset still to come, or after
+ * another rejection, it backs off, so that an error that persists is not retried in a loop.
  */
-const earliestHardLimitResumeAt = (reached: NonNullable<UsageStop["reached"]>, retries: number): number => {
+const earliestHardLimitResumeAt = (reached: Reached, retries: number): number => {
   const reachedAt = Date.parse(reached.at);
   const resetsAt = reached.resetsAt === null ? null : Date.parse(reached.resetsAt);
-  const hasFutureReset = resetsAt !== null && resetsAt > reachedAt;
-  if (retries === 0 && hasFutureReset) return resetsAt;
-  const backoffAt = reachedAt + retryDelayMillis(hasFutureReset ? retries - 1 : retries);
-  return hasFutureReset ? Math.max(resetsAt, backoffAt) : backoffAt;
+  if (resetsAt !== null && resetsAt > reachedAt) {
+    return retries === 0 ? resetsAt : Math.max(resetsAt, reachedAt + retryDelayMillis(retries - 1));
+  }
+  return reachedAt + retryDelayMillis(retries);
 };
 
 /** Whether the usage windows and cooldown confirm the stop has cleared and the thread may go on. */
 const isClear = (
-  { lines, reached }: UsageStop,
+  { lines, reached }: Pick<UsageStop, "lines"> & { readonly reached: Reached },
   model: string | null,
   windows: ReadonlyArray<UsageWindow>,
   now: number,
@@ -69,30 +70,25 @@ const isClear = (
     return left !== undefined && left.remaining > line.remaining;
   });
   if (!linesClear) return false;
-  if (reached === null || reached.remaining > 0) return true;
+  if (reached.remaining > 0) return true;
   if (now < earliestHardLimitResumeAt(reached, retries)) return false;
-  if (reached.window !== null) {
-    const left = leftAt({ window: reached.window }, model, windows);
-    if (left !== undefined) return left.remaining > 0;
-  } else if (windows.length > 0) {
-    return exhaustedWindowFor(windows, model) === undefined;
-  }
-  // No usage window available to confirm: allow resuming once the reset/backoff time has elapsed.
-  return true;
+  if (reached.window === null) return exhaustedWindowFor(windows, model) === undefined;
+  const left = leftAt({ window: reached.window }, model, windows);
+  return left === undefined || left.remaining > 0;
 };
 
-/** Enriches a reached hard-limit stop with window/resetsAt discovered from fresh usage windows. */
-const enrichedReached = (
-  reached: NonNullable<UsageStop["reached"]>,
-  model: string | null,
-  windows: ReadonlyArray<UsageWindow>,
-): NonNullable<UsageStop["reached"]> | null => {
-  if (reached.remaining > 0 || (reached.window !== null && reached.resetsAt !== null)) return null;
+/** Whether the provider refused a turn without telling which window ran out, or when it starts over. */
+const lacksDetails = ({ remaining, window, resetsAt }: Reached): boolean =>
+  remaining === 0 && (window === null || resetsAt === null);
+
+/** `reached` with the details it lacks, as far as the usage windows tell them. */
+const enriched = (reached: Reached, model: string | null, windows: ReadonlyArray<UsageWindow>): Reached => {
+  if (!lacksDetails(reached)) return reached;
   const fromWindow = reached.window === null ? undefined : leftAt({ window: reached.window }, model, windows);
   const exhausted = exhaustedWindowFor(windows, model);
   const window = reached.window ?? exhausted?.window ?? null;
   const resetsAt = reached.resetsAt ?? fromWindow?.resetsAt ?? exhausted?.resetsAt ?? null;
-  return window === reached.window && resetsAt === reached.resetsAt ? null : { ...reached, window, resetsAt };
+  return window === reached.window && resetsAt === reached.resetsAt ? reached : { ...reached, window, resetsAt };
 };
 
 /**
@@ -140,7 +136,7 @@ export class UsageStops extends Context.Service<
         yield* Effect.forEach(running, (id) => Effect.ignore(providers.interrupt(id)), { discard: true });
       });
 
-      const follow = Effect.fn("UsageStops.follow")(function* (threadId: string, { enrich = false } = {}) {
+      const follow = Effect.fn("UsageStops.follow")(function* (threadId: string, enrich: boolean) {
         const thread = yield* threadOf(threadId);
         if (thread === undefined || thread.usageStop === null) return;
         const { usageStop: stop, provider, model } = thread;
@@ -148,28 +144,22 @@ export class UsageStops extends Context.Service<
         if (reached !== null && isAtWork(thread)) {
           // Only proactive stop-at interrupts the running turn or its delegates; a hard limit already ended the turn,
           // and any delegate may be running on another provider.
-          if (reached.remaining > 0) {
-            const waited = (yield* Clock.currentTimeMillis) - Date.parse(reached.at);
-            // Once its turn is over, nothing goes on for it either.
-            if (thread.status === "idle" || waited >= GRACE) yield* endWork(thread);
-          }
+          if (reached.remaining === 0) return;
+          const waited = (yield* Clock.currentTimeMillis) - Date.parse(reached.at);
+          // Once its turn is over, nothing goes on for it either.
+          if (thread.status === "idle" || waited >= GRACE) yield* endWork(thread);
           return;
         }
-        if (reached === null) {
-          if (stop.lines.length === 0 || !isAtWork(thread)) return;
-        }
-        if (reached !== null) {
-          if (thread.delegatedBy !== null && reached.remaining === 0) return;
-          const needsEnrich =
-            enrich && reached.remaining === 0 && (reached.window === null || reached.resetsAt === null);
-          if (!stop.resume && !needsEnrich) return;
+        if (reached === null && (stop.lines.length === 0 || !isAtWork(thread))) return;
+        if (reached !== null && !(enrich && lacksDetails(reached))) {
+          if (!stop.resume) return;
           const now = yield* Clock.currentTimeMillis;
           const retries = hardLimitRetries.get(threadId) ?? 0;
           const waitingForReset =
             reached.remaining > 0
               ? reached.resetsAt !== null && Date.parse(reached.resetsAt) > now
               : now < earliestHardLimitResumeAt(reached, retries);
-          if (waitingForReset && !needsEnrich) return;
+          if (waitingForReset) return;
         }
         const { windows } = yield* usage.read(provider, { watched: true });
         // That can take a while, in which the user may have changed their mind.
@@ -179,18 +169,16 @@ export class UsageStops extends Context.Service<
           if (line !== undefined) yield* tell(threadId, { _tag: "Reached", ...line });
           return;
         }
-        const nextReached = enrichedReached(reached, model, windows);
-        if (nextReached !== null) {
-          yield* change(threadId, (current) => (current === stop ? { ...stop, reached: nextReached } : current));
+        const known = enriched(reached, model, windows);
+        if (known !== reached) {
+          yield* change(threadId, (current) => (current === stop ? { ...stop, reached: known } : current));
         }
         if (!stop.resume) return;
-        const effectiveStop = nextReached === null ? stop : { ...stop, reached: nextReached };
-        const effectiveReached = effectiveStop.reached!;
         const now = yield* Clock.currentTimeMillis;
         const retries = hardLimitRetries.get(threadId) ?? 0;
-        if (isClear(effectiveStop, model, windows, now, retries)) {
-          if (effectiveReached.remaining === 0) hardLimitRetries.set(threadId, retries + 1);
-          yield* tell(threadId, { _tag: "Reset", window: effectiveReached.window });
+        if (isClear({ lines: stop.lines, reached: known }, model, windows, now, retries)) {
+          if (known.remaining === 0) hardLimitRetries.set(threadId, retries + 1);
+          yield* tell(threadId, { _tag: "Reset", window: known.window });
         }
       });
 
@@ -219,7 +207,7 @@ export class UsageStops extends Context.Service<
       // One after the other, so that no agent is told the same twice.
       yield* Stream.merge(all, live).pipe(
         Stream.runForEach(({ threadId, enrich }) =>
-          follow(threadId, { enrich }).pipe(
+          follow(threadId, enrich).pipe(
             Effect.catchCause((cause) => Effect.logWarning("Could not follow the usage stop of a thread", cause)),
           ),
         ),

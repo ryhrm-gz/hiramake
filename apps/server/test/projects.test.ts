@@ -1014,7 +1014,7 @@ test("project usageResume applies to threads that stop later and continuing a ha
       yield* p.client.setProjectUsageResume({ params: p.params, payload: { resume: false } });
       expect((yield* p.store.workspace).threads.get(one.threadId)?.usageStop?.resume).toBe(false);
 
-      // Thread Two later hits the same limit (its proactive stop had resume: true) -> ProjectRunner syncs resume: false!
+      // Thread Two later hits the same limit, and takes over what the user chose for the project.
       yield* p.store.append({
         _tag: "TurnCompleted",
         threadId: two.threadId,

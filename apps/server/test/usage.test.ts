@@ -2,10 +2,17 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { SDKRateLimitInfo } from "@anthropic-ai/claude-agent-sdk";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, Fiber, Layer, Queue, Stream } from "effect";
+import { Deferred, Effect, Fiber, Layer, Queue, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { emptyWorkspace, ProviderUnavailable, type StoredEvent, type UsageWindow } from "@hiramake/protocol";
+import {
+  emptyWorkspace,
+  ProviderUnavailable,
+  type StoredEvent,
+  type TurnCompleted,
+  type UsageWindow,
+} from "@hiramake/protocol";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
 import { antigravityUsageWindows } from "../src/providers/antigravityUsage";
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
@@ -461,163 +468,90 @@ test("ClaudeAdapter reuses an open session for usage without spawning another pr
   );
 });
 
-test("ClaudeAdapter records usageLimit on TurnCompleted when a rate_limit_event rejects the turn", async () => {
-  const appended: Array<unknown> = [];
-  const fakeQuery = (({ prompt }: { readonly prompt: AsyncIterable<unknown> }) => {
-    let finish!: () => void;
-    const done = new Promise<void>((resolve) => {
-      finish = resolve;
+/** How a turn ends in which Claude Code says `messages`. */
+const endOfClaudeTurn = (messages: ReadonlyArray<unknown>) =>
+  Effect.gen(function* () {
+    const ended = yield* Deferred.make<typeof TurnCompleted.Type>();
+    const fakeQuery = (({ prompt }: { readonly prompt: AsyncIterable<unknown> }) => {
+      const closed = Promise.withResolvers<void>();
+      const session = (async function* () {
+        for await (const _msg of prompt) {
+          yield* messages;
+          break;
+        }
+        await closed.promise;
+      })();
+      return Object.assign(session, { close: () => closed.resolve() });
+    }) as any;
+    const events = Layer.mock(EventStore, {
+      append: (event) => Effect.as(event._tag === "TurnCompleted" ? Deferred.succeed(ended, event) : Effect.void, 1),
+      workspace: Effect.succeed(emptyWorkspace),
     });
-    const gen = (async function* () {
-      for await (const _msg of prompt) {
-        yield {
-          type: "rate_limit_event",
-          rate_limit_info: {
-            status: "rejected",
-            rateLimitType: "five_hour",
-            resetsAt: 1_798_110_000,
-          },
-          uuid: "u1",
-          session_id: "s1",
-        };
-        yield {
-          type: "result",
-          subtype: "success",
-          is_error: true,
-          result: "You've hit your limit",
-          duration_ms: 10,
-          total_cost_usd: 0,
-        };
-        break;
-      }
-      await done;
-    })();
-    return Object.assign(gen, { close: () => finish() });
-  }) as any;
-
-  await Effect.gen(function* () {
-    const adapter = yield* ClaudeAdapter;
-    yield* adapter.startSession({
-      threadId: "t1",
-      cwd: dir,
-      attachmentsDirectory: dir,
-      environment: {},
-      mcp: { url: "http://127.0.0.1", authorization: "Bearer test" },
-      onUnexpectedExit: () => Effect.void,
-    });
-    yield* adapter.sendTurn("t1", { text: "Keep going", files: [] });
-    // Wait for the async generator to emit both events.
-    for (let i = 0; i < 50 && !appended.some((e: any) => e._tag === "TurnCompleted"); i++) {
-      yield* Effect.sleep("10 millis");
-    }
-    expect(appended).toContainEqual(
-      expect.objectContaining({
-        _tag: "TurnCompleted",
+    return yield* Effect.gen(function* () {
+      const adapter = yield* ClaudeAdapter;
+      yield* adapter.startSession({
         threadId: "t1",
-        status: "error",
-        usageLimit: { window: "fiveHour", resetsAt: "2026-12-24T11:00:00.000Z" },
-      }),
-    );
-    yield* adapter.stopSession("t1");
-  }).pipe(
-    Effect.scoped,
-    Effect.provide(
-      ClaudeAdapter.layerWith(fakeQuery).pipe(
-        Layer.provide(
-          Layer.mock(EventStore, {
-            append: (event) =>
-              Effect.sync(() => {
-                appended.push(event);
-                return appended.length;
-              }),
-            workspace: Effect.succeed(emptyWorkspace),
-          }),
-        ),
-      ),
-    ),
-    Effect.runPromise,
-  );
+        cwd: dir,
+        attachmentsDirectory: dir,
+        environment: {},
+        mcp: { url: "http://127.0.0.1", authorization: "Bearer test" },
+        onUnexpectedExit: () => Effect.void,
+      });
+      yield* adapter.sendTurn("t1", { text: "Keep going", files: [] });
+      const event = yield* Deferred.await(ended);
+      yield* adapter.stopSession("t1");
+      return event;
+    }).pipe(Effect.provide(ClaudeAdapter.layerWith(fakeQuery).pipe(Layer.provide(events))));
+  }).pipe(Effect.scoped, Effect.runPromise);
+
+const rateLimitEvent = (rate_limit_info: SDKRateLimitInfo) => ({
+  type: "rate_limit_event",
+  rate_limit_info,
+  uuid: "u",
+  session_id: "s1",
+});
+
+test("ClaudeAdapter records usageLimit on TurnCompleted when a rate_limit_event rejects the turn", async () => {
+  const ended = await endOfClaudeTurn([
+    rateLimitEvent({ status: "rejected", rateLimitType: "five_hour", resetsAt: 1_798_110_000 }),
+    {
+      type: "result",
+      subtype: "success",
+      is_error: true,
+      result: "You've hit your limit",
+      duration_ms: 10,
+      total_cost_usd: 0,
+    },
+  ]);
+  expect(ended).toMatchObject({
+    threadId: "t1",
+    status: "error",
+    usageLimit: { window: "fiveHour", resetsAt: "2026-12-24T11:00:00.000Z" },
+  });
 });
 
 test("ClaudeAdapter clears recovered rate limits and ignores subagent rate limits on unrelated errors", async () => {
-  const appended: Array<any> = [];
-  const fakeQuery = (({ prompt }: { readonly prompt: AsyncIterable<unknown> }) => {
-    let finish!: () => void;
-    const done = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    const gen = (async function* () {
-      for await (const _msg of prompt) {
-        // Rejected, then allowed again, plus a subagent rate_limit error — none should taint the final unrelated error.
-        yield {
-          type: "rate_limit_event",
-          rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1_798_110_000 },
-          uuid: "u1",
-          session_id: "s1",
-        };
-        yield {
-          type: "rate_limit_event",
-          rate_limit_info: { status: "allowed", rateLimitType: "five_hour" },
-          uuid: "u2",
-          session_id: "s1",
-        };
-        yield {
-          type: "assistant",
-          parent_tool_use_id: "sub-1",
-          error: "rate_limit",
-          message: { content: [] },
-          uuid: "u3",
-          session_id: "s1",
-        };
-        yield {
-          type: "result",
-          subtype: "error_during_execution",
-          is_error: true,
-          errors: ["fetch failed"],
-          duration_ms: 10,
-          total_cost_usd: 0,
-        };
-        break;
-      }
-      await done;
-    })();
-    return Object.assign(gen, { close: () => finish() });
-  }) as any;
-
-  await Effect.gen(function* () {
-    const adapter = yield* ClaudeAdapter;
-    yield* adapter.startSession({
-      threadId: "t1",
-      cwd: dir,
-      attachmentsDirectory: dir,
-      environment: {},
-      mcp: { url: "http://127.0.0.1", authorization: "Bearer test" },
-      onUnexpectedExit: () => Effect.void,
-    });
-    yield* adapter.sendTurn("t1", { text: "Keep going", files: [] });
-    for (let i = 0; i < 50 && !appended.some((e) => e._tag === "TurnCompleted"); i++) {
-      yield* Effect.sleep("10 millis");
-    }
-    const completed = appended.find((e) => e._tag === "TurnCompleted");
-    expect(completed).toMatchObject({ _tag: "TurnCompleted", status: "error", error: "fetch failed" });
-    expect(completed.usageLimit).toBeUndefined();
-    yield* adapter.stopSession("t1");
-  }).pipe(
-    Effect.scoped,
-    Effect.provide(
-      ClaudeAdapter.layerWith(fakeQuery).pipe(
-        Layer.provide(
-          Layer.mock(EventStore, {
-            append: (event) =>
-              Effect.sync(() => {
-                appended.push(event);
-                return appended.length;
-              }),
-            workspace: Effect.succeed(emptyWorkspace),
-          }),
-        ),
-      ),
-    ),
-    Effect.runPromise,
-  );
+  // Rejected, then allowed again, and a subagent's rate limit: none of it is why the turn failed in the end.
+  const ended = await endOfClaudeTurn([
+    rateLimitEvent({ status: "rejected", rateLimitType: "five_hour", resetsAt: 1_798_110_000 }),
+    rateLimitEvent({ status: "allowed", rateLimitType: "five_hour" }),
+    {
+      type: "assistant",
+      parent_tool_use_id: "sub-1",
+      error: "rate_limit",
+      message: { content: [] },
+      uuid: "u",
+      session_id: "s1",
+    },
+    {
+      type: "result",
+      subtype: "error_during_execution",
+      is_error: true,
+      errors: ["fetch failed"],
+      duration_ms: 10,
+      total_cost_usd: 0,
+    },
+  ]);
+  expect(ended).toMatchObject({ status: "error", error: "fetch failed" });
+  expect(ended.usageLimit).toBeUndefined();
 });

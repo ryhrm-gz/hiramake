@@ -69,7 +69,7 @@ export const ThreadProjectView = Schema.Struct({
   role: ProjectRole,
   timeline: TimelineProject,
   paused: ProjectState.fields.paused,
-  /** Reset countdown and auto-resume toggle state while `paused === "usage"`. */
+  /** Null unless `paused` is `usage`. */
   usagePause: Schema.NullOr(ProjectUsagePause),
   /** The project stops before the user's plan is used up. */
   limited: Schema.Boolean,
@@ -115,7 +115,7 @@ const usagePauseOf = (workspace: WorkspaceState, project: ProjectState): Project
   // The project unpauses only once the last stopped thread resets, so show the latest reset timestamp.
   const resetsAt =
     stopped
-      .flatMap(({ reached }) => (reached?.resetsAt != null ? [reached.resetsAt] : []))
+      .flatMap(({ reached }) => reached?.resetsAt ?? [])
       .toSorted()
       .at(-1) ?? null;
   return { resetsAt, resumes: project.usageResume ?? stopped.every(({ resume }) => resume) };

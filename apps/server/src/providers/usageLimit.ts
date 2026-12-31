@@ -10,16 +10,12 @@ import {
 /** Maps Claude SDK `rateLimitType` / `rate_limit_type` values to our window kinds. */
 export const claudeRateLimitWindow = (rateLimitType: string | undefined): UsageWindowKind | null => {
   if (rateLimitType === "five_hour") return "fiveHour";
-  if (rateLimitType !== undefined && rateLimitType.startsWith("seven_day")) return "weekly";
-  return null;
+  return rateLimitType?.startsWith("seven_day") ? "weekly" : null;
 };
 
-/** Converts a unix timestamp (seconds or milliseconds) into an ISO string, or null when absent or invalid. */
-export const unixTimestampIso = (value: number | undefined): string | null => {
-  if (value === undefined || !Number.isFinite(value) || value <= 0) return null;
-  const ms = value < 1e12 ? value * 1000 : value;
-  return Option.getOrNull(Option.map(DateTime.make(ms), DateTime.formatIso));
-};
+/** The Claude SDK gives reset times in unix seconds. */
+export const unixSecondsIso = (seconds: number | undefined): string | null =>
+  seconds === undefined ? null : Option.getOrNull(Option.map(DateTime.make(seconds * 1000), DateTime.formatIso));
 
 /**
  * Resettable provider plan/quota limit patterns (aligned with Claude SDK's `USAGE_LIMIT_ERROR_PREFIXES` and

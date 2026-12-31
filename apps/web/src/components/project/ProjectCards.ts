@@ -2,6 +2,7 @@ import { DateTime, Effect, Schema, Stream } from "effect";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { ClearProjectWaits, ResumeProject, SetProjectUsageResume } from "../../services/ProjectCommands";
 import clockSvg from "@hiramake/design/icons/clock.svg" with { type: "text" };
@@ -11,7 +12,7 @@ import { LoadingIcon } from "../icon/LoadingIcon";
 import { buttonClass } from "../kit/lib/styles";
 import { CARD } from "../thread/lib/MoveCards";
 import { onComposerCardClass, threadColumnClass } from "../thread/lib/styles";
-import { timeUntil } from "../thread/lib/usageStop";
+import { resetDetail, timeUntil } from "../thread/lib/usageStop";
 import { ThreadProjectView } from "./lib/threadProject";
 
 const PausedIcon = defineIcon(clockPauseSvg, { size: 14 });
@@ -25,6 +26,7 @@ const ProjectCardMessage = UiSchema.TaggedEnum({
   SucceededChange: {},
   FailedChange: { message: Schema.String },
 });
+type ProjectCardMessage = typeof ProjectCardMessage.Type;
 
 export const ProjectCardEvents = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
@@ -51,7 +53,7 @@ export const hasProjectCard = ({ paused, awaited, timerAt }: ThreadProjectView):
  *       ├─ PausedIcon | LoadingIcon | TimerIcon
  *       ├─ span  (how it stands)
  *       ├─ span  (reset countdown, when paused by usage)
- *       └─ button | span (buttons)
+ *       └─ button | UsagePauseButtons
  * ```
  */
 export const ProjectCardNoDeps = Html.component({
@@ -109,18 +111,7 @@ export const ProjectCardNoDeps = Html.component({
           : tr("project.waitingTimerIn", { duration });
     const text =
       paused === null ? waits : paused === "usage" ? tr("project.pausedByUsage") : tr("project.pausedByUser");
-    const resetDuration =
-      usagePause?.resetsAt == null || now === null ? null : timeUntil(usagePause.resetsAt, now, lang);
-    const usageDetail =
-      paused !== "usage" || usagePause === null
-        ? null
-        : usagePause.resumes
-          ? resetDuration === null
-            ? tr("usageStop.resumesLater")
-            : tr("usageStop.resumesIn", { duration: resetDuration })
-          : resetDuration === null
-            ? null
-            : tr("usageStop.resetsIn", { duration: resetDuration });
+    const usageDetail = usagePause === null ? null : resetDetail(usagePause, now, lang);
     return h.div
       .attr(CARD, "")
       .class("shrink-0 flow-root", threadColumnClass)
@@ -144,28 +135,8 @@ export const ProjectCardNoDeps = Html.component({
                   .attr("title", usageDetail)
                   .class("min-w-0 shrink-9999 truncate tabular-nums")
                   .children(usageDetail),
-              paused === "usage" && usagePause !== null
-                ? h.span.class("ml-auto shrink-0 inline-flex items-center gap-1").children(
-                    Button(h, { props: { disabled }, onPress: ProjectCardMessage.ClickedResume() })
-                      .key("continue")
-                      .class(buttonClass("secondary", "xs"))
-                      .children(tr("usageStop.continueNow")),
-                    usagePause.resumes
-                      ? Button(h, {
-                          props: { disabled },
-                          onPress: ProjectCardMessage.ClickedUsageResume({ resume: false }),
-                        })
-                          .key("cancel")
-                          .class(buttonClass("secondary", "xs"))
-                          .children(tr("usageStop.cancelResume"))
-                      : Button(h, {
-                          props: { disabled },
-                          onPress: ProjectCardMessage.ClickedUsageResume({ resume: true }),
-                        })
-                          .key("resume")
-                          .class(buttonClass("primary", "xs"))
-                          .children(tr("usageStop.resume")),
-                  )
+              usagePause !== null
+                ? UsagePauseButtons(h, { resumes: usagePause.resumes, disabled, language: lang })
                 : Button(h, {
                     props: { disabled },
                     onPress:
@@ -178,3 +149,25 @@ export const ProjectCardNoDeps = Html.component({
       );
   },
 });
+
+/** Goes on with a project that a usage limit paused, now or once the limit starts over. */
+const UsagePauseButtons = (
+  h: Html.H<ProjectCardMessage>,
+  {
+    resumes,
+    disabled,
+    language,
+  }: { readonly resumes: boolean; readonly disabled: boolean; readonly language: Language | undefined },
+) => {
+  const tr = t(language);
+  return h.span.class("ml-auto shrink-0 inline-flex items-center gap-1").children(
+    Button(h, { props: { disabled }, onPress: ProjectCardMessage.ClickedResume() })
+      .key("continue")
+      .class(buttonClass("secondary", "xs"))
+      .children(tr("usageStop.continueNow")),
+    Button(h, { props: { disabled }, onPress: ProjectCardMessage.ClickedUsageResume({ resume: !resumes }) })
+      .key(resumes ? "cancel" : "resume")
+      .class(buttonClass(resumes ? "secondary" : "primary", "xs"))
+      .children(tr(resumes ? "usageStop.cancelResume" : "usageStop.resume")),
+  );
+};

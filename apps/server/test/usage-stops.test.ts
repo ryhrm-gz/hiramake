@@ -9,7 +9,7 @@ import {
   exhaustedWindowFor,
   looksLikeUsageLimitError,
   parseResetTimestampFromError,
-  unixTimestampIso,
+  unixSecondsIso,
 } from "../src/providers/usageLimit";
 import { UsageService } from "../src/providers/UsageService";
 import { UsageStops } from "../src/providers/UsageStops";
@@ -386,7 +386,7 @@ test("a manual resume-on-reset survives an immediate repeat rejection and backs 
       yield* TestClock.adjust("1 minute");
       expect(told).toEqual([["t", { _tag: "Reset", window: null }]]);
 
-      // Rejected again right at reset -> manual resume: true is preserved!
+      // Rejected again right at the reset: the user's choice to resume stays.
       yield* append({
         _tag: "TurnCompleted",
         threadId: "t",
@@ -539,9 +539,8 @@ test("usageLimit helpers classify rate limits, future timestamps, and exhausted 
   expect(claudeRateLimitWindow("seven_day_opus")).toBe("weekly");
   expect(claudeRateLimitWindow("overage")).toBeNull();
 
-  expect(unixTimestampIso(1_798_110_000)).toBe("2026-12-24T11:00:00.000Z");
-  expect(unixTimestampIso(1_798_110_000_000)).toBe("2026-12-24T11:00:00.000Z");
-  expect(unixTimestampIso(undefined)).toBeNull();
+  expect(unixSecondsIso(1_798_110_000)).toBe("2026-12-24T11:00:00.000Z");
+  expect(unixSecondsIso(undefined)).toBeNull();
 
   expect(looksLikeUsageLimitError("You've hit your limit · resets 5pm")).toBe(true);
   expect(looksLikeUsageLimitError("You've hit your Opus limit")).toBe(true);

@@ -19,3 +19,15 @@ export const timeUntil = (until: string, now: string, language?: Language): stri
   if (units.hours > 0) return units.minutes > 0 ? tr("usageStop.hoursMinutes", units) : tr("usageStop.hours", units);
   return tr("usageStop.minutes", units);
 };
+
+/** When what a limit paused goes on, or if it does not by itself, when the limit starts over. Null if that is not known. */
+export const resetDetail = (
+  { resetsAt, resumes }: { readonly resetsAt: string | null; readonly resumes: boolean },
+  now: string | null,
+  language?: Language,
+): string | null => {
+  const tr = t(language);
+  const duration = resetsAt === null || now === null ? null : timeUntil(resetsAt, now, language);
+  if (duration === null) return resumes ? tr("usageStop.resumesLater") : null;
+  return tr(resumes ? "usageStop.resumesIn" : "usageStop.resetsIn", { duration });
+};

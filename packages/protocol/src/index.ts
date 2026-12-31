@@ -1710,6 +1710,10 @@ const promptTitle = ({ text }: typeof TurnStarted.Type): string => text.split("\
 
 const without = (ids: ReadonlyArray<string>, id: string): ReadonlyArray<string> => ids.filter((other) => other !== id);
 
+/** The stop of a thread that goes on by the user's word. Their lines stay if it was the plan itself that ran out. */
+const usageStopContinued = (usageStop: UsageStop): UsageStop | null =>
+  usageStop.reached?.remaining === 0 && usageStop.lines.length > 0 ? { ...usageStop, reached: null } : null;
+
 /** The stop of a thread after a message to its agent, which starts a turn or is given to the running one. */
 const usageStopAfter = (
   { usageStop }: ThreadState,
@@ -1727,15 +1731,31 @@ const usageStopAfter = (
       // When `lines` is empty, `TurnCompleted` clears `usageStop` once the turn ends without another limit hit.
       return { ...usageStop, reached: null };
     case "Continued":
-      return usageStop.reached?.remaining === 0 && usageStop.lines.length > 0 ? { ...usageStop, reached: null } : null;
+      return usageStopContinued(usageStop);
     case undefined: {
       // Whoever writes to a thread that was stopped wants it to go on, but an agent does not decide that.
       const byUser =
         _tag === "TurnStarted" && fromThread === undefined && report === undefined && project === undefined;
-      if (!byUser || usageStop.reached === null) return usageStop;
-      return usageStop.reached.remaining === 0 && usageStop.lines.length > 0 ? { ...usageStop, reached: null } : null;
+      return byUser && usageStop.reached !== null ? usageStopContinued(usageStop) : usageStop;
     }
   }
+};
+
+/** The stop of a thread once a turn in it is over. */
+const usageStopAfterTurn = (
+  { usageStop }: ThreadState,
+  limitHit: UsageLimitHit | undefined,
+  at: string,
+  { autoResumeOnUsageReset }: Settings,
+): UsageStop | null => {
+  if (limitHit !== undefined) {
+    return {
+      lines: usageStop?.lines ?? [],
+      resume: usageStop?.resume === true || autoResumeOnUsageReset,
+      reached: { ...limitHit, remaining: 0, at },
+    };
+  }
+  return usageStop?.lines.length === 0 && usageStop.reached === null ? null : usageStop;
 };
 
 /** The thread's part in its project after a message that may have told its agent what changed there. */
@@ -1839,21 +1859,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent, settings: Setti
       if (thread.activeTurnId !== null && thread.activeTurnId !== event.turnId) return thread;
       // Delegates report failure to their parent thread rather than auto-resuming orphaned.
       const limitHit = thread.delegatedBy === null ? event.usageLimit : undefined;
-      const usageStop: UsageStop | null =
-        limitHit !== undefined
-          ? {
-              lines: thread.usageStop?.lines ?? [],
-              resume: (thread.usageStop?.resume ?? false) || settings.autoResumeOnUsageReset,
-              reached: {
-                window: limitHit.window,
-                remaining: 0,
-                resetsAt: limitHit.resetsAt,
-                at,
-              },
-            }
-          : thread.usageStop !== null && thread.usageStop.lines.length === 0 && thread.usageStop.reached === null
-            ? null
-            : thread.usageStop;
+      const usageStop = usageStopAfterTurn(thread, limitHit, at, settings);
       return {
         ...thread,
         status: "idle",
