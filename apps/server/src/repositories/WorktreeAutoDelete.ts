@@ -15,18 +15,11 @@ import { TerminalService } from "../host/TerminalService";
 import { EventStore } from "../store/EventStore";
 import { WorktreeService } from "./WorktreeService";
 
-const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-const delayFor = (mode: Exclude<AutoDeleteWorktree, "off">): number => {
-  switch (mode) {
-    case "onLeave":
-      return 0;
-    case "after24Hours":
-      return DAY_MS;
-    case "after7Days":
-      return 7 * DAY_MS;
-  }
+const DELAYS: Readonly<Record<Exclude<AutoDeleteWorktree, "off" | "onLeave">, number>> = {
+  after24Hours: DAY_MS,
+  after7Days: 7 * DAY_MS,
 };
 
 /** How long after server startup auto-delete waits before deleting while no client has reported its shown worktree yet. */
@@ -81,19 +74,12 @@ export class WorktreeAutoDelete extends Context.Service<
 
       /** Currently shown worktree path per client id. */
       const shownByClient = new Map<string, string | null>();
-      /** Fallback timestamp when a merged PR has no `mergedAt`. */
-      const firstMergedAt = new Map<string, number>();
       /** Worktrees whose teardown failed during auto-delete; left for manual removal. */
       const failedTeardown = new Set<string>();
       /** Worktree ids currently being evaluated or removed. */
       const inFlight = new Set<string>();
 
-      const isShown = (path: string): boolean => {
-        for (const shown of shownByClient.values()) {
-          if (shown === path) return true;
-        }
-        return false;
-      };
+      const isShown = (path: string): boolean => [...shownByClient.values()].includes(path);
 
       const checkWorktree = Effect.fn("WorktreeAutoDelete.checkWorktree")(function* (worktree: WorktreeState) {
         const { worktreeId, path: worktreePath } = worktree;
@@ -124,36 +110,25 @@ export class WorktreeAutoDelete extends Context.Service<
 
           const known = yield* pullRequests.known(worktreePath).pipe(Effect.orElseSucceed(() => null));
           const pr = known?.pullRequest ?? null;
-          if (pr === null || pr.state !== "merged" || !pr.ofWorktree) return;
+          if (pr === null || pr.state !== "merged" || pr.mergedAt === null || !pr.ofWorktree) return;
 
           const status = yield* gitService.getStatus(worktreePath).pipe(Effect.orElseSucceed(() => null));
           if (status === null || status.branch !== current.branch || !mergedByPullRequest(status, pr)) return;
 
-          const delayMs = delayFor(mode);
-          if (delayMs > 0) {
-            const parsedMergedAt = pr.mergedAt !== null ? Date.parse(pr.mergedAt) : Number.NaN;
-            let mergedAtMs = Number.isFinite(parsedMergedAt) ? parsedMergedAt : firstMergedAt.get(worktreeId);
-            if (mergedAtMs === undefined) {
-              mergedAtMs = now;
-              firstMergedAt.set(worktreeId, mergedAtMs);
-            }
-            const lastThreadAt = threads.reduce((max, thread) => {
-              const at = Date.parse(thread.lastActiveAt);
-              return Number.isFinite(at) && at > max ? at : max;
-            }, 0);
-            if (now - Math.max(mergedAtMs, lastThreadAt) < delayMs) return;
+          if (mode !== "onLeave") {
+            const usedAt = [pr.mergedAt, ...threads.map(({ lastActiveAt }) => lastActiveAt)].map(Date.parse);
+            if (now - Math.max(...usedAt) < DELAYS[mode]) return;
           }
 
           // Re-check right before removal in case a client opened it while git status was being read.
           if (isShown(worktreePath)) return;
 
           yield* worktrees.discardWorktree(worktreePath, { merged: true }).pipe(
-            Effect.catchTag("WorktreeTeardownFailed", ({ message }) =>
-              Effect.sync(() => {
-                failedTeardown.add(worktreeId);
-              }).pipe(Effect.andThen(Effect.logWarning(`Auto-delete skipped for ${worktreePath}: ${message}`))),
-            ),
             Effect.catchTags({
+              WorktreeTeardownFailed: ({ message }) => {
+                failedTeardown.add(worktreeId);
+                return Effect.logWarning(`Auto-delete skipped for ${worktreePath}: ${message}`);
+              },
               WorktreeInUse: () => Effect.void,
               WorktreeNotFound: () => Effect.void,
               WorktreeRemovalFailed: ({ message }) =>
@@ -164,11 +139,8 @@ export class WorktreeAutoDelete extends Context.Service<
       });
 
       const checkPath = Effect.fn("WorktreeAutoDelete.checkPath")(function* (rawPath: string) {
-        const workspace = yield* store.workspace;
-        if (workspace.settings.autoDeleteWorktree === "off") return;
-        const worktree = worktreeAt(workspace, normalizeCwd(rawPath));
-        if (worktree === undefined) return;
-        yield* checkWorktree(worktree);
+        const worktree = worktreeAt(yield* store.workspace, rawPath);
+        if (worktree !== undefined) yield* checkWorktree(worktree);
       });
 
       const checkAll = Effect.gen(function* () {
@@ -198,14 +170,10 @@ export class WorktreeAutoDelete extends Context.Service<
         yield* checkLeftInBackground(previous);
       });
 
-      // Forget per-worktree tracking once a worktree is gone.
       yield* store.live.pipe(
-        Stream.filter(({ event }) => event._tag === "WorktreeRemoved"),
         Stream.runForEach(({ event }) =>
           Effect.sync(() => {
-            if (event._tag !== "WorktreeRemoved") return;
-            firstMergedAt.delete(event.worktreeId);
-            failedTeardown.delete(event.worktreeId);
+            if (event._tag === "WorktreeRemoved") failedTeardown.delete(event.worktreeId);
           }),
         ),
         Effect.forkScoped({ startImmediately: true }),
@@ -248,24 +216,19 @@ export class WorktreeAutoDelete extends Context.Service<
                 return;
               case "ProjectDeleted":
               case "ThreadDeleted":
-                yield* runAll;
-                return;
+                return yield* runAll;
               case "ThreadRead":
               case "TurnCompleted":
               case "ThreadStopped": {
                 const cwd = (yield* store.workspace).threads.get(event.threadId)?.cwd;
                 if (cwd !== undefined) yield* runPath(cwd);
-                return;
               }
-              default:
-                return;
             }
           }),
         ),
         Effect.forkScoped({ startImmediately: true }),
       );
 
-      // Run once after startup grace, then periodically for time-based retention windows.
       yield* autoDelete.checkAll.pipe(
         Effect.repeat(Schedule.spaced(sweepInterval)),
         Effect.delay(startupGrace),
