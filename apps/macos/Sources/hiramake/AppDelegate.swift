@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Only while it is open. Until then the main window waits.
   private var onboarding: OnboardingWindow?
   private lazy var window = MainWindow(
+    settings: settings,
     preferences: preferences,
     onFailure: { [weak self] error in self?.couldNotOpen(error) },
     onOpenSettings: { [weak self] in self?.openSettings(nil) },

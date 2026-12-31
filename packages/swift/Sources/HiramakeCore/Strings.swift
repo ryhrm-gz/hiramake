@@ -92,10 +92,70 @@ public struct Strings: Sendable {
     let _language: AppLanguage
     init(_ language: AppLanguage) { self._language = language }
 
+    public var retry: String {
+      switch _language {
+      case .en: "Retry"
+      case .ja: "再試行"
+      }
+    }
+
+    public var runningThreadsNote: String {
+      switch _language {
+      case .en: "Running threads keep their current version."
+      case .ja: "実行中のスレッドは現在のバージョンのまま続行します。"
+      }
+    }
+
     public var unchanged: String {
       switch _language {
       case .en: "Version did not change."
       case .ja: "バージョンに変更はありませんでした。"
+      }
+    }
+
+    public var updateAll: String {
+      switch _language {
+      case .en: "Update All"
+      case .ja: "すべてアップデート"
+      }
+    }
+
+    public func updateAvailable(version: String) -> String {
+      switch _language {
+      case .en: "\(version) available"
+      case .ja: "\(version) が利用可能"
+      }
+    }
+
+    public var updateButtonFailed: String {
+      switch _language {
+      case .en: "CLI update failed"
+      case .ja: "CLI のアップデートに失敗しました"
+      }
+    }
+
+    public func updateButtonHelpMultiple(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) CLI update available"
+        default: "\(count) CLI updates available"
+        }
+      case .ja: "\(count) 件の CLI アップデートがあります"
+      }
+    }
+
+    public func updateButtonHelpSingle(provider: String, version: String) -> String {
+      switch _language {
+      case .en: "\(provider) \(version) is available"
+      case .ja: "\(provider) を \(version) にアップデートできます"
+      }
+    }
+
+    public var updateButtonRunning: String {
+      switch _language {
+      case .en: "Updating CLI…"
+      case .ja: "CLI をアップデート中…"
       }
     }
 
@@ -110,6 +170,20 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Updated from \(from)."
       case .ja: "\(from) から更新しました。"
+      }
+    }
+
+    public var updatedShort: String {
+      switch _language {
+      case .en: "Updated"
+      case .ja: "完了"
+      }
+    }
+
+    public var updatesTitle: String {
+      switch _language {
+      case .en: "CLI Updates"
+      case .ja: "CLI のアップデート"
       }
     }
   }

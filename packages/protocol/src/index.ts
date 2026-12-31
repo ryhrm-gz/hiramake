@@ -130,6 +130,8 @@ export const AgentCli = Schema.Struct({
   provider: ProviderKind,
   /** Null if it is not installed, or does not tell. */
   version: Schema.NullOr(Schema.String),
+  /** Newer version available to update to, or null if up to date or unknown. */
+  availableUpdate: Schema.NullOr(Schema.String),
   /** Why there is no version. */
   error: Schema.NullOr(Schema.String),
 });

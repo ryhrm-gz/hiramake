@@ -2,6 +2,19 @@
   "agentCli.updatedFrom": "Updated from {from}.",
   "agentCli.updated": "Updated.",
   "agentCli.unchanged": "Version did not change.",
+  "agentCli.updateAvailable": "{version} available",
+  "agentCli.updatesTitle": "CLI Updates",
+  "agentCli.updateButtonHelpSingle": "{provider} {version} is available",
+  "agentCli.updateButtonHelpMultiple": {
+    "one": "{count} CLI update available",
+    "other": "{count} CLI updates available"
+  },
+  "agentCli.updateButtonRunning": "Updating CLI…",
+  "agentCli.updateButtonFailed": "CLI update failed",
+  "agentCli.updateAll": "Update All",
+  "agentCli.retry": "Retry",
+  "agentCli.updatedShort": "Updated",
+  "agentCli.runningThreadsNote": "Running threads keep their current version.",
   "alerts.agentsRunningTitle": "Agents are running",
   "alerts.quitMessage": {
     "one": "Quitting hiramake will interrupt {count} running thread.",

@@ -91,6 +91,9 @@ private struct AgentCliRow: View {
     guard let cli else { return language.strings.settings.agentsChecking }
     let version = cli.version ?? cli.error ?? ""
     if case .done(let update) = update { return "\(version)\n\(update.summary(in: language))" }
+    if let next = cli.availableUpdate {
+      return "\(version) · \(language.strings.agentCli.updateAvailable(version: next))"
+    }
     return version
   }
 }

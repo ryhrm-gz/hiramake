@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os";
 import { stripVTControlCharacters } from "node:util";
-import { Context, Effect, Fiber, Layer, Stream } from "effect";
+import { Clock, Context, Effect, Fiber, Layer, Option, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   type AgentCli,
@@ -15,11 +15,57 @@ import { CLI_NAMES, findInstalled, readVersion } from "./installed";
 
 /** The first start after an update can be slow, as macOS checks the new file. */
 const VERSION_TIMEOUT_MS = 30_000;
+/** Checking the latest release should never hold up opening settings or the toolbar. */
+const LATEST_TIMEOUT_MS = 5_000;
+const LATEST_TTL_MS = 30 * 60 * 1_000;
+const LATEST_FAILURE_TTL_MS = 5 * 60 * 1_000;
 /** It may download some hundred MB. */
 const UPDATE_TIMEOUT = "10 minutes";
 /** How long to read on once the command has ended: a process it left in the background can hold the output open. */
 const OUTPUT_GRACE = "1 second";
 const SHOWN_LINES = 5;
+
+const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
+const CLAUDE_LATEST_URL = "https://downloads.claude.ai/claude-code-releases/latest";
+const ANTIGRAVITY_MANIFEST_BASE = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
+
+const decodeAntigravityManifest = Schema.decodeUnknownOption(Schema.Struct({ version: Schema.String }));
+
+const parseVersion = (raw: string): string | null => {
+  const trimmed = raw.trim();
+  return SEMVER_PATTERN.test(trimmed) ? trimmed : null;
+};
+
+const isNewerVersion = (current: string, latest: string): boolean => {
+  try {
+    return Bun.semver.order(current, latest) < 0;
+  } catch {
+    return false;
+  }
+};
+
+const antigravityPlatform = (): string | null => {
+  const os = process.platform === "darwin" ? "darwin" : process.platform === "linux" ? "linux" : null;
+  const arch = process.arch === "arm64" ? "arm64" : process.arch === "x64" ? "amd64" : null;
+  return os !== null && arch !== null ? `${os}_${arch}` : null;
+};
+
+/** Queries the CLI's public release endpoint for the latest available version, returning null on any failure. */
+const fetchLatestRelease = (provider: ProviderKind): Effect.Effect<string | null> =>
+  Effect.tryPromise(async () => {
+    const signal = AbortSignal.timeout(LATEST_TIMEOUT_MS);
+    if (provider === "claude") {
+      const response = await fetch(CLAUDE_LATEST_URL, { signal });
+      if (!response.ok) return null;
+      return parseVersion(await response.text());
+    }
+    const platform = antigravityPlatform();
+    if (platform === null) return null;
+    const response = await fetch(`${ANTIGRAVITY_MANIFEST_BASE}/${platform}.json`, { signal });
+    if (!response.ok) return null;
+    const manifest = Option.getOrUndefined(decodeAntigravityManifest(await response.json()));
+    return manifest === undefined ? null : parseVersion(manifest.version);
+  }).pipe(Effect.orElseSucceed(() => null));
 
 /** The last lines of `output` as a terminal would show them, where a progress bar writes over itself. */
 export const lastLines = (output: string): string =>
@@ -29,6 +75,10 @@ export const lastLines = (output: string): string =>
     .filter((line) => line !== "")
     .slice(-SHOWN_LINES)
     .join("\n");
+
+export interface AgentCliServiceOptions {
+  readonly fetchLatest?: (provider: ProviderKind) => Effect.Effect<string | null>;
+}
 
 /** The versions of the agents' commands that the user installed, and their updates. */
 export class AgentCliService extends Context.Service<
@@ -43,27 +93,54 @@ export class AgentCliService extends Context.Service<
   }
 >()("hiramake/server/providers/AgentCliService") {
   /** `commands` are the names of the commands, or their paths. */
-  static readonly layer = (commands: Readonly<Record<ProviderKind, string>>) =>
+  static readonly layer = (commands: Readonly<Record<ProviderKind, string>>, options: AgentCliServiceOptions = {}) =>
     Layer.effect(
       AgentCliService,
       Effect.gen(function* () {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const scope = yield* Effect.scope;
         const updating = new Set<ProviderKind>();
+        const latestCache = new Map<ProviderKind, { readonly version: string | null; readonly expiresAt: number }>();
+        const fetchLatest = options.fetchLatest ?? fetchLatestRelease;
 
         const find = (provider: ProviderKind) => findInstalled(provider, commands[provider]);
+
+        const latestOf = Effect.fnUntraced(function* (provider: ProviderKind) {
+          const now = yield* Clock.currentTimeMillis;
+          const cached = latestCache.get(provider);
+          if (cached !== undefined && now < cached.expiresAt) return cached.version;
+          const version = yield* fetchLatest(provider);
+          latestCache.set(provider, {
+            version,
+            expiresAt: now + (version !== null ? LATEST_TTL_MS : LATEST_FAILURE_TTL_MS),
+          });
+          return version;
+        });
 
         const read = (provider: ProviderKind): Effect.Effect<AgentCli> =>
           find(provider).pipe(
             Effect.flatMap((executable) => readVersion(executable, VERSION_TIMEOUT_MS)),
-            Effect.match({
-              onSuccess: (version) => ({
-                provider,
-                version: version ?? null,
-                error: version === undefined ? serverMessages()("cli.versionUnknown") : null,
-              }),
-              onFailure: ({ message }) => ({ provider, version: null, error: message }),
+            Effect.flatMap((version) => {
+              if (version === undefined) {
+                return Effect.succeed<AgentCli>({
+                  provider,
+                  version: null,
+                  availableUpdate: null,
+                  error: serverMessages()("cli.versionUnknown"),
+                });
+              }
+              return latestOf(provider).pipe(
+                Effect.map((latest): AgentCli => ({
+                  provider,
+                  version,
+                  availableUpdate: latest !== null && isNewerVersion(version, latest) ? latest : null,
+                  error: null,
+                })),
+              );
             }),
+            Effect.catch(({ message }) =>
+              Effect.succeed<AgentCli>({ provider, version: null, availableUpdate: null, error: message }),
+            ),
           );
 
         const run = Effect.fnUntraced(function* (executable: string) {

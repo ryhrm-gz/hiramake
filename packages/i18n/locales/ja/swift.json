@@ -2,6 +2,18 @@
   "agentCli.updatedFrom": "{from} から更新しました。",
   "agentCli.updated": "更新しました。",
   "agentCli.unchanged": "バージョンに変更はありませんでした。",
+  "agentCli.updateAvailable": "{version} が利用可能",
+  "agentCli.updatesTitle": "CLI のアップデート",
+  "agentCli.updateButtonHelpSingle": "{provider} を {version} にアップデートできます",
+  "agentCli.updateButtonHelpMultiple": {
+    "other": "{count} 件の CLI アップデートがあります"
+  },
+  "agentCli.updateButtonRunning": "CLI をアップデート中…",
+  "agentCli.updateButtonFailed": "CLI のアップデートに失敗しました",
+  "agentCli.updateAll": "すべてアップデート",
+  "agentCli.retry": "再試行",
+  "agentCli.updatedShort": "完了",
+  "agentCli.runningThreadsNote": "実行中のスレッドは現在のバージョンのまま続行します。",
   "alerts.agentsRunningTitle": "エージェントが実行中です",
   "alerts.quitMessage": {
     "other": "hiramake を終了すると、実行中の {count} 件のスレッドが中断されます。"

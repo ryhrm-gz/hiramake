@@ -71,7 +71,7 @@ private actor FakeServer: SettingsServer {
     return catalogs
   }
 
-  private var claude = AgentCli(provider: .claude, version: "2.0.9")
+  private var claude = AgentCli(provider: .claude, version: "2.0.9", availableUpdate: "2.1.0")
 
   func agentClis() -> [AgentCli] { [claude] }
 
@@ -80,6 +80,7 @@ private actor FakeServer: SettingsServer {
     if provider != .claude { throw Refused() }
     let from = claude.version
     claude.version = "2.1.0"
+    claude.availableUpdate = nil
     return AgentCliUpdate(from: from, cli: claude, output: "")
   }
 
@@ -310,8 +311,10 @@ struct SettingsStoreTests {
     await connect()
     await store.loadAgentClis()
     #expect(store.agentClis[.claude]?.version == "2.0.9")
-    await store.updateAgentCli(of: .claude)
+    #expect(store.updatableAgentClis.map(\.provider) == [.claude])
+    await store.updateAllAgentClis()
     #expect(store.agentClis[.claude]?.version == "2.1.0")
+    #expect(store.updatableAgentClis.isEmpty)
     #expect(await server.refreshes == 1)
     // Nothing is new this time.
     await store.updateAgentCli(of: .claude)

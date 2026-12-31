@@ -20,6 +20,7 @@ final class MainWindow: NSObject {
   private let projectDialog: ProjectDialog
   private let menu: PageMenu
   private let usage = UsageStore()
+  private let settings: SettingsStore
   private let preferences: Preferences
   private var background: NSKeyValueObservation?
   private var page: URL?
@@ -34,9 +35,10 @@ final class MainWindow: NSObject {
   private var subjectToOpen: NoticeSubject?
 
   init(
-    preferences: Preferences, onFailure: @escaping (Error) -> Void, onOpenSettings: @escaping () -> Void,
-    onOpenResources: @escaping () -> Void
+    settings: SettingsStore, preferences: Preferences, onFailure: @escaping (Error) -> Void,
+    onOpenSettings: @escaping () -> Void, onOpenResources: @escaping () -> Void
   ) {
+    self.settings = settings
     self.onFailure = onFailure
     // An answer to an agent is often code, which these would change. The names are WebKit's own.
     UserDefaults.standard.register(defaults: [
@@ -54,7 +56,7 @@ final class MainWindow: NSObject {
     pageWindow.attach(to: webView)
     self.preferences = preferences
     let drag = TabDrag(frame: frame)
-    toolbar = WindowToolbar(frame: frame, preferences: preferences, drag: drag)
+    toolbar = WindowToolbar(frame: frame, settings: settings, preferences: preferences, drag: drag)
     composers = Composers(frame: frame, usage: usage, preferences: preferences)
     gitPrompt = GitPromptPopover(frame: frame, page: webView, preferences: preferences)
     comments = CommentPopovers(frame: frame, page: webView, preferences: preferences)
@@ -144,6 +146,14 @@ final class MainWindow: NSObject {
         if isInFront { usage.refresh() }
       }
     }
+    // Check periodically for CLI updates while the app stays open; the server caches the release lookup.
+    Task { [weak self] in
+      while true {
+        try? await Task.sleep(for: .seconds(30 * 60))
+        guard let self else { return }
+        if server != nil { await settings.loadAgentClis() }
+      }
+    }
   }
 
   /// Loads the UI from `url`, and leaves the window as it is.
@@ -175,7 +185,10 @@ final class MainWindow: NSObject {
 
   @objc private func frontChanged() {
     pageWindow.setInFront(isInFront)
-    if isInFront { usage.refresh() }
+    if isInFront {
+      usage.refresh()
+      Task { await settings.loadAgentClis() }
+    }
   }
 
   /// Has the page show the thread or the pull request, now or as soon as it is loaded.
@@ -198,6 +211,7 @@ final class MainWindow: NSObject {
     server = client
     composers.connect(to: client)
     usage.connect(to: client, refresh: isInFront)
+    if client != nil { Task { await settings.loadAgentClis() } }
   }
 
   /// From the menu.

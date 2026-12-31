@@ -57,6 +57,8 @@ interface TestServices {
   readonly claudeCli?: ClaudeCli;
   /** The agents' commands that are to be updated. Without them it is as if they were not installed. */
   readonly agentClis?: { readonly claude?: string; readonly antigravity?: string };
+  /** What the release server reports as the latest version of each CLI. Without it, none is fetched. */
+  readonly fetchLatestCli?: (provider: "claude" | "antigravity") => Effect.Effect<string | null>;
   /** GitHub's CLI. Without one it is as if it were not installed. */
   readonly gh?: string;
   /** The other apps, and where their settings are. Without them none is installed, and the folders are empty ones. */
@@ -118,11 +120,14 @@ export const testServices = (options: TestServices = {}) =>
       Layer.mergeAll(
         ProviderService.layer,
         UsageService.layer,
-        AgentCliService.layer({
-          claude: "hiramake-test-no-claude",
-          antigravity: "hiramake-test-no-agy",
-          ...options.agentClis,
-        }),
+        AgentCliService.layer(
+          {
+            claude: "hiramake-test-no-claude",
+            antigravity: "hiramake-test-no-agy",
+            ...options.agentClis,
+          },
+          { fetchLatest: options.fetchLatestCli ?? (() => Effect.succeed(null)) },
+        ),
       ),
     ),
     Layer.provideMerge(TurnCheckpoints.layer),

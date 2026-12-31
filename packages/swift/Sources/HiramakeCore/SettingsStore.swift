@@ -50,6 +50,7 @@ public final class SettingsStore {
   /// How often the server has answered to a change, of the settings or of a repository's commands.
   @ObservationIgnored private var answeredChanges = 0
   @ObservationIgnored private var lastSave: Task<Void, any Error>?
+  @ObservationIgnored private var agentClisLoad: Task<Void, Never>?
   /// The commands of each repository in which something has been typed and not saved yet.
   private var typedCommands: [Repository.ID: RepositoryCommands] = [:]
   @ObservationIgnored private var lastCommandsSave: Task<Void, Never>?
@@ -106,10 +107,24 @@ public final class SettingsStore {
     }
   }
 
-  func loadAgentClis() async {
-    guard let server, let clis = try? await server.agentClis() else { return }
-    // One that is being updated can be gone for a moment.
-    for cli in clis where agentCliUpdates[cli.provider] != .running { agentClis[cli.provider] = cli }
+  public var updatableAgentClis: [AgentCli] {
+    ProviderKind.allCases.compactMap { agentClis[$0] }.filter(\.hasUpdate)
+  }
+
+  public func loadAgentClis() async {
+    if let existing = agentClisLoad { return await existing.value }
+    guard let server else { return }
+    let task = Task {
+      guard let clis = try? await server.agentClis() else { return }
+      // One that is being updated can be gone for a moment.
+      for cli in clis where agentCliUpdates[cli.provider] != .running {
+        agentClis[cli.provider] = cli
+        if !cli.hasUpdate, case .failed = agentCliUpdates[cli.provider] { agentCliUpdates[cli.provider] = nil }
+      }
+    }
+    agentClisLoad = task
+    await task.value
+    if agentClisLoad == task { agentClisLoad = nil }
   }
 
   public func updateAgentCli(of provider: ProviderKind) async {
@@ -123,6 +138,15 @@ public final class SettingsStore {
       if update.isNewVersion { await loadModels(refresh: true) }
     } catch {
       agentCliUpdates[provider] = .failed(error.localizedDescription)
+    }
+  }
+
+  public func updateAllAgentClis() async {
+    let providers = updatableAgentClis.map(\.provider)
+    await withTaskGroup(of: Void.self) { group in
+      for provider in providers {
+        group.addTask { await self.updateAgentCli(of: provider) }
+      }
     }
   }
 

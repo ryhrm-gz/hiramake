@@ -1,5 +1,6 @@
 import AppKit
 import HiramakeCore
+import HiramakeMac
 import SwiftUI
 
 /// The window's toolbar: the sidebar's button above the sidebar, the tabs, and at the end the button for the repository's
@@ -8,18 +9,31 @@ import SwiftUI
 final class WindowToolbar: NSObject, NSToolbarDelegate {
   private let frame: WindowFrame
   private let preferences: Preferences
+  private let cliUpdateModel: CliUpdateToolbarModel
+  private let cliUpdateHost: CliUpdateHost
   private let host: ToolbarHost
   private let runMenu = ListMenu()
+  private let cliUpdates = NSToolbarItem(itemIdentifier: .cliUpdates)
   private let tabs = NSToolbarItem(itemIdentifier: .tabs)
   private let run = NSToolbarItem(itemIdentifier: .run)
   private static let iconSize = 18.0
 
-  init(frame: WindowFrame, preferences: Preferences, drag: TabDrag) {
+  init(frame: WindowFrame, settings: SettingsStore, preferences: Preferences, drag: TabDrag) {
     self.frame = frame
     self.preferences = preferences
+    let cliModel = CliUpdateToolbarModel(store: settings)
+    cliUpdateModel = cliModel
+    cliUpdateHost = CliUpdateHost(model: cliModel, preferences: preferences)
     let view = ToolbarHost(frame: frame, preferences: preferences, runMenu: runMenu, drag: drag)
     host = view
     super.init()
+    cliUpdateHost.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([cliUpdateHost.heightAnchor.constraint(equalToConstant: 36)])
+    cliUpdates.view = cliUpdateHost
+    cliUpdates.isBordered = false
+    cliUpdates.isHidden = !cliModel.isVisible
+    cliUpdates.visibilityPriority = .high
+
     view.translatesAutoresizingMaskIntoConstraints = false
     // As wide as there is room for.
     let widest = view.widthAnchor.constraint(equalToConstant: 10000)
@@ -35,6 +49,11 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     run.isBordered = true
     run.target = self
     run.action = #selector(toggleRun)
+    Task { [weak self] in
+      for await isVisible in Observations({ cliModel.isVisible }) {
+        self?.cliUpdates.isHidden = !isVisible
+      }
+    }
     Task { [weak self] in
       for await (state, shortcuts, language) in Observations({
         (frame.toolbarButtons, preferences.shortcuts, preferences.language)
@@ -88,7 +107,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.toggleSidebar, .sidebarTrackingSeparator, .tabs, .run]
+    [.toggleSidebar, .cliUpdates, .sidebarTrackingSeparator, .tabs, .run]
   }
 
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -105,7 +124,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
     willBeInsertedIntoToolbar flag: Bool
   ) -> NSToolbarItem? {
-    [tabs, run].first { $0.itemIdentifier == identifier }
+    [cliUpdates, tabs, run].first { $0.itemIdentifier == identifier }
   }
 }
 
@@ -131,8 +150,25 @@ extension NSImage {
 }
 
 extension NSToolbarItem.Identifier {
+  fileprivate static let cliUpdates = Self("cliUpdates")
   fileprivate static let tabs = Self("tabs")
   fileprivate static let run = Self("run")
+}
+
+private final class CliUpdateHost: NSHostingView<CliUpdateButton> {
+  init(model: CliUpdateToolbarModel, preferences: Preferences) {
+    super.init(rootView: CliUpdateButton(model: model, preferences: preferences))
+    sizingOptions = .intrinsicContentSize
+    safeAreaRegions = []
+  }
+
+  @available(*, unavailable)
+  required init(rootView: CliUpdateButton) { fatalError() }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  override var mouseDownCanMoveWindow: Bool { false }
 }
 
 /// Where the toolbar's view is in the window, which SwiftUI does not know.

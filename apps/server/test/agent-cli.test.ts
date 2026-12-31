@@ -23,7 +23,13 @@ const fakeCli = (name: string, version: string, update: string) => {
 const run = <A, E>(
   agentClis: { readonly claude?: string; readonly antigravity?: string },
   effect: Effect.Effect<A, E, Layer.Success<ReturnType<typeof testServer>> | Scope.Scope>,
-) => effect.pipe(Effect.scoped, Effect.provide(testServer({ agentClis })), Effect.runPromise);
+  fetchLatestCli?: (provider: "claude" | "antigravity") => Effect.Effect<string | null>,
+) =>
+  effect.pipe(
+    Effect.scoped,
+    Effect.provide(testServer({ agentClis, ...(fetchLatestCli !== undefined ? { fetchLatestCli } : {}) })),
+    Effect.runPromise,
+  );
 
 test("tells the versions of the agents that are installed, and updates one with its own command", async () => {
   const claude = fakeCli("claude", "2.0.9 (Claude Code)", `echo '2.1.0 (Claude Code)' > "$V"; echo Updated`);
@@ -33,20 +39,48 @@ test("tells the versions of the agents that are installed, and updates one with 
     Effect.gen(function* () {
       const { listAgentClis, updateAgentCli } = yield* HttpApiClient.make(Api);
       expect((yield* listAgentClis()).clis).toEqual([
-        { provider: "claude", version: "2.0.9", error: null },
-        { provider: "antigravity", version: "1.6.4", error: null },
+        { provider: "claude", version: "2.0.9", availableUpdate: "2.1.0", error: null },
+        { provider: "antigravity", version: "1.6.4", availableUpdate: null, error: null },
       ]);
       expect(yield* updateAgentCli({ params: { provider: "claude" } })).toEqual({
         from: "2.0.9",
-        cli: { provider: "claude", version: "2.1.0", error: null },
+        cli: { provider: "claude", version: "2.1.0", availableUpdate: null, error: null },
         output: "Updated",
       });
       expect(yield* updateAgentCli({ params: { provider: "antigravity" } })).toEqual({
         from: "1.6.4",
-        cli: { provider: "antigravity", version: "1.6.4", error: null },
+        cli: { provider: "antigravity", version: "1.6.4", availableUpdate: null, error: null },
         output: "Already up to date.",
       });
     }),
+    (provider) => Effect.succeed(provider === "claude" ? "2.1.0" : "1.6.4"),
+  );
+});
+
+test("caches latest version checks and skips uninstalled CLIs", async () => {
+  const claude = fakeCli("claude-cached", "2.0.9", "true");
+  const calls: string[] = [];
+  await run(
+    { claude },
+    Effect.gen(function* () {
+      const { listAgentClis } = yield* HttpApiClient.make(Api);
+      expect((yield* listAgentClis()).clis).toEqual([
+        { provider: "claude", version: "2.0.9", availableUpdate: "2.1.4", error: null },
+        {
+          provider: "antigravity",
+          version: null,
+          availableUpdate: null,
+          error: expect.stringContaining("Antigravity CLI was not found"),
+        },
+      ]);
+      yield* listAgentClis();
+      expect(calls).toEqual(["claude"]);
+    }),
+    (provider) =>
+      Effect.sync(() => {
+        calls.push(provider);
+        return "2.1.4";
+      }),
   );
 });
 
@@ -57,8 +91,13 @@ test("says why an agent has no version or could not be updated", async () => {
     Effect.gen(function* () {
       const { listAgentClis, updateAgentCli } = yield* HttpApiClient.make(Api);
       expect((yield* listAgentClis()).clis).toEqual([
-        { provider: "claude", version: null, error: "Could not determine version" },
-        { provider: "antigravity", version: null, error: expect.stringContaining("Antigravity CLI was not found") },
+        { provider: "claude", version: null, availableUpdate: null, error: "Could not determine version" },
+        {
+          provider: "antigravity",
+          version: null,
+          availableUpdate: null,
+          error: expect.stringContaining("Antigravity CLI was not found"),
+        },
       ]);
       expect(yield* Effect.flip(updateAgentCli({ params: { provider: "claude" } }))).toMatchObject({
         _tag: "AgentCliUpdateFailed",
