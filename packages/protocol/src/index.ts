@@ -158,17 +158,23 @@ export type ProviderUsage = typeof ProviderUsage.Type;
 
 /** That the user wants a thread to stop before their plan is used up, and how far that is. */
 export const UsageStop = Schema.Struct({
-  /** One for each window at most. The first that is reached stops the thread. */
+  /** One for each window at most. The first that is reached stops the thread. Empty when the plan itself ran out. */
   lines: Schema.Array(UsageLine),
   /** The thread goes on by itself once the window that stopped it starts over. */
   resume: Schema.Boolean,
   /**
-   * The line that was reached. The agent then has `USAGE_STOP_GRACE_MINUTES` to leave its work in order, and the thread
-   * is stopped once no turn runs in it. Null until then.
+   * The line that was reached, or `remaining: 0` when the provider refused a turn because the plan was used up.
+   * For a proactive line (`remaining > 0`), the agent has `USAGE_STOP_GRACE_MINUTES` to leave its work in order, and
+   * the thread is stopped once no turn runs in it. Null until then.
    */
   reached: Schema.NullOr(
     Schema.Struct({
-      ...UsageLine.fields,
+      /** Null when the provider did not name which window ran out. */
+      window: Schema.NullOr(UsageWindowKind),
+      /** 0 when the provider refused a turn because the plan ran out; 1..99 for a proactive stop-at line. */
+      remaining: Schema.Int.check(
+        Schema.makeFilter((percent) => (percent >= 0 && percent <= 99) || "Expected a percentage from 0 to 99"),
+      ),
       /** When the window starts over, if the agent tells. */
       resetsAt: Schema.NullOr(Schema.String),
       at: Schema.String,
@@ -176,6 +182,15 @@ export const UsageStop = Schema.Struct({
   ),
 });
 export type UsageStop = typeof UsageStop.Type;
+
+/** That a turn was refused because the user's plan ran out. */
+export const UsageLimitHit = Schema.Struct({
+  /** Null when the provider did not name which window ran out. */
+  window: Schema.NullOr(UsageWindowKind),
+  /** When the window starts over, if known. */
+  resetsAt: Schema.NullOr(Schema.String),
+});
+export type UsageLimitHit = typeof UsageLimitHit.Type;
 
 /** How long an agent has to leave its work in order before the server ends its turn. */
 export const USAGE_STOP_GRACE_MINUTES = 3;
@@ -185,7 +200,7 @@ export const UsageNote = Schema.Union([
   /** The agent is to leave its work in order and end its turn. */
   Schema.TaggedStruct("Reached", { ...UsageLine.fields, resetsAt: Schema.NullOr(Schema.String) }),
   /** The window started over, and the agent is to go on. */
-  Schema.TaggedStruct("Reset", { window: UsageWindowKind }),
+  Schema.TaggedStruct("Reset", { window: Schema.NullOr(UsageWindowKind) }),
   /** The user has the agent go on all the same. */
   Schema.TaggedStruct("Continued", {}),
 ]);
@@ -672,6 +687,8 @@ export const TurnCompleted = Schema.TaggedStruct("TurnCompleted", {
   error: Schema.optional(Schema.String),
   costUsd: Schema.optional(Schema.Number),
   durationMs: Schema.optional(Schema.Number),
+  /** Present when the turn failed because the user's plan ran out. */
+  usageLimit: Schema.optional(UsageLimitHit),
 });
 /**
  * What a turn that is over changed in its thread's folder, by anyone meanwhile: the files that differ between the
@@ -963,6 +980,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   prompts: Schema.optional(PromptSettingsPatch),
   agents: Schema.optional(AgentsSettingsPatch),
   mcpPermissionMode: Schema.optional(McpPermissionMode),
+  autoResumeOnUsageReset: Schema.optional(Schema.Boolean),
 });
 
 export const Settings = Schema.Struct({
@@ -990,6 +1008,8 @@ export const Settings = Schema.Struct({
   agents: AgentSettingsMap,
   /** The mode of the threads that other apps start over MCP, in place of the agent's own. */
   mcpPermissionMode: McpPermissionMode,
+  /** Automatically resumes threads and projects paused by a provider usage limit once the limit resets. */
+  autoResumeOnUsageReset: Schema.Boolean,
 });
 export type Settings = typeof Settings.Type;
 
@@ -1009,6 +1029,7 @@ export const defaultSettings: Settings = {
     antigravity: { permissionMode: SKIP_PERMISSIONS, ...defaultAgentSettings },
   },
   mcpPermissionMode: "auto",
+  autoResumeOnUsageReset: false,
 };
 
 export type SettingsPatch = Omit<typeof SettingsUpdated.Type, "_tag">;
@@ -1038,6 +1059,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),
   },
   mcpPermissionMode: update.mcpPermissionMode ?? settings.mcpPermissionMode,
+  autoResumeOnUsageReset: update.autoResumeOnUsageReset ?? settings.autoResumeOnUsageReset,
 });
 
 // Git status & diff
@@ -1701,14 +1723,17 @@ const usageStopAfter = (
       return { ...usageStop, reached: { window, remaining, resetsAt, at } };
     }
     case "Reset":
+      // Keep `resume` across the resumed turn so an immediate repeat rejection preserves the user's intent.
+      // When `lines` is empty, `TurnCompleted` clears `usageStop` once the turn ends without another limit hit.
       return { ...usageStop, reached: null };
     case "Continued":
-      return null;
+      return usageStop.reached?.remaining === 0 && usageStop.lines.length > 0 ? { ...usageStop, reached: null } : null;
     case undefined: {
       // Whoever writes to a thread that was stopped wants it to go on, but an agent does not decide that.
       const byUser =
         _tag === "TurnStarted" && fromThread === undefined && report === undefined && project === undefined;
-      return byUser && usageStop.reached !== null ? null : usageStop;
+      if (!byUser || usageStop.reached === null) return usageStop;
+      return usageStop.reached.remaining === 0 && usageStop.lines.length > 0 ? { ...usageStop, reached: null } : null;
     }
   }
 };
@@ -1720,7 +1745,7 @@ const briefed = (
 ): ThreadState["project"] => (project === null || brief === undefined ? project : { ...project, brief });
 
 /** What was said and done in a thread leaves it as it is. */
-const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState => {
+const applyToThread = (thread: ThreadState, stored: StoredEvent, settings: Settings): ThreadState => {
   const { event, seq, at } = stored;
   switch (event._tag) {
     case "SessionReady":
@@ -1809,7 +1834,26 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         ...thread,
         pendingApprovals: thread.pendingApprovals.filter((a) => a.requestId !== event.requestId),
       };
-    case "TurnCompleted":
+    case "TurnCompleted": {
+      // Ignore a stale completion if a newer turn has already started on this thread.
+      if (thread.activeTurnId !== null && thread.activeTurnId !== event.turnId) return thread;
+      // Delegates report failure to their parent thread rather than auto-resuming orphaned.
+      const limitHit = thread.delegatedBy === null ? event.usageLimit : undefined;
+      const usageStop: UsageStop | null =
+        limitHit !== undefined
+          ? {
+              lines: thread.usageStop?.lines ?? [],
+              resume: (thread.usageStop?.resume ?? false) || settings.autoResumeOnUsageReset,
+              reached: {
+                window: limitHit.window,
+                remaining: 0,
+                resetsAt: limitHit.resetsAt,
+                at,
+              },
+            }
+          : thread.usageStop !== null && thread.usageStop.lines.length === 0 && thread.usageStop.reached === null
+            ? null
+            : thread.usageStop;
       return {
         ...thread,
         status: "idle",
@@ -1818,16 +1862,18 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         gitAction: null,
         pendingApprovals: [],
         lastActiveAt: at,
+        usageStop,
         // One that was interrupted is no news to the user, who did it, unless it was to stop at a line of the user's
         // plan. Nor is what an agent does for another, or for the lead of a project, or that it only waits for one.
         unread:
           thread.delegatedBy === null &&
           thread.project?.role !== "member" &&
           (event.status === "error" ||
-            thread.usageStop?.reached != null ||
+            usageStop?.reached != null ||
             (event.status === "completed" && thread.delegates.length === 0)),
-        failed: event.status === "error",
+        failed: event.status === "error" && limitHit === undefined,
       };
+    }
     case "DelegateStarted":
       return { ...thread, delegates: [...without(thread.delegates, event.delegate.threadId), event.delegate.threadId] };
     case "DelegateEnded":
@@ -2048,7 +2094,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   const existing = state.threads.get(event.threadId);
   if (!existing) return state;
 
-  const nextThread = applyToThread(existing, stored);
+  const nextThread = applyToThread(existing, stored, state.settings);
   // The same state, so nothing that shows the workspace draws again for each word an agent writes.
   if (nextThread === existing) return state;
   const threads = new Map(state.threads);
@@ -2926,6 +2972,13 @@ class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
   /** Has the project go on, with all threads that were cut short, also by the end of the app. */
   HttpApiEndpoint.post("resumeProject", "/projects/:projectId/resume", {
     params: ProjectParams,
+    success: HttpApiSchema.NoContent,
+    error: ProjectNotFound,
+  }),
+  /** Sets whether usage-stopped threads of the project resume automatically when the usage limit resets. */
+  HttpApiEndpoint.put("setProjectUsageResume", "/projects/:projectId/usage-resume", {
+    params: ProjectParams,
+    payload: Schema.Struct({ resume: Schema.Boolean }),
     success: HttpApiSchema.NoContent,
     error: ProjectNotFound,
   }),

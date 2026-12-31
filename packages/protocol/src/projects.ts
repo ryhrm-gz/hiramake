@@ -247,6 +247,8 @@ export const ProjectState = Schema.Struct({
   settings: ProjectSettings,
   /** Nothing starts or goes on by itself. `usage`: the project's line in the user's plan was reached. */
   paused: Schema.NullOr(Schema.Literals(["user", "usage"])),
+  /** Explicit auto-resume choice while `paused === "usage"`, applied to all stopped threads of the project. */
+  usageResume: Schema.NullOr(Schema.Boolean),
   threads: Schema.Array(ProjectThread),
   timers: Schema.Array(ProjectTimer),
   actions: Schema.Array(ProjectActionProposal),
@@ -349,6 +351,11 @@ export const ProjectPaused = Schema.TaggedStruct("ProjectPaused", {
   /** Null: it goes on. */
   by: ProjectState.fields.paused,
 });
+/** The user chose whether the usage-paused project resumes automatically when the limit resets. */
+export const ProjectUsageResumeChanged = Schema.TaggedStruct("ProjectUsageResumeChanged", {
+  ...ofProject,
+  resume: Schema.Boolean,
+});
 /** Its lead is deleted with it. The other threads stay where they work, as any of the user's. */
 export const ProjectDeleted = Schema.TaggedStruct("ProjectDeleted", ofProject);
 /** The lead wants threads. They are in its conversation (`threadId`), where the user can start them. */
@@ -423,6 +430,7 @@ export const ProjectEvents = [
   ProjectCreated,
   ProjectUpdated,
   ProjectPaused,
+  ProjectUsageResumeChanged,
   ProjectDeleted,
   ProjectThreadsProposed,
   ProjectThreadChanged,
@@ -459,7 +467,9 @@ const applyToProject = (project: ProjectState, event: ProjectEvent, seq: number,
       };
     }
     case "ProjectPaused":
-      return { ...project, paused: event.by };
+      return { ...project, paused: event.by, usageResume: event.by === "usage" ? project.usageResume : null };
+    case "ProjectUsageResumeChanged":
+      return { ...project, usageResume: event.resume };
     case "ProjectThreadsProposed": {
       const { turnId, note, items } = event;
       const threads = items.map((item): ProjectThread => ({
@@ -557,6 +567,7 @@ export const applyProjectEvent = (
       instructions: "",
       briefVersion: 1,
       paused: null,
+      usageResume: null,
       threads: [],
       timers: [],
       actions: [],

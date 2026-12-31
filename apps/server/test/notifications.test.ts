@@ -123,6 +123,94 @@ test("a thread that stopped before the plan was used up says so, also if its tur
   }
 });
 
+test("a turn that hits a hard usage limit reports a usage-limit pause instead of a failure", () => {
+  expect(
+    heard(repository, started("t"), prompt, {
+      _tag: "TurnCompleted",
+      ...turn,
+      status: "error",
+      error: "You've hit your limit",
+      usageLimit: { window: "fiveHour", resetsAt: "2026-12-24T11:00:00.000Z" },
+    }),
+  ).toEqual([{ _tag: "ThreadNotice", ...inRepository, kind: "completed", text: "Paused at 5-hour usage limit" }]);
+  expect(
+    heard(repository, started("t"), prompt, {
+      _tag: "TurnCompleted",
+      ...turn,
+      status: "error",
+      error: "Quota exceeded",
+      usageLimit: { window: null, resetsAt: null },
+    }),
+  ).toEqual([{ _tag: "ThreadNotice", ...inRepository, kind: "completed", text: "Paused at usage limit" }]);
+});
+
+test("a project paused by usage notifies once on its lead without duplicating a lead usage notice", () => {
+  const project: AppEvent = {
+    _tag: "ProjectCreated",
+    projectId: "proj",
+    name: "Release",
+    goal: "",
+    repositoryIds: ["p"],
+    folder: "/proj",
+    leadId: "lead",
+    settings: {
+      newThreads: "propose",
+      maxRunning: 2,
+      autoFix: true,
+      patrol: "off",
+      threadModel: { provider: "claude", model: null, effort: null },
+      usageLine: null,
+      memberApprovals: "user",
+    },
+  };
+  const lead: AppEvent = {
+    _tag: "ThreadStarted",
+    threadId: "lead",
+    repositoryId: null,
+    provider: "claude",
+    cwd: "/proj",
+    project: { projectId: "proj", role: "lead", brief: 1 },
+  };
+  // Member hit limit -> lead itself is not stopped -> ProjectPaused(by: "usage") emits one notice.
+  expect(heard(repository, project, lead, { _tag: "ProjectPaused", projectId: "proj", by: "usage" })).toEqual([
+    {
+      _tag: "ThreadNotice",
+      threadId: "lead",
+      title: "New Thread",
+      place: "Lead",
+      kind: "completed",
+      text: "Paused because the usage limit was reached",
+    },
+  ]);
+  // Lead itself hit limit -> TurnCompleted already notified, so ProjectPaused does not duplicate.
+  expect(
+    heard(
+      repository,
+      project,
+      lead,
+      { _tag: "TurnStarted", threadId: "lead", turnId: "t1", text: "Go" },
+      {
+        _tag: "TurnCompleted",
+        threadId: "lead",
+        turnId: "t1",
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: "fiveHour", resetsAt: null },
+      },
+      { _tag: "ProjectPaused", projectId: "proj", by: "usage" },
+    ),
+  ).toEqual([
+    {
+      _tag: "ThreadNotice",
+      threadId: "lead",
+      title: "Go",
+      place: "Lead",
+      kind: "completed",
+      text: "Paused at 5-hour usage limit",
+    },
+  ]);
+});
+
 test("a long text is cut without half a character at its end", () => {
   const [notice] = heard(repository, started("t"), prompt, says(`a${"😀".repeat(300)}`), ends("completed"));
   const text = notice?._tag === "ThreadNotice" ? notice.text : "";

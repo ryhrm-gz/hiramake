@@ -57,6 +57,7 @@ const project = (threads: ReadonlyArray<ProjectThread>, rest: Partial<ProjectSta
     memberApprovals: "user",
   },
   paused: null,
+  usageResume: null,
   threads,
   timers: [],
   actions: [],

@@ -774,7 +774,9 @@ const usageNoteText = (note: UsageNote, language?: Language): string => {
     case "Reached":
       return tr("usageStop.reachedLine", { window: usageWindowName(note.window, language), percent: note.remaining });
     case "Reset":
-      return tr("usageStop.resetLine", { window: usageWindowName(note.window, language) });
+      return note.window === null
+        ? tr("usageStop.resetLineAny")
+        : tr("usageStop.resetLine", { window: usageWindowName(note.window, language) });
     case "Continued":
       return tr("usageStop.continuedLine");
   }

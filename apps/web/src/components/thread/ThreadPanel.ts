@@ -34,6 +34,7 @@ import {
   ClearProjectWaits,
   DeclineProjectThread,
   ResumeProject,
+  SetProjectUsageResume,
   SettleProjectActions,
   StartProjectThreads,
 } from "../../services/ProjectCommands";
@@ -399,6 +400,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
             own &&
               h.props.archived !== true &&
               thread.usageStop !== null &&
+              (thread.usageStop.reached !== null || thread.usageStop.lines.length > 0) &&
               !isToldByProject(project, thread.usageStop) &&
               UsageStopCardNoDeps(h, {
                 key: "usage-stop",
@@ -446,7 +448,9 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
 
 /** The line is that of the thread's project, whose lead has a card of the project itself once it is reached. */
 const isToldByProject = (project: ThreadProjectView | null, { reached }: UsageStop): boolean =>
-  project !== null && project.limited && (project.role === "lead" || reached === null);
+  project !== null &&
+  ((project.limited && (project.role === "lead" || reached === null)) ||
+    (project.role === "lead" && project.paused === "usage" && reached !== null));
 
 const timelineEvents = {
   OpenedSubagent: ({ toolUseId }: { readonly toolUseId: string }) => ThreadPanelMessage.OpenedSubagent({ toolUseId }),
@@ -603,6 +607,7 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       SettleProjectActions.layer,
       ClearProjectWaits.layer,
       ResumeProject.layer,
+      SetProjectUsageResume.layer,
     ).pipe(Layer.provide(HiramakeClient.layer)),
   ),
 );

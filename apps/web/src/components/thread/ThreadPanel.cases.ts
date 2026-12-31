@@ -742,8 +742,37 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       usageNote({ _tag: "Continued" }),
     ]),
   },
+  usageLimitReached: {
+    props: {
+      thread: makeThread({
+        usageStop: {
+          lines: [],
+          resume: false,
+          reached: {
+            window: "fiveHour",
+            remaining: 0,
+            resetsAt: new Date(Date.now() + 95 * 60_000).toISOString(),
+            at: at(5),
+          },
+        },
+      }),
+      connected: true,
+      ...claudeProps,
+    },
+    layer: withItems(typicalTurn()),
+  },
   projectLead: { props: projectProps("lead"), layer: withItems(leadTimeline()) },
   projectPaused: { props: projectProps("lead", { paused: "user" }), layer: withItems(leadTimeline()) },
+  projectPausedByUsage: {
+    props: {
+      ...projectProps("lead", { paused: "usage" }),
+      project: {
+        ...projectProps("lead", { paused: "usage" }).project!,
+        usagePause: { resetsAt: new Date(Date.now() + 95 * 60_000).toISOString(), resumes: true },
+      },
+    },
+    layer: withItems(leadTimeline()),
+  },
   // Nothing proposed is started yet, so all of it can be at once.
   projectProposed: {
     props: projectProps("lead", {

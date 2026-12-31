@@ -100,6 +100,8 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   ]
   /// The mode of the threads that other apps start, in place of the agent's own.
   public var mcpPermissionMode = McpPermissionMode.auto
+  /// Automatically resumes threads and projects paused by a provider usage limit once the limit resets.
+  public var autoResumeOnUsageReset = false
 
   public func agent(_ provider: ProviderKind) -> AgentSettings {
     agents[provider] ?? AgentSettings()

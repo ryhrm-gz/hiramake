@@ -43,6 +43,7 @@ const initial = Effect.gen(function* () {
     lead_id        TEXT NOT NULL,
     settings       TEXT NOT NULL, -- JSON
     paused         TEXT,
+    usage_resume   INTEGER,
     threads            TEXT NOT NULL, -- JSON
     timers             TEXT NOT NULL, -- JSON
     actions            TEXT NOT NULL, -- JSON

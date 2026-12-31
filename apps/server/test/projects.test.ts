@@ -926,6 +926,118 @@ test("reaching the project's line in the user's plan pauses all of it until the 
     }),
   ));
 
+test("hitting a hard usage limit pauses the project without failing it, toggles resume on reset, and unpauses after reset", () =>
+  run(
+    Effect.fnUntraced(function* (claude) {
+      const p = yield* makeProject(claude, makeRepo(), {
+        settings: { newThreads: "start", maxRunning: 1 },
+      });
+      yield* p.propose("One", "Two");
+      yield* p.leadSays("They are on their way.");
+      const { threadId } = yield* p.threadOf("One");
+      const turnId = (yield* p.store.workspace).threads.get(threadId)!.activeTurnId!;
+      const resetsAt = "2026-12-24T11:00:00.000Z";
+      yield* p.store.append({
+        _tag: "TurnCompleted",
+        threadId,
+        turnId,
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: "fiveHour", resetsAt },
+      });
+      yield* p.untilItem("One", "stopped report", ({ report }) => report?.outcome === "stopped");
+      yield* p.settled;
+      expect(yield* p.project).toMatchObject({ paused: "usage", threads: [{}, { stage: "waiting" }] });
+      // The lead was not woken with a bogus failure.
+      expect(claude.at(p.folder).messages).toHaveLength(1);
+      expect((yield* p.store.workspace).threads.get(threadId)?.usageStop).toMatchObject({
+        lines: [],
+        resume: false,
+        reached: { window: "fiveHour", remaining: 0, resetsAt },
+      });
+
+      yield* p.client.setProjectUsageResume({ params: p.params, payload: { resume: true } });
+      expect(yield* p.project).toMatchObject({ usageResume: true });
+      expect((yield* p.store.workspace).threads.get(threadId)?.usageStop?.resume).toBe(true);
+      yield* p.client.setProjectUsageResume({ params: p.params, payload: { resume: false } });
+      expect(yield* p.project).toMatchObject({ usageResume: false });
+      expect((yield* p.store.workspace).threads.get(threadId)?.usageStop?.resume).toBe(false);
+
+      // Simulate reset resuming the thread: project unpauses and clears usageResume.
+      yield* p.store.append({
+        _tag: "TurnStarted",
+        threadId,
+        turnId: "reset-turn",
+        text: "",
+        usage: { _tag: "Reset", window: "fiveHour" },
+      });
+      yield* p.until(
+        "project unpaused",
+        Effect.map(p.project, ({ paused }) => paused === null),
+      );
+      expect(yield* p.project).toMatchObject({ usageResume: null });
+      expect((yield* p.store.workspace).threads.get(threadId)?.usageStop).toMatchObject({
+        lines: [],
+        reached: null,
+      });
+    }),
+  ));
+
+test("project usageResume applies to threads that stop later and continuing a hard limit preserves usageLine", () =>
+  run(
+    Effect.fnUntraced(function* (claude) {
+      const weekly = { window: "weekly", remaining: 20 } as const;
+      const p = yield* makeProject(claude, makeRepo(), {
+        settings: { usageLine: weekly, newThreads: "start", maxRunning: 2 },
+      });
+      yield* p.propose("One", "Two");
+      yield* p.leadSays("Starting both.");
+      const one = yield* p.threadOf("One");
+      const two = yield* p.threadOf("Two");
+      const turnOne = (yield* p.store.workspace).threads.get(one.threadId)!.activeTurnId!;
+      const turnTwo = (yield* p.store.workspace).threads.get(two.threadId)!.activeTurnId!;
+
+      // Thread One hits a hard 5-hour limit first -> project pauses.
+      yield* p.store.append({
+        _tag: "TurnCompleted",
+        threadId: one.threadId,
+        turnId: turnOne,
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: "fiveHour", resetsAt: "2026-12-24T11:00:00.000Z" },
+      });
+      yield* p.until(
+        "project paused",
+        Effect.map(p.project, ({ paused }) => paused === "usage"),
+      );
+      // User cancels auto-resume on the project.
+      yield* p.client.setProjectUsageResume({ params: p.params, payload: { resume: false } });
+      expect((yield* p.store.workspace).threads.get(one.threadId)?.usageStop?.resume).toBe(false);
+
+      // Thread Two later hits the same limit (its proactive stop had resume: true) -> ProjectRunner syncs resume: false!
+      yield* p.store.append({
+        _tag: "TurnCompleted",
+        threadId: two.threadId,
+        turnId: turnTwo,
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: "fiveHour", resetsAt: "2026-12-24T11:00:00.000Z" },
+      });
+      yield* p.until(
+        "second thread synced to project usageResume",
+        Effect.map(p.store.workspace, ({ threads }) => threads.get(two.threadId)?.usageStop?.resume === false),
+      );
+
+      // Continuing from a hard 0% limit keeps the project's proactive weekly usageLine intact.
+      yield* p.client.resumeProject({ params: p.params });
+      yield* p.until(
+        "project resumed",
+        Effect.map(p.project, ({ paused }) => paused === null),
+      );
+      expect((yield* p.project).settings.usageLine).toEqual(weekly);
+    }),
+  ));
+
 test("a project that is deleted leaves its threads to the user", () =>
   run(
     Effect.fnUntraced(function* (claude) {

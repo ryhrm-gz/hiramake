@@ -883,9 +883,12 @@ export interface WebParams {
   readonly "usageStop.hoursMinutes": { readonly hours: string | number; readonly minutes: string | number };
   readonly "usageStop.label": never;
   readonly "usageStop.left": { readonly percent: string | number };
+  readonly "usageStop.limitReached": { readonly window: string | number };
+  readonly "usageStop.limitReachedAny": never;
   readonly "usageStop.minutes": { readonly minutes: string | number };
   readonly "usageStop.reachedLine": { readonly percent: string | number; readonly window: string | number };
   readonly "usageStop.resetLine": { readonly window: string | number };
+  readonly "usageStop.resetLineAny": never;
   readonly "usageStop.resetsIn": { readonly duration: string | number };
   readonly "usageStop.resume": never;
   readonly "usageStop.resumesIn": { readonly duration: string | number };
@@ -1651,9 +1654,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "usageStop.hoursMinutes": "{hours}h {minutes}m",
     "usageStop.label": "Usage limit pause",
     "usageStop.left": "{percent}% to go",
+    "usageStop.limitReached": "Paused at {window} usage limit",
+    "usageStop.limitReachedAny": "Paused at usage limit",
     "usageStop.minutes": "{minutes}m",
     "usageStop.reachedLine": "Reached {percent}% left on {window} limit — asked agent to wrap up",
     "usageStop.resetLine": "Resumed automatically after {window} limit reset",
+    "usageStop.resetLineAny": "Resumed automatically after usage limit reset",
     "usageStop.resetsIn": "Resets in {duration}",
     "usageStop.resume": "Resume on Reset",
     "usageStop.resumesIn": "Resumes in {duration}",
@@ -2382,9 +2388,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "usageStop.hoursMinutes": "{hours}時間{minutes}分",
     "usageStop.label": "使用量による中断",
     "usageStop.left": "中断まであと {percent}%",
+    "usageStop.limitReached": "{window}の上限に達して中断中",
+    "usageStop.limitReachedAny": "使用量の上限に達して中断中",
     "usageStop.minutes": "{minutes}分",
     "usageStop.reachedLine": "{window}が残り {percent}% に達したため、区切りをつけるよう伝えました",
     "usageStop.resetLine": "{window}がリセットされたため、自動で再開しました",
+    "usageStop.resetLineAny": "使用量の上限がリセットされたため、自動で再開しました",
     "usageStop.resetsIn": "{duration}後にリセット",
     "usageStop.resume": "リセット後に再開",
     "usageStop.resumesIn": "{duration}後に自動再開",
@@ -2516,7 +2525,10 @@ export interface ServerParams {
   readonly "notices.failed": never;
   readonly "notices.question": never;
   readonly "notification.checksPassed": { readonly count: number };
+  readonly "notification.projectPausedByUsage": never;
   readonly "notification.reviewPlan": never;
+  readonly "notification.usageLimitReached": { readonly window: string | number };
+  readonly "notification.usageLimitReachedAny": never;
   readonly "notification.usageStopped": { readonly percent: string | number; readonly window: string | number };
   readonly "project.leadNotTold": { readonly reason: string | number };
   readonly "project.memoTitleTaken": { readonly title: string | number };
@@ -2700,7 +2712,10 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
       "one": "{count} check passed",
       "other": "{count} checks passed"
     },
+    "notification.projectPausedByUsage": "Paused because the usage limit was reached",
     "notification.reviewPlan": "Review plan",
+    "notification.usageLimitReached": "Paused at {window} usage limit",
+    "notification.usageLimitReachedAny": "Paused at usage limit",
     "notification.usageStopped": "Paused at {percent}% left on {window} limit",
     "project.leadNotTold": "Could not pass thread results to the lead: {reason}",
     "project.memoTitleTaken": "A note named \"{title}\" already exists",
@@ -2888,7 +2903,10 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "notification.checksPassed": {
       "other": "{count} 件のチェックが成功しました"
     },
+    "notification.projectPausedByUsage": "使用量の上限に達したため一時停止しました",
     "notification.reviewPlan": "プランの確認",
+    "notification.usageLimitReached": "{window}の上限に達したため中断しました",
+    "notification.usageLimitReachedAny": "使用量の上限に達したため中断しました",
     "notification.usageStopped": "{window}が残り {percent}% に達したため中断しました",
     "project.leadNotTold": "スレッドの結果をリードに渡せませんでした: {reason}",
     "project.memoTitleTaken": "「{title}」というメモはすでにあります",

@@ -117,6 +117,7 @@ const ProjectRow = Schema.Struct({
   ...ProjectState.fields,
   repositoryIds: Schema.fromJsonString(ProjectState.fields.repositoryIds),
   settings: Schema.fromJsonString(ProjectState.fields.settings),
+  usageResume: Schema.NullOr(Schema.BooleanFromBit),
   threads: Schema.fromJsonString(ProjectState.fields.threads),
   timers: Schema.fromJsonString(ProjectState.fields.timers),
   actions: Schema.fromJsonString(ProjectState.fields.actions),

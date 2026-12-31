@@ -359,7 +359,9 @@ You have ${USAGE_STOP_GRACE_MINUTES} minutes. After that hiramake ends your turn
   const names = stopped.map(({ threadId, title }) => `"${title}" (thread ${threadId})`);
   const why =
     note._tag === "Reset"
-      ? `The ${usageWindowNames[note.window]} limit of the user's plan has started over, and they asked to have you go on when it does.`
+      ? note.window === null
+        ? "The usage limit of the user's plan has started over, and they asked to have you go on when it does."
+        : `The ${usageWindowNames[note.window]} limit of the user's plan has started over, and they asked to have you go on when it does.`
       : "The user wants you to go on now, whatever is left of their plan. This thread no longer stops for that.";
   return `<usage_stop>
 ${why} hiramake sent this message; the user did not write it.

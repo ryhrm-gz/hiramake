@@ -153,8 +153,14 @@ export const UsageStopCardNoDeps = Html.component({
     const duration = reached.resetsAt === null || now === null ? null : timeUntil(reached.resetsAt, now, lang);
     const resetText = duration === null ? null : tr("usageStop.resetsIn", { duration });
     const resumeText = duration === null ? tr("usageStop.resumesLater") : tr("usageStop.resumesIn", { duration });
+    const title =
+      reached.remaining === 0 || reached.window === null
+        ? reached.window === null
+          ? tr("usageStop.limitReachedAny")
+          : tr("usageStop.limitReached", { window: usageWindowName(reached.window, lang) })
+        : tr("usageStop.stopped", { window: usageWindowName(reached.window, lang), percent: reached.remaining });
     return Card(h, {
-      title: tr("usageStop.stopped", { window: usageWindowName(reached.window, lang), percent: reached.remaining }),
+      title,
       detail: stop.resume ? resumeText : resetText,
       buttons: [
         button("continue", tr("usageStop.continueNow"), UsageStopCardMessage.ClickedContinue(), "secondary"),

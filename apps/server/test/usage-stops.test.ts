@@ -4,6 +4,13 @@ import { TestClock } from "effect/testing";
 import { type AppEvent, type ThreadState, type UsageNote, usageWindowFor, type UsageWindow } from "@hiramake/protocol";
 import * as Database from "../src/store/Database";
 import { ProviderService } from "../src/providers/ProviderService";
+import {
+  claudeRateLimitWindow,
+  exhaustedWindowFor,
+  looksLikeUsageLimitError,
+  parseResetTimestampFromError,
+  unixTimestampIso,
+} from "../src/providers/usageLimit";
 import { UsageService } from "../src/providers/UsageService";
 import { UsageStops } from "../src/providers/UsageStops";
 import { EventStore } from "../src/store/EventStore";
@@ -247,3 +254,313 @@ test("of two lines that are reached at once the one that starts over last counts
       expect(told).toEqual([["t", { _tag: "Reached", window: "weekly", remaining: 20, resetsAt }]]);
     }),
   ));
+
+test("a turn that hits a hard usage limit stops the thread and resumes automatically when armed or enabled in settings", () =>
+  run(({ told, plan, stops, append, thread }) =>
+    Effect.gen(function* () {
+      const resetsAt = "1970-01-01T01:00:00.000Z";
+      plan.windows = [window(100, { resetsAt })];
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: "t-1",
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: "fiveHour", resetsAt },
+      });
+      // Default setting is off: stopped at 0%, not marked failed, waiting for user to arm resume.
+      expect(yield* thread).toMatchObject({
+        status: "idle",
+        failed: false,
+        unread: true,
+        usageStop: {
+          lines: [],
+          resume: false,
+          reached: { window: "fiveHour", remaining: 0, resetsAt },
+        },
+      });
+      yield* TestClock.adjust("2 hours");
+      plan.windows = [window(0)];
+      yield* TestClock.adjust("20 seconds");
+      expect(told).toEqual([]);
+
+      // Enabling resume after the reset triggers resume immediately; usageStop clears once the resumed turn finishes.
+      yield* stops.setResume("t", true);
+      yield* TestClock.adjust("1 second");
+      expect(told).toEqual([["t", { _tag: "Reset", window: "fiveHour" }]]);
+      expect(yield* thread).toMatchObject({ status: "running", usageStop: { lines: [], resume: true, reached: null } });
+      yield* append(ends("t", (yield* thread).activeTurnId!));
+      expect((yield* thread).usageStop).toBeNull();
+    }),
+  ));
+
+test("autoResumeOnUsageReset arms hard-limit stops automatically and waits for reset", () =>
+  run(({ told, plan, append, thread }) =>
+    Effect.gen(function* () {
+      yield* append({ _tag: "SettingsUpdated", autoResumeOnUsageReset: true });
+      const resetsAt = "1970-01-01T01:00:00.000Z";
+      plan.windows = [window(100, { resetsAt })];
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: "t-1",
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: "fiveHour", resetsAt },
+      });
+      expect((yield* thread).usageStop).toMatchObject({
+        lines: [],
+        resume: true,
+        reached: { window: "fiveHour", remaining: 0, resetsAt },
+      });
+
+      yield* TestClock.adjust("50 minutes");
+      expect(told).toEqual([]);
+      // Reset timestamp passed, but provider still reports 100% used.
+      yield* TestClock.adjust("10 minutes");
+      expect(told).toEqual([]);
+      // Window cleared -> resumes automatically and clears usageStop when the turn completes.
+      plan.windows = [window(0)];
+      yield* TestClock.adjust("20 seconds");
+      expect(told).toEqual([["t", { _tag: "Reset", window: "fiveHour" }]]);
+      expect(yield* thread).toMatchObject({ status: "running", usageStop: { lines: [], resume: true, reached: null } });
+      yield* append(ends("t", (yield* thread).activeTurnId!));
+      expect((yield* thread).usageStop).toBeNull();
+    }),
+  ));
+
+test("a hard-limit stop without usage windows retries with backoff and never spin-loops", () =>
+  run(({ told, plan, append, thread }) =>
+    Effect.gen(function* () {
+      yield* append({ _tag: "SettingsUpdated", autoResumeOnUsageReset: true });
+      // Even when windows report < 100% with resetsAt: null, cooldown + exponential backoff prevents spin-loops.
+      plan.windows = [window(60)];
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: "t-1",
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: null, resetsAt: null },
+      });
+      yield* TestClock.adjust("40 seconds");
+      expect(told).toEqual([]);
+      // First retry after 1 minute.
+      yield* TestClock.adjust("20 seconds");
+      expect(told).toEqual([["t", { _tag: "Reset", window: null }]]);
+      // Immediately rejected again -> must wait 2 minutes before second retry.
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: (yield* thread).activeTurnId!,
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: null, resetsAt: null },
+      });
+      yield* TestClock.adjust("100 seconds");
+      expect(told).toHaveLength(1);
+      yield* TestClock.adjust("20 seconds");
+      expect(told).toHaveLength(2);
+      // Succeeds -> usageStop cleared.
+      yield* append(ends("t", (yield* thread).activeTurnId!));
+      expect((yield* thread).usageStop).toBeNull();
+    }),
+  ));
+
+test("a manual resume-on-reset survives an immediate repeat rejection and backs off", () =>
+  run(({ told, plan, stops, append, thread }) =>
+    Effect.gen(function* () {
+      const resetsAt = "1970-01-01T00:05:00.000Z";
+      plan.windows = [];
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: "t-1",
+        status: "error",
+        error: `You've hit your limit until ${resetsAt}`,
+        usageLimit: { window: null, resetsAt },
+      });
+      yield* stops.setResume("t", true);
+      yield* TestClock.adjust("4 minutes");
+      expect(told).toEqual([]);
+      yield* TestClock.adjust("1 minute");
+      expect(told).toEqual([["t", { _tag: "Reset", window: null }]]);
+
+      // Rejected again right at reset -> manual resume: true is preserved!
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: (yield* thread).activeTurnId!,
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: null, resetsAt },
+      });
+      expect((yield* thread).usageStop?.resume).toBe(true);
+      // Must wait backoff (2 minutes for retries=1 with past resetsAt) before retrying.
+      yield* TestClock.adjust("100 seconds");
+      expect(told).toHaveLength(1);
+      yield* TestClock.adjust("20 seconds");
+      expect(told).toHaveLength(2);
+    }),
+  ));
+
+test("a hard-limit stop enriches missing window/resetsAt even when auto-resume is off", () =>
+  run(({ told, plan, append, thread }) =>
+    Effect.gen(function* () {
+      const resetsAt = "1970-01-01T02:00:00.000Z";
+      plan.windows = [window(100, { resetsAt })];
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: "t-1",
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: null, resetsAt: null },
+      });
+      yield* TestClock.adjust("1 second");
+      expect(told).toEqual([]);
+      expect((yield* thread).usageStop).toMatchObject({
+        lines: [],
+        resume: false,
+        reached: { window: "fiveHour", remaining: 0, resetsAt },
+      });
+    }),
+  ));
+
+test("hard-limit stops do not interrupt running delegates and never auto-resume delegates", () =>
+  run(({ told, interrupted, plan, append, thread }) =>
+    Effect.gen(function* () {
+      yield* append(
+        { _tag: "SettingsUpdated", autoResumeOnUsageReset: true },
+        {
+          _tag: "DelegateStarted",
+          threadId: "t",
+          delegate: { threadId: "d", title: "Review", provider: "antigravity", model: null },
+        },
+        ...running("d", "t"),
+      );
+      const resetsAt = "1970-01-01T01:00:00.000Z";
+      plan.windows = [window(100, { resetsAt })];
+      // Parent hits a hard limit -> delegate on another provider must keep running.
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: "t-1",
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: "fiveHour", resetsAt },
+      });
+      yield* TestClock.adjust("5 minutes");
+      expect(interrupted).toEqual([]);
+
+      // Delegate hits a hard limit -> marked failed, no usageStop, never auto-resumes.
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "d",
+        turnId: "d-1",
+        status: "error",
+        error: "RESOURCE_EXHAUSTED",
+        usageLimit: { window: "fiveHour", resetsAt },
+      });
+      yield* append({ _tag: "DelegateEnded", threadId: "t", delegateId: "d", status: "error" });
+      plan.windows = [window(0)];
+      yield* TestClock.adjust("60 minutes");
+      // Parent resumes, delegate does not.
+      expect(told).toEqual([["t", { _tag: "Reset", window: "fiveHour" }]]);
+      expect((yield* thread).status).toBe("running");
+    }),
+  ));
+
+test("continuing after a hard limit preserves unrelated proactive stop-at lines", () =>
+  run(({ stops, append, thread }) =>
+    Effect.gen(function* () {
+      const weekly = { lines: [{ window: "weekly" as const, remaining: 20 }], resume: false };
+      yield* stops.set("t", weekly);
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: "t-1",
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: "fiveHour", resetsAt: null },
+      });
+      expect((yield* thread).usageStop).toMatchObject({
+        lines: weekly.lines,
+        reached: { window: "fiveHour", remaining: 0 },
+      });
+      // User writes a message -> clears reached but keeps weekly stop-at line.
+      yield* append({ _tag: "TurnStarted", threadId: "t", turnId: "t-2", text: "Continue" });
+      expect((yield* thread).usageStop).toEqual({ lines: weekly.lines, resume: false, reached: null });
+
+      // Same for continueNow.
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: "t-2",
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: "fiveHour", resetsAt: null },
+      });
+      yield* stops.continueNow("t");
+      expect((yield* thread).usageStop).toEqual({ lines: weekly.lines, resume: false, reached: null });
+    }),
+  ));
+
+test("a hard-limit stop on a thread with proactive stop-at preserves the proactive line after reset", () =>
+  run(({ told, plan, stops, append, thread }) =>
+    Effect.gen(function* () {
+      yield* append({ _tag: "SettingsUpdated", autoResumeOnUsageReset: true });
+      yield* stops.set("t", at10);
+      const resetsAt = "1970-01-01T01:00:00.000Z";
+      plan.windows = [window(100, { resetsAt })];
+      yield* append({
+        _tag: "TurnCompleted",
+        threadId: "t",
+        turnId: "t-1",
+        status: "error",
+        error: "You've hit your limit",
+        usageLimit: { window: "fiveHour", resetsAt },
+      });
+      expect((yield* thread).usageStop).toMatchObject({
+        lines: at10.lines,
+        resume: true,
+        reached: { window: "fiveHour", remaining: 0, resetsAt },
+      });
+      plan.windows = [window(0)];
+      yield* TestClock.adjust("61 minutes");
+      expect(told).toEqual([["t", { _tag: "Reset", window: "fiveHour" }]]);
+      expect((yield* thread).usageStop).toEqual({ lines: at10.lines, resume: true, reached: null });
+    }),
+  ));
+
+test("usageLimit helpers classify rate limits, future timestamps, and exhausted windows", () => {
+  expect(claudeRateLimitWindow("five_hour")).toBe("fiveHour");
+  expect(claudeRateLimitWindow("seven_day")).toBe("weekly");
+  expect(claudeRateLimitWindow("seven_day_opus")).toBe("weekly");
+  expect(claudeRateLimitWindow("overage")).toBeNull();
+
+  expect(unixTimestampIso(1_798_110_000)).toBe("2026-12-24T11:00:00.000Z");
+  expect(unixTimestampIso(1_798_110_000_000)).toBe("2026-12-24T11:00:00.000Z");
+  expect(unixTimestampIso(undefined)).toBeNull();
+
+  expect(looksLikeUsageLimitError("You've hit your limit · resets 5pm")).toBe(true);
+  expect(looksLikeUsageLimitError("You've hit your Opus limit")).toBe(true);
+  expect(looksLikeUsageLimitError("You’ve reached your 5-hour limit")).toBe(true);
+  expect(looksLikeUsageLimitError("You're out of extra usage")).toBe(true);
+  expect(looksLikeUsageLimitError("RESOURCE_EXHAUSTED: model quota exceeded")).toBe(true);
+  expect(looksLikeUsageLimitError("Disk quota exceeded")).toBe(false);
+  expect(looksLikeUsageLimitError("gh: API rate limit exceeded")).toBe(false);
+  expect(looksLikeUsageLimitError("Rate limit exceeded (requests per minute)")).toBe(false);
+  expect(looksLikeUsageLimitError("Your org is out of usage · contact your admin")).toBe(false);
+  expect(looksLikeUsageLimitError("TypeError: undefined is not a function")).toBe(false);
+
+  const nowMs = Date.parse("2026-12-24T10:00:00.000Z");
+  expect(parseResetTimestampFromError("[2026-12-24T09:59:00Z] Resets at 2026-12-24T11:00:00Z", nowMs)).toBe(
+    "2026-12-24T11:00:00.000Z",
+  );
+  expect(parseResetTimestampFromError("[2026-12-24T09:59:00Z] error without future reset", nowMs)).toBeNull();
+
+  const w5 = window(100, { kind: "fiveHour", resetsAt: "2026-12-24T11:00:00.000Z" });
+  const w7 = window(100, { kind: "weekly", resetsAt: "2026-12-28T00:00:00.000Z" });
+  expect(exhaustedWindowFor([w5, w7], null)).toEqual({ window: "weekly", resetsAt: "2026-12-28T00:00:00.000Z" });
+});

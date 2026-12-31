@@ -187,6 +187,7 @@ const ProjectsHandlers = HttpApiBuilder.group(
       deleteProject: ({ params }) => projects.delete(params.projectId),
       pauseProject: ({ params }) => projects.pause(params.projectId),
       resumeProject: ({ params }) => projects.resume(params.projectId),
+      setProjectUsageResume: ({ params, payload }) => projects.setUsageResume(params.projectId, payload.resume),
       startProjectThreads: ({ params, payload }) => projects.startThreads(params.projectId, payload.itemIds),
       declineProjectThread: ({ params }) => projects.declineThread(params.projectId, params.itemId),
       completeProjectThread: ({ params, payload }) =>

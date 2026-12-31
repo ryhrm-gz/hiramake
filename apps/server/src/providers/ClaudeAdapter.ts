@@ -20,6 +20,7 @@ import {
 import {
   Array as Arr,
   type Cause,
+  Clock,
   Context,
   Deferred,
   Effect,
@@ -43,6 +44,7 @@ import {
   isEffortLevel,
   type PermissionMode,
   type ProviderModel,
+  type UsageLimitHit,
   type ProviderPermissionMode,
   type ProviderSkill,
   type UnavailableMcpServer,
@@ -69,6 +71,12 @@ import {
 import { claudeContextUsage } from "./claudeContext";
 import { writeClaudeShellScript } from "./claudeShell";
 import { claudeUsageWindows } from "./claudeUsage";
+import {
+  claudeRateLimitWindow,
+  looksLikeUsageLimitError,
+  parseResetTimestampFromError,
+  unixTimestampIso,
+} from "./usageLimit";
 import { toElicitation } from "./elicitation";
 import { sessionHistory } from "./sessionHistory";
 
@@ -122,6 +130,10 @@ interface Session {
   readonly approvals: Map<string, Deferred.Deferred<ApprovalAnswer>>;
   /** What the thread was told is wrong with which MCP servers (`mcpProblem`). Null until the log was asked. */
   toldMcpServers: Map<string, string> | null;
+  /** Structured rate limit rejection observed during the active turn, if any. */
+  rejectedRateLimit: UsageLimitHit | null;
+  /** Whether an assistant message in the active turn carried `error === "rate_limit"`. */
+  rateLimited: boolean;
 }
 
 /** What Claude Code tells of a subagent's start and end, and of whether it is in the background. */
@@ -305,11 +317,34 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         ) {
           if (!s.turnId) return;
           const turnId = s.turnId;
+          const observed = s.rejectedRateLimit;
+          const rateLimited = s.rateLimited;
           s.turnId = null;
           s.unread.clear();
           s.interruptRequested = false;
+          s.rejectedRateLimit = null;
+          s.rateLimited = false;
           yield* withdrawAll(s, "Turn ended");
-          yield* emit({ _tag: "TurnCompleted", threadId: s.threadId, turnId, status, ...extra });
+          const now = yield* Clock.currentTimeMillis;
+          const usageLimit: UsageLimitHit | undefined =
+            status !== "error"
+              ? undefined
+              : observed !== null
+                ? {
+                    window: observed.window,
+                    resetsAt: observed.resetsAt ?? parseResetTimestampFromError(extra.error, now),
+                  }
+                : rateLimited || looksLikeUsageLimitError(extra.error)
+                  ? { window: null, resetsAt: parseResetTimestampFromError(extra.error, now) }
+                  : undefined;
+          yield* emit({
+            _tag: "TurnCompleted",
+            threadId: s.threadId,
+            turnId,
+            status,
+            ...extra,
+            ...(usageLimit !== undefined ? { usageLimit } : {}),
+          });
         });
 
         /** Ends the turn if nothing is left to do in it: no run, no subagent, and no message that is unread. */
@@ -414,6 +449,13 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                   threadId,
                   message: serverMessages()("adapter.claudeCompactFailed", { reason }),
                 });
+              } else if (msg.subtype === "api_retry") {
+                if (msg.usage_limit !== undefined) {
+                  s.rejectedRateLimit = {
+                    window: claudeRateLimitWindow(msg.usage_limit.rate_limit_type),
+                    resetsAt: unixTimestampIso(msg.usage_limit.resets_at),
+                  };
+                }
               } else if (msg.subtype === "session_state_changed") {
                 s.tellsIdle = true;
                 if (msg.state === "idle") yield* endTurn(s);
@@ -459,8 +501,32 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               }
               return;
             }
+            case "rate_limit_event": {
+              const { status, isUsingOverage, overageInUse, overageStatus, rateLimitType, resetsAt } =
+                msg.rate_limit_info;
+              const continuingOnOverage =
+                isUsingOverage === true || overageInUse === true || overageStatus === "allowed";
+              if (status === "rejected" && !continuingOnOverage) {
+                s.rejectedRateLimit = {
+                  window: claudeRateLimitWindow(rateLimitType),
+                  resetsAt: unixTimestampIso(resetsAt),
+                };
+              } else if (status === "allowed" || status === "allowed_warning" || continuingOnOverage) {
+                s.rejectedRateLimit = null;
+                s.rateLimited = false;
+              }
+              return;
+            }
             case "assistant": {
               if (!s.turnId) return;
+              if (parentToolUseId === undefined) {
+                if (msg.error === "rate_limit") {
+                  s.rateLimited = true;
+                } else if (msg.error === undefined) {
+                  s.rejectedRateLimit = null;
+                  s.rateLimited = false;
+                }
+              }
               for (const block of msg.message.content) {
                 if (block.type === "text") {
                   yield* emit({
@@ -730,6 +796,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             history,
             approvals: new Map(),
             toldMcpServers: null,
+            rejectedRateLimit: null,
+            rateLimited: false,
           };
           sessions.set(threadId, s);
           yield* FiberMap.run(fibers, threadId)(consume(s, onUnexpectedExit));
@@ -752,6 +820,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           s.lastRun = null;
           s.durationMs = 0;
           s.interruptRequested = false;
+          s.rejectedRateLimit = null;
+          s.rateLimited = false;
           yield* emit(messageSent("TurnStarted", threadId, turnId, input));
           const { history } = s;
           s.history = null;

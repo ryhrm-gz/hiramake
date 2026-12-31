@@ -21,6 +21,7 @@ import {
   ResumeProject,
   SavedMemo,
   SaveProjectMemo,
+  SetProjectUsageResume,
   SettleProjectActions,
   StartProjectThreads,
   UpdateProject,
@@ -81,6 +82,7 @@ export const makeProject = (overrides: Partial<ProjectState> = {}): ProjectState
     memberApprovals: "user",
   },
   paused: null,
+  usageResume: null,
   threads: [],
   timers: [],
   actions: [],
@@ -258,6 +260,7 @@ const threadCommands = (answer: Answer) =>
     SettleProjectActions.toLayer(() => answer(undefined)),
     ClearProjectWaits.toLayer(() => answer(undefined)),
     ResumeProject.toLayer(() => answer(undefined)),
+    SetProjectUsageResume.toLayer(() => answer(undefined)),
   );
 
 const answers = {

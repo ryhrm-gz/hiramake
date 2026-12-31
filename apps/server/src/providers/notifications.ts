@@ -134,6 +134,19 @@ const nextLastWords = (lastWords: State["lastWords"], event: AppEvent): State["l
 };
 
 const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["lastWords"]): ThreadNotice | null => {
+  if (event._tag === "ProjectPaused") {
+    if (event.by !== "usage") return null;
+    const project = workspace.projects.get(event.projectId);
+    const lead = project === undefined ? undefined : workspace.threads.get(project.leadId);
+    // If the lead itself stopped for usage, its TurnCompleted already notified the user.
+    if (lead === undefined || lead.usageStop?.reached != null) return null;
+    return {
+      _tag: "ThreadNotice",
+      ...named(workspace, lead),
+      kind: "completed",
+      text: plain(serverMessages()("notification.projectPausedByUsage")),
+    };
+  }
   if (
     event._tag !== "ApprovalRequested" &&
     event._tag !== "TurnCompleted" &&
@@ -169,7 +182,14 @@ const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["
   const reached = thread.usageStop?.reached;
   if (reached != null) {
     const tr = serverMessages();
-    const window = tr(reached.window === "fiveHour" ? "usage.fiveHour" : "usage.weekly");
+    const window =
+      reached.window === null ? null : tr(reached.window === "fiveHour" ? "usage.fiveHour" : "usage.weekly");
+    if (reached.remaining === 0 || window === null) {
+      return notice(
+        "completed",
+        window === null ? tr("notification.usageLimitReachedAny") : tr("notification.usageLimitReached", { window }),
+      );
+    }
     return notice("completed", tr("notification.usageStopped", { window, percent: reached.remaining }));
   }
   switch (event.status) {

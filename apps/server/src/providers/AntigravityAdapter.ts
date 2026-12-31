@@ -38,6 +38,7 @@ import {
   type PermissionMode,
   type ProviderModel,
   type ProviderSkill,
+  type UsageLimitHit,
 } from "@hiramake/protocol";
 import { MCP_SERVER_NAME, ownToolCall } from "@hiramake/protocol/artifact";
 import type { McpAccess } from "../cli/CliAccess";
@@ -75,6 +76,7 @@ import {
   makeAntigravitySubagents,
 } from "./antigravitySubagents";
 import { antigravityUsageWindows, usageCommand } from "./antigravityUsage";
+import { looksLikeUsageLimitError, parseResetTimestampFromError } from "./usageLimit";
 import { findInstalled } from "./installed";
 import { sessionHistory } from "./sessionHistory";
 
@@ -248,6 +250,10 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           s.turnId = null;
           s.interruptRequested = false;
           yield* cancelAllApprovals(s);
+          const usageLimit: UsageLimitHit | undefined =
+            status === "error" && looksLikeUsageLimitError(extra.error)
+              ? { window: null, resetsAt: parseResetTimestampFromError(extra.error, yield* Clock.currentTimeMillis) }
+              : undefined;
           yield* emit({
             _tag: "TurnCompleted",
             threadId: s.threadId,
@@ -255,6 +261,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             status,
             ...(extra.error !== undefined ? { error: extra.error } : {}),
             ...(extra.durationMs !== undefined ? { durationMs: extra.durationMs } : {}),
+            ...(usageLimit !== undefined ? { usageLimit } : {}),
           });
         });
 

@@ -106,6 +106,23 @@ export class ResumeProject extends Command.Service<ResumeProject>()("hiramake/we
   );
 }
 
+/** Sets whether usage-stopped threads of the project resume automatically on reset. */
+export class SetProjectUsageResume extends Command.Service<SetProjectUsageResume>()(
+  "hiramake/web/SetProjectUsageResume",
+  {
+    args: { projectId: Schema.String, resume: Schema.Boolean },
+    error: CommandError,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ projectId, resume }) =>
+        client.setProjectUsageResume({ params: { projectId }, payload: { resume } }).pipe(orCommandError);
+    }),
+  );
+}
+
 export class StartProjectThreads extends Command.Service<StartProjectThreads>()("hiramake/web/StartProjectThreads", {
   args: { projectId: Schema.String, itemIds: Schema.Array(Schema.String) },
   error: CommandError,

@@ -311,7 +311,12 @@
     "CLI",
     "バージョン",
     "アップデート",
-    "更新"
+    "更新",
+    "使用量",
+    "上限",
+    "リセット",
+    "自動再開",
+    "再開"
   ],
   "settings.searchPrompts": [
     "プロンプト",
@@ -418,6 +423,8 @@
   "settings.agentsRefreshing": "更新中…",
   "settings.agentsNamingModel": "自動命名モデル",
   "settings.agentsNamingModelDescription": "最初のプロンプトからスレッドのタイトルと Worktree のブランチ名を自動生成します。タイトルはタブと履歴に表示され、Worktree で最初に生成されたタイトルはサイドバーにも表示されます。",
+  "settings.agentsAutoResumeOnUsageReset": "使用量リセット時に自動再開",
+  "settings.agentsAutoResumeOnUsageResetDescription": "プロバイダの使用量上限で中断したスレッドやプロジェクトを、上限のリセット時刻に自動で再開します。",
   "settings.agentsSameAsThread": "スレッドと同じ",
   "settings.agentsPermissionMode": "権限モード",
   "settings.agentsProviderPermissionMode": "{provider} の権限モード",

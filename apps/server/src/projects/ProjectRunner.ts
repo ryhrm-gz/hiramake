@@ -62,7 +62,9 @@ const RECHECK_MILLIS = 5 * 60_000;
 
 /** The events after which there may be something to do. */
 const TELLING: ReadonlySet<AppEvent["_tag"]> = new Set<AppEvent["_tag"]>([
+  "TurnStarted",
   "TurnCompleted",
+  "UsageStopChanged",
   "ProviderError",
   "MessageUnqueued",
   "DelegateEnded",
@@ -74,6 +76,7 @@ const TELLING: ReadonlySet<AppEvent["_tag"]> = new Set<AppEvent["_tag"]>([
   "ProjectActionSettled",
   "ProjectUpdated",
   "ProjectPaused",
+  "ProjectUsageResumeChanged",
 ]);
 
 /** The projects that `event` may leave something to do in. Each look asks git about every thread that is to be merged. */
@@ -89,7 +92,9 @@ const concerned = (
     // Any other error comes with the end of a turn, or changes nothing in the project.
     case "ProviderError":
       return event.unsent === true ? having(({ threadId }) => threadId === event.threadId) : [];
+    case "TurnStarted":
     case "TurnCompleted":
+    case "UsageStopChanged":
     case "MessageUnqueued":
     case "DelegateEnded":
       return having(({ threadId }) => threadId === event.threadId);
@@ -102,6 +107,7 @@ const concerned = (
     case "ProjectActionSettled":
     case "ProjectUpdated":
     case "ProjectPaused":
+    case "ProjectUsageResumeChanged":
       return [event.projectId];
     // Whose threads those were, or did some work for, is not known any more.
     default:
@@ -215,9 +221,9 @@ export class ProjectRunner extends Context.Service<
           const { declared } = now;
           const outcome = ((): ProjectOutcome => {
             if (last === undefined || last.status === "interrupted") return "stopped";
-            if (last.status === "error") return "failed";
-            // It only left its work in order, and goes on once more of the user's plan is there.
+            // It stopped because a usage limit was reached, and goes on once the plan resets.
             if (thread.usageStop?.reached != null) return "stopped";
+            if (last.status === "error") return "failed";
             if (declared?.outcome === "decision") return "decision";
             // Whatever it says, changes have to be looked at, and without any there is nothing to merge.
             if (files === null) return declared?.outcome ?? "review";
@@ -558,16 +564,32 @@ export class ProjectRunner extends Context.Service<
         }
       });
 
-      /** Pauses the project once one of its threads was stopped to save some of the user's plan, until none is. */
+      /** Pauses the project once one of its threads was stopped by a usage limit, until none is. */
       const followUsage = Effect.fnUntraced(function* (projectId: string) {
+        const workspace = yield* store.workspace;
+        const project = workspace.projects.get(projectId);
+        if (project === undefined || project.paused === "user") return;
+        const threadIds = [project.leadId, ...project.threads.flatMap(({ threadId }) => threadId ?? [])];
+        if (project.usageResume !== null) {
+          const toSync = threadIds.filter((threadId) => {
+            const stop = workspace.threads.get(threadId)?.usageStop;
+            return stop?.reached != null && stop.resume !== project.usageResume;
+          });
+          yield* Effect.forEach(toSync, (threadId) => usageStops.setResume(threadId, project.usageResume!), {
+            discard: true,
+          });
+        }
         yield* store.appendFrom(({ projects, threads }) => {
-          const project = projects.get(projectId);
-          if (project === undefined || project.paused === "user") return [];
-          const isStopped = [project.leadId, ...project.threads.map(({ threadId }) => threadId ?? "")].some(
-            (threadId) => threads.get(threadId)?.usageStop?.reached != null,
+          const current = projects.get(projectId);
+          if (current === undefined || current.paused === "user") return [];
+          const isStopped = [current.leadId, ...current.threads.map(({ threadId }) => threadId ?? "")].some(
+            (threadId) => {
+              const reached = threads.get(threadId)?.usageStop?.reached;
+              return reached != null && (current.settings.usageLine !== null || reached.remaining === 0);
+            },
           );
-          const by = project.settings.usageLine !== null && isStopped ? "usage" : null;
-          return by === project.paused ? [] : [{ _tag: "ProjectPaused", projectId, by }];
+          const by = isStopped ? "usage" : null;
+          return by === current.paused ? [] : [{ _tag: "ProjectPaused", projectId, by }];
         });
       });
 

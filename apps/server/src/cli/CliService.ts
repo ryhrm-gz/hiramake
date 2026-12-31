@@ -529,8 +529,12 @@ export class CliService extends Context.Service<
       const checkWritable = Effect.fnUntraced(function* (workspace: WorkspaceState, caller: Caller, to: ThreadState) {
         yield* checkMode(workspace, caller, to);
         if (caller._tag === "App" && to.usageStop?.reached != null) {
+          const reason =
+            to.usageStop.reached.remaining === 0
+              ? "it reached the provider's usage limit"
+              : "it reached the limit that was set to save some of the user's plan";
           return yield* failed(
-            "This thread is paused, as it reached the limit that was set to save some of the user's plan. Only the user can have it go on, in hiramake. Tell them",
+            `This thread is paused, as ${reason}. Only the user can have it go on, in hiramake. Tell them`,
           );
         }
       });

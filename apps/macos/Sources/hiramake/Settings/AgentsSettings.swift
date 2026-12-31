@@ -24,6 +24,10 @@ struct AgentsSettings: View {
         description: s.settings.agentsNamingModelDescription,
         noneLabel: s.settings.agentsSameAsThread,
         choice: store.binding(settings.naming) { .naming($0) })
+      SettingToggle(
+        s.settings.agentsAutoResumeOnUsageReset,
+        s.settings.agentsAutoResumeOnUsageResetDescription,
+        isOn: store.binding(settings.autoResumeOnUsageReset) { .autoResumeOnUsageReset($0) })
     }
   }
 }

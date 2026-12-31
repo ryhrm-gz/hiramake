@@ -2985,6 +2985,20 @@ public struct Strings: Sendable {
     let _language: AppLanguage
     init(_ language: AppLanguage) { self._language = language }
 
+    public var agentsAutoResumeOnUsageReset: String {
+      switch _language {
+      case .en: "Auto-resume on usage reset"
+      case .ja: "使用量リセット時に自動再開"
+      }
+    }
+
+    public var agentsAutoResumeOnUsageResetDescription: String {
+      switch _language {
+      case .en: "Automatically resumes threads and projects paused by a provider usage limit once the limit resets."
+      case .ja: "プロバイダの使用量上限で中断したスレッドやプロジェクトを、上限のリセット時刻に自動で再開します。"
+      }
+    }
+
     public var agentsChecking: String {
       switch _language {
       case .en: "Checking…"
@@ -3701,8 +3715,8 @@ public struct Strings: Sendable {
 
     public var searchAgents: [String] {
       switch _language {
-      case .en: ["Agent", "Claude", "Antigravity", "Permission Mode", "Default Model", "Effort", "Model", "Naming Model", "Name", "Tab Name", "Worktree Name", "Thread", "Title", "Branch Name", "CLI", "Version", "Update"]
-      case .ja: ["エージェント", "Claude", "Antigravity", "権限モード", "デフォルトモデル", "推論レベル", "Effort", "モデル", "自動命名モデル", "命名モデル", "名前", "タブ名", "Worktree 名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新"]
+      case .en: ["Agent", "Claude", "Antigravity", "Permission Mode", "Default Model", "Effort", "Model", "Naming Model", "Name", "Tab Name", "Worktree Name", "Thread", "Title", "Branch Name", "CLI", "Version", "Update", "Usage", "Limit", "Reset", "Auto-resume", "Resume"]
+      case .ja: ["エージェント", "Claude", "Antigravity", "権限モード", "デフォルトモデル", "推論レベル", "Effort", "モデル", "自動命名モデル", "命名モデル", "名前", "タブ名", "Worktree 名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新", "使用量", "上限", "リセット", "自動再開", "再開"]
       }
     }
 

@@ -58,9 +58,18 @@ export class UsageService extends Context.Service<
         Effect.forkScoped({ startImmediately: true }),
       );
 
-      const isCurrent = (provider: ProviderKind, { failures, at }: Reading, now: number, watched: boolean) => {
+      const isCurrent = (provider: ProviderKind, { usage, failures, at }: Reading, now: number, watched: boolean) => {
         const age = now - at;
         if (failures > 0) return age < retryWait(failures);
+        // Once a window's reset time has passed, don't serve the pre-reset reading for the rest of MIN_AGE.
+        if (
+          watched &&
+          usage.windows.some(
+            ({ resetsAt }) => resetsAt !== null && Date.parse(resetsAt) <= now && at < Date.parse(resetsAt),
+          )
+        ) {
+          return false;
+        }
         if (age < MIN_AGE) return true;
         return !watched && age < MAX_AGE && (lastTurnEnds.get(provider) ?? 0) < at;
       };

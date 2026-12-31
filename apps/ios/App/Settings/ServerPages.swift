@@ -18,6 +18,10 @@ struct AgentsSettings: View {
           menu: store.menu(for: settings.naming, noneLabel: s.settings.agentsSameAsThread, in: language)
         ) { store.save(.naming(store.choice(settings.naming, picking: $0))) }
       }
+      Toggle(isOn: store.binding(settings.autoResumeOnUsageReset) { .autoResumeOnUsageReset($0) }) {
+        SettingText(s.settings.agentsAutoResumeOnUsageReset, s.settings.agentsAutoResumeOnUsageResetDescription)
+      }
+      .tint(Flexoki.cy)
     }
     Section {
       Button(store.isLoadingModels ? s.settings.agentsRefreshing : s.settings.agentsModelsList, icon: .refresh) {

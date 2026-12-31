@@ -3,7 +3,7 @@ import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { AppLocale, t } from "../../services/AppLanguage";
-import { ClearProjectWaits, ResumeProject } from "../../services/ProjectCommands";
+import { ClearProjectWaits, ResumeProject, SetProjectUsageResume } from "../../services/ProjectCommands";
 import clockSvg from "@hiramake/design/icons/clock.svg" with { type: "text" };
 import clockPauseSvg from "@hiramake/design/icons/clock-pause.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
@@ -21,6 +21,7 @@ const ProjectCardMessage = UiSchema.TaggedEnum({
   Ticked: { now: Schema.String },
   ClickedClearWaits: {},
   ClickedResume: {},
+  ClickedUsageResume: { resume: Schema.Boolean },
   SucceededChange: {},
   FailedChange: { message: Schema.String },
 });
@@ -48,8 +49,9 @@ export const hasProjectCard = ({ paused, awaited, timerAt }: ThreadProjectView):
  * └─ section
  *    └─ div
  *       ├─ PausedIcon | LoadingIcon | TimerIcon
- *       ├─ span
- *       └─ button
+ *       ├─ span  (how it stands)
+ *       ├─ span  (reset countdown, when paused by usage)
+ *       └─ button | span (buttons)
  * ```
  */
 export const ProjectCardNoDeps = Html.component({
@@ -62,7 +64,7 @@ export const ProjectCardNoDeps = Html.component({
 }).make({
   init: () => ({ now: null }),
   subscriptions: ({ props }) => [
-    props.timerAt !== null &&
+    (props.timerAt !== null || props.usagePause?.resetsAt != null) &&
       Subscription.make(
         "clock",
         Stream.tick("10 seconds").pipe(
@@ -82,14 +84,22 @@ export const ProjectCardNoDeps = Html.component({
       $.emit(ProjectCardEvents.ClearedError()).run(
         ResumeProject.make({ projectId: $.props.timeline.projectId }).pipe(settled),
       ),
+    ClickedUsageResume: ($, { resume }) =>
+      $.emit(ProjectCardEvents.ClearedError()).run(
+        SetProjectUsageResume.make({ projectId: $.props.timeline.projectId, resume }).pipe(settled),
+      ),
     SucceededChange: ($) => $.model,
     FailedChange: ($, { message }) => $.emit(ProjectCardEvents.Failed({ message })),
   },
   view: (h, { now }) => {
     const lang = h.reads.lang;
     const tr = t(lang);
-    const { paused, awaited, timerAt, timeline } = h.props;
-    const disabled = !timeline.connected || h.isRunning(ClearProjectWaits) || h.isRunning(ResumeProject);
+    const { paused, usagePause, awaited, timerAt, timeline } = h.props;
+    const disabled =
+      !timeline.connected ||
+      h.isRunning(ClearProjectWaits) ||
+      h.isRunning(ResumeProject) ||
+      h.isRunning(SetProjectUsageResume);
     const duration = timerAt === null || now === null ? null : timeUntil(timerAt, now, lang);
     const waits =
       awaited > 0
@@ -99,6 +109,18 @@ export const ProjectCardNoDeps = Html.component({
           : tr("project.waitingTimerIn", { duration });
     const text =
       paused === null ? waits : paused === "usage" ? tr("project.pausedByUsage") : tr("project.pausedByUser");
+    const resetDuration =
+      usagePause?.resetsAt == null || now === null ? null : timeUntil(usagePause.resetsAt, now, lang);
+    const usageDetail =
+      paused !== "usage" || usagePause === null
+        ? null
+        : usagePause.resumes
+          ? resetDuration === null
+            ? tr("usageStop.resumesLater")
+            : tr("usageStop.resumesIn", { duration: resetDuration })
+          : resetDuration === null
+            ? null
+            : tr("usageStop.resetsIn", { duration: resetDuration });
     return h.div
       .attr(CARD, "")
       .class("shrink-0 flow-root", threadColumnClass)
@@ -113,13 +135,44 @@ export const ProjectCardNoDeps = Html.component({
                 : awaited > 0
                   ? LoadingIcon(h, { size: 14 }).class("shrink-0 text-cy")
                   : TimerIcon(h).class("shrink-0"),
-              h.span.attr("title", text).class("min-w-0 truncate tabular-nums").children(text),
-              Button(h, {
-                props: { disabled },
-                onPress: paused === null ? ProjectCardMessage.ClickedClearWaits() : ProjectCardMessage.ClickedResume(),
-              })
-                .class("ml-auto shrink-0", buttonClass(paused === null ? "secondary" : "primary", "xs"))
-                .children(paused === null ? tr("project.stopWaiting") : tr("project.resume")),
+              h.span
+                .attr("title", text)
+                .class("min-w-0 truncate tabular-nums", paused === "usage" && "font-medium text-tx")
+                .children(text),
+              usageDetail !== null &&
+                h.span
+                  .attr("title", usageDetail)
+                  .class("min-w-0 shrink-9999 truncate tabular-nums")
+                  .children(usageDetail),
+              paused === "usage" && usagePause !== null
+                ? h.span.class("ml-auto shrink-0 inline-flex items-center gap-1").children(
+                    Button(h, { props: { disabled }, onPress: ProjectCardMessage.ClickedResume() })
+                      .key("continue")
+                      .class(buttonClass("secondary", "xs"))
+                      .children(tr("usageStop.continueNow")),
+                    usagePause.resumes
+                      ? Button(h, {
+                          props: { disabled },
+                          onPress: ProjectCardMessage.ClickedUsageResume({ resume: false }),
+                        })
+                          .key("cancel")
+                          .class(buttonClass("secondary", "xs"))
+                          .children(tr("usageStop.cancelResume"))
+                      : Button(h, {
+                          props: { disabled },
+                          onPress: ProjectCardMessage.ClickedUsageResume({ resume: true }),
+                        })
+                          .key("resume")
+                          .class(buttonClass("primary", "xs"))
+                          .children(tr("usageStop.resume")),
+                  )
+                : Button(h, {
+                    props: { disabled },
+                    onPress:
+                      paused === null ? ProjectCardMessage.ClickedClearWaits() : ProjectCardMessage.ClickedResume(),
+                  })
+                    .class("ml-auto shrink-0", buttonClass(paused === null ? "secondary" : "primary", "xs"))
+                    .children(paused === null ? tr("project.stopWaiting") : tr("project.resume")),
             ),
           ),
       );

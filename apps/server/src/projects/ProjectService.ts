@@ -84,6 +84,8 @@ export class ProjectService extends Context.Service<
     pause(projectId: string): Effect.Effect<void, ProjectNotFound>;
     /** Has all go on that was cut short, by `pause` or the end of the app. */
     resume(projectId: string): Effect.Effect<void, ProjectNotFound>;
+    /** Sets whether usage-stopped threads of the project resume automatically when the usage limit resets. */
+    setUsageResume(projectId: string, resume: boolean): Effect.Effect<void, ProjectNotFound>;
     /** Starts threads that were proposed, or could not be started, as soon as there is room. The lead waits for them. */
     startThreads(projectId: string, itemIds: ReadonlyArray<string>): Effect.Effect<void, ProjectNotFound>;
     declineThread(projectId: string, itemId: string): Effect.Effect<void, ProjectNotFound>;
@@ -257,15 +259,19 @@ export class ProjectService extends Context.Service<
           const { threads } = yield* store.workspace;
           const saving = threadIdsOf(project).filter((id) => threads.get(id)?.usageStop?.reached != null);
           if (saving.length > 0) {
-            // Whoever has it go on now no longer wants it to stop for that.
-            yield* store.append({ _tag: "ProjectUpdated", projectId, settings: { usageLine: null } });
-            yield* Effect.forEach(
-              threadIdsOf(project).filter((id) => !saving.includes(id)),
-              usageStops.clear,
-              {
-                discard: true,
-              },
-            );
+            const hitProactiveLine = saving.some((id) => (threads.get(id)?.usageStop?.reached?.remaining ?? 0) > 0);
+            // Whoever has it go on after a proactive line no longer wants it to stop for that;
+            // continuing after a hard 0% limit keeps the project's proactive `usageLine` intact.
+            if (hitProactiveLine && project.settings.usageLine !== null) {
+              yield* store.append({ _tag: "ProjectUpdated", projectId, settings: { usageLine: null } });
+              yield* Effect.forEach(
+                threadIdsOf(project).filter((id) => !saving.includes(id)),
+                usageStops.clear,
+                {
+                  discard: true,
+                },
+              );
+            }
             yield* Effect.forEach(saving, (id) => Effect.ignore(usageStops.continueNow(id)), { discard: true });
           }
           yield* change(projectId, ({ paused, threads: items }) => [
@@ -288,6 +294,19 @@ export class ProjectService extends Context.Service<
           yield* providers
             .steerTurn(lead.threadId, { text: "", project: { _tag: "Resumed" }, forAgent: resumedText("lead") })
             .pipe(Effect.catch((err) => Effect.logWarning(`The lead of ${projectId} did not go on: ${err._tag}`)));
+        });
+
+        const setUsageResume = Effect.fn("ProjectService.setUsageResume")(function* (
+          projectId: string,
+          resume: boolean,
+        ) {
+          yield* change(projectId, ({ usageResume }) =>
+            usageResume === resume ? [] : [{ _tag: "ProjectUsageResumeChanged", projectId, resume }],
+          );
+          const project = yield* find(projectId);
+          const { threads } = yield* store.workspace;
+          const stopped = threadIdsOf(project).filter((id) => threads.get(id)?.usageStop?.reached != null);
+          yield* Effect.forEach(stopped, (id) => usageStops.setResume(id, resume), { discard: true });
         });
 
         const startThreads = Effect.fn("ProjectService.startThreads")(function* (
@@ -559,6 +578,7 @@ export class ProjectService extends Context.Service<
           delete: remove,
           pause,
           resume,
+          setUsageResume,
           startThreads,
           declineThread,
           completeThread,

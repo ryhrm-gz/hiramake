@@ -151,9 +151,13 @@ const showWindow = ({ kind, models, usedPercent, resetsAt }: UsageWindow): strin
 
 const showStop = ({ lines, resume, reached }: UsageStop): string =>
   [
-    `this thread stops at: ${lines.map(({ window, remaining }) => `${remaining}% left of ${windowNames[window]}`).join(", or ")}`,
+    lines.length === 0
+      ? "this thread stopped at the usage limit"
+      : `this thread stops at: ${lines.map(({ window, remaining }) => `${remaining}% left of ${windowNames[window]}`).join(", or ")}`,
     resume ? "It goes on by itself once that limit starts over." : null,
-    reached === null ? null : `reached: ${reached.remaining}% left of ${windowNames[reached.window]}, at ${reached.at}`,
+    reached === null
+      ? null
+      : `reached: ${reached.remaining === 0 ? "limit" : `${reached.remaining}% left`}${reached.window === null ? "" : ` of ${windowNames[reached.window]}`}, at ${reached.at}`,
   ]
     .filter((line) => line !== null)
     .join("\n");

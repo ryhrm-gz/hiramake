@@ -309,7 +309,12 @@
     "Branch Name",
     "CLI",
     "Version",
-    "Update"
+    "Update",
+    "Usage",
+    "Limit",
+    "Reset",
+    "Auto-resume",
+    "Resume"
   ],
   "settings.searchPrompts": [
     "Prompt",
@@ -411,6 +416,8 @@
   "settings.agentsRefreshing": "Refreshing…",
   "settings.agentsNamingModel": "Naming Model",
   "settings.agentsNamingModelDescription": "Automatically names thread titles and worktree branches from your first prompt. Titles appear in tabs and history, and the first title in a worktree also appears in the sidebar.",
+  "settings.agentsAutoResumeOnUsageReset": "Auto-resume on usage reset",
+  "settings.agentsAutoResumeOnUsageResetDescription": "Automatically resumes threads and projects paused by a provider usage limit once the limit resets.",
   "settings.agentsSameAsThread": "Same as thread",
   "settings.agentsPermissionMode": "Permission Mode",
   "settings.agentsProviderPermissionMode": "{provider} Permission Mode",
