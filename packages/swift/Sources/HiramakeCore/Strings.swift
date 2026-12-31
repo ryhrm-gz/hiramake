@@ -3697,8 +3697,8 @@ public struct Strings: Sendable {
 
     public var searchWorktree: [String] {
       switch _language {
-      case .en: ["Worktree", "Folder", "Delete", "Thread", "Local Branch"]
-      case .ja: ["ワークツリー", "フォルダ", "削除", "スレッド", "ローカルブランチ"]
+      case .en: ["Worktree", "Folder", "Delete", "Auto-delete", "Merged", "Pull Request", "PR", "Thread", "Local Branch"]
+      case .ja: ["ワークツリー", "フォルダ", "削除", "自動削除", "マージ済み", "プルリクエスト", "PR", "スレッド", "ローカルブランチ"]
       }
     }
 
@@ -3818,6 +3818,48 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "This key cannot be used."
       case .ja: "このキーは使えません。"
+      }
+    }
+
+    public var worktreeAutoDelete: String {
+      switch _language {
+      case .en: "Auto-delete merged worktrees"
+      case .ja: "マージ済み Worktree の自動削除"
+      }
+    }
+
+    public var worktreeAutoDeleteAfter24Hours: String {
+      switch _language {
+      case .en: "After 24 hours"
+      case .ja: "24 時間後"
+      }
+    }
+
+    public var worktreeAutoDeleteAfter7Days: String {
+      switch _language {
+      case .en: "After 7 days"
+      case .ja: "7 日後"
+      }
+    }
+
+    public var worktreeAutoDeleteDescription: String {
+      switch _language {
+      case .en: "Automatically removes worktrees whose pull request is merged, with no uncommitted changes, unread or active threads, or running terminals. Shown worktrees and project worktrees are kept."
+      case .ja: "プルリクエストがマージ済みで、未コミットの変更・未読や実行中のスレッド・稼働中のターミナルがない Worktree を自動で削除します。表示中の Worktree とプロジェクトの Worktree は対象外です。"
+      }
+    }
+
+    public var worktreeAutoDeleteOff: String {
+      switch _language {
+      case .en: "Off"
+      case .ja: "オフ"
+      }
+    }
+
+    public var worktreeAutoDeleteOnLeave: String {
+      switch _language {
+      case .en: "When left"
+      case .ja: "離れたとき"
       }
     }
 

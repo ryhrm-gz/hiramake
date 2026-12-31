@@ -64,9 +64,25 @@ public struct AgentSettings: Decodable, Equatable, Sendable {
   public var visibleModels: [String]?
 }
 
+/// When a worktree whose pull request is merged is removed by itself.
+public enum AutoDeleteWorktree: String, Codable, CaseIterable, Sendable {
+  case off, onLeave, after24Hours, after7Days
+
+  public func label(in language: AppLanguage) -> String {
+    let s = language.strings.settings
+    return switch self {
+    case .off: s.worktreeAutoDeleteOff
+    case .onLeave: s.worktreeAutoDeleteOnLeave
+    case .after24Hours: s.worktreeAutoDeleteAfter24Hours
+    case .after7Days: s.worktreeAutoDeleteAfter7Days
+    }
+  }
+}
+
 public struct ServerSettings: Decodable, Equatable, Sendable {
   /// Nil for the server's default.
   public var worktreeRoot: String?
+  public var autoDeleteWorktree = AutoDeleteWorktree.off
   public var deleteThreadsWithWorktree = false
   public var deleteBranchWithWorktree = true
   public var pullMainWorktree = true

@@ -37,6 +37,7 @@ import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
 import type { ClaudeCli } from "../src/providers/ClaudeCli";
 import { ResourceMonitor } from "../src/host/ResourceMonitor";
 import { TerminalService } from "../src/host/TerminalService";
+import { WorktreeAutoDelete } from "../src/repositories/WorktreeAutoDelete";
 import { WorktreeService } from "../src/repositories/WorktreeService";
 import { WorktreeSetupService } from "../src/repositories/WorktreeSetupService";
 import { tempAttachmentsLayer } from "./attachments";
@@ -109,7 +110,7 @@ export const testServices = (options: TestServices = {}) =>
     Layer.provideMerge(Layer.mergeAll(GitService.layer, PullRequestService.layer)),
     Layer.provideMerge(Layer.mergeAll(MainWorktreeSync.layer, OngoingNaming.layer)),
     Layer.provide(GitHub.layer.pipe(Layer.provide(Layer.succeed(GitHubCommand, options.gh ?? "hiramake-test-no-gh")))),
-    (services) => Layer.provideMerge(Layer.mergeAll(CliService.layer, projects), services),
+    (services) => Layer.provideMerge(Layer.mergeAll(CliService.layer, projects, WorktreeAutoDelete.layer), services),
     (services) => Layer.provideMerge(ResourceMonitor.layer({ appPid: process.pid }), services),
     Layer.provideMerge(UsageStops.layer),
     Layer.provideMerge(

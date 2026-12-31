@@ -12,6 +12,7 @@ import {
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { ServerConnection } from "./ServerConnection";
+import { ClientId } from "./ShownWorktree";
 
 export type EventStreamItem =
   /** Connected, with everything as it is now; what was said and done in a thread is not in it. */
@@ -43,12 +44,13 @@ export class HiramakeEvents extends Context.Service<
     HiramakeEvents,
     Effect.gen(function* () {
       const { url, token, refused } = yield* ServerConnection;
+      const clientId = yield* ClientId;
       const httpClient = (yield* HttpClient.HttpClient).pipe(
         HttpClient.tap(({ status }) => (status === 401 ? refused : Effect.void)),
         HttpClient.filterStatusOk,
         HttpClient.withScope,
       );
-      const request = HttpClientRequest.get(`${url}/events`).pipe(
+      const request = HttpClientRequest.get(`${url}/events?clientId=${encodeURIComponent(clientId)}`).pipe(
         HttpClientRequest.accept("text/event-stream"),
         HttpClientRequest.bearerToken(token),
       );

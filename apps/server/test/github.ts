@@ -22,6 +22,7 @@ export const listed = (number: number, oids: ReadonlyArray<string>, rest: object
   title: "Add a thing",
   url: `https://github.com/acme/app/pull/${number}`,
   state: "OPEN",
+  mergedAt: null,
   isDraft: false,
   headRefName: "feat",
   baseRefName: "main",

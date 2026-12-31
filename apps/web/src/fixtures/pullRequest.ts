@@ -44,6 +44,7 @@ export const makePullRequest = (overrides: Partial<PullRequest> = {}): PullReque
   title: "サイドバーの長い名前を省略する",
   url: "https://github.com/acme/app/pull/12",
   state: "open",
+  mergedAt: null,
   isDraft: false,
   branch: "feat",
   baseBranch: "main",

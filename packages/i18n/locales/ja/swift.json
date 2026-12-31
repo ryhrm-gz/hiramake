@@ -341,7 +341,17 @@
     "pull",
     "取り込む"
   ],
-  "settings.searchWorktree": ["ワークツリー", "フォルダ", "削除", "スレッド", "ローカルブランチ"],
+  "settings.searchWorktree": [
+    "ワークツリー",
+    "フォルダ",
+    "削除",
+    "自動削除",
+    "マージ済み",
+    "プルリクエスト",
+    "PR",
+    "スレッド",
+    "ローカルブランチ"
+  ],
   "settings.searchRepositories": [
     "セットアップコマンド",
     "実行コマンド",
@@ -463,6 +473,12 @@
   "settings.shortcutsConflict": "{shortcut} は「{owner}」に使われています。",
   "settings.worktreeFolderSection": "Worktree フォルダ",
   "settings.worktreeDeleteSection": "Worktree の削除",
+  "settings.worktreeAutoDelete": "マージ済み Worktree の自動削除",
+  "settings.worktreeAutoDeleteDescription": "プルリクエストがマージ済みで、未コミットの変更・未読や実行中のスレッド・稼働中のターミナルがない Worktree を自動で削除します。表示中の Worktree とプロジェクトの Worktree は対象外です。",
+  "settings.worktreeAutoDeleteOff": "オフ",
+  "settings.worktreeAutoDeleteOnLeave": "離れたとき",
+  "settings.worktreeAutoDeleteAfter24Hours": "24 時間後",
+  "settings.worktreeAutoDeleteAfter7Days": "7 日後",
   "settings.worktreeDeleteThreads": "Worktree のスレッドも削除する",
   "settings.worktreeDeleteThreadsDescription": "オフのときは、削除した Worktree のスレッドはリポジトリフォルダの履歴に読み取り専用として残ります。",
   "settings.worktreeDeleteBranch": "Worktree のローカルブランチも削除する",

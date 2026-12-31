@@ -126,7 +126,7 @@ import { SaveLayout } from "../../services/LayoutStore";
 import { SaveOpenTabs } from "../../services/OpenTabsStore";
 import { AddPassageComment } from "../../services/PassageComments";
 import { GitReads } from "../../services/GitReads";
-import { ShownWorktree } from "../../services/ShownWorktree";
+import { ReportShownWorktree, ReportShownWorktreeLive, ShownWorktree } from "../../services/ShownWorktree";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
 import { WindowInFront } from "../../services/WindowInFront";
 import { PaneAction, type TerminalName, TerminalTab, type ToolKind, type ToolTab } from "@hiramake/protocol/window";
@@ -1305,9 +1305,12 @@ export const AppNoDeps = AppDef.make({
           "pull-requests-to-open",
           Stream.unwrap(PullRequestsToOpen).pipe(Stream.map((path) => AppMessage.PickedNotifiedPullRequest({ path }))),
         ),
-      shownPath !== null &&
-        Subscription.make("shown-worktree", shownPath, (path) =>
-          Stream.fromEffect(ShownWorktree.use((shown) => Ref.set(shown, path))).pipe(Stream.drain),
+      Subscription.make("shown-worktree", shownPath ?? "", () =>
+        Stream.fromEffect(ShownWorktree.use((shown) => Ref.set(shown, shownPath))).pipe(Stream.drain),
+      ),
+      connected &&
+        Subscription.make("report-shown-worktree", shownPath ?? "", () =>
+          Stream.fromEffect(ReportShownWorktree.use((report) => report(shownPath))).pipe(Stream.drain),
         ),
     ];
   },
@@ -2135,6 +2138,7 @@ const AppDomainLive = Layer.mergeAll(
     PickNewFolder.layer,
     OpenInEditor.layer,
     OpenInTerminal.layer,
+    ReportShownWorktreeLive,
   ).pipe(Layer.provide(HiramakeClient.layer)),
   Layer.mergeAll(
     CreateProject.layer,

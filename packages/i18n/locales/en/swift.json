@@ -333,7 +333,17 @@
     "Remote",
     "Pull"
   ],
-  "settings.searchWorktree": ["Worktree", "Folder", "Delete", "Thread", "Local Branch"],
+  "settings.searchWorktree": [
+    "Worktree",
+    "Folder",
+    "Delete",
+    "Auto-delete",
+    "Merged",
+    "Pull Request",
+    "PR",
+    "Thread",
+    "Local Branch"
+  ],
   "settings.searchRepositories": [
     "Setup Command",
     "Run Command",
@@ -455,6 +465,12 @@
   "settings.shortcutsConflict": "{shortcut} is already used by \"{owner}\".",
   "settings.worktreeFolderSection": "Worktree Folder",
   "settings.worktreeDeleteSection": "Deleting Worktrees",
+  "settings.worktreeAutoDelete": "Auto-delete merged worktrees",
+  "settings.worktreeAutoDeleteDescription": "Automatically removes worktrees whose pull request is merged, with no uncommitted changes, unread or active threads, or running terminals. Shown worktrees and project worktrees are kept.",
+  "settings.worktreeAutoDeleteOff": "Off",
+  "settings.worktreeAutoDeleteOnLeave": "When left",
+  "settings.worktreeAutoDeleteAfter24Hours": "After 24 hours",
+  "settings.worktreeAutoDeleteAfter7Days": "After 7 days",
   "settings.worktreeDeleteThreads": "Also delete worktree threads",
   "settings.worktreeDeleteThreadsDescription": "When off, threads from deleted worktrees remain read-only in the repository folder's history.",
   "settings.worktreeDeleteBranch": "Also delete local worktree branch",

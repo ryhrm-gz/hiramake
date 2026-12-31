@@ -1,6 +1,7 @@
 /// One change to the server's settings, and what `PUT /settings` takes for it: only what it changes.
 public enum SettingsChange: Equatable, Sendable {
   case worktreeRoot(String?)
+  case autoDeleteWorktree(AutoDeleteWorktree)
   case deleteThreadsWithWorktree(Bool)
   case deleteBranchWithWorktree(Bool)
   case pullMainWorktree(Bool)
@@ -18,6 +19,7 @@ public enum SettingsChange: Equatable, Sendable {
   func apply(to settings: inout ServerSettings) {
     switch self {
     case .worktreeRoot(let root): settings.worktreeRoot = root
+    case .autoDeleteWorktree(let timing): settings.autoDeleteWorktree = timing
     case .deleteThreadsWithWorktree(let isOn): settings.deleteThreadsWithWorktree = isOn
     case .deleteBranchWithWorktree(let isOn): settings.deleteBranchWithWorktree = isOn
     case .pullMainWorktree(let isOn): settings.pullMainWorktree = isOn
@@ -59,6 +61,8 @@ extension SettingsChange: Encodable {
     switch self {
     case .worktreeRoot(let root):
       try patch.encode(root, forKey: Key("worktreeRoot"))
+    case .autoDeleteWorktree(let timing):
+      try patch.encode(timing, forKey: Key("autoDeleteWorktree"))
     case .deleteThreadsWithWorktree(let isOn):
       try patch.encode(isOn, forKey: Key("deleteThreadsWithWorktree"))
     case .deleteBranchWithWorktree(let isOn):

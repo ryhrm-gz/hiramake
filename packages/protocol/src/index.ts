@@ -940,12 +940,17 @@ const AgentsSettingsPatch = Schema.Struct({
 export const McpPermissionMode = Schema.Literals(["auto", "acceptEdits", "bypassPermissions"]);
 export type McpPermissionMode = typeof McpPermissionMode.Type;
 
+/** When a worktree whose pull request is merged is removed by itself. */
+export const AutoDeleteWorktree = Schema.Literals(["off", "onLeave", "after24Hours", "after7Days"]);
+export type AutoDeleteWorktree = typeof AutoDeleteWorktree.Type;
+
 /**
  * A change to app settings: only the fields present change.
  * `worktreeRoot: null` means the server default.
  */
 export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
+  autoDeleteWorktree: Schema.optional(AutoDeleteWorktree),
   deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
   deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
   pullMainWorktree: Schema.optional(Schema.Boolean),
@@ -959,6 +964,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
 
 export const Settings = Schema.Struct({
   worktreeRoot: Schema.NullOr(Schema.String),
+  autoDeleteWorktree: AutoDeleteWorktree,
   deleteThreadsWithWorktree: Schema.Boolean,
   /** Force-deletes the worktree's local branch, unmerged commits included. */
   deleteBranchWithWorktree: Schema.Boolean,
@@ -986,6 +992,7 @@ export type Settings = typeof Settings.Type;
 
 export const defaultSettings: Settings = {
   worktreeRoot: null,
+  autoDeleteWorktree: "off",
   deleteThreadsWithWorktree: false,
   deleteBranchWithWorktree: true,
   pullMainWorktree: true,
@@ -1015,6 +1022,7 @@ const applyAgentSettingsUpdate = (settings: AgentSettings, update: AgentSettings
 
 export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): Settings => ({
   worktreeRoot: update.worktreeRoot !== undefined ? update.worktreeRoot : settings.worktreeRoot,
+  autoDeleteWorktree: update.autoDeleteWorktree ?? settings.autoDeleteWorktree,
   deleteThreadsWithWorktree: update.deleteThreadsWithWorktree ?? settings.deleteThreadsWithWorktree,
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
   pullMainWorktree: update.pullMainWorktree ?? settings.pullMainWorktree,
@@ -1141,6 +1149,8 @@ export const PullRequest = Schema.Struct({
   title: Schema.String,
   url: Schema.String,
   state: Schema.Literals(["open", "merged"]),
+  /** When the pull request was merged on GitHub; null while open. */
+  mergedAt: Schema.NullOr(Schema.String),
   isDraft: Schema.Boolean,
   branch: Schema.String,
   baseBranch: Schema.String,
@@ -2841,6 +2851,14 @@ class RepositoriesApi extends HttpApiGroup.make("repositories", { topLevel: true
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: WorktreeRemoval,
     error: [WorktreeNotFound, WorktreeInUse, WorktreeTeardownFailed, WorktreeRemovalFailed],
+  }),
+  /** Tells which worktree the client shows now, so it is not auto-deleted while in view. */
+  HttpApiEndpoint.put("reportShownWorktree", "/repositories/worktrees/shown", {
+    payload: Schema.Struct({
+      clientId: Schema.NonEmptyString,
+      path: Schema.NullOr(Schema.NonEmptyString),
+    }),
+    success: HttpApiSchema.NoContent,
   }),
 ) {}
 

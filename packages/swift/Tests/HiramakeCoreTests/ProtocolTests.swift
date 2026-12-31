@@ -32,6 +32,7 @@ private func json(_ data: Data) throws -> [String: Any] {
 /// The changes that lead from `before` to `after`, in the order of the fixture.
 private let changes: [SettingsChange] = [
   .worktreeRoot(nil),
+  .autoDeleteWorktree(.after24Hours),
   .deleteThreadsWithWorktree(false),
   .deleteBranchWithWorktree(false),
   .pullMainWorktree(false),

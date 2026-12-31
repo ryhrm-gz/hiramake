@@ -18,6 +18,7 @@ import {
   HiramakeEvents,
 } from "../src/services/HiramakeEvents";
 import { ServerConnection } from "../src/services/ServerConnection";
+import { ClientId } from "../src/services/ShownWorktree";
 import { EventFeed } from "../src/services/EventFeed";
 import { LiveThread } from "../src/state/LiveThread";
 import { gitChangeOf, LiveWorkspace, type RunningTools } from "../src/state/LiveWorkspace";
@@ -96,7 +97,11 @@ const follow = async (url: string) => {
       Effect.flip,
     ),
   ).pipe(
-    Effect.provide(HiramakeEvents.layer.pipe(Layer.provide([connection, FetchHttpClient.layer]))),
+    Effect.provide(
+      HiramakeEvents.layer.pipe(
+        Layer.provide([connection, FetchHttpClient.layer, Layer.succeed(ClientId, "test-client")]),
+      ),
+    ),
     Effect.runPromise,
   );
   return { items, error, refused };
@@ -109,7 +114,9 @@ test("HiramakeEvents gives the workspace as it is, then each event and pull, and
   expect(items).toEqual([snapshot(stored1, stored2), live(stored3), pulled, pullRequestUpdated]);
   expect(error).toBeInstanceOf(EventsDisconnected);
   expect(refused).toBe(0);
-  expect(server.requests).toEqual([{ url: "/events", accept: "text/event-stream", auth: "Bearer token" }]);
+  expect(server.requests).toEqual([
+    { url: "/events?clientId=test-client", accept: "text/event-stream", auth: "Bearer token" },
+  ]);
 });
 
 test("HiramakeEvents takes the workspace however large it is", async () => {

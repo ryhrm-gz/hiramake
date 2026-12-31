@@ -11,6 +11,7 @@ const pullRequest = (status: "pending" | "passed", state: PullRequest["state"] =
   title: "Add a thing",
   url: "https://github.com/acme/app/pull/12",
   state,
+  mergedAt: state === "merged" ? "2026-12-27T00:00:00Z" : null,
   isDraft: false,
   branch: "feat",
   baseBranch: "main",

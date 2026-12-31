@@ -250,7 +250,8 @@ struct WorktreeSettings: View {
   @State private var isBrowsing = false
 
   var body: some View {
-    let s = preferences.language.strings
+    let language = preferences.language
+    let s = language.strings
     Section(s.settings.worktreeLocation) {
       Button { isBrowsing = true } label: {
         HStack {
@@ -265,6 +266,13 @@ struct WorktreeSettings: View {
     }
     .sheet(isPresented: $isBrowsing) { FolderBrowser(purpose: .worktreeRoot) { store.save(.worktreeRoot($0)) } }
     Section(s.settings.worktreeDeleteSection) {
+      Picker(
+        s.settings.worktreeAutoDelete,
+        selection: store.binding(settings.autoDeleteWorktree) { .autoDeleteWorktree($0) }
+      ) {
+        ForEach(AutoDeleteWorktree.allCases, id: \.self) { Text($0.label(in: language)).tag($0) }
+      }
+      .tint(Flexoki.tx2)
       Toggle(
         s.settings.worktreeDeleteThreads,
         isOn: store.binding(settings.deleteThreadsWithWorktree) { .deleteThreadsWithWorktree($0) })

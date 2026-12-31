@@ -136,6 +136,7 @@ const pullRequest = (rest: Partial<PullRequest> = {}): PullRequest => ({
   title: "T",
   url: "https://github.com/acme/app/pull/1",
   state: "open",
+  mergedAt: null,
   isDraft: false,
   branch: "feat",
   baseBranch: "main",

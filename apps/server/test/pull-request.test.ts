@@ -86,6 +86,7 @@ test("reads the open pull request with its checks, its reviews and how it may be
         title: "Add a thing",
         url: "https://github.com/acme/app/pull/12",
         state: "open",
+        mergedAt: null,
         isDraft: false,
         branch: "feat",
         baseBranch: "main",

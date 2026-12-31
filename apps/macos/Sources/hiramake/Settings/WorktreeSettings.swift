@@ -7,11 +7,19 @@ struct WorktreeSettings: View {
   let settings: ServerSettings
 
   var body: some View {
-    let s = preferences.language.strings.settings
+    let language = preferences.language
+    let s = language.strings.settings
     Section(s.worktreeFolderSection) {
       WorktreeFolder(root: settings.worktreeRoot)
     }
     Section(s.worktreeDeleteSection) {
+      SettingRow(s.worktreeAutoDelete, s.worktreeAutoDeleteDescription) {
+        OptionPicker(
+          s.worktreeAutoDelete,
+          selection: store.binding(settings.autoDeleteWorktree) { .autoDeleteWorktree($0) },
+          options: AutoDeleteWorktree.allCases
+        ) { $0.label(in: language) }
+      }
       SettingToggle(
         s.worktreeDeleteThreads,
         s.worktreeDeleteThreadsDescription,

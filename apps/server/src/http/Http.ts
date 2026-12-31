@@ -42,6 +42,7 @@ import { searchThreads } from "../providers/threadSearch";
 import { UsageService } from "../providers/UsageService";
 import { UsageStops } from "../providers/UsageStops";
 import { TerminalService } from "../host/TerminalService";
+import { WorktreeAutoDelete } from "../repositories/WorktreeAutoDelete";
 import { WorktreeService } from "../repositories/WorktreeService";
 import { WorktreeSetupService } from "../repositories/WorktreeSetupService";
 
@@ -151,6 +152,7 @@ const RepositoriesHandlers = HttpApiBuilder.group(
     const store = yield* EventStore;
     const repositories = yield* RepositoryService;
     const worktrees = yield* WorktreeService;
+    const autoDelete = yield* WorktreeAutoDelete;
     const setup = yield* WorktreeSetupService;
     return handlers.handleAll({
       listRepositories: () =>
@@ -166,6 +168,7 @@ const RepositoriesHandlers = HttpApiBuilder.group(
       removeWorktree: ({ query }) =>
         worktrees.removeWorktree(query.path, { skipTeardown: query.skipTeardown === "true" }),
       discardWorktree: ({ payload }) => worktrees.discardWorktree(payload.path),
+      reportShownWorktree: ({ payload }) => autoDelete.setShown(payload.clientId, payload.path),
     });
   }),
 );
@@ -419,6 +422,7 @@ const eventStream = <A, I>(
 const EventsQuery = Schema.Struct({
   after: Schema.optional(Schema.NumberFromString),
   threadId: Schema.optional(Schema.String),
+  clientId: Schema.optional(Schema.String),
 });
 
 /**
@@ -434,6 +438,7 @@ const EventsRoute = HttpRouter.use(
     const pullRequests = yield* PullRequestService;
     const terminals = yield* TerminalService;
     const naming = yield* OngoingNaming;
+    const autoDelete = yield* WorktreeAutoDelete;
     const streams = yield* EventStreams;
 
     yield* router.add(
@@ -441,7 +446,7 @@ const EventsRoute = HttpRouter.use(
       "/events",
       Effect.gen(function* () {
         const query = yield* HttpServerRequest.schemaSearchParams(EventsQuery);
-        const messages =
+        const base =
           query.threadId === undefined
             ? store.stream.pipe(
                 Stream.merge(mainWorktrees.updates),
@@ -450,6 +455,10 @@ const EventsRoute = HttpRouter.use(
                 Stream.merge(naming.updates),
               )
             : store.threadStream(query.threadId, query.after ?? 0);
+        const messages =
+          query.threadId === undefined && query.clientId !== undefined
+            ? base.pipe(Stream.ensuring(autoDelete.disconnectClient(query.clientId)))
+            : base;
         return eventStream(streams, messages, EventMessage);
       }).pipe(
         Effect.catchTag("SchemaError", () => Effect.succeed(HttpServerResponse.text("invalid query", { status: 400 }))),

@@ -48,6 +48,7 @@ import { AntigravityAdapter } from "./providers/AntigravityAdapter";
 import { ClaudeAdapter } from "./providers/ClaudeAdapter";
 import { TerminalService } from "./host/TerminalService";
 import * as WebFiles from "./http/WebFiles";
+import { WorktreeAutoDelete } from "./repositories/WorktreeAutoDelete";
 import { WorktreeService } from "./repositories/WorktreeService";
 import { WorktreeSetupService } from "./repositories/WorktreeSetupService";
 
@@ -104,9 +105,11 @@ const ServicesLive = Layer.mergeAll(
   MainBranchWatchLive,
   MainWorktreeSync.schedule,
   PullRequestService.watch,
+  WorktreeAutoDelete.watch,
   ResourceMonitor.layer({ appPid: process.ppid }),
   ThreadNamingLive,
 ).pipe(
+  Layer.provideMerge(WorktreeAutoDelete.layer),
   Layer.provideMerge(
     Layer.mergeAll(
       RepositoryService.layer,

@@ -99,6 +99,7 @@ const ListedPullRequest = Schema.Struct({
   title: Schema.String,
   url: Schema.String,
   state: Schema.Literals(["OPEN", "MERGED"]),
+  mergedAt: Schema.NullOr(Schema.String),
   isDraft: Schema.Boolean,
   headRefName: Schema.String,
   baseRefName: Schema.String,
@@ -151,7 +152,7 @@ const Answer = Schema.fromJsonString(
 const decodeAnswer = Schema.decodeUnknownEffect(Answer);
 
 const PULL_REQUEST_FRAGMENT = `fragment Listed on PullRequest {
-  number title url state isDraft headRefName baseRefName headRefOid additions deletions changedFiles
+  number title url state mergedAt isDraft headRefName baseRefName headRefOid additions deletions changedFiles
   reviewDecision mergeable mergeStateStatus autoMergeRequest { enabledAt }
   commits(first: 100) { nodes { commit { oid } } }
   latestReviews(first: 100) { nodes { author { login } body state } }
@@ -355,6 +356,7 @@ const toPullRequest = (listed: typeof ListedPullRequest.Type, settings: MergeSet
     title: listed.title.toWellFormed(),
     url: listed.url,
     state: listed.state === "MERGED" ? "merged" : "open",
+    mergedAt: listed.mergedAt,
     isDraft: listed.isDraft,
     branch: listed.headRefName,
     baseBranch: listed.baseRefName,
