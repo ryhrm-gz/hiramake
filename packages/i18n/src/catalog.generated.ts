@@ -554,7 +554,6 @@ export interface WebParams {
   readonly "newThread.mainWorktree": { readonly branch: string | number };
   readonly "newThread.mainWorktreeFallback": never;
   readonly "newThread.newWorktree": never;
-  readonly "newThread.noRepositories": never;
   readonly "newThread.pickRepository": never;
   readonly "newThread.pickWorktree": never;
   readonly "notices.approval": never;
@@ -1277,7 +1276,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "newThread.mainWorktree": "{branch} (Root)",
     "newThread.mainWorktreeFallback": "Root",
     "newThread.newWorktree": "New Worktree",
-    "newThread.noRepositories": "No repositories",
     "newThread.pickRepository": "Choose repository",
     "newThread.pickWorktree": "Choose worktree",
     "notices.approval": "Approval Required",
@@ -2027,7 +2025,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "newThread.mainWorktree": "{branch}（ルート）",
     "newThread.mainWorktreeFallback": "ルート",
     "newThread.newWorktree": "新しい Worktree",
-    "newThread.noRepositories": "リポジトリがありません",
     "newThread.pickRepository": "リポジトリを選択",
     "newThread.pickWorktree": "Worktree を選択",
     "notices.approval": "承認待ち",

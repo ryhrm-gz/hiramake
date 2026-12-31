@@ -694,6 +694,5 @@
   "newThread.newWorktree": "New Worktree",
   "newThread.mainWorktree": "{branch} (Root)",
   "newThread.mainWorktreeFallback": "Root",
-  "newThread.addRepository": "Add Repository…",
-  "newThread.noRepositories": "No repositories"
+  "newThread.addRepository": "Add Repository…"
 }

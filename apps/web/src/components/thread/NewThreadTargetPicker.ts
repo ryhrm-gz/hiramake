@@ -1,6 +1,6 @@
 import { MenuAction, type MenuContent } from "@hiramake/protocol/window";
 import { Schema } from "effect";
-import { Mount, UiSchema } from "effect/ui";
+import { Mount, UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
@@ -52,6 +52,7 @@ const TargetPickerMessage = UiSchema.TaggedEnum({
   ActedRepository: { action: MenuAction },
   ActedWorktree: { action: MenuAction },
 });
+type TargetPickerMessage = typeof TargetPickerMessage.Type;
 
 export const TargetPickerEvents = UiSchema.TaggedEnum({
   PickedRepository: { cwd: Schema.String },
@@ -105,71 +106,90 @@ export const NewThreadTargetPicker = Html.component({
     const lang = h.reads.lang;
     const tr = t(lang);
     const { target, disabled } = h.props;
-    const currentRepo = target.repositories.find((repo) => repo.cwd === target.repositoryCwd) ?? target.repositories[0];
-    if (currentRepo === undefined) return h.div.class("text-2xs text-tx-2").children(tr("newThread.noRepositories"));
-
-    const isRoot = target.worktreePath === currentRepo.cwd;
-    const currentWorktree =
-      target.worktreePath === null || isRoot
-        ? null
-        : (currentRepo.worktrees.find((wt) => wt.path === target.worktreePath) ?? null);
-    const rootLabel =
-      currentRepo.branch !== null
-        ? tr("newThread.mainWorktree", { branch: currentRepo.branch })
-        : tr("newThread.mainWorktreeFallback");
-    const worktreeLabel =
-      target.worktreePath === null
-        ? tr("newThread.newWorktree")
-        : isRoot
-          ? rootLabel
-          : (currentWorktree?.label ?? tr("newThread.newWorktree"));
-
+    const repository = target.repositories.find(({ cwd }) => cwd === target.repositoryCwd)!;
+    const worktree = pickedWorktree(h, repository, target.worktreePath, lang);
     return h.div.class("min-w-0 flex items-center gap-1").children(
-      Button(h, { props: { disabled }, onPress: TargetPickerMessage.ClickedRepository() })
-        .attrs({
-          "aria-label": tr("newThread.pickRepository"),
-          "aria-haspopup": "menu",
-          "aria-expanded": open === "repository" ? "true" : "false",
-        })
-        .class(pickerButtonClass(open === "repository"), "min-w-0 max-w-44")
-        .children(
-          FolderIcon(h).class("shrink-0"),
-          h.span.class("truncate").children(currentRepo.name),
-          ChevronIcon(h).class("shrink-0 opacity-70"),
-          open === "repository" &&
-            h.span.class("absolute inset-0 pointer-events-none").onMount(
-              ShowMenu({
-                id: h.id("repo-menu"),
-                menu: repositoryMenu(target, lang),
-              }).pipe(Mount.map((action) => TargetPickerMessage.ActedRepository({ action }))),
-            ),
-        ),
-      Button(h, { props: { disabled }, onPress: TargetPickerMessage.ClickedWorktree() })
-        .attrs({
-          "aria-label": tr("newThread.pickWorktree"),
-          "aria-haspopup": "menu",
-          "aria-expanded": open === "worktree" ? "true" : "false",
-        })
-        .class(pickerButtonClass(open === "worktree"), "min-w-0 max-w-52")
-        .children(
-          target.worktreePath === null
-            ? PlusIcon(h).class("shrink-0 text-cy")
-            : isRoot
-              ? HomeIcon(h).class("shrink-0")
-              : BranchIcon(h).class("shrink-0"),
-          h.span.class("truncate").children(worktreeLabel),
-          ChevronIcon(h).class("shrink-0 opacity-70"),
-          open === "worktree" &&
-            h.span.class("absolute inset-0 pointer-events-none").onMount(
-              ShowMenu({
-                id: h.id("wt-menu"),
-                menu: worktreeMenu(currentRepo, target.worktreePath, rootLabel, lang),
-              }).pipe(Mount.map((action) => TargetPickerMessage.ActedWorktree({ action }))),
-            ),
-        ),
+      PickerButton(h, {
+        label: tr("newThread.pickRepository"),
+        icon: FolderIcon(h),
+        picked: repository.name,
+        class: "max-w-44",
+        disabled,
+        onPress: TargetPickerMessage.ClickedRepository(),
+        menu: open === "repository" && {
+          id: h.id("repo-menu"),
+          menu: repositoryMenu(target, lang),
+          onAction: (action) => TargetPickerMessage.ActedRepository({ action }),
+        },
+      }),
+      PickerButton(h, {
+        label: tr("newThread.pickWorktree"),
+        icon: worktree.icon,
+        picked: worktree.label,
+        class: "max-w-52",
+        disabled,
+        onPress: TargetPickerMessage.ClickedWorktree(),
+        menu: open === "worktree" && {
+          id: h.id("wt-menu"),
+          menu: worktreeMenu(repository, target.worktreePath, lang),
+          onAction: (action) => TargetPickerMessage.ActedWorktree({ action }),
+        },
+      }),
     );
   },
 });
+
+/** `button`: what is picked, and while it is open the menu above it to pick another from. */
+const PickerButton = (
+  h: Html.H<TargetPickerMessage>,
+  options: {
+    readonly label: string;
+    readonly icon: View.Input<TargetPickerMessage>;
+    readonly picked: string;
+    readonly class: string;
+    readonly disabled: boolean;
+    readonly onPress: TargetPickerMessage;
+    readonly menu:
+      | false
+      | {
+          readonly id: string;
+          readonly menu: MenuContent;
+          readonly onAction: (action: MenuAction) => TargetPickerMessage;
+        };
+  },
+) => {
+  const { menu } = options;
+  const open = menu !== false;
+  return Button(h, { props: { disabled: options.disabled }, onPress: options.onPress })
+    .attrs({ "aria-label": options.label, "aria-haspopup": "menu", "aria-expanded": open ? "true" : "false" })
+    .class(pickerButtonClass(open), "min-w-0", options.class)
+    .children(
+      options.icon,
+      h.span.class("truncate").children(options.picked),
+      ChevronIcon(h).class("opacity-70"),
+      open &&
+        h.span
+          .class("absolute inset-0 pointer-events-none")
+          .onMount(ShowMenu({ id: menu.id, menu: menu.menu }).pipe(Mount.map(menu.onAction))),
+    );
+};
+
+const mainWorktreeLabel = ({ branch }: NewThreadRepositoryOption, language: Language | undefined): string =>
+  branch === null ? t(language)("newThread.mainWorktreeFallback") : t(language)("newThread.mainWorktree", { branch });
+
+const pickedWorktree = (
+  h: Html.H<TargetPickerMessage>,
+  repository: NewThreadRepositoryOption,
+  worktreePath: string | null,
+  language: Language | undefined,
+) => {
+  if (worktreePath === null) {
+    return { icon: PlusIcon(h).class("text-cy"), label: t(language)("newThread.newWorktree") };
+  }
+  if (worktreePath === repository.cwd) return { icon: HomeIcon(h), label: mainWorktreeLabel(repository, language) };
+  const worktree = repository.worktrees.find(({ path }) => path === worktreePath)!;
+  return { icon: BranchIcon(h), label: worktree.label };
+};
 
 const repositoryMenu = (target: NewThreadTarget, language?: Language): MenuContent => ({
   groups: [
@@ -190,7 +210,6 @@ const repositoryMenu = (target: NewThreadTarget, language?: Language): MenuConte
 const worktreeMenu = (
   repo: NewThreadRepositoryOption,
   worktreePath: string | null,
-  rootLabel: string,
   language?: Language,
 ): MenuContent => ({
   groups: [
@@ -203,7 +222,7 @@ const worktreeMenu = (
       }),
       menuItem({
         value: repo.cwd,
-        label: rootLabel,
+        label: mainWorktreeLabel(repo, language),
         icon: "home",
         picked: worktreePath === repo.cwd,
       }),

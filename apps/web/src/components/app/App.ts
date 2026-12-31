@@ -313,7 +313,7 @@ const AppDef = Html.component({
     const isShown = (path: string, tool: ToolTab) => path === shownPath && isToolShown($.model, workspace, path, tool);
     const standaloneTarget = $.model.newThread === null ? null : resolveNewThreadTarget($.model, workspace);
     const newThreadKeys = [
-      ...Array.from(composers.keys()),
+      ...composers.keys(),
       ...($.model.newThread !== null && standaloneTarget !== null ? [$.model.newThread.tabId] : []),
     ];
     return {
@@ -350,37 +350,31 @@ const AppDef = Html.component({
       newThreads: Component.childMany<typeof NewThreadPanel, AppMessage>(NewThreadPanel, {
         keys: newThreadKeys,
         props: (id) => {
-          if ($.model.newThread !== null && id === $.model.newThread.tabId && standaloneTarget !== null) {
-            const cwd = standaloneTarget.worktreePath ?? standaloneTarget.repositoryCwd;
+          const shared = {
+            id,
+            homeDir: $.props.homeDir ?? null,
+            connected,
+            agentsSettings: workspace.settings.agents,
+            providerCatalog,
+            modelsLoading,
+            threads,
+          };
+          if (id === $.model.newThread?.tabId && standaloneTarget !== null) {
+            const { repositoryCwd, worktreePath } = standaloneTarget;
             return {
-              id,
-              cwd,
-              homeDir: $.props.homeDir ?? null,
-              branch: null,
-              branchNaming: false,
-              connected,
-              gitAction: null,
-              agentsSettings: workspace.settings.agents,
-              providerCatalog,
-              modelsLoading,
-              threads,
-              terminals: standaloneTarget.worktreePath === null ? noTerminals : terminalsOf(cwd),
+              ...shared,
+              cwd: worktreePath ?? repositoryCwd,
+              terminals: worktreePath === null ? noTerminals : terminalsOf(worktreePath),
               target: standaloneTarget,
             };
           }
           const entry = composers.get(id)!;
           return {
-            id,
+            ...shared,
             cwd: entry.path,
-            homeDir: $.props.homeDir ?? null,
             branch: entry.branch,
             branchNaming: isBranchBeingNamed(workspace, entry.worktreeId),
-            connected,
             gitAction: gitActionFor($.model, entry.path, id),
-            agentsSettings: workspace.settings.agents,
-            providerCatalog,
-            modelsLoading,
-            threads,
             terminals: terminalsOf(entry.path),
           };
         },
@@ -555,21 +549,21 @@ const resolveNewThreadTarget = (model: AppModel, workspace: WorkspaceState): New
         label: isUnnamedWorktree(entry) ? `${worktreeLabel(entry)} (${basenameOf(entry.path)})` : worktreeLabel(entry),
       })),
   }));
-  const wantedRepo = model.newThread?.repositoryCwd ?? model.lastRepositoryCwd;
-  const repo = repositories.find((r) => r.cwd === wantedRepo) ?? repositories[0]!;
-  const wantedWorktree = model.newThread?.worktreePath ?? null;
-  const validWorktree =
-    wantedWorktree === null
-      ? null
-      : wantedWorktree === repo.cwd || repo.worktrees.some((wt) => wt.path === wantedWorktree)
-        ? wantedWorktree
-        : null;
-  return {
-    repositories,
-    repositoryCwd: repo.cwd,
-    worktreePath: validWorktree,
-  };
+  const wantedRepository = model.newThread?.repositoryCwd ?? model.lastRepositoryCwd;
+  const repository = repositories.find(({ cwd }) => cwd === wantedRepository) ?? repositories[0]!;
+  const worktreePath = [repository.cwd, ...repository.worktrees.map(({ path }) => path)].find(
+    (path) => path === model.newThread?.worktreePath,
+  );
+  return { repositories, repositoryCwd: repository.cwd, worktreePath: worktreePath ?? null };
 };
+
+/** The repository that the standalone New Thread screen begins with, once the user was at `path`. */
+const lastRepositoryAt = (
+  model: AppModel,
+  workspace: WorkspaceState | null,
+  path: string | null | undefined,
+): string | null =>
+  (workspace === null || path == null ? null : repositoryCwdOf(workspace, path)) ?? model.lastRepositoryCwd;
 
 /** The panes, with those of the shown place stored, as the user is about to see another. */
 const keepPanes = (model: AppModel, workspaceResult: WorkspaceResult): AppModel["panes"] => {
@@ -644,20 +638,17 @@ const isAddingRepository = (h: Pick<Html.H<AppMessage>, "isRunning">): boolean =
 /** The window's sidebar. The page only makes room for it (`--sidebar-width`). */
 const sidebar = AppDef.fragment((h, model: AppModel) => {
   const workspaceResult = h.queries.workspace;
-  const shown = AsyncResult.isSuccess(workspaceResult) ? shownPlace(model, workspaceResult.value) : null;
-  const activeTab =
-    shown !== null && AsyncResult.isSuccess(workspaceResult)
-      ? activeTabOf(focusedPane(panesIn(model, workspaceResult.value, shown.path)))
-      : undefined;
-  const activeThreadId = activeTab?._tag === "Thread" ? activeTab.threadId : null;
+  const workspace = loaded(workspaceResult);
+  const shown = workspace === null ? null : shownPlace(model, workspace);
+  const activeTab = shown === null ? undefined : activeTabOf(focusedPane(panesIn(model, workspace, shown.path)));
   return SidebarNoDeps(h, {
     props: buildSidebarState({
       model,
       workspaceResult,
       activePath: shown?.path ?? null,
-      activeThreadId,
+      activeThreadId: activeTab?._tag === "Thread" ? activeTab.threadId : null,
       isNewThread: model.showingNewThread,
-      watchedThreads: AsyncResult.isSuccess(workspaceResult) ? watchedThreadsOf(model, workspaceResult.value) : [],
+      watchedThreads: workspace === null ? [] : watchedThreadsOf(model, workspace),
       addingRepository: isAddingRepository(h),
       removingRepository: h.isRunning(RemoveRepository),
       confirmingRemoval:
@@ -716,7 +707,7 @@ const rectStyle = ({ x, y, width, height }: PaneRect) => ({
  *
  * ```
  * main panes
- * └─ placePanes | Unpaned (LoadingState | CenterState (offline) | noRepositories)
+ * └─ placePanes | Unpaned (LoadingState | CenterState (offline) | noRepositories) | NewThreadPanel
  * ```
  */
 const panes = AppDef.fragment((h, model: AppModel) => {
@@ -739,12 +730,11 @@ const panes = AppDef.fragment((h, model: AppModel) => {
         ],
         onSuccess: ({ value }) => {
           if (model.showingNewThread && model.newThread !== null) {
-            const target = resolveNewThreadTarget(model, value);
-            if (target === null) return [Unpaned(h, noRepositories(h))];
+            if (orderedRepositories(value).length === 0) return [Unpaned(h, noRepositories(h))];
             return [
               h.div
                 .key("unpaned-new-thread")
-                .class("size-full pt-(--toolbar-height) flex flex-col overflow-hidden")
+                .class(unpanedClass)
                 .children(h.children.newThreads(model.newThread.tabId)),
             ];
           }
@@ -760,7 +750,9 @@ const panes = AppDef.fragment((h, model: AppModel) => {
 
 /** `div`: what is shown in the place of the panes while there are none, below the toolbar. */
 const Unpaned = <R>(h: Html.H<AppMessage>, content: View.Input<AppMessage, R>) =>
-  h.div.key("unpaned").class("size-full pt-(--toolbar-height) flex flex-col overflow-hidden").children(content);
+  h.div.key("unpaned").class(unpanedClass).children(content);
+
+const unpanedClass = "size-full pt-(--toolbar-height) flex flex-col overflow-hidden";
 
 /**
  * The panes of the shown worktree or project, each where the layout has it, and the edges between them. They are
@@ -1034,6 +1026,14 @@ const noRepositories = AppDef.fragment((h) => {
   );
 });
 
+const pickRepository = () =>
+  PickDirectory.make().pipe(
+    Command.match({
+      onSuccess: (path) => AppMessage.CompletedPickDirectory({ path }),
+      onFailure: (err) => AppMessage.FailedAddRepository({ message: err.message }),
+    }),
+  );
+
 /** Adds the folder, or tells that it has no repository of its own. */
 const addRepository = (cwd: string, options: { readonly initGit: boolean }) =>
   AddRepository.make({ cwd, ...options }).pipe(
@@ -1171,6 +1171,10 @@ const selectPlace = (path: string | null, pendingSeq: number | null = null) => (
   pendingSeq,
   terminalTakesKeyboard: false,
 });
+
+/** What changes once the selected place is gone and `path` takes its place, also behind the New Thread screen. */
+const replacePlace = (model: AppModel, path: string | null): Partial<AppModel> =>
+  model.showingNewThread ? { selectedPath: path } : selectPlace(path);
 
 /** What changes to show the thread, in whatever worktree it is; null once it is gone. */
 const showThread = (model: AppModel, workspaceResult: WorkspaceResult, threadId: string): Partial<AppModel> | null => {
@@ -1430,14 +1434,7 @@ export const AppNoDeps = AppDef.make({
     },
     ClickedAddExistingRepository: ($) => {
       if (!isConnected($.queries.workspace)) return $.model;
-      return $.evolve({ error: null, addedForProject: null }).run(
-        PickDirectory.make().pipe(
-          Command.match({
-            onSuccess: (path) => AppMessage.CompletedPickDirectory({ path }),
-            onFailure: (err) => AppMessage.FailedAddRepository({ message: err.message }),
-          }),
-        ),
-      );
+      return $.evolve({ error: null, addedForProject: null }).run(pickRepository());
     },
     CompletedPickDirectory: ($, { path }) =>
       path === null
@@ -1507,11 +1504,7 @@ export const AppNoDeps = AppDef.make({
         lastTerminals: ofOthers,
         pickedRuns: ofOthers,
         gitOperations: ofOthers,
-        ...(selected !== null && belongsToRepository(selected)
-          ? $.model.showingNewThread
-            ? { selectedPath: null }
-            : selectPlace(null)
-          : {}),
+        ...(selected !== null && belongsToRepository(selected) ? replacePlace($.model, null) : {}),
         ...($.model.newThread?.repositoryCwd === cwd
           ? { newThread: { ...$.model.newThread, repositoryCwd: null, worktreePath: null } }
           : {}),
@@ -1637,11 +1630,7 @@ export const AppNoDeps = AppDef.make({
         filesLocations: (map) => withoutPath(map, path),
         fileTargets: (map) => withoutPath(map, path),
         gitOperations: (operations) => withoutPath(operations, path),
-        ...(current === path || $.model.selectedPath === path
-          ? $.model.showingNewThread
-            ? { selectedPath: home }
-            : selectPlace(home)
-          : {}),
+        ...(current === path || $.model.selectedPath === path ? replacePlace($.model, home) : {}),
         ...($.model.newThread?.worktreePath === path
           ? { newThread: { ...$.model.newThread, worktreePath: null } }
           : {}),
@@ -1712,11 +1701,7 @@ export const AppNoDeps = AppDef.make({
       const next = $.evolve({
         deletingProjects: (list) => list.filter((item) => item !== projectId),
         panes: (panes) => withoutPath(panes, folder),
-        ...($.model.selectedPath === folder
-          ? $.model.showingNewThread
-            ? { selectedPath: null }
-            : selectPlace(null)
-          : {}),
+        ...($.model.selectedPath === folder ? replacePlace($.model, null) : {}),
       });
       return next.run(saveOpenTabs(next.model));
     },
@@ -1726,10 +1711,9 @@ export const AppNoDeps = AppDef.make({
       const workspaceResult = $.queries.workspace;
       const before = keepPanes($.model, workspaceResult);
       const panes = AsyncResult.isSuccess(workspaceResult) ? panesToSee(before, workspaceResult.value, path) : before;
-      const repoCwd = AsyncResult.isSuccess(workspaceResult) ? repositoryCwdOf(workspaceResult.value, path) : null;
       const next = $.evolve({
         panes: () => panes,
-        ...(repoCwd !== null ? { lastRepositoryCwd: repoCwd } : {}),
+        lastRepositoryCwd: lastRepositoryAt($.model, loaded(workspaceResult), path),
         ...selectPlace(path),
       });
       return panes === before ? next : next.run(saveOpenTabs(next.model));
@@ -1737,42 +1721,32 @@ export const AppNoDeps = AppDef.make({
     ClickedSidebarNewThread: ($) => {
       const workspaceResult = $.queries.workspace;
       if (!AsyncResult.isSuccess(workspaceResult)) return $.model;
-      const workspace = workspaceResult.value;
-      if ($.model.newThread !== null) {
-        return $.evolve({
-          panes: () => keepPanes($.model, workspaceResult),
-          showingNewThread: true,
-          addingRepositoryForNewThread: false,
-          creatingProject: false,
-          error: null,
-        });
-      }
-      const current = currentPath($.model, workspaceResult);
-      const currentRepo = current === null ? null : repositoryCwdOf(workspace, current);
-      const repositoryCwd = currentRepo ?? $.model.lastRepositoryCwd ?? orderedRepositories(workspace)[0]?.cwd ?? null;
-      const tabId = `new-${$.model.nextTabId}`;
-      return $.evolve({
+      const next = $.evolve({
         panes: () => keepPanes($.model, workspaceResult),
-        newThread: { tabId, repositoryCwd, worktreePath: null },
         showingNewThread: true,
-        ...(repositoryCwd !== null ? { lastRepositoryCwd: repositoryCwd } : {}),
         addingRepositoryForNewThread: false,
         creatingProject: false,
-        nextTabId: $.model.nextTabId + 1,
         error: null,
+      });
+      if ($.model.newThread !== null) return next;
+      const workspace = workspaceResult.value;
+      const repositoryCwd =
+        lastRepositoryAt($.model, workspace, currentPath($.model, workspaceResult)) ??
+        orderedRepositories(workspace)[0]?.cwd ??
+        null;
+      return next.evolve({
+        newThread: { tabId: `new-${$.model.nextTabId}`, repositoryCwd, worktreePath: null },
+        lastRepositoryCwd: repositoryCwd,
+        nextTabId: $.model.nextTabId + 1,
       });
     },
     SelectedSidebarThread: ($, { threadId }) => {
       const workspaceResult = $.queries.workspace;
       const changes = showThread($.model, workspaceResult, threadId);
       if (changes === null) return $.model;
-      const repoCwd =
-        AsyncResult.isSuccess(workspaceResult) && changes.selectedPath != null
-          ? repositoryCwdOf(workspaceResult.value, changes.selectedPath)
-          : null;
       const next = $.evolve({
         ...changes,
-        ...(repoCwd !== null ? { lastRepositoryCwd: repoCwd } : {}),
+        lastRepositoryCwd: lastRepositoryAt($.model, loaded(workspaceResult), changes.selectedPath),
         creatingProject: false,
       });
       return next.run(saveOpenTabs(next.model));
@@ -1785,21 +1759,10 @@ export const AppNoDeps = AppDef.make({
             lastRepositoryCwd: cwd,
           }),
     PickedNewThreadWorktree: ($, { path }) =>
-      $.model.newThread === null
-        ? $.model
-        : $.evolve({
-            newThread: { ...$.model.newThread, worktreePath: path },
-          }),
+      $.model.newThread === null ? $.model : $.evolve({ newThread: { ...$.model.newThread, worktreePath: path } }),
     ClickedAddRepositoryFromNewThread: ($) => {
       if (!isConnected($.queries.workspace)) return $.model;
-      return $.evolve({ error: null, addedForProject: null, addingRepositoryForNewThread: true }).run(
-        PickDirectory.make().pipe(
-          Command.match({
-            onSuccess: (path) => AppMessage.CompletedPickDirectory({ path }),
-            onFailure: (err) => AppMessage.FailedAddRepository({ message: err.message }),
-          }),
-        ),
-      );
+      return $.evolve({ error: null, addedForProject: null, addingRepositoryForNewThread: true }).run(pickRepository());
     },
     ActedInPane: ($, { pane, action }) => {
       const workspace = loaded($.queries.workspace);
@@ -2154,12 +2117,11 @@ export const AppNoDeps = AppDef.make({
       const composerGone = $.evolve({ gitOperations: (operations) => withoutComposer(operations, tabId) });
       const all = keepPanes($.model, $.queries.workspace);
       if ($.model.newThread?.tabId === tabId) {
-        const workspace = AsyncResult.isSuccess($.queries.workspace) ? $.queries.workspace.value : null;
-        const repoCwd = workspace === null ? null : repositoryCwdOf(workspace, startedPath);
+        const workspace = loaded($.queries.workspace);
         const next = composerGone.evolve({
           panes: () => openThreadIn(all, startedPath, leadAt(workspace, startedPath), threadId),
           newThread: draftLeft ? $.model.newThread : null,
-          ...(repoCwd !== null ? { lastRepositoryCwd: repoCwd } : {}),
+          lastRepositoryCwd: lastRepositoryAt($.model, workspace, startedPath),
           ...($.model.showingNewThread ? selectPlace(startedPath) : {}),
         });
         return next.run(saveOpenTabs(next.model));

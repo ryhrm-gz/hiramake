@@ -664,6 +664,5 @@
   "newThread.newWorktree": "新しい Worktree",
   "newThread.mainWorktree": "{branch}（ルート）",
   "newThread.mainWorktreeFallback": "ルート",
-  "newThread.addRepository": "リポジトリを追加…",
-  "newThread.noRepositories": "リポジトリがありません"
+  "newThread.addRepository": "リポジトリを追加…"
 }

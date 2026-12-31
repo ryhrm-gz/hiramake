@@ -154,39 +154,21 @@ export const NewThreadPanelNoDeps = Html.component({
         case "Submitted": {
           const message = messageToSend($.model.draft);
           if (message === null || !$.props.connected || $.model.starting) return $.model;
+          const next = $.evolve({ starting: true, error: null });
           const target = $.props.target ?? null;
-          const reused =
-            target !== null &&
-            target.worktreePath === null &&
-            $.model.createdWorktree !== null &&
-            $.model.createdWorktree.repositoryCwd === target.repositoryCwd
-              ? $.model.createdWorktree.path
-              : null;
-          if (target !== null && target.worktreePath === null && reused === null) {
-            return $.evolve({ starting: true, error: null }).run(
-              CreateWorktree.make({ repositoryCwd: target.repositoryCwd }).pipe(
-                Command.match({
-                  onSuccess: ({ path }) =>
-                    NewThreadPanelMessage.SucceededCreateWorktree({
-                      repositoryCwd: target.repositoryCwd,
-                      path,
-                      message,
-                    }),
-                  onFailure: (err) => NewThreadPanelMessage.FailedStartThread({ message: err.message }),
-                }),
-              ),
-            );
+          if (target === null || target.worktreePath !== null) {
+            return next.run(startThread($.props, $.model, target?.worktreePath ?? $.props.cwd, message));
           }
-          const cwd = reused ?? target?.worktreePath ?? $.props.cwd;
-          return $.evolve({ starting: true, error: null }).run(
-            StartThread.make({
-              ...modelToStart($.props, $.model),
-              cwd,
-              initialMessage: message,
-            }).pipe(
+          const { repositoryCwd } = target;
+          const created = $.model.createdWorktree;
+          if (created?.repositoryCwd === repositoryCwd) {
+            return next.run(startThread($.props, $.model, created.path, message));
+          }
+          return next.run(
+            CreateWorktree.make({ repositoryCwd }).pipe(
               Command.match({
-                onSuccess: ({ threadId }) =>
-                  NewThreadPanelMessage.SucceededStartThread({ threadId, path: cwd, text: message.text }),
+                onSuccess: ({ path }) =>
+                  NewThreadPanelMessage.SucceededCreateWorktree({ repositoryCwd, path, message }),
                 onFailure: (err) => NewThreadPanelMessage.FailedStartThread({ message: err.message }),
               }),
             ),
@@ -201,19 +183,7 @@ export const NewThreadPanelNoDeps = Html.component({
     Commented: ($, comment) => $.evolve({ draft: addComment($.model.draft, comment) }),
     DismissedError: ($) => $.evolve({ error: null }),
     SucceededCreateWorktree: ($, { repositoryCwd, path, message }) =>
-      $.evolve({ createdWorktree: { repositoryCwd, path } }).run(
-        StartThread.make({
-          ...modelToStart($.props, $.model),
-          cwd: path,
-          initialMessage: message,
-        }).pipe(
-          Command.match({
-            onSuccess: ({ threadId }) =>
-              NewThreadPanelMessage.SucceededStartThread({ threadId, path, text: message.text }),
-            onFailure: (err) => NewThreadPanelMessage.FailedStartThread({ message: err.message }),
-          }),
-        ),
-      ),
+      $.evolve({ createdWorktree: { repositoryCwd, path } }).run(startThread($.props, $.model, path, message)),
     SucceededStartThread: ($, { threadId, path, text }) => {
       const draft = clearDraft($.model.draft, text);
       return $.evolve({ draft, createdWorktree: null, starting: false, error: null }).emit(
@@ -298,6 +268,15 @@ export const NewThreadPanelNoDeps = Html.component({
     );
   },
 });
+
+const startThread = (props: NewThreadPanelProps, state: NewThreadPanelModel, cwd: string, message: MessageInput) =>
+  StartThread.make({ ...modelToStart(props, state), cwd, initialMessage: message }).pipe(
+    Command.match({
+      onSuccess: ({ threadId }) =>
+        NewThreadPanelMessage.SucceededStartThread({ threadId, path: cwd, text: message.text }),
+      onFailure: (err) => NewThreadPanelMessage.FailedStartThread({ message: err.message }),
+    }),
+  );
 
 /** What a Command starts a thread with. Null leaves it to the server. */
 const modelToStart = (props: NewThreadPanelProps, state: NewThreadPanelModel) => {

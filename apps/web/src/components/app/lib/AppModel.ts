@@ -15,7 +15,7 @@ import { ForwardedReply } from "../../thread/lib/forwarding";
 export const AppModel = Schema.Struct({
   /** The folder of the worktree or the project that is shown. */
   selectedPath: Schema.NullOr(Schema.String),
-  /** The standalone "New Thread" screen opened from the top of the sidebar. Kept while hidden so drafts and sends survive switching. */
+  /** The screen that the sidebar's "New Thread" opens. It stays while hidden, with its draft and what it is sending. */
   newThread: Schema.NullOr(
     Schema.Struct({
       tabId: Schema.String,
@@ -24,11 +24,11 @@ export const AppModel = Schema.Struct({
       worktreePath: Schema.NullOr(Schema.String),
     }),
   ),
-  /** Whether the standalone "New Thread" screen is currently shown in place of the worktree panes. */
+  /** Whether that screen is shown in place of the panes. */
   showingNewThread: Schema.Boolean,
-  /** The repository folder last used, as the default for the standalone "New Thread" screen. */
+  /** The folder of the repository last used, which that screen begins with. */
   lastRepositoryCwd: Schema.NullOr(Schema.String),
-  /** True while adding a repository from the standalone "New Thread" screen. */
+  /** Whether the repository that is being added is for that screen. */
   addingRepositoryForNewThread: Schema.Boolean,
   /** Workspace seq a just-created repository, worktree or project arrives at. */
   pendingSeq: Schema.NullOr(Schema.Int),
