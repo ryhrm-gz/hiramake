@@ -74,7 +74,8 @@ export interface ChangesSection {
 
 const spanOf = ({ from, to }: GitSpan): GitSpan => ({ from, to });
 
-const turnKey = ({ threadId, turnId }: GitTurn): string => `turn:${threadId}:${turnId}`;
+export const turnKey = ({ threadId, turnId }: Pick<GitTurn, "threadId" | "turnId">): string =>
+  `turn:${threadId}:${turnId}`;
 
 /** What the view has, the newest first, or null while that is not read. */
 export const sectionsOf = (
@@ -182,6 +183,13 @@ export const comparisonOf = (section: ChangesSection, source: FilesSource): Read
   return AsyncResult.isSuccess(first) && first.value.from !== section.span.from ? initial : first;
 };
 
+/** Whether it was read which files the section has now, and not only which it had a moment ago. */
+export const isCompared = (section: ChangesSection, source: FilesSource): boolean => {
+  const compared = comparisonOf(section, source);
+  if (AsyncResult.isInitial(compared) || compared.waiting) return false;
+  return !AsyncResult.isSuccess(compared) || compared.value.to === section.span.to;
+};
+
 /** How far the user is with a file: they have not reviewed it, or have, or it has changed since. */
 export type ReviewState = "none" | "reviewed" | "changed";
 
@@ -214,7 +222,7 @@ const isFileOpen = (key: string, file: GitComparedFile, review: ReviewState | nu
   // One that is too long to be read with the others is opened only if the user wants it.
   model.files[key] ?? (review !== null && review !== "reviewed" && file.patch !== null);
 
-export const fileKey = (section: ChangesSection, path: string): string => `${section.key}|${path}`;
+export const fileKey = (section: Pick<ChangesSection, "key">, path: string): string => `${section.key}|${path}`;
 
 /** The files of a section as they are shown, once they were compared. */
 export const filesOf = (

@@ -16,6 +16,14 @@ export type ChangesPlace = typeof ChangesPlace.Type;
 
 const PlaceOrTop = Schema.NullOr(ChangesPlace);
 
+/** What a turn changed, or one file of it. */
+export const TurnPlace = Schema.Struct({ turnId: Schema.String, file: Schema.NullOr(Schema.String) });
+export type TurnPlace = typeof TurnPlace.Type;
+
+/** What the panel is to go to, of a turn of the thread. `count` tells one press on the same file from the next. */
+export const ChangesTarget = Schema.Struct({ threadId: Schema.String, ...TurnPlace.fields, count: Schema.Int });
+export type ChangesTarget = typeof ChangesTarget.Type;
+
 export const GitDiffPanelModel = Schema.Struct({
   view: ChangesView,
   /** The turns and commits, by their keys, that are not as they are at first (`isSectionOpen`). */
@@ -28,6 +36,8 @@ export const GitDiffPanelModel = Schema.Struct({
   whole: Schema.Array(Schema.String),
   places: Schema.Struct({ all: PlaceOrTop, turns: PlaceOrTop, commits: PlaceOrTop }),
   scrollTo: Schema.NullOr(VirtualListScrollTo),
+  /** Where the list is to go once that is read. */
+  target: Schema.NullOr(ChangesTarget),
   /** The key of the last turn, as far as it is read. */
   lastTurn: Schema.NullOr(Schema.String),
   /** Null only until the clock first ticks, right after the start. */
@@ -39,6 +49,7 @@ export type GitDiffPanelModel = typeof GitDiffPanelModel.Type;
 
 export const GitDiffPanelMessage = UiSchema.TaggedEnum({
   PickedView: { view: ChangesView },
+  ReceivedTarget: { target: ChangesTarget },
   Ticked: { now: Schema.String },
   Highlighted: { highlighted: Schema.Int },
   /** The turns were read. */

@@ -12,7 +12,6 @@ import {
   liveWorkspaceConnectingLayer,
   liveWorkspaceLayer,
   liveWorkspaceReconnectingLayer,
-  sampleThreadsLayer,
 } from "../../fixtures/live";
 import {
   makePane,
@@ -36,7 +35,9 @@ import {
   NEW_WORKTREE,
   replayFrames,
   sampleProviderCatalog,
+  sampleTimelines,
   sampleWorkspace,
+  turnFiles,
 } from "../../fixtures/workspace";
 import { type AppModel, initialModel } from "./lib/AppModel";
 
@@ -77,6 +78,10 @@ const branchFiles = [
   branchFile("apps/desktop/src/renderer/Sidebar.ts", "added", 64, 0),
 ];
 const changedFiles = branchFiles.map((file) => comparedFile(file));
+const laterFiles = [
+  comparedFile(branchFile("apps/server/src/terminal.ts", "added", 184, 0)),
+  comparedFile(branchFile("docs/workbench.md", "modified", 6, 2)),
+];
 
 /** Everything the App needs besides the workspace and thread streams. */
 const platform = Layer.mergeAll(
@@ -85,7 +90,11 @@ const platform = Layer.mergeAll(
     branchFiles,
     changes: {
       files: changedFiles,
-      turns: [{ title: "サイドバーのリポジトリ名を省略表示に", agoMinutes: 5, files: changedFiles }],
+      // The second is that of the main thread, which has its files below the reply too.
+      turns: [
+        { title: "ターミナルの起動をサーバー側に移して", agoMinutes: 2, files: laterFiles },
+        { threadId: "t-main", title: "サイドバーのリポジトリ名を省略表示に", agoMinutes: 5, files: changedFiles },
+      ],
       uncommitted: changedFiles,
     },
   }),
@@ -97,7 +106,14 @@ const platform = Layer.mergeAll(
   fakeServerLayer,
 );
 
-const withWorkspace = (layer: Layer.Layer<any, never, any>) => Layer.mergeAll(layer, sampleThreadsLayer, platform);
+/** The timelines of the sample's threads, with what the turn of the main one changed. */
+const threads = liveThreadsLayer((threadId) =>
+  (sampleTimelines[threadId] ?? []).map((item) =>
+    threadId === "t-main" && item._tag === "TurnSummary" ? { ...item, changes: turnFiles(branchFiles) } : item,
+  ),
+);
+
+const withWorkspace = (layer: Layer.Layer<any, never, any>) => Layer.mergeAll(layer, threads, platform);
 const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()));
 
 /** The same with a project whose threads stand in every way they can. */

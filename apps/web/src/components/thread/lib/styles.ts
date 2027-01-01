@@ -98,7 +98,10 @@ export const arrivingCardClass =
 export const risingEntriesClass =
   "*:transition-[opacity,translate] *:duration-350 *:ease-smooth-out motion-reduce:*:transition-none *:starting:opacity-0 *:starting:translate-y-5";
 
-/** Marks a fold in the timeline, the root of a `Collapsible`, by which `KeepAtEnd` finds it. */
+/**
+ * Marks a fold in the timeline, the root of a `Collapsible`, by which `KeepAtEnd` finds it: as the user presses anything
+ * in it, what they look at stays where it is and what opens goes on below. Without it, the timeline's end stays in view.
+ */
 export const FOLD = "data-fold";
 
 /**

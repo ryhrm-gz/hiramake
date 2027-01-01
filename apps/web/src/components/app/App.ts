@@ -321,6 +321,7 @@ const AppDef = Html.component({
         keys: threadKeys,
         props: (id) => {
           const thread = workspace.threads.get(id)!;
+          const delegates = delegatesOf(workspace, thread);
           return {
             thread,
             branch: worktreeOf(workspace, thread)?.branch ?? null,
@@ -334,7 +335,10 @@ const AppDef = Html.component({
             mentionable,
             threads,
             terminals: terminalsOf(worktreeOf(workspace, thread)?.path),
-            delegates: delegatesOf(workspace, thread),
+            delegates,
+            archivedDelegates: delegates.flatMap((delegate) =>
+              isThreadArchived(workspace, delegate) ? [delegate.threadId] : [],
+            ),
             project: threadProjectOf(workspace, thread, connected),
           };
         },
@@ -343,6 +347,12 @@ const AppDef = Html.component({
           OpenedFile: ({ reference: { file, lines } }, id) => {
             const path = worktreeOf(workspace, workspace.threads.get(id)!)?.path;
             return path === undefined ? undefined : AppMessage.OpenedFile({ path, file, lines });
+          },
+          OpenedChanges: ({ threadId, turnId, file }) => {
+            // A delegate may have a worktree of its own.
+            const thread = workspace.threads.get(threadId);
+            const path = thread === undefined ? undefined : worktreeOf(workspace, thread)?.path;
+            return path === undefined ? undefined : AppMessage.OpenedChanges({ path, threadId, turnId, file });
           },
           Forwarded: (reply) => AppMessage.ForwardedReply(reply),
         },
@@ -434,6 +444,7 @@ const AppDef = Html.component({
           connected,
           active: isShown(path, "changes"),
           composer: composerIn($.model, workspace, path),
+          target: $.model.changesTargets[path] ?? null,
         }),
         onEmit: {
           Commented: ({ passage, comment, send }, path) =>
@@ -1505,6 +1516,7 @@ export const AppNoDeps = AppDef.make({
         pickedRuns: ofOthers,
         filesLocations: ofOthers,
         fileTargets: ofOthers,
+        changesTargets: ofOthers,
         gitOperations: ofOthers,
         ...(selected !== null && belongsToRepository(selected) ? replacePlace($.model, null) : {}),
         ...($.model.newThread?.repositoryCwd === cwd
@@ -1631,6 +1643,7 @@ export const AppNoDeps = AppDef.make({
         pickedRuns: (map) => withoutPath(map, path),
         filesLocations: (map) => withoutPath(map, path),
         fileTargets: (map) => withoutPath(map, path),
+        changesTargets: (map) => withoutPath(map, path),
         gitOperations: (operations) => withoutPath(operations, path),
         ...(current === path || $.model.selectedPath === path ? replacePlace($.model, home) : {}),
         ...($.model.newThread?.worktreePath === path
@@ -2029,6 +2042,22 @@ export const AppNoDeps = AppDef.make({
     },
     OpenedFile: ($, { path, file, lines }) => {
       const next = $.evolve(showFile($.model, loaded($.queries.workspace), { path, file, lines }));
+      return next.run(saveOpenTabs(next.model));
+    },
+    OpenedChanges: ($, { path, ...place }) => {
+      const workspaceResult = $.queries.workspace;
+      const isCurrent = currentPath($.model, workspaceResult) === path;
+      const kept = isCurrent ? $.model : { ...$.model, panes: keepPanes($.model, workspaceResult) };
+      const { changesTargets } = $.model;
+      const next = $.evolve({
+        ...showToolIn(kept, loaded(workspaceResult), path, "changes"),
+        // After the tool, as with a notified pull request.
+        ...(isCurrent ? {} : selectPlace(path)),
+        changesTargets: {
+          ...changesTargets,
+          [path]: { ...place, count: (changesTargets[path]?.count ?? 0) + 1 },
+        },
+      });
       return next.run(saveOpenTabs(next.model));
     },
     EnteredFolder: ($, { path, folder }) => {

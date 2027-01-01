@@ -464,6 +464,7 @@ test("App lists threads kept from deleted worktrees in the repository folder's h
               threads: [{ threadId: "t-kept", title: "Kept task", provider: "claude" }],
               terminals: [],
               delegates: [],
+              archivedDelegates: [],
               project: null,
             },
           },

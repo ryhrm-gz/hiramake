@@ -2,22 +2,32 @@ import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { PaneAction } from "@hiramake/protocol/window";
+import { PaneAction, SidebarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
 import { DragPaneEdge, PaneEdgeDrag } from "../../src/components/app/lib/DragPaneEdge";
 import { autoTabId } from "../../src/components/app/lib/panes";
 import { PaneEdgeEvents, PaneEdgeNoDeps } from "../../src/components/app/PaneEdge";
 import { PaneViewNoDeps } from "../../src/components/app/PaneView";
+import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { FilePanelNoDeps } from "../../src/components/files/FilePanel";
 import { FilesPanelNoDeps } from "../../src/components/files/FilesPanel";
 import { FilePanelEvents } from "../../src/components/files/lib/FilePanelModel";
 import { FilesPanelEvents } from "../../src/components/files/lib/FilesPanelModel";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { GitDiffPanelEvents } from "../../src/components/git/lib/GitDiffPanelModel";
+import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
 import { ThreadPanel, ThreadPanelEvents } from "../../src/components/thread/ThreadPanel";
 import { makePane, makePanes, makeSplit, threadBesideTools, threadTab, toolTab } from "../../src/fixtures/panes";
-import { makeRepository, makeThread, makeWorkspace } from "../../src/fixtures/workspace";
-import { ShowToast } from "../../src/services/Commands";
+import {
+  FEAT_WORKTREE,
+  FIXTURE_CWD,
+  makeRepository,
+  makeThread,
+  makeWorkspace,
+  sampleWorkspace,
+} from "../../src/fixtures/workspace";
+import { ConfirmRemoveRepository, RemoveRepository, ShowToast } from "../../src/services/Commands";
+import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { AddPassageComment } from "../../src/services/PassageComments";
 import { RefreshPullRequest } from "../../src/services/PullRequestQueries";
@@ -88,6 +98,7 @@ test("App opens what is picked from a pane's menu among its tabs, and only what 
       connected: true,
       active: true,
       composer: auto,
+      target: null,
     });
     expect(hasChild(s, FilesPanelNoDeps)).toBe(false);
 
@@ -216,6 +227,75 @@ test("App writes a comment on a diff in the thread behind it, and shows that one
     s.childEmit(GitDiffPanelNoDeps, path, commented(true)).expectExact(SaveOpenTabs, AddPassageComment);
     s.resolve(SaveOpenTabs, Component.noop).resolve(AddPassageComment, Component.noop);
     expect(paneState(s, path).activeKey).toBe("t1");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App shows what a turn changed beside the thread, again each time it is pressed", () => {
+  const place = { threadId: "t1", turnId: "turn-1", file: "src/a.ts" };
+  Effect.gen(function* () {
+    const { s } = yield* app(saved(threadBesideTools([threadTab("t1")], ["files"])));
+    for (const count of [1, 2]) {
+      s.childEmit(ThreadPanel, "t1", ThreadPanelEvents.OpenedChanges(place)).resolve(SaveOpenTabs, Component.noop);
+      expect(childProps(s, GitDiffPanelNoDeps, path)).toMatchObject({ active: true, target: { ...place, count } });
+    }
+    expect(paneState(s, path).activeKey).toBe("t1");
+    expect(tabKeys(s, path, "pane-1")).toEqual(["files", "changes"]);
+    // Of a thread that is gone there is nothing to show
+    s.childEmit(ThreadPanel, "t1", ThreadPanelEvents.OpenedChanges({ ...place, threadId: "gone" })).expectExact();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App goes to the worktree of a delegate for what that one changed, and leaves the keyboard alone", () => {
+  const sample = sampleWorkspace();
+  const delegate = makeThread({
+    threadId: "d1",
+    delegatedBy: "t-main",
+    repositoryId: FIXTURE_CWD,
+    worktreeId: FEAT_WORKTREE,
+    cwd: FEAT_WORKTREE,
+  });
+  const panes = {
+    [FIXTURE_CWD]: makePanes(makePane("pane-0", [threadTab("t-main")])),
+    [FEAT_WORKTREE]: makePanes(
+      makeSplit("row", [
+        makePane("pane-0", [threadTab("t-feat")]),
+        makePane("pane-1", [toolTab("files")]),
+        makePane("pane-2", [toolTab("terminal-1")]),
+      ]),
+    ),
+  };
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, { openTabs: { ...noOpenTabs, panes, nextPaneId: 3 } });
+    s.loaded("workspace", { ...sample, threads: new Map([...sample.threads, ["d1", delegate]]) })
+      .loadedMany("providerModels", loadedModels)
+      .childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: FIXTURE_CWD }));
+    const place = { threadId: "d1", turnId: "turn-1", file: "src/a.ts" };
+    s.childEmit(ThreadPanel, "t-main", ThreadPanelEvents.OpenedChanges(place)).resolve(SaveOpenTabs, Component.noop);
+    expect(childProps(s, SidebarNoDeps).activePath).toBe(FEAT_WORKTREE);
+    expect(tabKeys(s, FEAT_WORKTREE, "pane-1")).toEqual(["files", "changes"]);
+    expect(childProps(s, GitDiffPanelNoDeps, FEAT_WORKTREE)).toMatchObject({
+      active: true,
+      target: { ...place, count: 1 },
+    });
+    expect(childProps(s, TerminalPanelNoDeps).takesKeyboard).toBe(false);
+    s.loaded("terminals", []);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App forgets what was opened in a repository that is removed, also once it is added again", () => {
+  const place = { threadId: "t1", turnId: "turn-1", file: "src/a.ts" };
+  Effect.gen(function* () {
+    const { s, inPane } = yield* app(saved(threadBesideTools([threadTab("t1")], ["files"])));
+    s.childEmit(ThreadPanel, "t1", ThreadPanelEvents.OpenedChanges(place)).resolve(SaveOpenTabs, Component.noop);
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveRepository({ cwd: path }))
+      .resolve(ConfirmRemoveRepository, true)
+      .resolve(RemoveRepository, Component.noop)
+      .resolve(SaveOpenTabs, Component.noop)
+      .resolve(SaveLayout, Component.noop)
+      .loaded("workspace", makeWorkspace({ lastSeq: 4 }))
+      .loaded("workspace", workspace);
+    inPane(pickTool("changes"));
+    expect(childProps(s, GitDiffPanelNoDeps, path)).toMatchObject({ active: true, target: null });
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

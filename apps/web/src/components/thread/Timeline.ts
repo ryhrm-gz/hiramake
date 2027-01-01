@@ -11,6 +11,7 @@ import { WorktreeFileList } from "../../services/FileQueries";
 import { LiveThread } from "../../state/LiveThread";
 import { TimelineItem, type UserMessageItem } from "../../state/Timeline";
 import { FileReference } from "../files/lib/fileReferences";
+import { TurnPlace } from "../git/lib/GitDiffPanelModel";
 import { defineIcon } from "../icon/Icon";
 import { CenterState, LoadingState } from "../kit/CenterState";
 import { floatingIconButtonClass } from "../kit/lib/styles";
@@ -44,6 +45,7 @@ const TimelineListMessage = UiSchema.TaggedEnum({
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
   ClickedFile: { reference: FileReference },
+  ClickedChanges: TurnPlace.fields,
   Forwarded: ForwardedReply.fields,
   ClickedRewind: { turnId: Schema.String, text: Schema.String },
 });
@@ -54,8 +56,10 @@ export const TimelineEvents = UiSchema.TaggedEnum({
   OpenedDelegate: { threadId: Schema.String },
   /** One that a message names, or has a reply of. */
   OpenedThread: { threadId: Schema.String },
-  /** One that a reply names. */
+  /** One that a reply names, or that a turn changed. */
   OpenedFile: { reference: FileReference },
+  /** What a turn changed, or one file of it. */
+  OpenedChanges: TurnPlace.fields,
   Forwarded: ForwardedReply.fields,
   /** The thread is to go back to before the turn `turnId`, which began with the message `text`. */
   RequestedRewind: { turnId: Schema.String, text: Schema.String },
@@ -113,6 +117,8 @@ export const TimelineList = Html.component({
     shown: Schema.Boolean,
     /** Whether the thread can go back to before one of its messages, while no turn runs. */
     rewindable: Schema.optional(Schema.Boolean),
+    /** Whether its worktree was removed, so that what a turn changed there can't be opened. */
+    archived: Schema.optional(Schema.Boolean),
     /** What the thread shows of the project it is of. */
     project: Schema.optional(TimelineProject),
   }),
@@ -146,6 +152,7 @@ export const TimelineList = Html.component({
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineEvents.OpenedThread({ threadId })),
     ClickedFile: ($, { reference }) => $.emit(TimelineEvents.OpenedFile({ reference })),
+    ClickedChanges: ($, place) => $.emit(TimelineEvents.OpenedChanges(place)),
     Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
     ClickedRewind: ($, turn) => $.emit(TimelineEvents.RequestedRewind(turn)),
   },
@@ -180,6 +187,7 @@ export const TimelineList = Html.component({
                         files: h.props.files ?? noFiles,
                         threadId: h.props.threadId,
                         rewindable: h.props.rewindable === true && h.props.activeTurnId === null,
+                        archived: h.props.archived,
                         project: h.props.project,
                         active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
                       }),
@@ -216,6 +224,7 @@ const ThreadTimelineMessage = UiSchema.TaggedEnum({
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
   ClickedFile: { reference: FileReference },
+  ClickedChanges: TurnPlace.fields,
   Forwarded: ForwardedReply.fields,
   ClickedRewind: { turnId: Schema.String, text: Schema.String },
 });
@@ -227,6 +236,7 @@ const passOn = {
   OpenedThread: ({ threadId }: { readonly threadId: string }) => ThreadTimelineMessage.ClickedThread({ threadId }),
   OpenedFile: ({ reference }: { readonly reference: FileReference }) =>
     ThreadTimelineMessage.ClickedFile({ reference }),
+  OpenedChanges: (place: TurnPlace) => ThreadTimelineMessage.ClickedChanges(place),
   Forwarded: (reply: ForwardedReply) => ThreadTimelineMessage.Forwarded(reply),
   RequestedRewind: (turn: { readonly turnId: string; readonly text: string }) =>
     ThreadTimelineMessage.ClickedRewind(turn),
@@ -262,6 +272,8 @@ export const ThreadTimeline = Html.component({
     shown: Schema.Boolean,
     /** Whether the thread can go back to before one of its messages. */
     rewindable: Schema.optional(Schema.Boolean),
+    /** Whether its worktree was removed, so that what a turn changed there can't be opened. */
+    archived: Schema.optional(Schema.Boolean),
     /** What the thread shows of the project it is of. */
     project: Schema.optional(TimelineProject),
   }),
@@ -286,6 +298,7 @@ export const ThreadTimeline = Html.component({
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineEvents.OpenedThread({ threadId })),
     ClickedFile: ($, { reference }) => $.emit(TimelineEvents.OpenedFile({ reference })),
+    ClickedChanges: ($, place) => $.emit(TimelineEvents.OpenedChanges(place)),
     Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
     ClickedRewind: ($, turn) => $.emit(TimelineEvents.RequestedRewind(turn)),
   },
@@ -296,7 +309,7 @@ export const ThreadTimeline = Html.component({
       onInitial: () => LoadingState(h, tr("thread.loading")),
       onFailure: () => CenterState(h, { text: tr("thread.loadFailed"), alert: true }),
       onSuccess: ({ value: items }) => {
-        const { threadId, provider, cwd, activeTurnId, subagent, shown, rewindable, project } = h.props;
+        const { threadId, provider, cwd, activeTurnId, subagent, shown, rewindable, archived, project } = h.props;
         const { mentionable, threads, terminals } = h.props;
         const steps = subagentSteps(items, cwd, lang);
         const files = AsyncResult.isSuccess(h.queries.files) ? h.queries.files.value : noFiles;
@@ -318,6 +331,7 @@ export const ThreadTimeline = Html.component({
                     items: ownItems(items),
                     shown: shown && inSubagent === null,
                     rewindable,
+                    archived,
                     project,
                   },
                   onEmit: passOn,
@@ -352,6 +366,7 @@ const TimelineEntryView = (
     files,
     threadId,
     rewindable,
+    archived,
     project,
     active,
   }: {
@@ -364,6 +379,7 @@ const TimelineEntryView = (
     readonly files: ReadonlyArray<string>;
     readonly threadId: string | undefined;
     readonly rewindable: boolean;
+    readonly archived: boolean | undefined;
     readonly project: TimelineProject | undefined;
     readonly active: boolean;
   },
@@ -386,6 +402,7 @@ const TimelineEntryView = (
           ofLead: project !== undefined && project.leadId === threadId ? true : undefined,
           // Only where it shows, or the end of a turn would have every item drawn again.
           rewindable: entry.item._tag === "UserMessage" && beganTurn(entry.item) ? rewindable : undefined,
+          archived,
           project: project === undefined ? undefined : projectPartOf(project, entry.item),
         },
         onEmit: {
@@ -393,6 +410,7 @@ const TimelineEntryView = (
           OpenedDelegate: ({ threadId }) => TimelineListMessage.ClickedDelegate({ threadId }),
           OpenedThread: ({ threadId }) => TimelineListMessage.ClickedThread({ threadId }),
           OpenedFile: ({ reference }) => TimelineListMessage.ClickedFile({ reference }),
+          OpenedChanges: (place) => TimelineListMessage.ClickedChanges(place),
           Forwarded: (reply) => TimelineListMessage.Forwarded(reply),
           RequestedRewind: (turn) => TimelineListMessage.ClickedRewind(turn),
         },

@@ -265,6 +265,7 @@
   "files.searchLabel": "Search all files",
   "files.locationLabel": "Shown folder",
   "files.changedInside": "Has changed files",
+  "files.openFile": "Open file",
   "files.showInList": "Open folder in the list",
   "files.showSource": "Show source",
   "files.pickLine": "Select line {line}",
@@ -625,6 +626,18 @@
   "thread.turnInterrupted": "Interrupted",
   "thread.turnCompleted": "Completed",
   "thread.turnError": "Error",
+  "thread.changedFiles": {
+    "one": "{count} file changed",
+    "other": "{count} files changed"
+  },
+  "thread.moreFiles": {
+    "one": "{count} more file",
+    "other": "{count} more files"
+  },
+  "thread.moreFilesInChanges": {
+    "one": "See {count} more file in Changes",
+    "other": "See {count} more files in Changes"
+  },
   "thread.filesChanged": {
     "one": "{count} file",
     "other": "{count} files"

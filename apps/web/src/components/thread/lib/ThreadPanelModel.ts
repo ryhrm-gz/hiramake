@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { FileReference } from "../../files/lib/fileReferences";
+import { TurnPlace } from "../../git/lib/GitDiffPanelModel";
 import { ForwardedReply } from "./forwarding";
 
 export const ThreadPanelModel = Schema.Struct({
@@ -28,6 +29,7 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   StoppedDelegate: {},
   ClickedThread: { threadId: Schema.String },
   ClickedFile: { reference: FileReference },
+  ClickedChanges: TurnPlace.fields,
   Forwarded: ForwardedReply.fields,
   /** Back to before the turn `turnId`, which began with the message `text`. */
   ClickedRewind: { turnId: Schema.String, text: Schema.String },

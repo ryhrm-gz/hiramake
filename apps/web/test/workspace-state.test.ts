@@ -225,7 +225,11 @@ test("a turn's summary gets what changed in the folder meanwhile, once the serve
   const before = applyToTimeline([], [completed]);
   expect(before[0]).toMatchObject({ _tag: "TurnSummary", changes: null });
   const after = applyToTimeline(before, [changed(2, "turn-1")]);
-  expect(after[0]).toMatchObject({ _tag: "TurnSummary", changes: { files: 2, additions: 7, deletions: 1 } });
+  const counted = { files: 2, additions: 7, deletions: 1 };
+  expect(after[0]).toMatchObject({ _tag: "TurnSummary", changes: { ...counted, list: null } });
+  const list = [{ path: "a.ts", origPath: null, kind: "modified" as const, additions: 7, deletions: 1, binary: false }];
+  const named = ev(2, { _tag: "TurnFilesChanged", threadId: "t1", turnId: "turn-1", ...counted, list });
+  expect(applyToTimeline(before, [named])[0]).toMatchObject({ changes: { ...counted, list } });
   // Of a turn that is not there, as with events that are only partly loaded, nothing is made.
   expect(applyToTimeline(before, [changed(2, "turn-0")])).toEqual(before);
 });

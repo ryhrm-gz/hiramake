@@ -251,6 +251,7 @@
   "files.searchLabel": "すべてのファイルから探す",
   "files.locationLabel": "表示中のフォルダ",
   "files.changedInside": "変更したファイルあり",
+  "files.openFile": "ファイルを開く",
   "files.showInList": "一覧でフォルダを開く",
   "files.showSource": "ソースを表示",
   "files.pickLine": "{line} 行目を選択",
@@ -600,6 +601,15 @@
   "thread.turnInterrupted": "中断",
   "thread.turnCompleted": "完了",
   "thread.turnError": "エラー",
+  "thread.changedFiles": {
+    "other": "{count} ファイルを変更"
+  },
+  "thread.moreFiles": {
+    "other": "ほか {count} ファイル"
+  },
+  "thread.moreFilesInChanges": {
+    "other": "ほか {count} ファイルを「変更」で見る"
+  },
   "thread.filesChanged": {
     "other": "{count} ファイル"
   },

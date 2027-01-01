@@ -10,7 +10,7 @@ import { Layer } from "effect";
 import { Case } from "effect/ui/testing";
 import { sampleImage, sampleLog } from "../../fixtures/attachments";
 import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands";
-import { gitLayer, makeGitStatus } from "../../fixtures/git";
+import { branchFile, gitLayer, makeGitStatus } from "../../fixtures/git";
 import { liveThreadsLayer, liveThreadsLoadingLayer, liveThreadsReplayLayer } from "../../fixtures/live";
 import { leadTimeline, makeProjectThread, sampleProject, sampleProjectWorkspace } from "../../fixtures/projects";
 import { sampleOutputPreview } from "../../fixtures/toolOutputs";
@@ -31,6 +31,7 @@ import {
   subagentTurn,
   thinking,
   toolCall,
+  turnFiles,
   turnSummary,
   typicalTurn,
   usageNote,
@@ -197,6 +198,13 @@ const REPLY_PACE = 80;
 
 /** A question, what the agent looks at first, and its answer, some characters at a time. */
 const replyFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
+  const summary = turnSummary({ id: "reply-5", durationMs: 42_000 });
+  const changes = turnFiles([
+    branchFile("apps/desktop/src/Sidebar.ts", "modified", 24, 9),
+    branchFile("apps/desktop/src/SidebarRow.ts", "added", 61, 0),
+    branchFile("apps/desktop/test/ui/sidebar.test.ts", "modified", 18, 2),
+    ...Array.from({ length: 7 }, (_, i) => branchFile(`apps/desktop/src/rows/Row${i + 1}.ts`, "modified", 2, 2)),
+  ]);
   const items = [
     userMessage("サイドバーの変更をまとめて", { id: "reply-1" }),
     toolCall("Read", { file_path: file("apps/desktop/src/Sidebar.ts") }, { id: "reply-2", output: "…" }),
@@ -204,6 +212,13 @@ const replyFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
   ];
   const answer = [longMarkdown, longMarkdown, longMarkdown].join("\n\n");
   const step = 12;
+  const written = [
+    ...items,
+    assistantMessage(answer, {
+      id: "reply-4",
+      at: new Date(Date.parse(at(5)) + Math.floor(answer.length / step) * REPLY_PACE).toISOString(),
+    }),
+  ];
   return [
     items.slice(0, 1),
     items,
@@ -216,6 +231,9 @@ const replyFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
         at: new Date(Date.parse(at(5)) + i * REPLY_PACE).toISOString(),
       }),
     ]),
+    // The server tells which files changed a moment after the turn is over.
+    ...Array.from({ length: 5 }, () => [...written, summary]),
+    [...written, { ...summary, changes }],
   ];
 };
 
@@ -496,7 +514,11 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       ),
       toolCall("Bash", { command: "git log --oneline -n 2000" }, sampleOutputPreview),
       assistantMessage(longMarkdown),
-      turnSummary({ costUsd: 1.2345, durationMs: 312_000, changes: { files: 4, additions: 128, deletions: 36 } }),
+      turnSummary({
+        costUsd: 1.2345,
+        durationMs: 312_000,
+        changes: { files: 4, additions: 128, deletions: 36, list: null },
+      }),
     ]),
   },
   /** Two messages wait for the turn that runs. */
@@ -701,7 +723,14 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     props: { thread: makeThread(), connected: true, ...claudeProps },
     layer: withItems([
       userMessage("全ファイルをリファクタして"),
-      turnSummary({ status: "interrupted", durationMs: 4_200 }),
+      turnSummary({
+        status: "interrupted",
+        durationMs: 4_200,
+        changes: turnFiles([
+          branchFile("apps/desktop/src/Sidebar.ts", "modified", 24, 9),
+          branchFile("apps/desktop/src/SidebarRow.ts", "added", 61, 0),
+        ]),
+      }),
     ]),
   },
   sessionRebuilt: {

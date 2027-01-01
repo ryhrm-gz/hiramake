@@ -35,6 +35,7 @@ import {
 } from "./lib/changeRows";
 import {
   type ChangesPlace,
+  ChangesTarget,
   ChangesView,
   GitDiffPanelEvents,
   GitDiffPanelMessage,
@@ -46,10 +47,12 @@ import {
   type ChangesSource,
   comparisonOf,
   failedComparisons,
+  fileKey,
   filesOf,
   filesOpenedAtFirst,
   type FilesSource,
   firstComparison,
+  isCompared,
   isSectionOpen,
   lastTurnOf,
   openFiles,
@@ -58,6 +61,7 @@ import {
   reviewComparison,
   sectionsOf,
   type ShownFile,
+  turnKey,
 } from "./lib/shownChanges";
 
 type H = Html.H<GitDiffPanelMessage>;
@@ -99,6 +103,8 @@ const GitDiffPanelDef = Html.component({
     active: Schema.Boolean,
     /** The tab whose composer gets the comments; null without one. */
     composer: Schema.NullOr(Schema.String),
+    /** The turn that the user wants to see the changes of, or those of one file in it. */
+    target: Schema.NullOr(ChangesTarget),
   }),
   model: GitDiffPanelModel,
   message: GitDiffPanelMessage,
@@ -210,6 +216,9 @@ const rowsOf = (state: PanelState): ChangesRows => {
   });
 };
 
+/** The same with another Model. */
+const withModel = ({ props, queries }: PanelState, model: GitDiffPanelModel): PanelState => ({ props, model, queries });
+
 /** A request that the list has not had yet, also for the place of the one `before`. */
 const scrollToPlace = (before: VirtualListScrollTo | null, { key, offset }: ChangesPlace): VirtualListScrollTo => ({
   target: VirtualListScrollTarget.Key({ key, offset }),
@@ -241,6 +250,61 @@ const backToPlace = ({ scrollTo, places }: GitDiffPanelModel, view: ChangesView)
   return place === null ? null : scrollToPlace(scrollTo, place);
 };
 
+const atFirst: GitDiffPanelModel = {
+  view: "all",
+  sections: {},
+  files: {},
+  gaps: [],
+  whole: [],
+  places: { all: null, turns: null, commits: null },
+  scrollTo: null,
+  target: null,
+  lastTurn: null,
+  now: null,
+  highlighted: 0,
+};
+
+/** Opens the turn of `target`, and its file if one is meant. The list goes there once both are read (`atTarget`). */
+const towards = (model: GitDiffPanelModel, target: ChangesTarget): GitDiffPanelModel => {
+  const key = turnKey(target);
+  return {
+    ...model,
+    view: "turns",
+    sections: { ...model.sections, [key]: true },
+    files: target.file === null ? model.files : { ...model.files, [fileKey({ key }, target.file)]: true },
+    scrollTo: model.view === "turns" ? model.scrollTo : backToPlace(model, "turns"),
+    target,
+  };
+};
+
+/**
+ * Brings the file of the target to the top, or the heading of its turn where that is meant or has no such file. As long
+ * as they may still be read, the target stays. A turn that is not among those listed leaves the list where it is.
+ */
+const atTarget = (state: PanelState): GitDiffPanelModel => {
+  const { model, queries } = state;
+  const { target } = model;
+  if (target === null) return model;
+  const { rows } = rowsOf(state);
+  const key = turnKey(target);
+  const goTo = (rowKey: string): GitDiffPanelModel | null => {
+    const row = rows.find((row) => row.key === rowKey);
+    return row === undefined
+      ? null
+      : {
+          ...model,
+          target: null,
+          scrollTo: scrollToPlace(model.scrollTo, { key: rowKey, offset: -stickyTop(row, true) }),
+        };
+  };
+  const reached = goTo(target.file === null ? sectionRowKey(key) : fileRowKey(fileKey({ key }, target.file)));
+  if (reached !== null) return reached;
+  if (!AsyncResult.isSuccess(queries.turns) || queries.turns.waiting) return model;
+  const section = sectionsOf("turns", queries)?.find((section) => section.key === key);
+  if (section !== undefined && !isCompared(section, sourceOf(state))) return model;
+  return goTo(sectionRowKey(key)) ?? { ...model, target: null };
+};
+
 /**
  * What changed in the worktree: everything, or turn by turn, or commit by commit, with the diffs in one list.
  *
@@ -252,19 +316,13 @@ const backToPlace = ({ scrollTo, places }: GitDiffPanelModel, view: ChangesView)
  * ```
  */
 export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
-  init: () => ({
-    view: "all",
-    sections: {},
-    files: {},
-    gaps: [],
-    whole: [],
-    places: { all: null, turns: null, commits: null },
-    scrollTo: null,
-    lastTurn: null,
-    now: null,
-    highlighted: 0,
-  }),
-  onPropsChange: ({ active }, previous) => (previous.active && !active ? GitDiffPanelMessage.LeftScreen() : undefined),
+  init: ($) => ($.props.target === null ? atFirst : towards(atFirst, $.props.target)),
+  onPropsChange: ({ active, target }, previous) => {
+    if (target !== null && target.count !== previous.target?.count) {
+      return GitDiffPanelMessage.ReceivedTarget({ target });
+    }
+    return previous.active && !active ? GitDiffPanelMessage.LeftScreen() : undefined;
+  },
   subscriptions: ({ props: { active } }) => [
     Subscription.make(
       "clock",
@@ -282,23 +340,31 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
   ],
   update: {
     PickedView: ($, { view }) =>
-      view === $.model.view ? $.model : $.evolve({ view, scrollTo: backToPlace($.model, view) }),
+      view === $.model.view ? $.model : $.evolve({ view, scrollTo: backToPlace($.model, view), target: null }),
+    ReceivedTarget: ($, { target }) => $.set(atTarget(withModel($, towards($.model, target)))),
     Ticked: ($, { now }) => $.evolve({ now }),
     Highlighted: ($, { highlighted }) => $.evolve({ highlighted }),
     ReceivedTurns: ($) => {
       const { lastTurn, places, sections } = $.model;
       const next = lastTurnOf($.queries.turns);
-      if (next === null || next === lastTurn) return $.model;
+      if (next === null || next === lastTurn) return $.set(atTarget($));
       // The turn before closes as another one begins, but not while the user is in the midst of it.
       const isRead = lastTurn !== null && places.turns !== null && places.turns.key !== sectionRowKey(lastTurn);
-      return $.evolve({
-        lastTurn: next,
-        sections: isRead && sections[lastTurn] === undefined ? { ...sections, [lastTurn]: true } : sections,
-      });
+      return $.set(
+        atTarget(
+          withModel($, {
+            ...$.model,
+            lastTurn: next,
+            sections: isRead && sections[lastTurn] === undefined ? { ...sections, [lastTurn]: true } : sections,
+          }),
+        ),
+      );
     },
     ReceivedComparison: ($) => {
       const opened = filesOpenedAtFirst(sourceOf($));
-      return Object.keys(opened).length === 0 ? $.model : $.evolve({ files: { ...$.model.files, ...opened } });
+      const { model } = $;
+      const files = Object.keys(opened).length === 0 ? model.files : { ...model.files, ...opened };
+      return $.set(atTarget(withModel($, files === model.files ? model : { ...model, files })));
     },
     ToggledSection: ($, { key }) => {
       const source = sourceOf($);
@@ -307,6 +373,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
       const next = { ...$.model, sections: { ...$.model.sections, [key]: !isSectionOpen(section, source) } };
       return $.set({
         ...next,
+        target: null,
         files: { ...next.files, ...filesOpenedAtFirst({ ...source, model: next }) },
         scrollTo: scrollAfterFold($, sectionRowKey(key)),
       });
@@ -315,6 +382,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
       const sections = sectionsOf($.model.view, $.queries) ?? [];
       return $.evolve({
         sections: { ...$.model.sections, ...Object.fromEntries(sections.map(({ key }) => [key, open])) },
+        target: null,
       });
     },
     ToggledFile: ($, { key }) => {
@@ -322,6 +390,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
       if (row?._tag !== "File") return $.model;
       return $.evolve({
         files: { ...$.model.files, [key]: !row.file.open },
+        target: null,
         scrollTo: scrollAfterFold($, fileRowKey(key)),
       });
     },
@@ -361,7 +430,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
       }),
     OpenedGap: ($, { key }) => $.evolve({ gaps: (gaps) => [...gaps, key] }),
     Scrolled: ($, { place }) => $.evolve({ places: { ...$.model.places, [$.model.view]: place } }),
-    LeftScreen: ($) => $.evolve({ scrollTo: backToPlace($.model, $.model.view) }),
+    LeftScreen: ($) => $.evolve({ scrollTo: backToPlace($.model, $.model.view), target: null }),
     ClickedRefresh: ($) =>
       $.run(
         RefreshWorktreeGit.make({ path: $.props.path }),

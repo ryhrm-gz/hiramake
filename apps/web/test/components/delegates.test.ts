@@ -7,7 +7,7 @@ import { ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
 import { MoveCards } from "../../src/components/thread/lib/MoveCards";
 import { SlideThreads } from "../../src/components/thread/lib/SlideThreads";
-import { ThreadPanelNoDeps } from "../../src/components/thread/ThreadPanel";
+import { ThreadPanelEvents, ThreadPanelNoDeps } from "../../src/components/thread/ThreadPanel";
 import { ThreadTimeline, TimelineEvents } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { threadCommandsLayer } from "../../src/fixtures/commands";
@@ -105,6 +105,15 @@ test("a delegate asks in the thread it works for, and a comment on what it said 
     s.expectMount(SlideThreads({ thread: "d1:", depth: 1 })).expectMount(MoveCards());
     expect(childProps(s, ThreadTimeline, "own").shown).toBe(false);
     expect(childProps(s, ThreadTimeline, "delegate:d1")).toMatchObject({ threadId: "d1", provider: "antigravity" });
+    expect(childProps(s, ThreadTimeline, "delegate:d1").archived).toBeUndefined();
+    s.props({ ...waiting, delegates, archivedDelegates: ["d1"] });
+    expect(childProps(s, ThreadTimeline, "delegate:d1").archived).toBe(true);
+    expect(childProps(s, ThreadTimeline, "own").archived).toBeUndefined();
+    // What a turn of it changed is told as its own
+    const place = { turnId: "turn-d", file: "src/a.ts" };
+    s.childEmit(ThreadTimeline, "delegate:d1", TimelineEvents.OpenedChanges(place)).emitted(
+      ThreadPanelEvents.OpenedChanges({ threadId: "d1", ...place }),
+    );
     s.childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.Commented());
     s.expectMount(SlideThreads({ thread: "own:", depth: 0 })).expectMount(MoveCards());
     expect(hasChild(s, ThreadTimeline, "delegate:d1")).toBe(false);

@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
+import type { GitBranchFile } from "@hiramake/protocol";
 import { t } from "../../services/AppLanguage";
 import { CopyPathButton } from "../files/PaneActions";
 import { PathLabel } from "../files/PathLabel";
@@ -107,7 +108,9 @@ export const SectionHeadingView = (
   );
 };
 
-const pathTitle = ({ path, origPath }: ShownFile): string => (origPath === null ? path : `${origPath} → ${path}`);
+/** The whole path of a file, after the one it had before it was moved. */
+export const pathTitle = ({ path, origPath }: Pick<GitBranchFile, "path" | "origPath">): string =>
+  origPath === null ? path : `${origPath} → ${path}`;
 
 /**
  * ```

@@ -101,9 +101,9 @@ export interface ChangesFixture {
   readonly reviews?: ReadonlyArray<GitReview>;
   /** What changed since the review in the files that did. */
   readonly sinceReview?: Files;
-  /** The newest first. What was between two turns has no title. */
+  /** The newest first, each `turn-<index>`. What was between two turns has no title. */
   readonly turns?: ReadonlyArray<
-    | (Partial<Pick<GitTurn, "title" | "gitAction" | "running">> & {
+    | (Partial<Pick<GitTurn, "threadId" | "title" | "gitAction" | "running">> & {
         readonly agoMinutes: number;
         readonly files: Files;
       })
@@ -143,7 +143,7 @@ export const changesLayer = (fixture: ChangesFixture = {}) => {
       : {
           ...totals,
           _tag: "Turn" as const,
-          threadId: "thread-1",
+          threadId: turn.threadId ?? "thread-1",
           turnId: `turn-${index}`,
           startedAt: ago(turn.agoMinutes),
           running: turn.running ?? false,

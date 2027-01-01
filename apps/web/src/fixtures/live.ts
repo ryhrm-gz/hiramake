@@ -46,9 +46,6 @@ export const liveThreadsReplayLayer = (frames: ReadonlyArray<ReadonlyArray<Timel
 /** No timeline ever arrives. */
 export const liveThreadsLoadingLayer = LiveThread.toLayer(() => Stream.never);
 
-/** The timelines of `sampleWorkspace`'s threads. */
-export const sampleThreadsLayer = liveThreadsLayer((threadId) => sampleTimelines[threadId] ?? []);
-
 /**
  * Plays `frames` one after another, `every` apart, then holds the last one:
  * a thread that runs, asks for approval and finishes, through the real App.

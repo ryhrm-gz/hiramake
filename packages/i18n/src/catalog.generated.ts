@@ -503,6 +503,7 @@ export interface WebParams {
   readonly "files.locationLabel": never;
   readonly "files.noFiles": never;
   readonly "files.noMatchingFiles": never;
+  readonly "files.openFile": never;
   readonly "files.pickLine": { readonly line: string | number };
   readonly "files.searchLabel": never;
   readonly "files.showInList": never;
@@ -802,6 +803,7 @@ export interface WebParams {
   readonly "thread.archivedReadOnly": never;
   readonly "thread.attachmentsLabel": never;
   readonly "thread.backToOriginal": never;
+  readonly "thread.changedFiles": { readonly count: number };
   readonly "thread.closeEnlarged": never;
   readonly "thread.compacted": never;
   readonly "thread.copiedMessage": never;
@@ -827,6 +829,8 @@ export interface WebParams {
   readonly "thread.mcpFailed": { readonly name: string | number };
   readonly "thread.mcpNeedsSignIn": { readonly names: string | number };
   readonly "thread.missingThreadTooltip": never;
+  readonly "thread.moreFiles": { readonly count: number };
+  readonly "thread.moreFilesInChanges": { readonly count: number };
   readonly "thread.moreLines": { readonly count: number };
   readonly "thread.noOtherThreads": never;
   readonly "thread.otherAgent": never;
@@ -1216,6 +1220,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "files.locationLabel": "Shown folder",
     "files.noFiles": "No files",
     "files.noMatchingFiles": "No matching files",
+    "files.openFile": "Open file",
     "files.pickLine": "Select line {line}",
     "files.searchLabel": "Search all files",
     "files.showInList": "Open folder in the list",
@@ -1545,6 +1550,10 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.archivedReadOnly": "This thread's worktree was deleted. History is read-only.",
     "thread.attachmentsLabel": "Attachments",
     "thread.backToOriginal": "Back to Original Thread",
+    "thread.changedFiles": {
+      "one": "{count} file changed",
+      "other": "{count} files changed"
+    },
     "thread.closeEnlarged": "Close enlarged image",
     "thread.compacted": "Conversation compacted",
     "thread.copiedMessage": "Copied message",
@@ -1573,6 +1582,14 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.mcpFailed": "Could not connect to the MCP server \"{name}\"",
     "thread.mcpNeedsSignIn": "MCP servers that need you to sign in: {names}. Run claude in a terminal and sign in from /mcp to use them from the next thread.",
     "thread.missingThreadTooltip": "This thread no longer exists",
+    "thread.moreFiles": {
+      "one": "{count} more file",
+      "other": "{count} more files"
+    },
+    "thread.moreFilesInChanges": {
+      "one": "See {count} more file in Changes",
+      "other": "See {count} more files in Changes"
+    },
     "thread.moreLines": {
       "one": "{count} more line",
       "other": "{count} more lines"
@@ -1968,6 +1985,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "files.locationLabel": "表示中のフォルダ",
     "files.noFiles": "ファイルがありません",
     "files.noMatchingFiles": "一致するファイルがありません",
+    "files.openFile": "ファイルを開く",
     "files.pickLine": "{line} 行目を選択",
     "files.searchLabel": "すべてのファイルから探す",
     "files.showInList": "一覧でフォルダを開く",
@@ -2287,6 +2305,9 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.archivedReadOnly": "このスレッドの Worktree は削除されています。履歴は読み取り専用です。",
     "thread.attachmentsLabel": "添付ファイル",
     "thread.backToOriginal": "元のスレッドに戻る",
+    "thread.changedFiles": {
+      "other": "{count} ファイルを変更"
+    },
     "thread.closeEnlarged": "拡大表示を閉じる",
     "thread.compacted": "会話を圧縮しました",
     "thread.copiedMessage": "メッセージをコピーしました",
@@ -2314,6 +2335,12 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.mcpFailed": "MCP サーバー「{name}」に接続できませんでした",
     "thread.mcpNeedsSignIn": "サインインが必要なため使えない MCP サーバー: {names}。ターミナルで claude を起動し、/mcp からサインインすると、次のスレッドから使えます。",
     "thread.missingThreadTooltip": "このスレッドは存在しません",
+    "thread.moreFiles": {
+      "other": "ほか {count} ファイル"
+    },
+    "thread.moreFilesInChanges": {
+      "other": "ほか {count} ファイルを「変更」で見る"
+    },
     "thread.moreLines": {
       "other": "ほか {count} 行"
     },

@@ -13,7 +13,7 @@ import { FIXTURE_CWD } from "../../fixtures/workspace";
 import { GitDiffPanelNoDeps } from "./GitDiffPanel";
 import { type ChangesView, GitDiffPanelMessage } from "./lib/GitDiffPanelModel";
 
-const props = { path: FIXTURE_CWD, connected: true, active: true, composer: "t1" };
+const props = { path: FIXTURE_CWD, connected: true, active: true, composer: "t1", target: null };
 
 const list = comparedFile(branchFile("apps/web/src/components/git/DiffFileList.ts", "modified", 6, 2));
 const sidebar = comparedFile(branchFile("apps/web/src/components/app/Sidebar.ts", "modified", 6, 2));

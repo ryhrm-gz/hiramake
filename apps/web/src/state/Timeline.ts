@@ -8,6 +8,7 @@ import {
   DelegateReport,
   formatJson,
   GitAction,
+  GitBranchFile,
   OutputCut,
   ProjectActionsProposed,
   ProjectMessage,
@@ -73,6 +74,16 @@ export const ToolCallItem = Schema.TaggedStruct("ToolCall", {
 });
 export type ToolCallItem = typeof ToolCallItem.Type;
 
+/** What changed in a thread's folder during a turn. */
+export const TurnFiles = Schema.Struct({
+  files: Schema.Int,
+  additions: Schema.Int,
+  deletions: Schema.Int,
+  /** The files, or the first `MAX_TURN_FILES` of them. Null for a turn from before the log named them. */
+  list: Schema.NullOr(Schema.Array(GitBranchFile)),
+});
+export type TurnFiles = typeof TurnFiles.Type;
+
 export const TurnSummaryItem = Schema.TaggedStruct("TurnSummary", {
   id: Schema.String,
   turnId: Schema.String,
@@ -81,7 +92,7 @@ export const TurnSummaryItem = Schema.TaggedStruct("TurnSummary", {
   costUsd: Schema.NullOr(Schema.Number),
   durationMs: Schema.NullOr(Schema.Number),
   /** What changed in the thread's folder during the turn; null if nothing did, and until the server has told. */
-  changes: Schema.NullOr(Schema.Struct({ files: Schema.Int, additions: Schema.Int, deletions: Schema.Int })),
+  changes: Schema.NullOr(TurnFiles),
   at: Schema.String,
 });
 export type TurnSummaryItem = typeof TurnSummaryItem.Type;
@@ -476,8 +487,8 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
       const index = items.findLastIndex((item) => item._tag === "TurnSummary" && item.turnId === event.turnId);
       const summary = items[index];
       if (summary?._tag !== "TurnSummary") return false;
-      const { files, additions, deletions } = event;
-      items[index] = { ...summary, changes: { files, additions, deletions } };
+      const { files, additions, deletions, list = null } = event;
+      items[index] = { ...summary, changes: { files, additions, deletions, list } };
       return true;
     }
     case "DelegateStarted":

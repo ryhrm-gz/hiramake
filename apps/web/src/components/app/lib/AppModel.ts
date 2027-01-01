@@ -9,6 +9,7 @@ import { noOpenTabs, OpenTabs } from "../../../state/OpenTabs";
 import { LineRange } from "../../files/lib/fileReferences";
 import { FileTarget } from "../../files/lib/FilePanelModel";
 import { FilesLocation } from "../../files/lib/FilesPanelModel";
+import { ChangesTarget, TurnPlace } from "../../git/lib/GitDiffPanelModel";
 import { GitOperation } from "../../git/lib/gitOperations";
 import { ForwardedReply } from "../../thread/lib/forwarding";
 
@@ -64,6 +65,8 @@ export const AppModel = Schema.Struct({
   filesLocations: Schema.Record(Schema.String, FilesLocation),
   /** The lines that each worktree's open files were last opened at, by their paths. */
   fileTargets: Schema.Record(Schema.String, Schema.Record(Schema.String, FileTarget)),
+  /** What the changes of each worktree were last opened at. */
+  changesTargets: Schema.Record(Schema.String, ChangesTarget),
   /** Whether a terminal that comes into view does so for the user to type in it, and not with another worktree. */
   terminalTakesKeyboard: Schema.Boolean,
   /** Whether the user has the app's window before them. */
@@ -95,6 +98,7 @@ export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = d
   pickedRuns: {},
   filesLocations: {},
   fileTargets: {},
+  changesTargets: {},
   terminalTakesKeyboard: false,
   windowInFront: false,
   error: null,
@@ -172,6 +176,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedCopyWorktreePath: { message: Schema.String },
   /** A file of the worktree at `path` is to be shown in its tab, at `lines` of it if any are meant. */
   OpenedFile: { path: Schema.String, file: Schema.String, lines: Schema.NullOr(LineRange) },
+  /** The worktree's changes are to be shown at those of the thread's turn, or at a file of them. */
+  OpenedChanges: { path: Schema.String, threadId: Schema.String, ...TurnPlace.fields },
   /** Another folder is to be shown in the list of the worktree's files. */
   EnteredFolder: { path: Schema.String, folder: Schema.String },
   /** The list is to show the file, in its folder. */

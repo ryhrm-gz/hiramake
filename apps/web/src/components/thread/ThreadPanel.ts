@@ -54,6 +54,7 @@ import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
 import { CARD, MoveCards } from "./lib/MoveCards";
 import { FileReference } from "../files/lib/fileReferences";
+import { TurnPlace } from "../git/lib/GitDiffPanelModel";
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel";
 import { QueuedMessagesNoDeps } from "./QueuedMessages";
 import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
@@ -76,10 +77,18 @@ const showErrors = {
 export const ThreadPanelEvents = UiSchema.TaggedEnum({
   /** One that a message names, or has a reply of. */
   OpenedThread: { threadId: Schema.String },
-  /** One of the thread's folder that a reply names. */
+  /** One of the thread's folder that a reply names, or that a turn changed. */
   OpenedFile: { reference: FileReference },
+  /** What a turn of the thread, or of a delegate of it, changed in that one's folder. */
+  OpenedChanges: { threadId: Schema.String, ...TurnPlace.fields },
   Forwarded: ForwardedReply.fields,
 });
+
+/** The delegate whose thread is shown in place of the thread's own. */
+const shownDelegate = (
+  { delegates }: { readonly delegates?: ReadonlyArray<ThreadState> | undefined },
+  { delegate }: Pick<ThreadPanelModel, "delegate">,
+): ThreadState | undefined => delegates?.find(({ threadId }) => threadId === delegate);
 
 const ThreadPanelDef = Html.component({
   name: "ThreadPanel",
@@ -105,6 +114,8 @@ const ThreadPanelDef = Html.component({
     terminals: Schema.optional(Schema.Array(TerminalName)),
     /** The threads that work or have worked for this one's agent (`delegatesOf`). */
     delegates: Schema.optional(Schema.Array(ThreadState)),
+    /** Those of them whose worktree was removed. */
+    archivedDelegates: Schema.optional(Schema.Array(Schema.String)),
     /** Null for a thread of no project. */
     project: Schema.optional(Schema.NullOr(ThreadProjectView)),
   }),
@@ -249,6 +260,10 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     StoppedDelegate: ($) => $.model,
     ClickedThread: ($, { threadId }) => $.emit(ThreadPanelEvents.OpenedThread({ threadId })),
     ClickedFile: ($, { reference }) => $.emit(ThreadPanelEvents.OpenedFile({ reference })),
+    ClickedChanges: ($, place) => {
+      const { threadId } = shownDelegate($.props, $.model) ?? $.props.thread;
+      return $.emit(ThreadPanelEvents.OpenedChanges({ threadId, ...place }));
+    },
     Forwarded: ($, reply) => $.emit(ThreadPanelEvents.Forwarded(reply)),
     // The panel runs it, as the message that was pressed is gone before the server has answered.
     ClickedRewind: ($, { turnId, text }) =>
@@ -287,7 +302,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     const tr = t(lang);
     const { thread, mentionable, threads, terminals, project = null } = h.props;
     const { subagent } = model;
-    const delegate = h.props.delegates?.find(({ threadId }) => threadId === model.delegate);
+    const delegate = shownDelegate(h.props, model);
     const own = delegate === undefined && subagent === null;
     const approvals = pendingApprovals(h.props);
     const atWork = delegatesAtWork(h.props);
@@ -317,6 +332,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
                     threads,
                     terminals,
                     shown: delegate === undefined,
+                    archived: h.props.archived,
                     rewindable:
                       h.props.archived !== true &&
                       h.props.connected &&
@@ -330,7 +346,15 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
             delegate !== undefined &&
               ThreadTimeline(h, {
                 key: `delegate:${delegate.threadId}`,
-                props: { ...timelineProps(delegate), subagent, mentionable, threads, terminals, shown: true },
+                props: {
+                  ...timelineProps(delegate),
+                  subagent,
+                  mentionable,
+                  threads,
+                  terminals,
+                  shown: true,
+                  archived: h.props.archivedDelegates?.includes(delegate.threadId),
+                },
                 onEmit: timelineEvents,
               }),
           ),
@@ -457,6 +481,7 @@ const timelineEvents = {
   OpenedDelegate: ({ threadId }: { readonly threadId: string }) => ThreadPanelMessage.OpenedDelegate({ threadId }),
   OpenedThread: ({ threadId }: { readonly threadId: string }) => ThreadPanelMessage.ClickedThread({ threadId }),
   OpenedFile: ({ reference }: { readonly reference: FileReference }) => ThreadPanelMessage.ClickedFile({ reference }),
+  OpenedChanges: (place: TurnPlace) => ThreadPanelMessage.ClickedChanges(place),
   Forwarded: (reply: ForwardedReply) => ThreadPanelMessage.Forwarded(reply),
   RequestedRewind: (turn: { readonly turnId: string; readonly text: string }) => ThreadPanelMessage.ClickedRewind(turn),
 };

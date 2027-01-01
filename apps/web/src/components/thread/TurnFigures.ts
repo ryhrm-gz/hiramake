@@ -6,7 +6,7 @@ import { LineStats } from "../git/ChangeMark";
 
 /**
  * `span`s: how long a turn took and what it cost, as far as the provider tells, and how much changed in the folder
- * meanwhile.
+ * meanwhile, unless `TurnChanges` says that with the files.
  */
 export const TurnFigures = <M>(
   h: Html.H<M>,
@@ -16,6 +16,7 @@ export const TurnFigures = <M>(
   durationMs !== null && h.span.key("duration").children(`${(durationMs / 1000).toFixed(1)}s`),
   costUsd !== null && h.span.key("cost").children(`$${costUsd.toFixed(4)}`),
   changes !== null &&
+    changes.list === null &&
     h.span
       .key("changes")
       .class("inline-flex items-center gap-1.5")

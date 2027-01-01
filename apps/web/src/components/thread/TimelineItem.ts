@@ -41,9 +41,11 @@ import { MessageFooter } from "./MessageFooter";
 import { ForwardedQuote, MentionText, type Names } from "./MentionText";
 import { ToolCallOutput } from "./ToolCallOutput";
 import { hasHighlightedToolInput, renderToolInput } from "./ToolCallView";
+import { TurnChanges } from "./TurnChanges";
 import { TurnFigures } from "./TurnFigures";
 import { defineIcon, type IconView } from "../icon/Icon";
 import { LineStats } from "../git/ChangeMark";
+import { TurnPlace } from "../git/lib/GitDiffPanelModel";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { SubagentLine } from "./SubagentLine";
@@ -121,6 +123,7 @@ export const TimelineItemMessage = UiSchema.TaggedEnum({
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
   ClickedFile: { reference: FileReference },
+  ClickedChanges: TurnPlace.fields,
   Forwarded: ForwardedReply.fields,
   ClickedRewind: {},
   Highlighted: { highlighted: Schema.Int },
@@ -132,8 +135,10 @@ export const TimelineItemEvents = UiSchema.TaggedEnum({
   OpenedDelegate: { threadId: Schema.String },
   /** One that a message names, or has a reply of. */
   OpenedThread: { threadId: Schema.String },
-  /** One that a reply names. */
+  /** One that a reply names, or that a turn changed. */
   OpenedFile: { reference: FileReference },
+  /** What a turn changed, or one file of it. */
+  OpenedChanges: TurnPlace.fields,
   Forwarded: ForwardedReply.fields,
   /** The thread is to go back to before the turn `turnId`, which began with the message `text`. */
   RequestedRewind: { turnId: Schema.String, text: Schema.String },
@@ -168,6 +173,8 @@ export const TimelineItemView = Html.component({
     ofLead: Schema.optional(Schema.Boolean),
     /** Whether the thread can go back to before the item, which is a message that began a turn. */
     rewindable: Schema.optional(Schema.Boolean),
+    /** Whether the thread's worktree was removed, so that what a turn changed there can't be opened. */
+    archived: Schema.optional(Schema.Boolean),
     /** What the item names of the project that the thread is of. */
     project: Schema.optional(TimelineProject),
   }),
@@ -214,6 +221,7 @@ export const TimelineItemView = Html.component({
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedThread({ threadId })),
     ClickedFile: ($, { reference }) => $.emit(TimelineItemEvents.OpenedFile({ reference })),
+    ClickedChanges: ($, place) => $.emit(TimelineItemEvents.OpenedChanges(place)),
     Forwarded: ($, reply) => $.emit(TimelineItemEvents.Forwarded(reply)),
     ClickedRewind: ($) => {
       const { item } = $.props;
@@ -240,6 +248,7 @@ const TimelineEntry = (
     threadId,
     ofLead,
     rewindable,
+    archived = false,
     project,
   }: {
     readonly item: TimelineItem;
@@ -254,6 +263,7 @@ const TimelineEntry = (
     readonly threadId?: string | undefined;
     readonly ofLead?: boolean | undefined;
     readonly rewindable?: boolean | undefined;
+    readonly archived?: boolean | undefined;
     readonly project?: TimelineProject | undefined;
   },
   { toolCallOpen, arriving }: { readonly toolCallOpen: boolean; readonly arriving: ArrivingText | null },
@@ -276,7 +286,7 @@ const TimelineEntry = (
     case "Thinking":
       return Thought(h, item, language);
     case "AssistantMessage":
-      return AssistantMessage(h, item, { provider, files, summary, threadId, ofLead, arriving, language });
+      return AssistantMessage(h, item, { provider, files, summary, archived, threadId, ofLead, arriving, language });
     case "ToolCall":
       return isSubagentCall(item)
         ? SubagentLine(h, {
@@ -287,7 +297,7 @@ const TimelineEntry = (
           })
         : ToolCallFold(h, item, cwd, toolCallOpen, language);
     case "TurnSummary":
-      return TurnSummary(h, item, language);
+      return TurnSummary(h, item, { archived, language });
     case "ErrorNotice":
       return ErrorNotice(h, item);
     case "SessionRebuilt":
@@ -525,6 +535,7 @@ const AssistantMessage = (
     provider,
     files,
     summary,
+    archived,
     threadId,
     ofLead,
     arriving,
@@ -533,6 +544,7 @@ const AssistantMessage = (
     readonly provider: ProviderKind;
     readonly files: ReadonlyArray<FileReference>;
     readonly summary: TurnSummaryItem | undefined;
+    readonly archived: boolean;
     readonly threadId: string | undefined;
     readonly ofLead: boolean | undefined;
     /** How its last words come in, for a moment longer than it is written. */
@@ -563,6 +575,7 @@ const AssistantMessage = (
           !item.streaming && "absolute opacity-0",
         )
         .children(RunningMark(h, tr("thread.streamingOutput"))),
+    !item.streaming && item.text !== "" && summary !== undefined && FilesOfTurn(h, summary, archived),
     !item.streaming &&
       item.text !== "" &&
       MessageFooter(h, {
@@ -572,6 +585,17 @@ const AssistantMessage = (
       }),
   );
 };
+
+/** `TurnChanges`: which files the turn changed. */
+const FilesOfTurn = (h: Html.H<TimelineItemMessage>, { turnId, changes }: TurnSummaryItem, archived: boolean) =>
+  TurnChanges(h, {
+    key: "changes",
+    props: { changes, archived },
+    onEmit: {
+      OpenedChanges: ({ file }) => TimelineItemMessage.ClickedChanges({ turnId, file }),
+      OpenedFile: ({ file }) => TimelineItemMessage.ClickedFile({ reference: { text: file, file, lines: null } }),
+    },
+  });
 
 /** The icon of a tool call, by what it does. */
 const toolIcon = (tag: ParsedToolInput["_tag"]): IconView => {
@@ -706,10 +730,14 @@ const ToolCallStatus = <M>(h: Html.H<M>, status: ToolCallItem["status"], languag
 };
 
 /**
- * `div`: how the turn ended, unless it completed, with its figures while the pointer is on it, and its error. A turn that
- * completed with a reply has its figures in the reply's `MessageFooter` instead.
+ * `div`: how the turn ended, unless it completed, with its figures while the pointer is on it, its error, and which files
+ * it changed. A turn that completed with a reply has all of it below the reply instead.
  */
-const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem, language?: Language) =>
+const TurnSummary = (
+  h: Html.H<TimelineItemMessage>,
+  item: TurnSummaryItem,
+  { archived, language }: { readonly archived: boolean; readonly language?: Language | undefined },
+) =>
   h.div
     .class("group/entry px-2 text-sm text-tx-2")
     .children(
@@ -723,6 +751,7 @@ const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem, language?: Language
         ),
       item.error !== null &&
         h.p.attr("role", "alert").class("mt-2 py-2 px-3 wrap-anywhere", errorNoticeClass).children(item.error),
+      FilesOfTurn(h, item, archived),
     );
 
 const ErrorNotice = <M>(h: Html.H<M>, item: ErrorNoticeItem) =>

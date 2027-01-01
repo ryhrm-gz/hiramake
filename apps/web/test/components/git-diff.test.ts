@@ -1,18 +1,26 @@
 import { expect, test } from "bun:test";
-import { Effect, Layer, type Scope } from "effect";
+import { Deferred, Effect, Layer, type Scope } from "effect";
+import type { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
 import { COMMENTABLE, LINE_NUMBER, LINE_SIGN } from "../../src/components/comment/lib/commentable";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
+import type { ChangesTarget } from "../../src/components/git/lib/GitDiffPanelModel";
 import { type ChangesFixture, comparedFile } from "../../src/fixtures/changes";
 import { branchFile, conflictedFile, gitFailureLayer, gitLayer, makeGitStatus } from "../../src/fixtures/git";
 import { CommandError, CopyText, ShowToast } from "../../src/services/Commands";
-import { ReviewFile, WorktreeGitComparison } from "../../src/services/GitQueries";
+import { RefreshWorktreeGit, ReviewFile, WorktreeGitComparison, WorktreeGitTurns } from "../../src/services/GitQueries";
 import { nth } from "./lib/scene";
 
 const path = "/Users/me/wt/feat";
-const props = { path, connected: true, active: true, composer: "t1" };
+const props: Component.Props<typeof GitDiffPanelNoDeps> = {
+  path,
+  connected: true,
+  active: true,
+  composer: "t1",
+  target: null,
+};
 
 const app = comparedFile(branchFile("src/App.ts", "modified", 1, 1), {
   patch: [
@@ -50,9 +58,13 @@ const layersOf = (changes: ChangesFixture, ...others: ReadonlyArray<Layers>): La
 type Play = HtmlPlay.HtmlPlay<any, any, any, any>;
 
 /** Plays the panel with what answers it. */
-const played = (layers: Layers, play: (play: Play) => Effect.Effect<void, any, Scope.Scope>): Promise<void> =>
+const played = (
+  layers: Layers,
+  play: (play: Play) => Effect.Effect<void, any, Scope.Scope | TestHost.TestHost>,
+  target: ChangesTarget | null = null,
+): Promise<void> =>
   Effect.gen(function* () {
-    yield* play(yield* HtmlPlay.make(GitDiffPanelNoDeps, props));
+    yield* play(yield* HtmlPlay.make(GitDiffPanelNoDeps, { ...props, target }));
   }).pipe(
     Effect.scoped,
     Effect.provide(layers.pipe(Layer.provideMerge(TestHost.layer()))),
@@ -201,6 +213,121 @@ test("the turns are listed with the last one open at its first file", async () =
     }),
   );
 });
+
+/** A file that the user opens from the thread, where the panel goes for it, and where it has gone. */
+const target: ChangesTarget = { threadId: "thread-1", turnId: "turn-1", file: "docs/notes.md", count: 1 };
+const goTo = (play: Play, next: ChangesTarget) => {
+  play.root.setProps({ ...props, target: next });
+  return TestHost.settle;
+};
+const scrolledTo = (play: Play) => play.root.model().scrollTo?.target;
+const notesRow = { _tag: "Key", key: "file|turn:thread-1:turn-1|docs/notes.md", offset: -48 };
+
+test("the panel goes to a turn's file that is opened from the thread, and again after the user has moved on", async () => {
+  const turns = [
+    { title: "Sort the files", agoMinutes: 5, files: [app, notes] },
+    { title: "Write it down", agoMinutes: 60, files: [logo, notes] },
+  ];
+  const openFilesOf = (play: Play) => [...new Set(lines(play).map(([file]) => file))];
+  await played(layersOf({ files: [app], turns }), (play) =>
+    Effect.gen(function* () {
+      yield* play.expect(tab("All")).toHaveAttribute("aria-selected", "true");
+      yield* goTo(play, target);
+      yield* play.expect(tab("Turns")).toHaveAttribute("aria-selected", "true");
+      // Only the file that is meant is open in its turn, and the last turn is as it would be without it
+      expect(openFilesOf(play)).toEqual(["src/App.ts", "docs/notes.md"]);
+      expect(headings(play)).toHaveLength(2 + 4);
+      expect(scrolledTo(play)).toMatchObject(notesRow);
+      expect(play.root.model().target).toBeNull();
+
+      yield* play.click(nth(button(/^docs\/notes\.md/), 1));
+      yield* play.click(tab("All"));
+      yield* goTo(play, { ...target, count: 2 });
+      expect(openFilesOf(play)).toContain("docs/notes.md");
+      expect(scrolledTo(play)).toMatchObject(notesRow);
+
+      // A file that the turn doesn't have brings its heading, and a turn that is not listed nothing
+      yield* goTo(play, { ...target, file: "gone.ts", count: 3 });
+      expect(scrolledTo(play)).toMatchObject({ key: "section|turn:thread-1:turn-1" });
+      yield* goTo(play, { ...target, turnId: "turn-9", count: 4 });
+      expect(scrolledTo(play)).toMatchObject({ key: "section|turn:thread-1:turn-1" });
+      expect(play.root.model().target).toBeNull();
+    }),
+  );
+});
+
+test("a panel that is opened for a whole turn begins at its heading", async () => {
+  const turns = [
+    { agoMinutes: 5, files: [app] },
+    { agoMinutes: 60, files: [logo, notes] },
+  ];
+  await played(
+    layersOf({ files: [app], turns }),
+    (play) =>
+      Effect.gen(function* () {
+        yield* play.expect(tab("Turns")).toHaveAttribute("aria-selected", "true");
+        expect(scrolledTo(play)).toMatchObject({ key: "section|turn:thread-1:turn-1" });
+        expect(headings(play)).toHaveLength(2 + 3);
+      }),
+    { ...target, file: null },
+  );
+});
+
+/** A panel that has read a turn before its last file changed, and that is told of that file only once `compared` is. */
+const behind = (
+  play: (play: Play, compared: typeof TestHost.settle) => Effect.Effect<void, any, Scope.Scope | TestHost.TestHost>,
+) => {
+  const [from, early, late] = ["a", "b", "c"].map((digit) => digit.repeat(40)) as [string, string, string];
+  const compared = Deferred.makeUnsafe<void>();
+  let to = early;
+  const turn = { threadId: "thread-1", turnId: "turn-1", startedAt: "2026-07-01T00:00:00.000Z", running: false };
+  const totals = { files: 1, additions: 1, deletions: 1 };
+  const reads = Layer.mergeAll(
+    RefreshWorktreeGit.layer,
+    WorktreeGitTurns.toLayer(() =>
+      Effect.sync(() => ({
+        turns: [{ _tag: "Turn" as const, ...turn, ...totals, from, to, title: null, gitAction: null }],
+        truncated: false,
+      })),
+    ),
+    WorktreeGitComparison.toLayer((span) => {
+      const files = span.to === late ? [app, notes] : [app];
+      const answer = { from: span.from, to: span.to, files, totalFiles: files.length, filesTruncated: false };
+      return span.to === late ? Effect.as(Deferred.await(compared), answer) : Effect.succeed(answer);
+    }),
+  );
+  return played(layersOf({}, reads), (panel) =>
+    Effect.gen(function* () {
+      yield* panel.click(tab("Turns"));
+      expect(headings(panel)).toHaveLength(2);
+      to = late;
+      yield* panel.click(button("Refresh"));
+      yield* goTo(panel, target);
+      yield* play(panel, Effect.andThen(Deferred.succeed(compared, undefined), TestHost.settle));
+    }),
+  );
+};
+
+test("a file that a turn has only just changed is waited for", () =>
+  behind((play, compared) =>
+    Effect.gen(function* () {
+      expect(play.root.model().target).toMatchObject({ file: "docs/notes.md" });
+      yield* compared;
+      expect(scrolledTo(play)).toMatchObject(notesRow);
+      expect(play.root.model().target).toBeNull();
+    }),
+  ));
+
+test("a user who goes elsewhere while a file is waited for is not taken back to it", () =>
+  behind((play, compared) =>
+    Effect.gen(function* () {
+      yield* play.click(button(/App\.ts/));
+      const before = scrolledTo(play);
+      yield* compared;
+      expect(headings(play)).toHaveLength(3);
+      expect(scrolledTo(play)).toEqual(before);
+    }),
+  ));
 
 test("the commits are listed below what is not committed, down to where the branch begins", async () => {
   const commits = [{ subject: "feat: sort the files", agoMinutes: 70, files: [app, notes] }];

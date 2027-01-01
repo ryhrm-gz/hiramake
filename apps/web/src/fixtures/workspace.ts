@@ -4,6 +4,7 @@
  * only what makes it different.
  */
 import {
+  type GitBranchFile,
   defaultSettings,
   defaultRepositoryCommands,
   type Delegate,
@@ -28,6 +29,7 @@ import type {
   ThinkingItem,
   TimelineItem,
   ToolCallItem,
+  TurnFiles,
   TurnSummaryItem,
   UsageNoteItem,
   UserMessageItem,
@@ -278,6 +280,14 @@ export const toolCall = (
     ...overrides,
   };
 };
+
+/** What a turn changed, if these are all of its files. */
+export const turnFiles = (list: ReadonlyArray<GitBranchFile>): TurnFiles => ({
+  files: list.length,
+  additions: list.reduce((sum, file) => sum + (file.additions ?? 0), 0),
+  deletions: list.reduce((sum, file) => sum + (file.deletions ?? 0), 0),
+  list,
+});
 
 export const turnSummary = (overrides: Partial<TurnSummaryItem> = {}): TurnSummaryItem => ({
   _tag: "TurnSummary",
