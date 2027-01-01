@@ -43,10 +43,10 @@ test("a delegate's line says what it does right now, and it and its report open 
     );
     const p = yield* HtmlPlay.make(ThreadPanelNoDeps.pipe(Component.provide(layer)), waiting);
     const line = (index: number) => nth(Locator.testId("delegate"), index);
-    yield* p.expect(line(0)).toHaveText(/設定画面の文言を確認Gemini 4 Neon1m 0s$/);
-    yield* p.expect(line(1)).toHaveText(/Opus 5\.5Error$/);
-    yield* p.expect(line(2)).toHaveText(/Opus 5\.5Interrupted$/);
-    yield* p.expect(line(3)).toHaveText(/UI の文体を確認して修正Gemini 4 NeonReading apps\/web\/src\/App\.ts/);
+    yield* p.expect(line(0)).toHaveText(/設定画面の文言を確認1m 0s$/);
+    yield* p.expect(line(1)).toHaveText(/Error$/);
+    yield* p.expect(line(2)).toHaveText(/Interrupted$/);
+    yield* p.expect(line(3)).toHaveText(/UI の文体を確認して修正Reading apps\/web\/src\/App\.ts/);
     yield* p.expect(Locator.testId("delegate-report")).toHaveText("設定画面の文言を確認completed");
     yield* p.expect(wait).toHaveText(/Waiting for 2 models\. Opus 5\.5 will continue once done/);
 

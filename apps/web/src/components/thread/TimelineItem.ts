@@ -57,7 +57,6 @@ import { TerminalQuote } from "./TerminalQuote";
 import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
 import { arrive, ARRIVED_AFTER, ArrivingText } from "./lib/arrivingText";
 import { ForwardedReply } from "./lib/forwarding";
-import { mentionedName } from "./lib/modelMenu";
 import { formatTokens } from "./lib/tokens";
 import { usageWindowName } from "./lib/usageStop";
 import { clockTime } from "../kit/lib/clockTime";
@@ -308,7 +307,7 @@ const TimelineEntry = (
       return CompactedDivider(h, item, language);
     case "Delegate":
       return DelegateLine(h, {
-        props: { item, model: mentionedName(mentionable, item.delegate), cwd },
+        props: { item, cwd },
         onEmit: { Opened: ({ threadId }) => TimelineItemMessage.ClickedDelegate({ threadId }) },
       });
     case "DelegateReport":
