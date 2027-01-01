@@ -1,6 +1,4 @@
-<img src="packages/design/app-icons/AppIcon.png" alt="hiramake" width="120" height="120" />
-
-# hiramake
+# <img src="packages/design/app-icons/AppIcon.png" alt="" width="32" height="32" align="absmiddle" /> hiramake
 
 English | [日本語](README.ja.md)
 
