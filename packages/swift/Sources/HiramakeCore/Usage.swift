@@ -118,6 +118,11 @@ public struct ProviderUsage: Decodable, Equatable, Sendable {
   }
 }
 
+extension ProviderKind {
+  /// The spans that its plans have limits for, as far as it tells: Grok only knows of the week.
+  public var usageWindows: [UsageWindow.Kind] { self == .grok ? [.weekly] : UsageWindow.Kind.allCases }
+}
+
 /// The server but in tests.
 public protocol UsageSource: Sendable {
   func usage(of provider: ProviderKind) async throws -> ProviderUsage
@@ -129,17 +134,25 @@ public protocol UsageSource: Sendable {
 @Observable
 public final class UsageStore {
   public private(set) var usage: [ProviderKind: ProviderUsage] = [:]
+  /// The agents of which nothing is known yet, while they are asked and that takes longer than a moment. They may turn out
+  /// to have no limits.
+  public private(set) var loading: Set<ProviderKind> = []
 
+  /// What the server already has comes sooner than this, and would only flicker.
+  @ObservationIgnored private let moment: Duration
   @ObservationIgnored private var source: (any UsageSource)?
   @ObservationIgnored private var shown: Set<ProviderKind> = []
-  @ObservationIgnored private var reads: [ProviderKind: Task<Void, Never>] = [:]
+  @ObservationIgnored private(set) var reads: [ProviderKind: Task<Void, Never>] = [:]
 
-  public init() {}
+  public init() { moment = .milliseconds(300) }
+
+  init(moment: Duration) { self.moment = moment }
 
   /// Nil while no server runs.
   public func connect(to source: (any UsageSource)?, refresh shouldRefresh: Bool = true) {
     for read in reads.values { read.cancel() }
     reads = [:]
+    loading = []
     self.source = source
     if source == nil { usage = [:] } else if shouldRefresh { refresh() }
   }
@@ -159,13 +172,22 @@ public final class UsageStore {
 
   private func read(_ provider: ProviderKind, from source: any UsageSource) {
     reads[provider] = Task {
+      // Ends with the read, also when that is cancelled.
+      async let _ = tellLoading(provider)
       let answer = try? await source.usage(of: provider)
       // Of a server that is gone.
       if Task.isCancelled { return }
       reads[provider] = nil
+      loading.remove(provider)
       // What was last known stays while the server can't be asked, as while it starts anew in development.
       if let answer, usage[provider] != answer { usage[provider] = answer }
     }
+  }
+
+  private func tellLoading(_ provider: ProviderKind) async {
+    guard usage[provider] == nil else { return }
+    try? await Task.sleep(for: moment)
+    if !Task.isCancelled { loading.insert(provider) }
   }
 
   /// Until the reads on their way are done.

@@ -89,6 +89,20 @@ private actor FakeSource: UsageSource {
   }
 }
 
+/// Answers only once it is told what.
+private actor SlowSource: UsageSource {
+  private var waiting: [ProviderKind: CheckedContinuation<ProviderUsage, any Error>] = [:]
+
+  func usage(of provider: ProviderKind) async throws -> ProviderUsage {
+    try await withCheckedThrowingContinuation { waiting[provider] = $0 }
+  }
+
+  func answer(_ provider: ProviderKind, _ result: Result<ProviderUsage, any Error>) async {
+    while waiting[provider] == nil { await Task.yield() }
+    waiting.removeValue(forKey: provider)?.resume(with: result)
+  }
+}
+
 @MainActor
 @Suite struct UsageStoreTests {
   private let used = ProviderUsage(windows: [UsageWindow(kind: .weekly, usedPercent: 22)])
@@ -154,5 +168,75 @@ private actor FakeSource: UsageSource {
     await store.settle()
     #expect(store.usage == [.claude: used])
     #expect(await source.reads == [.claude, .claude])
+  }
+
+  @Test func anAgentIsLoadingUntilItsFirstAnswer() async {
+    let source = SlowSource()
+    let store = UsageStore(moment: .zero)
+    store.connect(to: source)
+    store.show([.claude])
+    #expect(store.loading.isEmpty)
+    while store.loading.isEmpty { await Task.yield() }
+    #expect(store.loading == [.claude])
+
+    // Without an answer there is nothing to wait for until it is asked again.
+    await source.answer(.claude, .failure(URLError(.cannotConnectToHost)))
+    await store.settle()
+    #expect(store.loading.isEmpty)
+    #expect(store.usage.isEmpty)
+
+    store.refresh()
+    while store.loading.isEmpty { await Task.yield() }
+    await source.answer(.claude, .success(used))
+    await store.settle()
+    #expect(store.loading.isEmpty)
+    #expect(store.usage == [.claude: used])
+  }
+
+  /// Also one without limits, or its line would come and go with each read.
+  @Test(arguments: [[UsageWindow(kind: .weekly, usedPercent: 22)], []])
+  func anAgentThatHasAnsweredIsNotLoadingAgain(windows: [UsageWindow]) async {
+    let source = SlowSource()
+    let store = UsageStore(moment: .zero)
+    store.connect(to: source)
+    store.show([.claude])
+    await source.answer(.claude, .success(ProviderUsage(windows: windows)))
+    await store.settle()
+
+    // The other one tells when both would be.
+    store.show([.claude, .grok])
+    while !store.loading.contains(.grok) { await Task.yield() }
+    for _ in 0..<100 { await Task.yield() }
+    #expect(store.loading == [.grok])
+    for provider in [ProviderKind.claude, .grok] { await source.answer(provider, .success(used)) }
+    await store.settle()
+  }
+
+  @Test func aQuickAnswerIsNotWaitedFor() async {
+    let source = SlowSource()
+    let store = UsageStore(moment: .seconds(60))
+    store.connect(to: source)
+    store.show([.claude])
+    await source.answer(.claude, .success(used))
+    await store.settle()
+    #expect(store.loading.isEmpty)
+    #expect(store.usage == [.claude: used])
+  }
+
+  /// Whether it was told to be loading before, or only would have been.
+  @Test(arguments: [Duration.zero, .seconds(60)])
+  func nothingIsLoadingOnceTheServerIsGone(moment: Duration) async {
+    let source = SlowSource()
+    let store = UsageStore(moment: moment)
+    store.connect(to: source)
+    store.show([.claude])
+    while moment == .zero && store.loading.isEmpty { await Task.yield() }
+    let read = store.reads[.claude]
+    store.connect(to: nil)
+    #expect(store.loading.isEmpty)
+    await source.answer(.claude, .success(used))
+    await read?.value
+    #expect(store.loading.isEmpty)
+    #expect(store.usage.isEmpty)
   }
 }

@@ -106,8 +106,8 @@ private struct ShownComposer: View {
       .onDisappear { model.cardRect = .zero }
     let provider = composer.state.provider
     UsageLine(
-      provider: provider, usage: model.usage.usage[provider], display: model.preferences.usageDisplay,
-      lines: composer.state.usageLines, hasBars: rect.width >= 480
+      provider: provider, usage: model.usage.usage[provider], isLoading: model.usage.loading.contains(provider),
+      display: model.preferences.usageDisplay, lines: composer.state.usageLines, hasBars: rect.width >= 480
     )
     .id(composer.id)
     .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { model.usageWidth = $0 }
