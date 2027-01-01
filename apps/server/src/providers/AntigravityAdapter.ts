@@ -1,4 +1,3 @@
-import { pathToFileURL } from "node:url";
 import {
   Clock,
   Context,
@@ -21,13 +20,10 @@ import { ChildProcessSpawner } from "effect/process";
 import { serverMessages } from "../host/ServerLanguage";
 import {
   ApprovalNotFound,
-  type ApprovalOption,
-  type ApprovalOptionKind,
   clampEffort,
   type EffortLevel,
   EffortLevels,
   isEffortLevel,
-  parseFileMentions,
   ProviderSkillsFailed,
   SKIP_PERMISSIONS,
   ThreadNotFound,
@@ -59,7 +55,6 @@ import {
   type ProviderModelCatalog,
   ProviderModelsFetchError,
   settleApproval,
-  textForAgent,
   type StartSessionInput,
   TextGenerationFailed,
   textGenerationTimeout,
@@ -68,6 +63,28 @@ import {
   UsageReadFailed,
 } from "./ProviderAdapter";
 import type { CommandOutput } from "../host/collectOutput";
+import {
+  type AcpConfigState,
+  type AcpObject,
+  acpMcpServers,
+  acpPromptBlocks,
+  closeAcpSession,
+  configOf,
+  extractChunkText,
+  extractToolOutput,
+  initializeAcp,
+  isToolOver,
+  parseAcpConfigState,
+  parseAvailableCommands,
+  parseCapabilities,
+  parsePermissionOptions,
+  permissionOutcome,
+  refuseAcpRequest,
+  requireSession,
+  toApprovalOptions,
+  toProviderModel,
+  withAcpProbe,
+} from "./acpSession";
 import { currentAcpMode, parseAcpModes } from "./antigravityModes";
 import {
   type AntigravitySubagents,
@@ -139,18 +156,9 @@ interface Session {
 /** How much of what the model takes is used, in tokens. */
 const decodeUsageUpdate = Schema.decodeUnknownOption(Schema.Struct({ used: Schema.Int, size: Schema.Int }));
 
-/** What the answer to `initialize` says the agent can take. */
-const parseCapabilities = (initialized: unknown) => {
-  const agent = Predicate.isObject(initialized) ? initialized.agentCapabilities : undefined;
-  const prompt = Predicate.isObject(agent) ? agent.promptCapabilities : undefined;
-  const session = Predicate.isObject(agent) ? agent.sessionCapabilities : undefined;
-  return {
-    images: Predicate.isObject(prompt) && prompt.image === true,
-    additionalDirectories: Predicate.isObject(session) && Predicate.isObject(session.additionalDirectories),
-  };
-};
-
 const acpArgs = ["acp"];
+/** What Antigravity calls the option for the effort. */
+const EFFORT_OPTION = "thought_level";
 
 /**
  * Has the agent of a folder change no file, in any permission mode: `agy` asks this file's hook before each tool. There
@@ -271,9 +279,6 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           s.connScope = undefined;
           if (connScope) yield* Scope.close(connScope, Exit.void);
         });
-
-        const closeSession = (conn: AcpConnection, sessionId: string) =>
-          conn.request("session/close", { sessionId }).pipe(Effect.timeoutOption("500 millis"), Effect.ignore);
 
         /** Tells the user that `what` was not done. */
         const reportFailure = (threadId: string, what: () => string) => (err: AcpError) =>
@@ -423,7 +428,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               return;
             }
             case "config_option_update": {
-              yield* applyConfig(s, parseAcpConfigState(update.configOptions));
+              yield* applyConfig(s, parseAcpConfigState(update.configOptions, EFFORT_OPTION));
               return;
             }
             case "usage_update": {
@@ -440,9 +445,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
           const paramObj = Predicate.isObject(params) ? params : {};
           const toolCall = Predicate.isObject(paramObj.toolCall) ? paramObj.toolCall : {};
-          const options = toApprovalOptions(
-            parsePermissionOptions(Array.isArray(paramObj.options) ? paramObj.options : []),
-          );
+          const options = toApprovalOptions(parsePermissionOptions(params));
           const allowed = options.find(({ kind }) => kind === "allow_once");
           if (allowed !== undefined && ownTool(toolCall) !== undefined) {
             return { outcome: { outcome: "selected", optionId: allowed.id } };
@@ -465,25 +468,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             ...(options.length > 0 ? { options } : {}),
           });
 
-          const answer = yield* Deferred.await(deferred);
-          const cancelled = { outcome: { outcome: "cancelled" } };
-          if (answer.cancelled) return cancelled;
-          // Never an option that says otherwise than the user: without a fitting one, nothing is picked.
-          const [once, always] =
-            answer.decision === "allow" ? ["allow_once", "allow_always"] : ["reject_once", "reject_always"];
-          const picked =
-            options.find(({ id }) => id === answer.optionId) ??
-            options.find(({ kind }) => kind === once) ??
-            options.find(({ kind }) => kind === always);
-          return picked === undefined ? cancelled : { outcome: { outcome: "selected", optionId: picked.id } };
+          return permissionOutcome(options, yield* Deferred.await(deferred));
         });
-
-        const initialize = (conn: AcpConnection) =>
-          conn.request("initialize", {
-            protocolVersion: 1,
-            clientCapabilities: {},
-            clientInfo: { name: "hiramake", version: "0.0.1" },
-          });
 
         const openConnection = Effect.fnUntraced(function* (
           s: Session,
@@ -526,19 +512,12 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
             s.conn = conn;
 
-            const capabilities = parseCapabilities(yield* initialize(conn));
+            const capabilities = parseCapabilities(yield* initializeAcp(conn));
             s.supportsImages = capabilities.images;
 
             const sessionParams = {
               cwd: s.cwd,
-              mcpServers: [
-                {
-                  type: "http",
-                  name: MCP_SERVER_NAME,
-                  url: s.mcp.url,
-                  headers: [{ name: "Authorization", value: s.mcp.authorization }],
-                },
-              ],
+              mcpServers: acpMcpServers(s.mcp),
               // Lets the agent read attached files, and a project's lead the repositories, without asking.
               ...(capabilities.additionalDirectories
                 ? { additionalDirectories: [s.attachmentsDirectory, ...(s.project?.directories ?? [])] }
@@ -571,10 +550,12 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             const session = yield* requireSession(sessionResult);
             const { sessionId } = session;
 
-            let config = parseAcpConfigState(session.configOptions);
+            let config = parseAcpConfigState(session.configOptions, EFFORT_OPTION);
             const supportsModelConfig = config.hasModelConfig;
             const setConfig = (configId: string, value: string) =>
-              Effect.map(conn.request("session/set_config_option", { sessionId, configId, value }), configOf);
+              Effect.map(conn.request("session/set_config_option", { sessionId, configId, value }), (answer) =>
+                configOf(answer, EFFORT_OPTION),
+              );
 
             let activeModel =
               config.modelId ??
@@ -607,7 +588,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               if (opts.requestedEffort !== undefined && config.hasEffortConfig) {
                 const effort = clampEffort(opts.requestedEffort, config.effortOptions) ?? opts.requestedEffort;
                 if (effort !== activeEffort) {
-                  yield* setConfig("thought_level", effort).pipe(
+                  yield* setConfig(EFFORT_OPTION, effort).pipe(
                     Effect.matchEffect({
                       onSuccess: (updated) =>
                         Effect.sync(() => {
@@ -687,7 +668,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           yield* cancelAllApprovals(s);
           yield* finishTurn(s, "interrupted");
           if (s.conn && s.acpSessionId) {
-            yield* closeSession(s.conn, s.acpSessionId);
+            yield* closeAcpSession(s.conn, s.acpSessionId);
           }
           yield* closeConnScope(s);
           yield* Scope.close(s.scope, Exit.void);
@@ -781,40 +762,6 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           yield* FiberMap.run(fibers, input.threadId)(startup);
         });
 
-        /**
-         * The message, an ACP link to each file or folder it mentions that exists, the files sent with it, and
-         * what else the session has to be told (`context`). The message stays first, where a skill is.
-         */
-        const promptBlocks = Effect.fnUntraced(function* (
-          s: Session,
-          input: TurnInput,
-          context: ReadonlyArray<string>,
-        ) {
-          const { files } = input;
-          const text = textForAgent(input);
-          const links = yield* Effect.forEach(parseFileMentions(text), (mention) => {
-            const target = path.resolve(s.cwd, mention);
-            return fs.exists(target).pipe(
-              Effect.orElseSucceed(() => false),
-              Effect.map((exists) =>
-                exists ? [{ type: "resource_link", uri: pathToFileURL(target).href, name: mention }] : [],
-              ),
-            );
-          });
-          const attached = files.map(({ attachment: { name, mimeType, size }, path, imageData }) => {
-            const uri = pathToFileURL(path).href;
-            return imageData !== null && s.supportsImages
-              ? { type: "image", mimeType, data: imageData, uri }
-              : { type: "resource_link", uri, name, size, ...(mimeType !== "" ? { mimeType } : {}) };
-          });
-          return [
-            ...(text !== "" ? [{ type: "text", text }] : []),
-            ...links.flat(),
-            ...attached,
-            ...context.map((text) => ({ type: "text", text })),
-          ];
-        });
-
         /** The agent's answer to a prompt, once that has been sent; null if the turn was over before. */
         const sendPrompt = Effect.fnUntraced(function* (s: Session, input: TurnInput) {
           const ready = yield* Deferred.await(s.ready).pipe(Effect.orElseSucceed(() => null));
@@ -829,7 +776,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             ...(coAuthor ? [CO_AUTHOR_INSTRUCTIONS] : []),
             ...(s.project === undefined ? [] : [s.project.instructions]),
           ].join("\n\n");
-          const prompt = yield* promptBlocks(s, input, [
+          const prompt = yield* acpPromptBlocks(fs, path, s, input, [
             ...(isNew ? [`<hiramake>\n${instructions}\n</hiramake>`] : []),
             ...(history !== null ? [history] : []),
           ]);
@@ -972,7 +919,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               s.generation++;
               s.initialized = false;
 
-              yield* closeSession(ready.conn, ready.sessionId);
+              yield* closeAcpSession(ready.conn, ready.sessionId);
               yield* closeConnScope(s);
 
               if (s.closed) {
@@ -1050,7 +997,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   })
                   .pipe(
                     Effect.matchEffect({
-                      onSuccess: (res) => applyConfig(s, configOf(res), { model }),
+                      onSuccess: (res) => applyConfig(s, configOf(res, EFFORT_OPTION), { model }),
                       onFailure: reportFailure(threadId, () => serverMessages()("adapter.changeModel")),
                     }),
                   );
@@ -1097,57 +1044,18 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               yield* ready.conn
                 .request("session/set_config_option", {
                   sessionId: ready.sessionId,
-                  configId: "thought_level",
+                  configId: EFFORT_OPTION,
                   value: effort,
                 })
                 .pipe(
                   Effect.matchEffect({
-                    onSuccess: (res) => applyConfig(s, configOf(res), { effort }),
+                    onSuccess: (res) => applyConfig(s, configOf(res, EFFORT_OPTION), { effort }),
                     onFailure: reportFailure(threadId, () => serverMessages()("adapter.changeEffort")),
                   }),
                 );
             }),
           );
         });
-
-        /** Opens a session in `cwd` that belongs to no thread, and closes it once `use` is done. */
-        const withProbe = <A>(
-          cwd: string,
-          handlers: {
-            readonly onNotification?: (method: string, params: unknown) => Effect.Effect<void>;
-            readonly onRequest?: (method: string, params: unknown) => Effect.Effect<unknown, AcpError>;
-          },
-          use: (session: {
-            readonly conn: AcpConnection;
-            readonly sessionId: string;
-            /** The answer to `session/new`. */
-            readonly opened: AcpObject;
-          }) => Effect.Effect<A, AcpError>,
-        ) =>
-          Effect.scoped(
-            Effect.gen(function* () {
-              const transport = yield* transportFactory({ args: acpArgs, cwd }).pipe(
-                Effect.tap((t) => Effect.addFinalizer(() => t.close)),
-              );
-              const conn = yield* connectAcp({
-                transport,
-                onNotification: handlers.onNotification ?? (() => Effect.void),
-                onRequest:
-                  handlers.onRequest ??
-                  (() => Effect.fail(new AcpError({ code: -32601, message: "Unsupported outside a thread" }))),
-                onClosed: () => Effect.void,
-              });
-              yield* initialize(conn);
-              const opened = yield* Effect.flatMap(
-                conn.request("session/new", { cwd, mcpServers: [] }),
-                requireSession,
-              );
-              const { sessionId } = opened;
-              const result = yield* use({ conn, sessionId, opened });
-              yield* closeSession(conn, sessionId);
-              return result;
-            }),
-          );
 
         const generateText = Effect.fn("AntigravityAdapter.generateText")(function* ({
           cwd,
@@ -1156,9 +1064,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           prompt,
         }: GenerateTextInput) {
           let text = "";
-          return yield* withProbe(
-            cwd,
+          return yield* withAcpProbe(
+            transportFactory,
             {
+              args: acpArgs,
+              cwd,
               onNotification: (method, params) =>
                 Effect.sync(() => {
                   if (method !== "session/update" || !Predicate.isObject(params) || !Predicate.isObject(params.update))
@@ -1166,21 +1076,12 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   if (params.update.sessionUpdate === "agent_message_chunk")
                     text += extractChunkText(params.update.content);
                 }),
-              onRequest: (method, params) => {
-                const options =
-                  method === "session/request_permission" && Predicate.isObject(params) && Array.isArray(params.options)
-                    ? parsePermissionOptions(params.options)
-                    : [];
-                const reject = options.find((o) => o.kind === "reject_once" || o.kind === "reject_always");
-                return reject === undefined
-                  ? Effect.fail(new AcpError({ code: -32601, message: `Unsupported client method: ${method}` }))
-                  : Effect.succeed({ outcome: { outcome: "selected", optionId: reject.optionId } });
-              },
+              onRequest: refuseAcpRequest,
             },
             Effect.fnUntraced(function* ({ conn, sessionId, opened }) {
               // The mode that asks before it changes anything, whatever the user's own default is.
               yield* conn.request("session/set_mode", { sessionId, modeId: "default" });
-              let config = parseAcpConfigState(opened.configOptions);
+              let config = parseAcpConfigState(opened.configOptions, EFFORT_OPTION);
               if (model !== undefined) {
                 if (config.hasModelConfig) {
                   const updated = yield* conn.request("session/set_config_option", {
@@ -1189,7 +1090,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                     value: model,
                   });
                   // Each model has its own effort levels.
-                  if (Predicate.isObject(updated)) config = parseAcpConfigState(updated.configOptions);
+                  if (Predicate.isObject(updated)) config = parseAcpConfigState(updated.configOptions, EFFORT_OPTION);
                 } else {
                   yield* conn.request("session/set_model", { sessionId, modelId: model });
                 }
@@ -1198,7 +1099,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               if (level !== null && level !== config.effort) {
                 yield* conn.request("session/set_config_option", {
                   sessionId,
-                  configId: "thought_level",
+                  configId: EFFORT_OPTION,
                   value: level,
                 });
               }
@@ -1225,7 +1126,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
         });
 
         const listModels = Effect.fn("AntigravityAdapter.listModels")(function* () {
-          return yield* withProbe(process.cwd(), {}, ({ opened }) =>
+          return yield* withAcpProbe(transportFactory, { args: acpArgs, cwd: process.cwd() }, ({ opened }) =>
             Effect.succeed({ ...parseCatalogModels(opened), permissionModes: parseAcpModes(opened.modes) }),
           ).pipe(
             Effect.mapError((err) => new ProviderModelsFetchError({ message: err.message })),
@@ -1243,9 +1144,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const failed = (message: string) => new ProviderSkillsFailed({ provider: "antigravity", message });
           // The agent reports its commands in a notification after `session/new`.
           const commands = yield* Deferred.make<ReadonlyArray<ProviderSkill>>();
-          return yield* withProbe(
-            cwd,
+          return yield* withAcpProbe(
+            transportFactory,
             {
+              args: acpArgs,
+              cwd,
               onNotification: (method, params) => {
                 const skills = method === "session/update" ? parseAvailableCommands(params) : undefined;
                 return skills === undefined ? Effect.void : Effect.asVoid(Deferred.succeed(commands, skills));
@@ -1313,14 +1216,6 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
     );
 }
 
-type AcpObject = { readonly [key: string]: unknown };
-
-/** The answer to `session/new` or `session/resume`, which has to name the session. */
-const requireSession = (answer: unknown): Effect.Effect<AcpObject & { readonly sessionId: string }, AcpError> =>
-  Predicate.isObject(answer) && Predicate.isString(answer.sessionId)
-    ? Effect.succeed({ ...answer, sessionId: answer.sessionId })
-    : Effect.fail(new AcpError({ message: "ACP session response missing sessionId" }));
-
 function splitLegacyCompoundModel(modelId: string):
   | {
       readonly baseModelId: string;
@@ -1331,76 +1226,28 @@ function splitLegacyCompoundModel(modelId: string):
   return baseModelId !== undefined && isEffortLevel(effort) ? { baseModelId, effort } : undefined;
 }
 
-function flattenConfigSelectOptions(raw: unknown): ReadonlyArray<AcpObject> {
-  if (!Array.isArray(raw)) return [];
-  const items: Array<AcpObject> = [];
-  for (const entry of raw) {
-    if (!Predicate.isObject(entry)) continue;
-    if (Array.isArray(entry.options)) {
-      for (const sub of entry.options) {
-        if (Predicate.isObject(sub)) items.push(sub);
-      }
-    } else {
-      items.push(entry);
-    }
-  }
-  return items;
-}
-
-interface AcpConfigState {
-  readonly hasModelConfig: boolean;
-  readonly modelId: string | undefined;
-  readonly models: ReadonlyArray<ProviderModel>;
-  readonly hasEffortConfig: boolean;
-  readonly effort: EffortLevel | undefined;
-  readonly effortOptions: ReadonlyArray<EffortLevel>;
-}
-
-/** The configuration in the answer to a change of it. */
-const configOf = (answer: unknown): AcpConfigState | undefined =>
-  Predicate.isObject(answer) ? parseAcpConfigState(answer.configOptions) : undefined;
-
-const toProviderModel = (id: string, { name, description }: AcpObject): ProviderModel => ({
-  id,
-  name: Predicate.isString(name) && name.trim() !== "" ? name : id,
-  ...(Predicate.isString(description) && description.trim() !== "" ? { description } : {}),
-});
-
-function parseAcpConfigState(configOptions: unknown): AcpConfigState {
-  let hasModelConfig = false;
-  let modelId: string | undefined;
-  const models: Array<ProviderModel> = [];
-
-  let hasEffortConfig = false;
-  let effort: EffortLevel | undefined;
-  const effortOptions: Array<EffortLevel> = [];
-
-  for (const entry of Array.isArray(configOptions) ? configOptions : []) {
-    if (!Predicate.isObject(entry) || !Predicate.isString(entry.id)) continue;
-    if (entry.id === "model") {
-      hasModelConfig = true;
-      if (Predicate.isString(entry.currentValue)) {
-        modelId = entry.currentValue;
-      }
-      for (const opt of flattenConfigSelectOptions(entry.options)) {
-        if (Predicate.isString(opt.value)) models.push(toProviderModel(opt.value, opt));
-      }
-    } else if (entry.id === "thought_level") {
-      hasEffortConfig = true;
-      effort = isEffortLevel(entry.currentValue) ? entry.currentValue : undefined;
-      for (const opt of flattenConfigSelectOptions(entry.options)) {
-        if (isEffortLevel(opt.value) && !effortOptions.includes(opt.value)) effortOptions.push(opt.value);
-      }
-    }
-  }
-
-  return { hasModelConfig, modelId, models, hasEffortConfig, effort, effortOptions };
-}
-
 type AcpModels = Omit<ProviderModelCatalog, "permissionModes">;
 
+function parseLegacyModels(modelsObj: unknown): AcpModels {
+  if (!Predicate.isObject(modelsObj)) {
+    return { models: [], defaultModelId: null, defaultEffort: null };
+  }
+  const defaultModelId = Predicate.isString(modelsObj.currentModelId) ? modelsObj.currentModelId : null;
+  const rawAvailable = Array.isArray(modelsObj.availableModels) ? modelsObj.availableModels : [];
+  const models: Array<ProviderModel> = [];
+  for (const item of rawAvailable) {
+    if (Predicate.isObject(item) && Predicate.isString(item.modelId)) {
+      models.push(toProviderModel(item.modelId, item));
+    }
+  }
+  if (models.length === 0 && defaultModelId !== null) {
+    models.push({ id: defaultModelId, name: defaultModelId });
+  }
+  return { models, defaultModelId, defaultEffort: null };
+}
+
 function parseCatalogModels(sessionResult: AcpObject): AcpModels {
-  const config = parseAcpConfigState(sessionResult.configOptions);
+  const config = parseAcpConfigState(sessionResult.configOptions, EFFORT_OPTION);
   const legacy = parseLegacyModels(sessionResult.models);
   if (config.hasModelConfig && config.models.length > 0) {
     const effortsByBase = new Map<string, Set<EffortLevel>>();
@@ -1437,52 +1284,6 @@ function parseCatalogModels(sessionResult: AcpObject): AcpModels {
   return legacy;
 }
 
-function parseLegacyModels(modelsObj: unknown): AcpModels {
-  if (!Predicate.isObject(modelsObj)) {
-    return { models: [], defaultModelId: null, defaultEffort: null };
-  }
-  const defaultModelId = Predicate.isString(modelsObj.currentModelId) ? modelsObj.currentModelId : null;
-  const rawAvailable = Array.isArray(modelsObj.availableModels) ? modelsObj.availableModels : [];
-  const models: Array<ProviderModel> = [];
-  for (const item of rawAvailable) {
-    if (Predicate.isObject(item) && Predicate.isString(item.modelId)) {
-      models.push(toProviderModel(item.modelId, item));
-    }
-  }
-  if (models.length === 0 && defaultModelId !== null) {
-    models.push({ id: defaultModelId, name: defaultModelId });
-  }
-  return { models, defaultModelId, defaultEffort: null };
-}
-
-/** The commands an `available_commands_update` lists. ACP doesn't say where each comes from. */
-function parseAvailableCommands(params: unknown): ReadonlyArray<ProviderSkill> | undefined {
-  if (!Predicate.isObject(params) || !Predicate.isObject(params.update)) return undefined;
-  const { update } = params;
-  if (update.sessionUpdate !== "available_commands_update" || !Array.isArray(update.availableCommands)) {
-    return undefined;
-  }
-  const skills = new Map<string, ProviderSkill>();
-  for (const item of update.availableCommands) {
-    if (!Predicate.isObject(item) || !Predicate.isString(item.name) || skills.has(item.name)) continue;
-    skills.set(item.name, {
-      name: item.name,
-      description: Predicate.isString(item.description) ? item.description : "",
-      builtin: false,
-    });
-  }
-  return [...skills.values()];
-}
-
-function extractChunkText(content: unknown): string {
-  if (Predicate.isObject(content) && content.type === "text" && Predicate.isString(content.text)) {
-    return content.text;
-  }
-  return "";
-}
-
-const isToolOver = ({ status }: AcpObject): boolean => status === "completed" || status === "failed";
-
 /** The server's own tool that the agent calls through a tool for all of MCP; undefined for any other call. */
 function ownTool({ name, rawInput, args }: AcpObject): { readonly name: string; readonly input: unknown } | undefined {
   const call = rawInput ?? args;
@@ -1505,97 +1306,3 @@ function toolDisplayName(obj: AcpObject): string {
 }
 
 const toolInputValue = (obj: AcpObject): unknown => ownTool(obj)?.input ?? obj.rawInput ?? obj.args ?? {};
-
-interface PermissionOption {
-  readonly optionId: string;
-  readonly name?: string;
-  readonly kind?: string;
-}
-
-function parsePermissionOptions(rawOptions: ReadonlyArray<unknown>): ReadonlyArray<PermissionOption> {
-  const result: Array<PermissionOption> = [];
-  for (const item of rawOptions) {
-    if (!Predicate.isObject(item) || !Predicate.isString(item.optionId)) continue;
-    result.push({
-      optionId: item.optionId,
-      ...(Predicate.isString(item.name) ? { name: item.name } : {}),
-      ...(Predicate.isString(item.kind) ? { kind: item.kind } : {}),
-    });
-  }
-  return result;
-}
-
-function normalizeAcpOptionKind(option: PermissionOption): ApprovalOptionKind {
-  switch (option.kind) {
-    case "allow_once":
-    case "allow_always":
-    case "reject_once":
-    case "reject_always":
-      return option.kind;
-    default: {
-      const text = `${option.optionId} ${option.name ?? ""}`;
-      if (/(deny|reject)/i.test(text)) {
-        return /always/i.test(text) ? "reject_always" : "reject_once";
-      }
-      return /always/i.test(text) ? "allow_always" : "allow_once";
-    }
-  }
-}
-
-function defaultAcpOptionLabel(kind: ApprovalOptionKind): string {
-  const t = serverMessages();
-  switch (kind) {
-    case "allow_once":
-      return t("approval.allowOnce");
-    case "allow_always":
-      return t("approval.allowAlways");
-    case "reject_once":
-      return t("approval.rejectOnce");
-    case "reject_always":
-      return t("approval.rejectAlways");
-  }
-}
-
-function toApprovalOptions(parsedOptions: ReadonlyArray<PermissionOption>): ReadonlyArray<ApprovalOption> {
-  return parsedOptions.map((o) => {
-    const kind = normalizeAcpOptionKind(o);
-    const label = o.name !== undefined && o.name.trim() !== "" ? o.name : defaultAcpOptionLabel(kind);
-    return {
-      id: o.optionId,
-      label,
-      kind,
-    };
-  });
-}
-
-function extractToolOutput(rawOutput: unknown, content: unknown): string {
-  if (Predicate.isString(rawOutput)) return rawOutput;
-  if (Predicate.isObject(rawOutput) && Predicate.isString(rawOutput.output)) {
-    return rawOutput.output;
-  }
-  if (rawOutput !== undefined && rawOutput !== null) {
-    return JSON.stringify(rawOutput, null, 2);
-  }
-  if (Array.isArray(content)) {
-    const parts: Array<string> = [];
-    for (const item of content) {
-      if (!Predicate.isObject(item)) continue;
-      if (
-        item.type === "content" &&
-        Predicate.isObject(item.content) &&
-        item.content.type === "text" &&
-        Predicate.isString(item.content.text)
-      ) {
-        parts.push(item.content.text);
-      } else if (item.type === "text" && Predicate.isString(item.text)) {
-        parts.push(item.text);
-      } else if (item.type === "diff" && Predicate.isString(item.path)) {
-        parts.push(`[diff: ${item.path}]`);
-      } else if (item.type === "terminal" && Predicate.isString(item.terminalId)) {
-        parts.push(`[terminal: ${item.terminalId}]`);
-      }
-    }
-    return parts.join("\n");
-  }
-  return "";
-}
