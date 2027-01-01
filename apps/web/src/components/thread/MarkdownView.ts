@@ -1,5 +1,15 @@
 import { Option, Schema } from "effect";
+import type { View } from "effect/ui";
 import { type Html, Markdown, MarkdownParser } from "effect/ui/html";
+import {
+  type AllowedInlineTag,
+  type RichBlock,
+  type RichDocument,
+  type RichImage,
+  type RichInline,
+  type RichTableRow,
+  type TextAlign,
+} from "../../parsers/MarkdownHtml";
 import { SOURCE_LINE, SOURCE_LINE_END } from "../comment/lib/commentable";
 import { codeBlockClass, focusRingClass } from "../kit/lib/styles";
 import type { FileReference } from "../files/lib/fileReferences";
@@ -7,6 +17,17 @@ import { arrivalOf, type Arrival, type ArrivingText } from "./lib/arrivingText";
 import { quoteClass } from "./lib/styles";
 import type { ArtifactUrl } from "../../services/Artifacts";
 import { ArtifactFrame } from "./ArtifactFrame";
+
+const paragraphClass = "my-[0.5em] first:mt-0 last:mb-0";
+const headingBaseClass = "mt-[0.8em] mb-[0.35em] leading-[1.3] font-semibold first:mt-0 last:mb-0";
+const listBaseClass = "my-[0.5em] pl-[1.4em] first:mt-0 last:mb-0";
+const listItemClass = "mt-[0.2em] first:mt-0";
+const blockquoteBaseClass = "my-[0.6em] py-0.5 first:mt-0 last:mb-0";
+const hrClass = "border-t border-ui my-[0.9em] first:mt-0 last:mb-0";
+const tableClass = "my-[0.6em] text-sm w-full first:mt-0 last:mb-0";
+const tableCellBaseClass = "border border-ui-2 py-1.5 px-2.5";
+const codeBlockFrameClass = "my-[0.6em] border border-ui rounded-xl overflow-hidden bg-bg first:mt-0 last:mb-0";
+const codeBlockHeaderClass = "py-1.5 px-2.5 font-mono text-2xs text-tx-2 bg-bg-2 border-b border-ui";
 
 const headingSizeClasses = {
   1: "text-[1.25em]",
@@ -132,11 +153,11 @@ const viewsOf = <Msg, R = never>(
   return {
     ...(arrival !== undefined && { Text: (h: Html.H<Msg>, node: Markdown.Text) => ArrivingWords(h, node, arrival) }),
     Paragraph: (h, paragraph, content) =>
-      h.p.attrs(positionAttrs(paragraph.position)).class("my-[0.5em] first:mt-0 last:mb-0").children(content),
+      h.p.attrs(positionAttrs(paragraph.position)).class(paragraphClass).children(content),
     Heading: (h, { level, position }, content) =>
       (h[`h${level}`] as typeof h.h1)
         .attrs(positionAttrs(position))
-        .class("mt-[0.8em] mb-[0.35em] leading-[1.3] font-semibold first:mt-0 last:mb-0", headingSizeClasses[level])
+        .class(headingBaseClass, headingSizeClasses[level])
         .children(content),
     List: (h, { isOrdered, startNumber, position }, items) =>
       (isOrdered
@@ -144,14 +165,14 @@ const viewsOf = <Msg, R = never>(
         : h.ul.class("list-disc [ul_&]:list-[circle]")
       )
         .attrs(positionAttrs(position))
-        .class("my-[0.5em] pl-[1.4em] first:mt-0 last:mb-0")
+        .class(listBaseClass)
         .children(items),
     ListItem: (h, item, blocks) => {
       const { checked, position } = item;
       const fade = fades(item);
       return h.li
         .attrs(positionAttrs(position))
-        .class("mt-[0.2em] first:mt-0", fade?.class)
+        .class(listItemClass, fade?.class)
         .style(fade?.style ?? {})
         .children(
           Option.isSome(checked)
@@ -163,20 +184,16 @@ const viewsOf = <Msg, R = never>(
         );
     },
     Blockquote: (h, { position }, blocks) =>
-      h.blockquote
-        .attrs(positionAttrs(position))
-        .class("my-[0.6em] py-0.5 first:mt-0 last:mb-0", quoteClass)
-        .children(blocks),
-    ThematicBreak: (h, { position }) =>
-      h.hr.attrs(positionAttrs(position)).class("border-t border-ui my-[0.9em] first:mt-0 last:mb-0"),
+      h.blockquote.attrs(positionAttrs(position)).class(blockquoteBaseClass, quoteClass).children(blocks),
+    ThematicBreak: (h, { position }) => h.hr.attrs(positionAttrs(position)).class(hrClass),
     Table: (h, { position }, headerRow, bodyRows) =>
       h.table
         .attrs(positionAttrs(position))
-        .class("my-[0.6em] text-sm w-full first:mt-0 last:mb-0")
+        .class(tableClass)
         .children(h.thead.children(headerRow), h.tbody.children(bodyRows)),
     TableCell: (h, _tableCell, content, alignment, isHeader) =>
       ((isHeader ? h.th : h.td) as typeof h.th)
-        .class("border border-ui-2 py-1.5 px-2.5", isHeader && "bg-ui font-semibold", cellAlignClasses[alignment])
+        .class(tableCellBaseClass, isHeader && "bg-ui font-semibold", cellAlignClasses[alignment])
         .children(content),
     InlineCode: (h, node) => {
       const { value } = node;
@@ -200,14 +217,10 @@ const viewsOf = <Msg, R = never>(
       const fade = fades(block);
       return h.div
         .attrs(positionAttrs(block.position))
-        .class("my-[0.6em] border border-ui rounded-xl overflow-hidden bg-bg first:mt-0 last:mb-0", fade?.class)
+        .class(codeBlockFrameClass, fade?.class)
         .style(fade?.style ?? {})
         .children(
-          lang !== undefined &&
-            h.div
-              .attr("data-testid", "md-code-header")
-              .class("py-1.5 px-2.5 font-mono text-2xs text-tx-2 bg-bg-2 border-b border-ui")
-              .children(lang),
+          lang !== undefined && h.div.attr("data-testid", "md-code-header").class(codeBlockHeaderClass).children(lang),
           h.pre
             .class(codeBlockClass("embedded"))
             .children(h.code.children(arrival === undefined ? block.value : ArrivingWords(h, block, arrival))),
@@ -216,13 +229,265 @@ const viewsOf = <Msg, R = never>(
   };
 };
 
+const textAlignClasses: Readonly<Record<TextAlign, string>> = {
+  left: "text-left",
+  center: "text-center",
+  right: "text-right",
+};
+
+const kbdClass = "font-mono text-[0.82em] rounded-sm border border-ui-2 bg-bg-2 px-1.25 py-0.25 text-tx";
+
 const textClass = "wrap-anywhere leading-[1.55]";
+
+export interface RichMarkdownOptions<Msg, R = never> {
+  readonly links?: FileLinks<Msg> | undefined;
+  readonly renderImage?:
+    ((h: Html.H<Msg>, image: RichImage, occurrence: number) => View.Content<Msg, R> | undefined) | undefined;
+}
+
+const renderHtmlInline = <Msg, R>(
+  h: Html.H<Msg>,
+  tag: AllowedInlineTag,
+  title: string | undefined,
+  children: ReadonlyArray<View.Content<Msg, R> | string>,
+): View.Content<Msg, R> => {
+  switch (tag) {
+    case "kbd":
+      return h.kbd.attr("title", title).class(kbdClass).children(children);
+    case "sub":
+      return h.sub.attr("title", title).children(children);
+    case "sup":
+      return h.sup.attr("title", title).children(children);
+    case "small":
+      return h.small.attr("title", title).class("text-[0.85em]").children(children);
+    case "mark":
+      return h.mark.attr("title", title).class("rounded-xs bg-ye-bg px-0.5 text-tx").children(children);
+    case "u":
+      return h.u.attr("title", title).children(children);
+    case "ins":
+      return h.ins.attr("title", title).class("underline underline-offset-2").children(children);
+    case "q":
+      return h.q.attr("title", title).children(children);
+    case "abbr":
+      return h.abbr.attr("title", title).class("underline decoration-dotted underline-offset-2").children(children);
+    case "ruby":
+      return h.ruby.attr("title", title).children(children);
+    case "rt":
+      return h.rt.attr("title", title).children(children);
+    case "rp":
+      return h.rp.attr("title", title).children(children);
+    case "span":
+      return h.span.attr("title", title).children(children);
+  }
+};
+
+/** Renders a `RichDocument` (Markdown plus allowlisted HTML and optional local images). */
+export const renderRichDocument = <Msg, R = never>(
+  h: Html.H<Msg>,
+  document: RichDocument,
+  options?: RichMarkdownOptions<Msg, R>,
+) => {
+  const links = options?.links;
+  const renderImage = options?.renderImage;
+  const references = new Map(links?.files.map((reference) => [reference.text, reference]));
+  const fileLink = (name: string) => {
+    const reference = references.get(name.trim());
+    return reference === undefined ? undefined : FileLink(h, reference, links!.onOpen(reference));
+  };
+  let imageOccurrence = 0;
+
+  const renderInlines = (
+    nodes: ReadonlyArray<RichInline>,
+    insideLink: boolean,
+  ): ReadonlyArray<View.Content<Msg, R> | string> => nodes.map((node) => renderInline(node, insideLink));
+
+  const renderInline = (node: RichInline, insideLink: boolean): View.Content<Msg, R> | string => {
+    switch (node._tag) {
+      case "Text":
+        return node.value;
+      case "HardBreak":
+        return h.br;
+      case "InlineCode": {
+        const code = h.code.class(inlineCodeClass).children(node.value);
+        return insideLink ? code : (fileLink(node.value)?.children(code) ?? code);
+      }
+      case "Emphasis":
+        return h.em.children(renderInlines(node.content, insideLink));
+      case "Strong":
+        return h.strong.children(renderInlines(node.content, insideLink));
+      case "Strikethrough":
+        return h.del.children(renderInlines(node.content, insideLink));
+      case "Link": {
+        const children = renderInlines(node.content, true);
+        if (insideLink) return h.span.children(children);
+        return fileLink(node.url)?.children(children) ?? link(h, node.url, node.title, children);
+      }
+      case "RichImage": {
+        const rendered = renderImage?.(h, node, imageOccurrence++);
+        if (rendered !== undefined) return rendered;
+        const label = node.alt === "" ? node.url : node.alt;
+        if (insideLink) return h.span.attr("title", node.title ?? node.url).children(label);
+        return fileLink(node.url)?.children(label) ?? link(h, node.url, Option.fromNullishOr(node.title), [label]);
+      }
+      case "HtmlInline":
+        return renderHtmlInline(h, node.tag, node.title, renderInlines(node.content, insideLink));
+    }
+  };
+
+  const renderTableRow = (row: RichTableRow) =>
+    h.tr.children(
+      row.cells.map((cell) => {
+        const onlyParagraph =
+          cell.blocks.length === 1 && cell.blocks[0]!._tag === "Paragraph" && cell.blocks[0]!.align === undefined
+            ? cell.blocks[0]!
+            : null;
+        return ((cell.isHeader ? h.th : h.td) as typeof h.th)
+          .attrs({
+            colspan: cell.colSpan === undefined ? undefined : String(cell.colSpan),
+            rowspan: cell.rowSpan === undefined ? undefined : String(cell.rowSpan),
+          })
+          .class(tableCellBaseClass, cell.isHeader && "bg-ui font-semibold", cellAlignClasses[cell.align])
+          .children(
+            onlyParagraph !== null ? renderInlines(onlyParagraph.content, false) : cell.blocks.map(renderBlock),
+          );
+      }),
+    );
+
+  const renderBlock = (block: RichBlock): View.Content<Msg, R> => {
+    switch (block._tag) {
+      case "Paragraph":
+        return h.p
+          .attrs(positionAttrs(block.position))
+          .class(paragraphClass, block.align !== undefined && textAlignClasses[block.align])
+          .children(renderInlines(block.content, false));
+      case "Heading":
+        return (h[`h${block.level}`] as typeof h.h1)
+          .attrs(positionAttrs(block.position))
+          .class(
+            headingBaseClass,
+            headingSizeClasses[block.level],
+            block.align !== undefined && textAlignClasses[block.align],
+          )
+          .children(renderInlines(block.content, false));
+      case "List":
+        return (
+          block.isOrdered
+            ? h.ol.class("list-decimal").attr("start", Option.getOrUndefined(Option.map(block.startNumber, String)))
+            : h.ul.class("list-disc [ul_&]:list-[circle]")
+        )
+          .attrs(positionAttrs(block.position))
+          .class(listBaseClass)
+          .children(
+            block.items.map((item) =>
+              h.li
+                .attrs(positionAttrs(item.position))
+                .class(listItemClass)
+                .children(
+                  Option.isSome(item.checked)
+                    ? [
+                        h.input
+                          .attr("type", "checkbox")
+                          .class("me-[0.4em] accent-cy")
+                          .disabled(true)
+                          .checked(item.checked.value),
+                        ...item.blocks.map(renderBlock),
+                      ]
+                    : item.blocks.map(renderBlock),
+                ),
+            ),
+          );
+      case "Blockquote":
+        return h.blockquote
+          .attrs(positionAttrs(block.position))
+          .class(blockquoteBaseClass, quoteClass)
+          .children(block.blocks.map(renderBlock));
+      case "ThematicBreak":
+        return h.hr.attrs(positionAttrs(block.position)).class(hrClass);
+      case "Table":
+        return h.table
+          .attrs(positionAttrs(block.position))
+          .class(tableClass)
+          .children(
+            block.headerRows.length > 0 && h.thead.children(block.headerRows.map(renderTableRow)),
+            block.bodyRows.length > 0 && h.tbody.children(block.bodyRows.map(renderTableRow)),
+          );
+      case "CodeBlock": {
+        const lang = Option.getOrUndefined(block.language);
+        return h.div
+          .attrs(positionAttrs(block.position))
+          .class(codeBlockFrameClass)
+          .children(
+            lang !== undefined &&
+              h.div.attr("data-testid", "md-code-header").class(codeBlockHeaderClass).children(lang),
+            h.pre.class(codeBlockClass("embedded")).children(h.code.children(block.value)),
+          );
+      }
+      case "HtmlBlock": {
+        const align = block.align !== undefined && textAlignClasses[block.align];
+        switch (block.tag) {
+          case "details":
+            return h.details
+              .attrs({ ...positionAttrs(block.position), ...(block.open === true && { open: "" }) })
+              .class("my-[0.6em] rounded-xl border border-ui px-3.5 py-2.5 first:mt-0 last:mb-0", align)
+              .children(block.blocks.map(renderBlock));
+          case "summary": {
+            const only = block.blocks.length === 1 ? block.blocks[0] : undefined;
+            const summaryContent =
+              only?._tag === "Paragraph"
+                ? renderInlines(only.content, false)
+                : only?._tag === "Heading"
+                  ? h.span
+                      .class("font-semibold", headingSizeClasses[only.level])
+                      .children(renderInlines(only.content, false))
+                  : block.blocks.map(renderBlock);
+            return h.summary
+              .attrs(positionAttrs(block.position))
+              .class("cursor-pointer font-medium text-tx rounded-sm", focusRingClass, align)
+              .children(summaryContent);
+          }
+          case "figure":
+            return h.figure
+              .attrs(positionAttrs(block.position))
+              .class("my-[0.6em] first:mt-0 last:mb-0", align)
+              .children(block.blocks.map(renderBlock));
+          case "figcaption":
+            return h.figcaption
+              .attrs(positionAttrs(block.position))
+              .class("mt-1.5 text-sm text-tx-2", align)
+              .children(block.blocks.map(renderBlock));
+          case "dl":
+            return h.dl
+              .attrs(positionAttrs(block.position))
+              .class("my-[0.6em] first:mt-0 last:mb-0", align)
+              .children(block.blocks.map(renderBlock));
+          case "dt":
+            return h.dt
+              .attrs(positionAttrs(block.position))
+              .class("font-semibold mt-[0.4em] first:mt-0", align)
+              .children(block.blocks.map(renderBlock));
+          case "dd":
+            return h.dd
+              .attrs(positionAttrs(block.position))
+              .class("pl-4 text-tx-2", align)
+              .children(block.blocks.map(renderBlock));
+          case "div":
+            return h.div
+              .attrs(positionAttrs(block.position))
+              .class(paragraphClass, align)
+              .children(block.blocks.map(renderBlock));
+        }
+      }
+    }
+  };
+
+  return h.div.class(textClass).children(document.blocks.map(renderBlock));
+};
 
 /** Renders a parsed Markdown document, keeping any block source positions as attributes. */
 export const renderMarkdownDocument = <Msg>(h: Html.H<Msg>, document: Markdown.Document, links?: FileLinks<Msg>) =>
   Markdown.view(h, document, { views: viewsOf(links) }).class(textClass);
 
-/** Renders Markdown leniently, so partial or raw-HTML text never throws. */
+/** Renders Markdown leniently, so partial or raw-HTML text never throws. Raw HTML stays literal text. */
 export const renderMarkdown = <Msg>(h: Html.H<Msg>, text: string, links?: FileLinks<Msg>) => {
   const { document } = MarkdownParser.parseMarkdownLenient(text, { islands: {}, inlineIslands: {} });
   return renderMarkdownDocument(h, document, links);

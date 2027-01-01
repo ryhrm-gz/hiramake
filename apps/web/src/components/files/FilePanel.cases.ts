@@ -36,6 +36,7 @@ export const FilePanelCases = Case.make(FilePanelNoDeps, {
   },
   untracked: { props: open("mise.toml"), layer: filesLayer() },
   markdown: { props: open("AGENTS.md"), layer: filesLayer() },
+  markdownHtml: { props: open("README.md"), layer: filesLayer() },
   markdownFrontmatter: { props: open(".agents/skills/effect-ui/SKILL.md"), layer: filesLayer() },
   markdownSource: { props: open("AGENTS.md"), messages: [FilePanelMessage.ToggledSource()], layer: filesLayer() },
   image: { props: open("apps/desktop/assets/icon.png"), layer: filesLayer() },

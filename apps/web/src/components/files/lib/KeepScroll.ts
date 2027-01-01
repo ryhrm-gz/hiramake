@@ -10,15 +10,29 @@ export interface SourcedBox {
   readonly bottom: number;
 }
 
+const isHiddenInClosedDetails = (el: Element): boolean => {
+  let current: Element | null = el;
+  while (current !== null) {
+    const parent: Element | null = current.parentElement;
+    if (parent?.tagName === "DETAILS" && !parent.hasAttribute("open") && current.tagName !== "SUMMARY") {
+      return true;
+    }
+    current = parent;
+  }
+  return false;
+};
+
 /**
- * The innermost elements with `SOURCE_LINE` inside `container`, in document order. In pre-order traversal, a container
- * block immediately precedes its first sourced descendant, so skipping any element that contains the next one leaves
- * only leaf blocks.
+ * The innermost visible elements with `SOURCE_LINE` inside `container`, in document order. Elements hidden inside a
+ * closed `<details>` (anything other than its `<summary>`) are excluded because WebKit still reports non-zero bounds
+ * for them, which would overlap visible siblings.
  */
-const leafSourcedElements = (container: Element): ReadonlyArray<Element> => {
-  const all = Array.from(container.querySelectorAll(`[${SOURCE_LINE}]`));
-  return all.filter((el, index) => {
-    const next = all[index + 1];
+export const leafSourcedElements = (container: Element): ReadonlyArray<Element> => {
+  const visible = Array.from(container.querySelectorAll(`[${SOURCE_LINE}]`)).filter(
+    (el) => !isHiddenInClosedDetails(el),
+  );
+  return visible.filter((el, index) => {
+    const next = visible[index + 1];
     return next === undefined || !el.contains(next);
   });
 };

@@ -88,8 +88,8 @@ export const findReference = (text: string, worktree: Worktree, directory = ""):
   return file === null ? null : { text, file, lines };
 };
 
-/** What Markdown has as code in a line, and what its links lead to. */
-const CANDIDATES = /`([^`\n]+)`|\]\(<?([^)\s>]+)>?/g;
+/** What Markdown has as code in a line, what its links lead to, and HTML `<a href="…">` targets. */
+const CANDIDATES = /`([^`\n]+)`|\]\(<?([^)\s>]+)>?|\bhref\s*=\s*(?:"([^"\n]+)"|'([^'\n]+)'|([^\s"'=<>`]+))/gi;
 
 const decoded = (url: string): string => {
   try {
@@ -102,8 +102,8 @@ const decoded = (url: string): string => {
 /** The files that the Markdown `text` names in code and in links, once each. */
 export const filesNamedIn = (text: string, worktree: Worktree, directory = ""): ReadonlyArray<FileReference> => {
   const named = new Map<string, FileReference>();
-  for (const [, code, url] of text.matchAll(CANDIDATES)) {
-    const candidate = (code ?? url)!.trim();
+  for (const [, code, url, dblHref, sglHref, bareHref] of text.matchAll(CANDIDATES)) {
+    const candidate = (code ?? url ?? dblHref ?? sglHref ?? bareHref)!.trim();
     if (named.has(candidate)) continue;
     const reference = findReference(code === undefined ? decoded(candidate) : candidate, worktree, directory);
     if (reference !== null) named.set(candidate, { ...reference, text: candidate });
@@ -111,5 +111,5 @@ export const filesNamedIn = (text: string, worktree: Worktree, directory = ""): 
   return [...named.values()];
 };
 
-/** Whether the Markdown `text` has anything that could name a file. */
+/** Whether a reply's Markdown `text` has anything that could name a file (replies do not parse raw HTML). */
 export const mayNameFiles = (text: string): boolean => text.includes("`") || text.includes("](");

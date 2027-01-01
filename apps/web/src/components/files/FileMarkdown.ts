@@ -2,7 +2,7 @@ import { Predicate, Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { COMMENTABLE, SOURCE_LINE, SOURCE_LINE_END } from "../comment/lib/commentable";
-import { renderMarkdownDocument } from "../thread/MarkdownView";
+import { renderRichDocument } from "../thread/MarkdownView";
 import {
   formatFrontmatterYaml,
   frontmatterEntries,
@@ -12,6 +12,7 @@ import {
 } from "./lib/fileMarkdown";
 import { filesNamedIn, LineRange } from "./lib/fileReferences";
 import { splitPath } from "./lib/fileTree";
+import { MarkdownImage } from "./MarkdownImage";
 
 export const FileMarkdownMessage = UiSchema.TaggedEnum({
   ClickedFile: { file: Schema.String, lines: Schema.NullOr(LineRange) },
@@ -88,6 +89,48 @@ const FrontmatterCard = <M>(h: Html.H<M>, frontmatter: ParsedFrontmatter) =>
     .class("mb-5 rounded-xl border border-ui bg-bg-2 px-3.5 py-2.5")
     .children(FrontmatterTable(h, frontmatter.entries, 0));
 
+const IMAGE_FILE_RE = /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i;
+const EXTERNAL_URL_RE = /^(?:https?|mailto|data):/i;
+
+const decodeUrlPath = (url: string): string => {
+  const bare = url.split(/[?#]/, 1)[0]!;
+  try {
+    return decodeURI(bare);
+  } catch {
+    return bare;
+  }
+};
+
+const normalizeRelativePath = (rawPath: string, directory: string): string | null => {
+  const parts: Array<string> = [];
+  for (const part of `${directory}/${rawPath}`.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part !== "..") parts.push(part);
+    else if (parts.pop() === undefined) return null;
+  }
+  return parts.join("/");
+};
+
+/**
+ * Resolves a local image URL in a Markdown file by exact path match (never basename/suffix fallback).
+ * Leading `/` is resolved from the worktree root as on GitHub; relative paths check the file's directory first.
+ */
+export const resolveLocalImage = (url: string, fileSet: ReadonlySet<string>, directory: string): string | null => {
+  const trimmed = url.trim();
+  if (trimmed === "" || EXTERNAL_URL_RE.test(trimmed)) return null;
+  const decoded = decodeUrlPath(trimmed);
+  if (!IMAGE_FILE_RE.test(decoded)) return null;
+  if (decoded.startsWith("/")) {
+    const fromRoot = normalizeRelativePath(decoded.slice(1), "");
+    return fromRoot !== null && fileSet.has(fromRoot) ? fromRoot : null;
+  }
+  for (const base of directory === "" ? [""] : [directory, ""]) {
+    const candidate = normalizeRelativePath(decoded, base);
+    if (candidate !== null && fileSet.has(candidate)) return candidate;
+  }
+  return null;
+};
+
 /** A Markdown file laid out, drawn once per content. The files of the worktree that it names are buttons. */
 export const FileMarkdown = Html.component({
   name: "FileMarkdown",
@@ -109,15 +152,36 @@ export const FileMarkdown = Html.component({
   },
   view: (h) => {
     const { root, file, text, files } = h.props;
+    const directory = splitPath(file).directory;
+    const worktree = { root, files };
+    const fileSet = new Set(files);
     const { document, frontmatter } = parseFileMarkdown(text);
     return h.article
       .attr(COMMENTABLE, file)
       .class("max-w-180 mx-auto py-6 px-6 text-base")
       .children(
         frontmatter !== null && FrontmatterCard(h, frontmatter),
-        renderMarkdownDocument(h, document, {
-          files: filesNamedIn(text, { root, files }, splitPath(file).directory),
-          onOpen: ({ file, lines }) => FileMarkdownMessage.ClickedFile({ file, lines }),
+        renderRichDocument(h, document, {
+          links: {
+            files: filesNamedIn(text, worktree, directory),
+            onOpen: ({ file, lines }) => FileMarkdownMessage.ClickedFile({ file, lines }),
+          },
+          renderImage: (ih, image, occurrence) => {
+            const resolved = resolveLocalImage(image.url, fileSet, directory);
+            if (resolved === null) return undefined;
+            return MarkdownImage(ih, {
+              key: `img-${occurrence}-${resolved}`,
+              props: {
+                path: root,
+                file: resolved,
+                alt: image.alt,
+                title: image.title,
+                width: image.width,
+                height: image.height,
+                align: image.align,
+              },
+            });
+          },
         }),
       );
   },

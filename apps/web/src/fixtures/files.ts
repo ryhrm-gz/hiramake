@@ -70,6 +70,21 @@ const packageJson = `{
 }
 `;
 
+const readmeMd = `<p align="center"> <img src="apps/desktop/assets/icon.png" alt="hiramake" width="120" height="120" /> </p>
+<h1 align="center">hiramake</h1>
+<p align="center"> A macOS menu bar app for running coding agents in Git worktrees. </p>
+<p align="center"> English | <a href="AGENTS.md">AGENTS</a> </p>
+
+## Details
+
+<details>
+<summary>Shortcuts</summary>
+
+Press <kbd>⌘</kbd>+<kbd>K</kbd> to search.
+
+</details>
+`;
+
 const agentsMd = `# hiramake
 
 サーバー・クライアント・UI をひとつのワークスペースで管理するリポジトリ。
@@ -104,6 +119,7 @@ const sampleFileContents: Readonly<Record<string, string>> = {
   ".agents/skills/effect-ui/SKILL.md": skillMd,
   ".gitignore": "node_modules\ndist\n",
   "AGENTS.md": agentsMd,
+  "README.md": readmeMd,
   "apps/desktop/assets/icon.icns": "",
   "apps/desktop/assets/icon.png": "",
   "apps/desktop/assets/logo.svg": logoSvg,

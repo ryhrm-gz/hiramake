@@ -1,6 +1,7 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import { Yaml } from "effect/encoding";
-import { type Markdown, MarkdownParser } from "effect/ui/html";
+import { MarkdownParser } from "effect/ui/html";
+import { type RichDocument, toRichMarkdown } from "../../../parsers/MarkdownHtml";
 
 export interface FrontmatterEntry {
   readonly key: string;
@@ -14,7 +15,7 @@ export interface ParsedFrontmatter {
 }
 
 export interface ParsedFileMarkdown {
-  readonly document: Markdown.Document;
+  readonly document: RichDocument;
   readonly frontmatter: ParsedFrontmatter | null;
 }
 
@@ -45,10 +46,12 @@ export const parseFileMarkdown = (text: string): ParsedFileMarkdown => {
     frontmatter: FrontmatterBlock,
     parseFrontmatter: (block) => Result.succeed({ block }),
   });
-  if (Option.isNone(parsed.frontmatter)) return { document: parsed.document, frontmatter: null };
+  if (Option.isNone(parsed.frontmatter)) {
+    return { document: toRichMarkdown(parsed.document, parsed.problems, text), frontmatter: null };
+  }
   const frontmatter = parseFrontmatter(parsed.frontmatter.value.block);
-  const { document } = frontmatter === null ? MarkdownParser.parseMarkdownLenient(text, options) : parsed;
-  return { document, frontmatter };
+  const body = frontmatter === null ? MarkdownParser.parseMarkdownLenient(text, options) : parsed;
+  return { document: toRichMarkdown(body.document, body.problems, text), frontmatter };
 };
 
 /** Formats a nested YAML value as clean block text without a trailing newline. */

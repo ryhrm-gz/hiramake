@@ -56,3 +56,18 @@ test("filesNamedIn finds the files in the code and links of a text, once each", 
   expect(mayNameFiles("ただの文")).toBe(false);
   expect(mayNameFiles(text)).toBe(true);
 });
+
+test("filesNamedIn finds files named in HTML anchor href attributes, while mayNameFiles ignores raw HTML", () => {
+  const html =
+    '<p align="center"> English | <a href="docs/guide.md">Guide</a> | <a href=README.md>Root</a> | <a href="https://example.com">Web</a> </p>';
+  expect(mayNameFiles(html)).toBe(false);
+  expect(filesNamedIn(html, worktree)).toEqual([
+    { text: "docs/guide.md", file: "docs/guide.md", lines: null },
+    { text: "README.md", file: "README.md", lines: null },
+  ]);
+
+  const spacedWorktree = { root, files: ["docs/my guide.md"] };
+  expect(filesNamedIn('<a href="docs/my guide.md">Spaced</a>', spacedWorktree)).toEqual([
+    { text: "docs/my guide.md", file: "docs/my guide.md", lines: null },
+  ]);
+});

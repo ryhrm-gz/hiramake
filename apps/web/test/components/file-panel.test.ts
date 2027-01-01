@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import type { FileContent, GitFileDiff } from "@hiramake/protocol";
 import { CommentFormAction } from "@hiramake/protocol/window";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { Component } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { FollowLines } from "../../src/components/comment/lib/FollowLines";
@@ -12,8 +13,10 @@ import { SelectionComment } from "../../src/components/comment/SelectionComment"
 import { FollowLineDrag, LineDragEvent } from "../../src/components/code/lib/FollowLineDrag";
 import { FileImage } from "../../src/components/files/FileImage";
 import { FileLines, FileLinesEvents } from "../../src/components/files/FileLines";
-import { FileMarkdown, FileMarkdownEvents } from "../../src/components/files/FileMarkdown";
+import { FileMarkdown, FileMarkdownEvents, resolveLocalImage } from "../../src/components/files/FileMarkdown";
 import { FilePanelNoDeps } from "../../src/components/files/FilePanel";
+import { MarkdownImage } from "../../src/components/files/MarkdownImage";
+import { renderMarkdown } from "../../src/components/thread/MarkdownView";
 import { KeepScroll } from "../../src/components/files/lib/KeepScroll";
 import { FilePanelEvents } from "../../src/components/files/lib/FilePanelModel";
 import { makeGitStatus, modifiedFile, untrackedFile } from "../../src/fixtures/git";
@@ -362,6 +365,113 @@ test("FileMarkdown separates YAML frontmatter and marks blocks with source line 
       .toHaveAttribute("data-source-line", "10")
       .expect(Locator.tag("p"))
       .toHaveAttribute("data-source-line-end", "10");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("FileMarkdown renders centered HTML blocks, local images, and HTML file links", () => {
+  const files = ["README.md", "README.ja.md", "packages/design/app-icons/AppIcon.png"];
+  const text = [
+    '<p align="center"> <img src="packages/design/app-icons/AppIcon.png" alt="hiramake" width="120" height="120" /> </p>',
+    '<h1 align="center">hiramake</h1>',
+    '<p align="center"> A macOS menu bar app for running coding agents in Git worktrees. </p>',
+    '<p align="center"> English | <a href="README.ja.md">日本語</a> </p>',
+  ].join("\n");
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(FileMarkdown, { root: path, file: "README.md", text, files });
+    expect(childProps(s, MarkdownImage)).toEqual({
+      path,
+      file: "packages/design/app-icons/AppIcon.png",
+      alt: "hiramake",
+      title: null,
+      width: "120px",
+      height: "120px",
+      align: null,
+    });
+    s.expect(Locator.tag("h1"))
+      .toHaveText("hiramake")
+      .expect(Locator.tag("h1"))
+      .toHaveAttribute("data-source-line", "2")
+      .expect(Locator.text("A macOS menu bar app for running coding agents in Git worktrees."))
+      .toExist()
+      .click(button("日本語"))
+      .emitted(FileMarkdownEvents.OpenedFile({ file: "README.ja.md", lines: null }));
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("MarkdownImage renders PNG and SVG files from the worktree, handles loading/sizing/align, and falls back on error", () => {
+  const baseProps = {
+    path,
+    file: "packages/design/app-icons/AppIcon.png",
+    alt: "hiramake",
+    title: null,
+    width: "120px",
+    height: "120px",
+    align: null as "left" | "right" | "top" | "middle" | "bottom" | null,
+  };
+  Effect.gen(function* () {
+    const url = "data:image/png;base64,AAAA";
+    const s = yield* HtmlScene.make(MarkdownImage, baseProps);
+    // Loading state renders a sized placeholder while dimensions are known.
+    s.expect(Locator.tag("span")).toHaveAttribute("aria-hidden", "true");
+
+    s.loaded("content", content(baseProps.file, { binary: true, image: url }))
+      .expect(Locator.tag("img"))
+      .toHaveAttribute("src", url)
+      .expect(Locator.tag("img"))
+      .toHaveAttribute("alt", "hiramake");
+
+    s.props({ ...baseProps, height: null, align: "left" })
+      .loaded("content", content(baseProps.file, { binary: true, image: url }))
+      .expect(Locator.tag("img"))
+      .toHaveAttribute("src", url);
+
+    s.loaded("content", content("logo.svg", { content: "<svg/>" }))
+      .expect(Locator.tag("img"))
+      .toHaveAttribute("src", "data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E");
+
+    s.loadFailed("content", new CommandError({ message: "File not found" }))
+      .expect(Locator.tag("img"))
+      .toBeAbsent()
+      .expect(Locator.text("hiramake"))
+      .toExist();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("resolveLocalImage uses exact paths, supports root-relative / paths, and never falls back to suffix matches", () => {
+  const fileSet = new Set(["packages/design/app-icons/AppIcon.png", "docs/banner.svg"]);
+  expect(resolveLocalImage("/packages/design/app-icons/AppIcon.png", fileSet, "docs")).toBe(
+    "packages/design/app-icons/AppIcon.png",
+  );
+  expect(resolveLocalImage("banner.svg", fileSet, "docs")).toBe("docs/banner.svg");
+  expect(resolveLocalImage("../packages/design/app-icons/AppIcon.png", fileSet, "docs")).toBe(
+    "packages/design/app-icons/AppIcon.png",
+  );
+  // Missing relative path must not fall back to a different file with the same suffix.
+  expect(resolveLocalImage("assets/AppIcon.png", fileSet, "")).toBeNull();
+  expect(resolveLocalImage("AppIcon.png", fileSet, "")).toBeNull();
+  expect(resolveLocalImage("https://example.com/AppIcon.png", fileSet, "")).toBeNull();
+});
+
+test("renderMarkdown keeps raw HTML as literal text so proposals and memos cannot hide content", () => {
+  const PlainMarkdownHost = Html.component({
+    name: "PlainMarkdownHost",
+    props: Schema.Struct({ text: Schema.String }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => renderMarkdown(h, h.props.text),
+  });
+
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(PlainMarkdownHost, {
+      text: "<details><summary>Hidden</summary>Secret action</details>",
+    });
+    s.expect(Locator.tag("details"))
+      .toBeAbsent()
+      .expect(Locator.text("<details><summary>Hidden</summary>Secret action</details>"))
+      .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
