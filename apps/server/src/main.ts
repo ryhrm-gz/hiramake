@@ -76,10 +76,25 @@ const agyBin = process.env.HIRAMAKE_AGY_BIN ?? "agy";
 const grokBin = process.env.HIRAMAKE_GROK_BIN ?? "grok";
 // Where the UI is when the server does not serve it: in development, the Rsbuild dev server.
 const webUrl = process.env.HIRAMAKE_WEB_URL;
+const isDefaultStateDir = process.env.HIRAMAKE_HOME === undefined;
 // Has a name of its own in the settings of other apps, or it would take the place of the built app.
 const isDevelopment = webUrl !== undefined;
 /** Of the links that open the app. */
 const scheme = isDevelopment ? "hiramake-dev" : "hiramake";
+// These configure this server alone; remove them so agents and terminals don't inherit them (e.g. when developing hiramake).
+for (const key of [
+  "HIRAMAKE_PORT",
+  "HIRAMAKE_HOST",
+  "HIRAMAKE_HOME",
+  "HIRAMAKE_WORKTREE_ROOT",
+  "HIRAMAKE_CLAUDE_BIN",
+  "HIRAMAKE_AGY_BIN",
+  "HIRAMAKE_GROK_BIN",
+  "HIRAMAKE_WEB_URL",
+  "HIRAMAKE_LANGUAGE",
+]) {
+  delete process.env[key];
+}
 // Set when hiramake was started from an app that runs Claude Code. Claude Code saves it with each session, and the Claude
 // app lists the sessions of apps it does not know, but not those of the Agent SDK, which names itself if this is unset.
 delete process.env.CLAUDE_CODE_ENTRYPOINT;
@@ -97,7 +112,7 @@ const ServicesLive = Layer.mergeAll(
   Layer.mergeAll(CliService.layer, ProjectsLive).pipe(Layer.provideMerge(GitActionService.layer)),
   McpConnections.layer({
     stateDir,
-    isDefaultStateDir: process.env.HIRAMAKE_HOME === undefined,
+    isDefaultStateDir,
     bin,
     name: scheme,
     home: homedir(),

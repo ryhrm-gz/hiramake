@@ -2,6 +2,7 @@ import { DEFAULT_LANGUAGE, type Language, resolveLanguage, serverT, type ServerT
 
 let current: Language =
   process.env.HIRAMAKE_LANGUAGE === undefined ? DEFAULT_LANGUAGE : resolveLanguage([process.env.HIRAMAKE_LANGUAGE]);
+delete process.env.HIRAMAKE_LANGUAGE;
 
 /** The active display language of the server. */
 export const getServerLanguage = (): Language => current;

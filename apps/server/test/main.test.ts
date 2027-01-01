@@ -44,7 +44,15 @@ const freePort = () => {
  */
 const startServer = (port = freePort(), agy = "false", more: Record<string, string> = {}) => {
   // Not what a server that runs these tests was itself told.
-  const { HIRAMAKE_TOKEN: _token, HIRAMAKE_HOST: _host, HIRAMAKE_WEB_URL: _webUrl, ...env } = process.env;
+  const {
+    HIRAMAKE_TOKEN: _token,
+    HIRAMAKE_HOST: _host,
+    HIRAMAKE_WEB_URL: _webUrl,
+    HIRAMAKE_LANGUAGE: _language,
+    HIRAMAKE_CLAUDE_BIN: _claudeBin,
+    HIRAMAKE_GROK_BIN: _grokBin,
+    ...env
+  } = process.env;
   const child = Bun.spawn([process.execPath, join(home, "server.js"), "--web", web, "--bin", bin], {
     env: {
       ...env,
@@ -315,6 +323,29 @@ test("a session is marked as the SDK's, also when hiramake was started from anot
   await post(`${url}/threads`, { provider: "claude", cwd: home }, bearer);
   while (!existsSync(log) || readFileSync(log, "utf8") === "") await Bun.sleep(20);
   expect(readFileSync(log, "utf8").split("\n")[0]).toBe("sdk-ts");
+  void child.stdin.end();
+  await child.exited;
+}, 20_000);
+
+test("agents do not inherit the server's own HIRAMAKE_* configuration variables", async () => {
+  const claude = join(home, "clean-env-claude");
+  const log = `${claude}.log`;
+  writeFileSync(
+    claude,
+    `#!/bin/sh
+[ "$1" = --version ] && exit
+printf "lang=%s port=%s home=%s root=%s bin=%s\\n" "$HIRAMAKE_LANGUAGE" "$HIRAMAKE_PORT" "$HIRAMAKE_HOME" "$HIRAMAKE_WORKTREE_ROOT" "$HIRAMAKE_CLAUDE_BIN" >> "${log}"
+`,
+    { mode: 0o755 },
+  );
+  const { child, lineWith, url } = startServer(undefined, undefined, {
+    HIRAMAKE_CLAUDE_BIN: claude,
+    HIRAMAKE_LANGUAGE: "ja",
+  });
+  await lineWith("HIRAMAKE_READY");
+  await post(`${url}/threads`, { provider: "claude", cwd: home }, bearer);
+  while (!existsSync(log) || !readFileSync(log, "utf8").includes("\n")) await Bun.sleep(20);
+  expect(readFileSync(log, "utf8").split("\n")[0]).toBe("lang= port= home= root= bin=");
   void child.stdin.end();
   await child.exited;
 }, 20_000);
