@@ -845,7 +845,8 @@ private struct RowNameField<Icon: View>: View {
     }
     .sidebarRow(fill: Flexoki.bg)
     .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Flexoki.cy) }
-    .onAppear { isTyping = true }
+    // Not in `onAppear` directly: after picking from the menu with the mouse, focus set there is lost.
+    .onAppear { Task { if !hasEnded { isTyping = true } } }
     .onChange(of: isTyping) { if !isTyping { end(name) } }
     .onDisappear { end(name) }
   }
