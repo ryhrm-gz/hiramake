@@ -2,6 +2,7 @@ import { Effect, Option, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import {
   ComposerState,
+  type DraftsState,
   GitButtonAction,
   GitButtonState,
   type PagePlace,
@@ -19,6 +20,7 @@ import {
   WorktreeGitState,
   WorktreeRunsState,
 } from "@hiramake/protocol/window";
+import { isAnyWritten } from "../../../services/WrittenDrafts";
 
 /*
  * The parts of the window's frame that the app draws (`WindowParts.swift`). A component has one where it would else
@@ -135,6 +137,13 @@ export const showActivePart = <State, Action>(
     showOwned(part, changes, id, owner),
   );
 };
+
+/** Tells the app whether a message is half written in any of the tabs, for as long as it runs. */
+export const tellDrafts: Effect.Effect<void> = showPart(
+  "Drafts",
+  isAnyWritten.pipe(Stream.map((written) => ({ state: { written } satisfies DraftsState }))),
+  "",
+).pipe(Stream.runDrain);
 
 /** Where the element is, now and whenever that changes. Looked at in each frame, as the timeline slides when it grows. */
 export const placeChanges = (element: HTMLElement): Stream.Stream<PagePlace> =>

@@ -32,3 +32,13 @@ export const isWritten = (tabId: string): Stream.Stream<boolean> =>
       ),
     ),
   );
+
+/** Whether something is in any composer, now and whenever that changes. */
+export const isAnyWritten: Stream.Stream<boolean> = Stream.unwrap(
+  Effect.map(WrittenDrafts, (drafts) =>
+    SubscriptionRef.changes(drafts).pipe(
+      Stream.map((ids) => ids.length > 0),
+      Stream.changes,
+    ),
+  ),
+);

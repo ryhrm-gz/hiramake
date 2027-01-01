@@ -560,6 +560,22 @@ private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) thro
   #expect(frame.action(for: .toggleRun) == .toggleRun(id: "r1"))
 }
 
+@MainActor
+@Test func whatIsHalfWrittenIsKnownUntilThePageIsLoadedAnew() throws {
+  let frame = WindowFrame()
+  #expect(!frame.hasDrafts)
+  try frame.receive(Data(#"{ "part": "Drafts", "id": "", "state": { "written": true } }"#.utf8))
+  #expect(frame.hasDrafts)
+  try frame.receive(Data(#"{ "part": "Drafts", "id": "", "state": { "written": false } }"#.utf8))
+  #expect(!frame.hasDrafts)
+  // A comment is one too, which is not in a composer yet.
+  let form = #"{ "passage": "+a", "end": { "x": 0, "y": 0, "width": 0, "height": 20 }, "canSend": true }"#
+  try frame.receive(Data(#"{ "part": "CommentForm", "id": "c1", "state": \#(form) }"#.utf8))
+  #expect(frame.hasDrafts)
+  frame.reset()
+  #expect(!frame.hasDrafts)
+}
+
 @Test func aTerminalGoesByItsNumber() {
   #expect(ToolTab(rawValue: "terminal-12") == .terminal(12) && ToolTab.terminal(12).rawValue == "terminal-12")
   #expect(["terminal-", "terminal-x", "tasks"].allSatisfy { ToolTab(rawValue: $0) == nil })

@@ -931,6 +931,13 @@
           "height": 28
         }
       }
+    },
+    {
+      "part": "Drafts",
+      "id": "",
+      "state": {
+        "written": true
+      }
     }
   ],
   "actions": [

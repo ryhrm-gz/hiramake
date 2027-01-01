@@ -459,6 +459,12 @@ public struct CommentFormState: Decodable, Equatable, Sendable {
   public let canSend: Bool
 }
 
+/// What the page would lose if it were gone now.
+public struct DraftsState: Decodable, Equatable, Sendable {
+  /// Something is in the composer of a tab, also of one that is not shown.
+  public let written: Bool
+}
+
 /// The open menu of a button in the page, shown at the button.
 public struct MenuState: Decodable, Equatable, Sendable {
   public struct Item: Decodable, Equatable, Sendable {

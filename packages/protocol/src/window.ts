@@ -575,6 +575,13 @@ export type MenuState = typeof MenuState.Type;
 export const MenuAction = UiSchema.TaggedEnum({ Closed: {}, Picked: { value: Schema.String } });
 export type MenuAction = typeof MenuAction.Type;
 
+/** What the page would lose if it were gone now: no draft is kept for the next start. */
+export const DraftsState = Schema.Struct({
+  /** Something is in the composer of a tab, also of one that is not shown. */
+  written: Schema.Boolean,
+});
+export type DraftsState = typeof DraftsState.Type;
+
 /** The state of each part, by the name the page and the app know it by. */
 export const WindowParts = {
   Sidebar: SidebarState,
@@ -590,9 +597,10 @@ export const WindowParts = {
   CommentForm: CommentFormState,
   ProjectForm: ProjectFormState,
   Menu: MenuState,
+  Drafts: DraftsState,
 } as const;
 
-/** What the user can do with a part. `WorktreeGit`, `WorktreeRuns`, `PanePlace` and `ComposerPlace` only tell. */
+/** What the user can do with a part. `WorktreeGit`, `WorktreeRuns`, `PanePlace`, `ComposerPlace` and `Drafts` only tell. */
 export const WindowActions = {
   Sidebar: SidebarAction,
   Pane: PaneAction,

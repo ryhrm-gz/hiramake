@@ -20,6 +20,7 @@ public final class WindowFrame {
     case commentForm = "CommentForm"
     case projectForm = "ProjectForm"
     case menu = "Menu"
+    case drafts = "Drafts"
   }
 
   /// One of the shown worktree's panes.
@@ -123,6 +124,10 @@ public final class WindowFrame {
   /// The form for a new project, while its dialog is open. Only the page closes it.
   public private(set) var projectForm: ProjectFormState?
 
+  private var drafts: DraftsState?
+  /// Whether the user has something half written in the page, which a restart would lose.
+  public var hasDrafts: Bool { drafts?.written == true || !commentForms.isEmpty || projectForm != nil }
+
   /// By the composer's id, how often the page had asked for its message to be sent when that was last looked at.
   @ObservationIgnored private var submits: [String: Int] = [:]
   /// By the composer's id, how many passages its message quoted when that was last looked at.
@@ -161,6 +166,7 @@ public final class WindowFrame {
     case .projectForm: projectForm = try state()
     case .menu:
       if let before = menus.receive(try state(), of: header.id) { send(.closeMenu(id: before)) }
+    case .drafts: drafts = try state()
     }
   }
 
@@ -179,6 +185,7 @@ public final class WindowFrame {
     commentForms = [:]
     projectForm = nil
     menus = Opened()
+    drafts = nil
     submits = [:]
     quotes = [:]
   }
