@@ -252,7 +252,7 @@ extension AppDelegate {
     updates.hasDrafts = { [weak self] in self?.window.hasDrafts ?? false }
     updates.confirmRestart = { [weak self] in
       guard let self else { return false }
-      return Alerts.confirmQuit(runningThreads: $0, restarts: true, in: preferences.language)
+      return Alerts.confirmRestart(runningThreads: $0, losesDraft: window.hasDrafts, in: preferences.language)
     }
   }
 

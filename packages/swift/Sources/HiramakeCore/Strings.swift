@@ -285,29 +285,29 @@ public struct Strings: Sendable {
 
     public var buttonWaiting: String {
       switch _language {
-      case .en: "hiramake restarts when its threads are done"
+      case .en: "hiramake will restart when running threads finish"
       case .ja: "スレッドが終わったら hiramake を再起動します"
       }
     }
 
     public var changes: String {
       switch _language {
-      case .en: "What's New"
-      case .ja: "変更点"
+      case .en: "Release Notes"
+      case .ja: "リリースノート"
       }
     }
 
     public var checking: String {
       switch _language {
-      case .en: "Checking…"
-      case .ja: "確認中…"
+      case .en: "Checking for updates…"
+      case .ja: "アップデートを確認中…"
       }
     }
 
     public var cliNote: String {
       switch _language {
       case .en: "Updating a CLI does not stop running threads."
-      case .ja: "CLI の更新では、実行中のスレッドは止まりません。"
+      case .ja: "CLI のアップデートでは、実行中のスレッドは止まりません。"
       }
     }
 
@@ -320,8 +320,8 @@ public struct Strings: Sendable {
 
     public var draftIsLost: String {
       switch _language {
-      case .en: "Restarting discards the message you are writing."
-      case .ja: "書きかけのメッセージは、再起動すると消えます。"
+      case .en: "Restarting discards unsent drafts."
+      case .ja: "書きかけの内容は、再起動すると消えます。"
       }
     }
 
@@ -335,7 +335,7 @@ public struct Strings: Sendable {
     public var restartNow: String {
       switch _language {
       case .en: "Restart Now"
-      case .ja: "いま再起動"
+      case .ja: "今すぐ再起動"
       }
     }
 
@@ -348,8 +348,8 @@ public struct Strings: Sendable {
 
     public var restarting: String {
       switch _language {
-      case .en: "Restarting…"
-      case .ja: "再起動しています…"
+      case .en: "Restarting hiramake…"
+      case .ja: "hiramake を再起動中…"
       }
     }
 
@@ -360,7 +360,7 @@ public struct Strings: Sendable {
         case .one: "\(count) thread is running."
         default: "\(count) threads are running."
         }
-      case .ja: "スレッド \(count) 件が実行中です。"
+      case .ja: "\(count) 件のスレッドが実行中です。"
       }
     }
 
@@ -380,8 +380,8 @@ public struct Strings: Sendable {
 
     public var waitingForDraft: String {
       switch _language {
-      case .en: "Restarts once you send or discard the message you are writing."
-      case .ja: "書きかけのメッセージを送るか消すと、再起動します。"
+      case .en: "Restarts once you send or clear your drafts."
+      case .ja: "書きかけの内容を送るか消すと、再起動します。"
       }
     }
 
@@ -389,10 +389,10 @@ public struct Strings: Sendable {
       switch _language {
       case .en:
         switch _language.pluralCategory(for: count) {
-        case .one: "Restarts when \(count) thread is done."
-        default: "Restarts when \(count) threads are done."
+        case .one: "Waiting for \(count) thread to finish before restarting."
+        default: "Waiting for \(count) threads to finish before restarting."
         }
-      case .ja: "スレッド \(count) 件が終わったら再起動します。"
+      case .ja: "\(count) 件のスレッドが終わったら再起動します。"
       }
     }
 

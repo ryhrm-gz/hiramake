@@ -65,8 +65,11 @@ struct UpdatesButton: View {
     }
   }
 
+  /// Of all that the pill shows, as its icon may tell of either.
   private func tooltip(in language: AppLanguage) -> String {
-    appTooltip(in: language.strings.appUpdate) ?? cliTooltip(in: language.strings.agentCli)
+    let app = appTooltip(in: language.strings.appUpdate)
+    if let app, pill.clis.visibleProviders.isEmpty { return app }
+    return [app, cliTooltip(in: language.strings.agentCli)].compactMap(\.self).joined(separator: "\n")
   }
 
   private func appTooltip(in s: Strings.AppUpdate) -> String? {
@@ -77,7 +80,12 @@ struct UpdatesButton: View {
     case .downloading: s.downloading(version: version)
     case .latest: s.latest
     case .ready: s.buttonReady(version: version)
-    case .waiting: s.buttonWaiting
+    case .waiting:
+      switch pill.app.obstacle {
+      case .threads: s.buttonWaiting
+      case .draft: s.waitingForDraft
+      case .nothing: s.waitingSoon
+      }
     case .restarting: s.restarting
     case .failed: s.buttonFailed
     case .updated: s.buttonUpdated(version: version)
@@ -186,15 +194,19 @@ private struct AppUpdateSection: View {
 
   /// What the user should know before they press a button.
   private func note(in s: Strings.AppUpdate) -> String? {
-    let threads = model.runningThreads ?? 0
     switch model.phase {
     case .ready:
+      let threads = model.runningThreads ?? 0
       let notes = [threads > 0 ? s.runningThreads(count: threads) : nil, model.hasDrafts() ? s.draftIsLost : nil]
         .compactMap(\.self)
       return notes.isEmpty ? nil : notes.joined(separator: "\n")
     case .waiting:
-      if threads > 0 { return s.waitingForThreads(count: threads) }
-      return model.hasDrafts() ? s.waitingForDraft : s.waitingSoon
+      return switch model.obstacle {
+      case .threads(let count): s.waitingForThreads(count: count)
+      case .draft: s.waitingForDraft
+      case .nothing: s.waitingSoon
+      }
+    case .restarting: return s.restarting
     case .failed(let reason): return reason
     default: return nil
     }

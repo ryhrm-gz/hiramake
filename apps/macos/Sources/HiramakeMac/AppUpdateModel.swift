@@ -40,6 +40,13 @@ public final class AppUpdateModel {
     case updated
   }
 
+  /// What a restart still waits for. One at a time is told: the threads first, as they take the longest.
+  public enum Obstacle: Equatable, Sendable {
+    case threads(Int)
+    case draft
+    case nothing
+  }
+
   /// What is kept for the start after an update, which has nothing else to tell it by.
   private struct Kept: Codable {
     let from: String
@@ -103,6 +110,11 @@ public final class AppUpdateModel {
   public var isVisible: Bool { phase != .idle }
 
   public var isBusy: Bool { [.checking, .downloading, .restarting].contains(phase) }
+
+  public var obstacle: Obstacle {
+    if let runningThreads, runningThreads > 0 { return .threads(runningThreads) }
+    return hasDrafts() ? .draft : .nothing
+  }
 
   public var hasFailed: Bool { if case .failed = phase { true } else { false } }
 

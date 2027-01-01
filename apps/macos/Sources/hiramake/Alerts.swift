@@ -4,13 +4,25 @@ import HiramakeCore
 /// The app's dialogs. It may have no window open, so each that is not in one comes to the front first.
 @MainActor
 enum Alerts {
-  /// Before the app quits, or quits to come back (`restarts`).
-  static func confirmQuit(runningThreads count: Int, restarts: Bool = false, in language: AppLanguage) -> Bool {
+  /// Before the app quits.
+  static func confirmQuit(runningThreads count: Int, in language: AppLanguage) -> Bool {
+    let s = language.strings.alerts
+    return confirmEnd(s.quitMessage(count: count), button: s.quit, in: language)
+  }
+
+  /// Before the app quits to come back, for an update.
+  static func confirmRestart(runningThreads count: Int, losesDraft: Bool, in language: AppLanguage) -> Bool {
+    let s = language.strings
+    let lost = [s.alerts.restartMessage(count: count), losesDraft ? s.appUpdate.draftIsLost : nil]
+    return confirmEnd(lost.compactMap(\.self).joined(separator: "\n"), button: s.alerts.restart, in: language)
+  }
+
+  private static func confirmEnd(_ message: String, button: String, in language: AppLanguage) -> Bool {
     let s = language.strings
     let alert = make(.warning, s.alerts.agentsRunningTitle)
-    alert.informativeText = restarts ? s.alerts.restartMessage(count: count) : s.alerts.quitMessage(count: count)
-    // Return must not end them by accident.
-    alert.addButton(withTitle: restarts ? s.alerts.restart : s.alerts.quit).keyEquivalent = ""
+    alert.informativeText = message
+    // Return must not end the threads by accident.
+    alert.addButton(withTitle: button).keyEquivalent = ""
     alert.addButton(withTitle: s.common.cancel).keyEquivalent = "\u{1b}"
     return run(alert) == .alertFirstButtonReturn
   }

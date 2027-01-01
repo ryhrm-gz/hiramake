@@ -129,6 +129,22 @@ struct AppUpdateModelTests {
     #expect(app.looks == 7)
   }
 
+  @Test func tellsWhatTheRestartWaitsFor() async throws {
+    let app = App()
+    #expect(app.model.obstacle == .nothing)
+    app.threads = [2, 0]
+    app.drafts = 0..<1000
+    app.makeReady()
+    app.model.restartWhenIdle()
+    try await app.wait { app.looks == 1 && app.model.runningThreads == 2 }
+    #expect(app.model.obstacle == .threads(2))
+    try await app.wait { app.model.runningThreads == 0 }
+    #expect(app.model.obstacle == .draft && app.model.phase == .waiting)
+    app.drafts = 0..<0
+    #expect(app.model.obstacle == .nothing)
+    try await app.wait { app.installs > 0 }
+  }
+
   @Test func stopsWaiting() async throws {
     let app = App()
     app.threads = [1, 1, 0]
