@@ -9,22 +9,72 @@ struct UsageLine: View {
 
   let provider: ProviderKind
   let usage: ProviderUsage?
+  /// Whether the agent is asked for the first time.
+  let isLoading: Bool
   let display: UsageDisplay
   /// Where the thread is to stop.
   let lines: [UsageStopLine]
   /// Without them only the numbers are there, as there is little room.
   let hasBars: Bool
+  /// While the last slit leaves the usage behind it.
+  @State private var isArriving = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  private struct Loading: Equatable {
+    let provider: ProviderKind
+    let isOn: Bool
+  }
+
   var body: some View {
+    let known = usage.flatMap { $0.isEmpty ? nil : $0 }
+    let loading = Loading(provider: provider, isOn: usage == nil && isLoading)
+    let isShown = known != nil || loading.isOn
     ZStack {
-      if let usage, !usage.isEmpty {
-        UsageButton(provider: provider, usage: usage, display: display, lines: lines, hasBars: hasBars)
-          .transition(.opacity)
+      if isShown {
+        ZStack {
+          if let known {
+            UsageButton(
+              provider: provider, usage: known, display: display, lines: lines, hasBars: hasBars, isArriving: isArriving)
+          } else {
+            UsagePlaceholder(provider: provider, hasBars: hasBars)
+          }
+        }
+        .transition(.opacity)
       }
     }
     .frame(height: Self.height)
-    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: usage?.isEmpty ?? true)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isShown)
+    .onChange(of: loading) { before, now in
+      isArriving = before == Loading(provider: provider, isOn: true) && !now.isOn && known != nil && !reduceMotion
+    }
+    .task(id: isArriving) {
+      guard isArriving, (try? await Task.sleep(for: .seconds(Slit.reveal))) != nil else { return }
+      isArriving = false
+    }
+  }
+}
+
+/// The shape of what is to come, which a slit goes through as through a title that is being made (`NameText`).
+private struct UsagePlaceholder: View {
+  @Environment(Preferences.self) private var preferences
+  let provider: ProviderKind
+  let hasBars: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    let language = preferences.language
+    let shape = UsageShape(provider: provider, hasBars: hasBars, language: language)
+    shape.opacity(reduceMotion ? 1 : 0)
+      .overlay {
+        if !reduceMotion {
+          Slit(panes: [.init(.both) { shape.opacity(UsageShape.dimmed) }, .init(.trail) { shape }], isLooping: true)
+        }
+      }
+      .padding(.horizontal, 8)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(language.strings.usage.providerUsage(provider: provider.label))
+      .accessibilityValue(language.strings.common.loading)
+      .accessibilityAddTraits(.isStaticText)
   }
 }
 
@@ -35,6 +85,7 @@ private struct UsageButton: View {
   let display: UsageDisplay
   let lines: [UsageStopLine]
   let hasBars: Bool
+  let isArriving: Bool
   @State private var isHovered = false
   @State private var isOpen = false
 
@@ -45,23 +96,19 @@ private struct UsageButton: View {
     Button {
       isOpen.toggle()
     } label: {
-      HStack(spacing: 12) {
-        if usage.windows.isEmpty {
-          Text(s.unavailable)
-        } else {
-          ForEach(usage.tightest, id: \.kind) { window in
-            HStack(spacing: 5) {
-              Text(window.kind.label(in: language))
-              if hasBars { UsageBar(window: window, display: display, line: lines.of(window)).frame(width: 32) }
-              Text("\(display.percent(of: window))%").monospacedDigit()
-                .foregroundStyle(window.level.textColor ?? Flexoki.tx2)
-            }
-          }
+      let values = UsageValues(usage: usage, display: display, lines: lines, hasBars: hasBars, language: language)
+      let shape = UsageShape(provider: provider, hasBars: hasBars, language: language)
+      ZStack(alignment: .trailing) {
+        if isArriving { shape.hidden() }
+        values.opacity(isArriving ? 0 : 1)
+      }
+      .overlay {
+        if isArriving {
+          Slit(
+            panes: [.init(.ahead) { shape.opacity(UsageShape.dimmed) }, .init(.behind) { values }], isLooping: false,
+            alignment: .trailing)
         }
       }
-      .font(.system(size: 11))
-      .foregroundStyle(Flexoki.tx2)
-      .fixedSize()
       // The text ends where that at the line's other end begins.
       .padding(.horizontal, 8)
       .frame(height: 24)
@@ -84,6 +131,62 @@ private struct UsageButton: View {
           guard let line = lines.of(window) else { return told }
           return told + s.listSeparator + s.stopsAt(percent: "\(line.remaining)")
         }.joined(separator: s.listSeparator))
+  }
+}
+
+private struct UsageValues: View {
+  let usage: ProviderUsage
+  let display: UsageDisplay
+  let lines: [UsageStopLine]
+  let hasBars: Bool
+  let language: AppLanguage
+
+  var body: some View {
+    HStack(spacing: 12) {
+      if usage.windows.isEmpty {
+        Text(language.strings.usage.unavailable)
+      } else {
+        ForEach(usage.tightest, id: \.kind) { window in
+          HStack(spacing: 5) {
+            Text(window.kind.label(in: language))
+            if hasBars { UsageBar(window: window, display: display, line: lines.of(window)).frame(width: 32) }
+            Text("\(display.percent(of: window))%").monospacedDigit()
+              .foregroundStyle(window.level.textColor ?? Flexoki.tx2)
+          }
+        }
+      }
+    }
+    .usageText()
+  }
+}
+
+/// As wide as `UsageValues` are with two digits, so that next to nothing moves once they are there.
+private struct UsageShape: View {
+  /// What the slit has not just passed.
+  static let dimmed = 0.7
+
+  let provider: ProviderKind
+  let hasBars: Bool
+  let language: AppLanguage
+
+  var body: some View {
+    HStack(spacing: 12) {
+      ForEach(provider.usageWindows, id: \.self) { kind in
+        HStack(spacing: 5) {
+          Text(kind.label(in: language))
+          if hasBars { Capsule().fill(Flexoki.ui3).frame(width: 32, height: 3) }
+          Text("00%").monospacedDigit().hidden()
+            .overlay(alignment: .trailing) { Text("––%").foregroundStyle(Flexoki.tx3).fixedSize() }
+        }
+      }
+    }
+    .usageText()
+  }
+}
+
+extension View {
+  fileprivate func usageText() -> some View {
+    font(.system(size: 11)).foregroundStyle(Flexoki.tx2).fixedSize()
   }
 }
 
