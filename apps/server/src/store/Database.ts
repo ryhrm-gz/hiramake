@@ -2,10 +2,7 @@ import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun";
 import { Effect, Layer, String } from "effect";
 import { SqlClient } from "effect/sql";
 
-/**
- * The tables as they are now. Until the app is released, a change is made right here, without a migration, and the
- * state folder is deleted (see "Backward compatibility" in AGENTS.md).
- */
+/** Initial schema (`0001_initial`). */
 const initial = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 

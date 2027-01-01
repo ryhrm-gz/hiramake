@@ -70,11 +70,11 @@ const packageJson = `{
 }
 `;
 
-const agentsMd = `# Backward compatibility
+const agentsMd = `# hiramake
 
-このリポジトリはまだ本番運用も公開もしていない。後方互換を考えた実装は不要。
+サーバー・クライアント・UI をひとつのワークスペースで管理するリポジトリ。
 
-- 名前や API を変えるときは、\`古い名前\` を残さず **すべての呼び出し元** を書き換える。
+- 書き方は \`bun lint\` と **\`bun fmt\`** でそろえる。
 - ガイドは https://effect.website を見る。
 - git の操作は [\`Git.ts\`](apps/server/src/Git.ts) にあり、ブランチは \`Git.ts:14-21\` で読む。
 `;
