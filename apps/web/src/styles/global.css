@@ -103,7 +103,7 @@
 /* The text of what is under way (`SlitText`): a name that a model is making, or the step an agent is on. A slit along "/",
    as in our icons, goes through it, and what it has just passed is lit for a moment. Another slit takes the text away and
    leaves the next one, or what came of it. With reduced motion the one only takes the other's place. `NameText.swift` has
-   the same colors, widths and times. */
+   the same colors, and `Slit.swift` the same widths and times. */
 @property --slit {
   syntax: "<length-percentage>";
   inherits: false;
