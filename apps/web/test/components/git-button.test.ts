@@ -55,9 +55,15 @@ test("the git button pushes, merges and takes in the base branch once there is n
     "Create PR",
     "Update from main ↓1",
     "Merge into main 2 commits",
+  ]);
+  expect(reads({ ...ahead, commitsBehindBase: 1, conflictsWithBase: true, ...push(2) })).toEqual([
+    "Push ↑2",
+    "Create PR",
+    "Update from main ↓1",
+    "Merge into main 2 commits",
     "Resolve Conflicts",
   ]);
-  expect(reads({ ...ahead, ...push(0) })).toEqual(["Merge into main 2 commits", "Create PR", "Resolve Conflicts"]);
+  expect(reads({ ...ahead, ...push(0) })).toEqual(["Merge into main 2 commits", "Create PR"]);
   expect(reads({ baseBranch: "main", commitsBehindBase: 3 })).toEqual(["Update from main ↓3"]);
 });
 
@@ -67,6 +73,8 @@ test("the git button has conflicts resolved before anything else", () => {
   expect(reads({ ...conflicts, baseBranch: "main", commitsAheadOfBase: 2, commitsBehindBase: 1 })).toEqual([
     "Resolve Conflicts 2 conflicts",
   ]);
+  // Detached HEAD without working-tree conflicts does not offer conflict resolution.
+  expect(reads({ branch: null, detached: true, baseBranch: "main", conflictsWithBase: true })).toBeNull();
 });
 
 test("the git button removes a worktree once a merged pull request has all of it", () => {
@@ -92,7 +100,12 @@ test("the git button has the open pull request merged once nothing is in its way
     reads(status, { pullRequest: makePullRequest(pullRequest) })?.[0];
 
   // It goes into the base branch by the pull request alone.
-  expect(reads(pushed, { pullRequest: makePullRequest() })).toEqual(["Merge PR #12", "PR #12", "Resolve Conflicts"]);
+  expect(reads(pushed, { pullRequest: makePullRequest() })).toEqual(["Merge PR #12", "PR #12"]);
+  expect(reads({ ...pushed, conflictsWithBase: true }, { pullRequest: makePullRequest() })).toEqual([
+    "Merge PR #12",
+    "PR #12",
+    "Resolve Conflicts",
+  ]);
   expect(first({}, { ...pushed, files })).toBe("Commit & Push");
   expect(first({}, { ...pushed, ...push(1) })).toBe("Push ↑1");
 
@@ -109,6 +122,8 @@ test("the git button has the open pull request merged once nothing is in its way
   expect(first({ isDraft: true, mergeState: "blocked" })).toBe("PR #12 Draft");
   expect(first({ autoMerge: true, mergeState: "blocked" })).toBe("PR #12 Auto-merge");
   expect(first({ mergeState: "conflicts" })).toBe("Resolve Conflicts");
+  // Even without a recorded local base branch (e.g. a deleted stacked base or repo root), a conflicting PR offers it.
+  expect(first({ mergeState: "conflicts" }, { baseBranch: null, ...push(0) })).toBe("Resolve Conflicts");
   expect(first({ mergeState: "behind" }, { ...pushed, commitsBehindBase: 1 })).toBe("Update from main ↓1");
   expect(first({ mergeState: "behind" })).toBe("PR #12");
 });

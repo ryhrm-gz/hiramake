@@ -284,8 +284,22 @@ test("takes in the base branch to resolve conflicts with it, and pushes only whe
     makeClaude().queryFn,
     Effect.gen(function* () {
       const repo = makeRepo();
-      const { path, startedBy } = yield* openWorktree(repo);
+      const { path, start, startedBy } = yield* openWorktree(repo);
       commitFile(path, "a.txt", "ours");
+      expect(yield* Effect.flip(start("resolveConflicts"))).toMatchObject({
+        _tag: "GitActionUnavailable",
+        path,
+        action: "resolveConflicts",
+      });
+      // Non-conflicting divergence still does not offer conflict resolution.
+      commitFile(repo, "b.txt", "theirs");
+      expect(yield* Effect.flip(start("resolveConflicts"))).toMatchObject({
+        _tag: "GitActionUnavailable",
+        path,
+        action: "resolveConflicts",
+      });
+      // Conflicting with the local base branch makes it available.
+      commitFile(repo, "a.txt", "theirs");
       const withRemote = (yield* startedBy("resolveConflicts")).prompt;
       expect(withRemote).toContain("git merge --no-edit origin/main");
       expect(withRemote).toContain("git push --set-upstream origin HEAD");
@@ -294,6 +308,64 @@ test("takes in the base branch to resolve conflicts with it, and pushes only whe
       expect(local).toContain("git merge --no-edit main");
       expect(local).toContain("## Finish\nDo not push.");
       expect(local).not.toContain("origin");
+    }),
+  );
+});
+
+test("resolves conflicts when the open pull request conflicts on GitHub", async () => {
+  const github = fakeGitHub(join(dir, "gh-conflicts"));
+  await run(
+    makeClaude().queryFn,
+    Effect.gen(function* () {
+      const repo = makeRepo();
+      const { branch, path, start, startedBy } = yield* openWorktree(repo);
+      commitFile(path, "a.txt", "ours");
+      const head = git(path, "rev-parse", "HEAD");
+      github.has(listed(12, [head], { headRefName: branch }));
+      expect(yield* Effect.flip(start("resolveConflicts"))).toMatchObject({
+        _tag: "GitActionUnavailable",
+        path,
+        action: "resolveConflicts",
+      });
+      // A PR retargeted to another base branch resolves against the PR's base branch.
+      github.has(
+        listed(12, [head], {
+          headRefName: branch,
+          baseRefName: "release",
+          mergeable: "CONFLICTING",
+          mergeStateStatus: "DIRTY",
+        }),
+      );
+      const { prompt } = yield* startedBy("resolveConflicts");
+      expect(prompt).toContain("git merge --no-edit origin/release");
+      expect(prompt).toContain("git push --set-upstream origin HEAD");
+
+      // Even if the worktree's recorded base branch was deleted, the conflicting PR still resolves against its base.
+      git(repo, "switch", "-q", "-c", "other");
+      git(repo, "branch", "-D", "main");
+      const withoutLocalBase = (yield* startedBy("resolveConflicts")).prompt;
+      expect(withoutLocalBase).toContain("git merge --no-edit origin/release");
+      expect(withoutLocalBase).toContain("git push --set-upstream origin HEAD");
+    }),
+    github.command,
+  );
+});
+
+test("detects conflicts with the remote base branch even when local base is behind", async () => {
+  await run(
+    makeClaude().queryFn,
+    Effect.gen(function* () {
+      const repo = makeRepo();
+      const { path, startedBy } = yield* openWorktree(repo);
+      commitFile(path, "a.txt", "ours");
+      // Advance origin/main without moving local main.
+      const base = git(repo, "rev-parse", "main");
+      commitFile(repo, "a.txt", "theirs");
+      git(repo, "push", "-q", "origin", "main");
+      git(repo, "reset", "-q", "--hard", base);
+      const { prompt } = yield* startedBy("resolveConflicts");
+      expect(prompt).toContain("git merge --no-edit origin/main");
+      expect(prompt).toContain("git push --set-upstream origin HEAD");
     }),
   );
 });

@@ -166,7 +166,11 @@ test("takes in what the base branch got since, and leaves what is uncommitted an
       commitFile(path, "c.txt", "new\n");
       commitFile(repo, "b.txt", "main again\n");
       const main = git(repo, "rev-parse", "main");
-      expect(yield* getStatus(path)).toMatchObject({ commitsAheadOfBase: 1, commitsBehindBase: 1 });
+      expect(yield* getStatus(path)).toMatchObject({
+        commitsAheadOfBase: 1,
+        commitsBehindBase: 1,
+        conflictsWithBase: false,
+      });
       yield* takeIn;
       expect(git(path, "log", "-1", "--format=%s")).toBe(`Merge branch 'main' into ${branch}`);
       expect(readFileSync(join(path, "b.txt"), "utf8")).toBe("main again\n");
@@ -191,6 +195,7 @@ test("takes in nothing when the base branch conflicts, or what is uncommitted is
 
       commitFile(path, "a.txt", "ours\n");
       const own = git(path, "rev-parse", "HEAD");
+      expect((yield* (yield* GitService).getStatus(path)).conflictsWithBase).toBe(true);
       expect(yield* Effect.flip(takeIn)).toMatchObject({ _tag: "MergeConflicts", path, baseBranch: "main" });
       expect(git(path, "rev-parse", "HEAD")).toBe(own);
       expect(git(path, "status", "--porcelain")).toBe("");

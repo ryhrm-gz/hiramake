@@ -80,7 +80,7 @@ const GIT_ACTION_NEEDS: Record<GitAction, string> = {
     "uncommitted changes, no unresolved conflicts, and a remote whose branch has no commits that are missing here",
   createPullRequest:
     "a worktree with changes that its base branch lacks, no unresolved conflicts, no open pull request yet, and a remote whose branch has no commits that are missing here",
-  resolveConflicts: "unresolved conflicts, or a worktree whose branch has commits that its base branch lacks",
+  resolveConflicts: "unresolved conflicts, conflicts with its base branch, or an open pull request with conflicts",
   fixChecks:
     "an open pull request on GitHub with a failed check, no unresolved conflicts, and no commits on the remote's branch that are missing here",
   addressReview:

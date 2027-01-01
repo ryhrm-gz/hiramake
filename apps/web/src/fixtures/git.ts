@@ -31,6 +31,7 @@ export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}):
     baseBranch: null,
     commitsAheadOfBase: 0,
     commitsBehindBase: 0,
+    conflictsWithBase: false,
     push: null,
     totalFiles: files.length,
     filesTruncated: false,

@@ -32,6 +32,7 @@ const sampleStatus: GitStatus = {
   baseBranch: "main",
   commitsAheadOfBase: 1,
   commitsBehindBase: 0,
+  conflictsWithBase: false,
   push: { remote: "origin", ahead: 1, behind: 0 },
   files: [],
   totalFiles: 0,

@@ -24,14 +24,22 @@ export const gitActionPrompt = (
   settings: Pick<Settings, "prompts">,
 ): string => {
   const { branch, baseBranch, push } = status;
+  const prConflictBase =
+    action === "resolveConflicts" &&
+    pullRequest?.state === "open" &&
+    pullRequest.branch === branch &&
+    pullRequest.mergeState === "conflicts"
+      ? pullRequest.baseBranch
+      : null;
+  const effectiveBase = prConflictBase ?? baseBranch;
   const variables = {
     ...(branch !== null ? { branch } : {}),
-    ...(baseBranch !== null ? { base: baseBranch } : {}),
+    ...(effectiveBase !== null ? { base: effectiveBase } : {}),
     // Where the branch goes. An upstream of another name, such as the base branch, is never pushed to.
     remote: push?.remote ?? "origin",
     ...(pullRequest !== null ? { pr_url: pullRequest.url } : {}),
   };
-  const parts = action === "resolveConflicts" ? resolveConflictsParts(status) : undefined;
+  const parts = action === "resolveConflicts" ? resolveConflictsParts(status, effectiveBase) : undefined;
   return `# ${serverMessages()(TITLES[action])}\n\n${promptText(action, settings, variables, parts)}`.trimEnd();
 };
 
@@ -39,8 +47,8 @@ export const gitActionPrompt = (
  * Without conflicts so far the base branch is taken in first. The app merges into the local one and a pull request into
  * the remote's, so a branch that is to go into either has both.
  */
-const resolveConflictsParts = (status: GitStatus): ReadonlyArray<string> => {
-  const { baseBranch, push } = status;
+const resolveConflictsParts = (status: GitStatus, baseBranch: string | null): ReadonlyArray<string> => {
+  const { push } = status;
   const started = hasConflicts(status) || baseBranch === null;
   // Without a base branch this is a repository's own folder, or a rebase: what to push is then the user's to decide.
   const pushes = baseBranch !== null && push !== null;

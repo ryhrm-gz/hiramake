@@ -677,6 +677,11 @@ export class Git extends Context.Service<
         return others.length === 0 ? first : local;
       });
 
+      const resolveRef = (cwd: string, ref: string) =>
+        run(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { readOnly: true }).pipe(
+          Effect.map((r) => (r.exitCode === 0 ? r.stdout.trim() : undefined)),
+        );
+
       /** The branches of this name that git last saw on the remotes. */
       const remoteRefsOf = (cwd: string, branch: string) =>
         Effect.map(readChecked(cwd, ["for-each-ref", "--format=%(refname)", `refs/remotes/*/${branch}`]), (stdout) =>
@@ -824,6 +829,70 @@ export class Git extends Context.Service<
         return Number(yield* readChecked(cwd, ["rev-list", "--count", "HEAD", "--not", ...refs, "--"]));
       });
 
+      // `--quiet` avoids writing objects and exits on the first conflict (Git 2.49+).
+      let quietMergeTree = true;
+
+      /** Whether merging two commits conflicts. Commits never change, so neither does whether their merge conflicts. */
+      const mergeConflicts = yield* Cache.makeWith(
+        Effect.fnUntraced(function* ({
+          cwd,
+          first,
+          second,
+        }: {
+          readonly cwd: string;
+          readonly first: string;
+          readonly second: string;
+        }) {
+          const opts = { readOnly: true, prompt: "nobody" } as const;
+          if (quietMergeTree) {
+            const quiet = yield* run(cwd, ["merge-tree", "--write-tree", "--quiet", first, second], opts);
+            if (quiet.exitCode === 0) return false;
+            if (quiet.exitCode === 1) return true;
+            if (quiet.exitCode !== 129) return undefined;
+            quietMergeTree = false;
+          }
+          const r = yield* run(
+            cwd,
+            ["merge-tree", "--write-tree", "--no-messages", "--name-only", first, second],
+            opts,
+          );
+          if (r.exitCode === 0) return false;
+          const tree = r.stdout.split("\n", 1)[0] ?? "";
+          // Exit code 1 without a tree is another failure, such as a commit that is gone.
+          return r.exitCode === 1 && /^[0-9a-f]{40,64}$/.test(tree) ? true : undefined;
+        }),
+        {
+          capacity: 1000,
+          timeToLive: (exit) => (Exit.isSuccess(exit) && exit.value !== undefined ? Duration.infinity : Duration.zero),
+        },
+      );
+
+      const conflictsWith = Effect.fnUntraced(function* (
+        cwd: string,
+        headOid: string,
+        base: {
+          readonly branch: string;
+          readonly ahead: number;
+          readonly localAhead: number;
+          readonly behind: number;
+        },
+        remote: string | undefined,
+      ) {
+        let localOid: string | undefined;
+        if (base.localAhead > 0 && base.behind > 0) {
+          localOid = yield* resolveRef(cwd, `refs/heads/${base.branch}`);
+          if (localOid !== undefined && (yield* Cache.get(mergeConflicts, { cwd, first: localOid, second: headOid }))) {
+            return true;
+          }
+        }
+        if (remote === undefined || base.ahead === 0) return false;
+        const remoteOid = yield* resolveRef(cwd, `refs/remotes/${remote}/${base.branch}`);
+        if (remoteOid === undefined || remoteOid === localOid || remoteOid === headOid) return false;
+        const isAncestor = yield* run(cwd, ["merge-base", "--is-ancestor", remoteOid, headOid], { readOnly: true });
+        if (isAncestor.exitCode === 0) return false;
+        return (yield* Cache.get(mergeConflicts, { cwd, first: remoteOid, second: headOid })) ?? false;
+      });
+
       const status = Effect.fn("Git.status")(function* (
         cwd: string,
         options?: { readonly baseBranch?: string | undefined; readonly maxFiles?: number | undefined },
@@ -854,35 +923,39 @@ export class Git extends Context.Service<
         const hasUnstagedTracked = visibleFiles.some((f) => f.unstaged !== null && f.unstaged !== "untracked");
         const hasStaged = visibleFiles.some((f) => f.staged !== null);
         const baseCandidate = options?.baseBranch;
-        const wantBaseCount =
-          baseCandidate !== undefined &&
-          baseCandidate !== "" &&
-          baseCandidate !== parsed.branch &&
-          parsed.headOid !== null;
+        const headOid = parsed.headOid;
+        const baseRef =
+          baseCandidate !== undefined && baseCandidate !== "" && baseCandidate !== parsed.branch && headOid !== null
+            ? baseCandidate
+            : undefined;
 
         const [unstagedStats, stagedStats, base, push] = yield* Effect.all(
           [
             hasUnstagedTracked ? numstat(cwd, []) : Effect.succeed(new Map<string, GitNumstatEntry>()),
             hasStaged ? numstat(cwd, ["--cached"]) : Effect.succeed(new Map<string, GitNumstatEntry>()),
-            wantBaseCount
-              ? run(cwd, ["rev-list", "--left-right", "--count", `refs/heads/${baseCandidate}...HEAD`, "--"], {
+            baseRef !== undefined && headOid !== null
+              ? run(cwd, ["rev-list", "--left-right", "--count", `refs/heads/${baseRef}...HEAD`, "--"], {
                   readOnly: true,
                 }).pipe(
                   Effect.flatMap((r) => {
                     if (r.exitCode !== 0) return Effect.succeed(null);
-                    const [behind = 0, ahead = 0] = r.stdout.trim().split("\t").map(Number);
-                    return Effect.map(ahead === 0 ? Effect.succeed(0) : ownCommits(cwd, baseCandidate), (own) => ({
-                      branch: baseCandidate,
-                      ahead: own,
+                    const [behind = 0, localAhead = 0] = r.stdout.trim().split("\t").map(Number);
+                    return Effect.map(localAhead === 0 ? Effect.succeed(0) : ownCommits(cwd, baseRef), (ahead) => ({
+                      branch: baseRef,
+                      ahead,
+                      localAhead,
                       behind,
                     }));
                   }),
                 )
               : Effect.succeed(null),
-            parsed.branch !== null && parsed.headOid !== null ? pushTarget(cwd, parsed.branch) : Effect.succeed(null),
+            parsed.branch !== null && headOid !== null ? pushTarget(cwd, parsed.branch) : Effect.succeed(null),
           ],
           { concurrency: "unbounded" },
         );
+
+        const conflictsWithBase =
+          base !== null && headOid !== null ? yield* conflictsWith(cwd, headOid, base, push?.remote) : false;
 
         const files: ReadonlyArray<GitFileStatus> = visibleFiles.map((file) => {
           const stagedStat = stagedStats.get(file.path);
@@ -908,6 +981,7 @@ export class Git extends Context.Service<
           baseBranch: base?.branch ?? null,
           commitsAheadOfBase: base?.ahead ?? 0,
           commitsBehindBase: base?.behind ?? 0,
+          conflictsWithBase,
           push,
           files,
           totalFiles,
@@ -1291,11 +1365,6 @@ export class Git extends Context.Service<
       });
 
       const setRef = (cwd: string, ref: string, commit: string) => runChecked(cwd, ["update-ref", ref, commit]);
-
-      const resolveRef = (cwd: string, ref: string) =>
-        run(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { readOnly: true }).pipe(
-          Effect.map((r) => (r.exitCode === 0 ? r.stdout.trim() : undefined)),
-        );
 
       const listRefs = (cwd: string, prefix: string) =>
         Effect.map(

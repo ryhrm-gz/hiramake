@@ -1140,6 +1140,8 @@ export const GitStatus = Schema.Struct({
   commitsAheadOfBase: Schema.Int,
   /** Commits the base branch got since the worktree's branch left it, or last took it in. */
   commitsBehindBase: Schema.Int,
+  /** Whether merging the local or remote base branch with `HEAD` would conflict. */
+  conflictsWithBase: Schema.Boolean,
   /** Null without a remote, a branch or a commit. */
   push: Schema.NullOr(GitPushTarget),
   files: Schema.Array(GitFileStatus),
@@ -1263,7 +1265,7 @@ export const mergedByPullRequest = (status: GitStatus, pullRequest: PullRequest 
 
 /** Whether there is something to do for `action` in a worktree with this status and pull request. */
 export const canRunGitAction = (status: GitStatus, pullRequest: PullRequest | null, action: GitAction): boolean => {
-  const { branch, baseBranch, commitsAheadOfBase, push, totalFiles } = status;
+  const { branch, baseBranch, commitsAheadOfBase, conflictsWithBase, push, totalFiles } = status;
   const conflicted = hasConflicts(status);
   const canCommit = totalFiles > 0 && !conflicted;
   // The remote would refuse a push while it has commits to take in first.
@@ -1279,8 +1281,11 @@ export const canRunGitAction = (status: GitStatus, pullRequest: PullRequest | nu
       // What is uncommitted is committed on the way.
       return !isOpen && acceptsPush && baseBranch !== null && !conflicted && (commitsAheadOfBase > 0 || totalFiles > 0);
     case "resolveConflicts":
-      // Without conflicts so far, the base branch is taken in, which brings out those a merge into it would meet.
-      return conflicted || (branch !== null && baseBranch !== null && commitsAheadOfBase > 0);
+      return (
+        conflicted ||
+        (branch !== null &&
+          ((baseBranch !== null && conflictsWithBase) || (isOpen && pullRequest.mergeState === "conflicts")))
+      );
     case "fixChecks":
       return isOpen && acceptsPush && !conflicted && checksState(pullRequest) === "failed";
     case "addressReview":
