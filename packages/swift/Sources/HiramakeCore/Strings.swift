@@ -4698,10 +4698,17 @@ public struct Strings: Sendable {
       }
     }
 
-    public var statusIdle: String {
+    public var statusDone: String {
       switch _language {
-      case .en: "Idle"
-      case .ja: "アイドル"
+      case .en: "Done"
+      case .ja: "完了"
+      }
+    }
+
+    public var statusError: String {
+      switch _language {
+      case .en: "Error"
+      case .ja: "エラー"
       }
     }
 
@@ -4709,20 +4716,6 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Needs you"
       case .ja: "対応待ち"
-      }
-    }
-
-    public var statusPaused: String {
-      switch _language {
-      case .en: "Paused"
-      case .ja: "待機・停止"
-      }
-    }
-
-    public var statusReview: String {
-      switch _language {
-      case .en: "Review"
-      case .ja: "確認待ち"
       }
     }
 
@@ -4737,6 +4730,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Unread"
       case .ja: "未読"
+      }
+    }
+
+    public var statusWaiting: String {
+      switch _language {
+      case .en: "Waiting"
+      case .ja: "待機中"
       }
     }
 

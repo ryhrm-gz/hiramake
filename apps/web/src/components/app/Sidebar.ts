@@ -128,6 +128,10 @@ const threadItems = ({ workspace, watchedThreads, language }: SidebarContext): R
     const projectStatus =
       project === undefined || item === undefined ? null : projectThreadStatus(workspace, project, item);
     const unread = projectStatus === null && isThreadUnread(thread, watchedThreads);
+    const failed =
+      projectStatus === null
+        ? thread.failed
+        : item !== undefined && item.completed === null && (item.report?.outcome === "failed" || thread.failed);
     items.push({
       threadId: thread.threadId,
       title: threadTitle(thread, language),
@@ -142,7 +146,7 @@ const threadItems = ({ workspace, watchedThreads, language }: SidebarContext): R
       running: isAtWork(thread),
       approvalCount: pendingApprovalCount(workspace, thread),
       unread,
-      failed: unread && thread.failed,
+      failed,
       stopped: usageStopIn([thread]),
       lastActiveAt: thread.lastActiveAt,
       archived: isThreadArchived(workspace, thread),

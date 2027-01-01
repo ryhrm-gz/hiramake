@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
+import { AsyncResult } from "effect/reactivity";
 import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
 import { SidebarAction, PaneAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
-import { AppMessage } from "../../src/components/app/lib/AppModel";
-import { SidebarNoDeps } from "../../src/components/app/Sidebar";
+import { AppMessage, initialModel } from "../../src/components/app/lib/AppModel";
+import { buildSidebarState, SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { PaneViewNoDeps } from "../../src/components/app/PaneView";
 import { makeRepository, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
 import { CommandError, MarkThreadRead } from "../../src/services/Commands";
@@ -85,4 +86,33 @@ test("App marks the unread threads, and reads the one shown once the window is i
     inFront(false);
     expect(marked()).toEqual(["t2"]);
   }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("buildSidebarState keeps thread failure independent of unread status", () => {
+  const workspace = makeWorkspace({
+    lastSeq: 1,
+    repositories: new Map([[app, makeRepository(app)]]),
+    threads: new Map([
+      [
+        "read-failed",
+        makeThread({ threadId: "read-failed", repositoryId: app, cwd: app, unread: false, failed: true }),
+      ],
+      ["unread-ok", makeThread({ threadId: "unread-ok", repositoryId: app, cwd: app, unread: true, failed: false })],
+    ]),
+  });
+  const state = buildSidebarState({
+    model: initialModel({ openTabs: noOpenTabs }),
+    workspaceResult: AsyncResult.success(workspace),
+    activePath: app,
+    activeThreadId: "read-failed",
+    isNewThread: false,
+    watchedThreads: ["read-failed"],
+    addingRepository: false,
+    removingRepository: false,
+    confirmingRemoval: false,
+  });
+  expect(state.threads.map(({ threadId, unread, failed }) => ({ threadId, unread, failed }))).toEqual([
+    { threadId: "read-failed", unread: false, failed: true },
+    { threadId: "unread-ok", unread: true, failed: false },
+  ]);
 });

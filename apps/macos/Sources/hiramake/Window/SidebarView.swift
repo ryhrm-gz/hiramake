@@ -159,16 +159,24 @@ private struct ThreadSectionView: View {
   let language: AppLanguage
   let onToggle: () -> Void
 
+  private var headerColor: Color {
+    switch section.tone {
+    case .attention: Flexoki.yeTx
+    case .error: Flexoki.reTx
+    case .normal: Flexoki.tx2
+    }
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
       Button(action: onToggle) {
         HStack(spacing: 4) {
           PageIcon.chevronRight.image(size: 11)
             .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-            .foregroundStyle(section.isAttention ? Flexoki.yeTx : Flexoki.tx2)
+            .foregroundStyle(headerColor)
           Text(section.title)
             .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(section.isAttention ? Flexoki.yeTx : Flexoki.tx2)
+            .foregroundStyle(headerColor)
           Spacer(minLength: 0)
           Text("\(section.threads.count)")
             .font(.system(size: 11))
@@ -231,7 +239,11 @@ private struct SidebarThreadRow: View, @MainActor Equatable {
         HStack(spacing: 8) {
           ThreadRowMark(thread: thread, language: language).frame(width: 14, height: 14)
           NameText(text: thread.title, isNaming: thread.naming, color: thread.archived ? Flexoki.tx2 : Flexoki.tx)
-            .font(.system(size: 12.5, weight: state.isActive || thread.status == .needsYou ? .medium : .regular))
+            .font(
+              .system(
+                size: 12.5,
+                weight: state.isActive || thread.status == .needsYou || thread.status == .error ? .medium : .regular)
+            )
             .lineLimit(1)
           Spacer(minLength: 4)
           ThreadRowTrailing(thread: thread, showUpdatedAt: displayFields.contains(.updatedAt), now: now, language: language)
@@ -310,14 +322,19 @@ private struct ThreadRowMark: View {
     switch thread.status {
     case .needsYou:
       WaitingIcon().accessibilityHidden(true)
+    case .error:
+      let label = SidebarThreadStatus.error.label(in: language)
+      StatusDot(color: Flexoki.re).accessibilityElement().accessibilityLabel(label).help(label)
     case .running:
       LoadingIcon().accessibilityElement().accessibilityLabel(language.strings.common.running)
     case .unread:
-      UnreadDot(count: 1, failedCount: thread.failed ? 1 : 0, language: language)
-    case .paused:
-      let label = language.strings.sidebar.stoppedTip
+      UnreadDot(count: 1, failedCount: 0, language: language)
+    case .waiting:
+      let label = thread.stopped != nil
+        ? language.strings.sidebar.stoppedTip
+        : ProjectThreadStatus.waiting.label(in: language)
       PageIcon.clockPause.image(size: 13).foregroundStyle(Flexoki.tx2).help(label).accessibilityLabel(label)
-    case .review, .idle:
+    case .done:
       Color.clear
     }
   }
@@ -333,12 +350,16 @@ private struct ThreadRowTrailing: View {
     Group {
       if thread.approvalCount > 0 {
         ApprovalsText(count: thread.approvalCount, language: language)
+      } else if thread.status == .error {
+        Text(SidebarThreadStatus.error.label(in: language)).foregroundStyle(Flexoki.reTx)
       } else if thread.projectStatus == .needsYou {
         Text(ProjectThreadStatus.needsYou.label(in: language)).foregroundStyle(Flexoki.yeTx)
+      } else if thread.projectStatus == .review {
+        Text(ProjectThreadStatus.review.label(in: language)).foregroundStyle(Flexoki.yeTx)
       } else if let stopped = thread.stopped {
         Text(stopped.text(in: language)).foregroundStyle(Flexoki.tx2)
-      } else if thread.projectStatus == .review {
-        Text(ProjectThreadStatus.review.label(in: language)).foregroundStyle(Flexoki.tx2)
+      } else if thread.projectStatus == .waiting {
+        Text(ProjectThreadStatus.waiting.label(in: language)).foregroundStyle(Flexoki.tx2)
       } else if showUpdatedAt {
         Text(thread.activity(at: now, in: language)).foregroundStyle(Flexoki.tx2)
       }

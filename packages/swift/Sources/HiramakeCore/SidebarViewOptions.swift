@@ -49,7 +49,7 @@ public enum SidebarGroupSort: String, CaseIterable, Codable, Identifiable, Senda
 
 /// The coarse status bucket of a thread in the sidebar's flat and status-grouped views.
 public enum SidebarThreadStatus: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
-  case needsYou, running, unread, review, paused, idle
+  case needsYou, error, running, unread, waiting, done
 
   public var id: Self { self }
 
@@ -59,11 +59,11 @@ public enum SidebarThreadStatus: String, CaseIterable, Codable, Hashable, Identi
     let s = language.strings.sidebar
     return switch self {
     case .needsYou: s.statusNeedsYou
+    case .error: s.statusError
     case .running: s.statusRunning
     case .unread: s.statusUnread
-    case .review: s.statusReview
-    case .paused: s.statusPaused
-    case .idle: s.statusIdle
+    case .waiting: s.statusWaiting
+    case .done: s.statusDone
     }
   }
 }
@@ -150,21 +150,24 @@ public struct SidebarViewOptions: Codable, Equatable, Sendable {
 
 /// One section of threads in the sidebar's grouped or flat thread views.
 public struct SidebarThreadSection: Equatable, Identifiable, Sendable {
+  public enum Tone: Equatable, Sendable { case normal, attention, error }
+
   public let id: String
   public let title: String
-  public let isAttention: Bool
+  public let tone: Tone
   public let threads: [SidebarState.Thread]
 }
 
 extension SidebarState.Thread {
-  /// First what asks something of the user, then what runs, then unread, then project review, then paused, and last idle.
+  /// First pending approvals, then running, then failed, then project needsYou/review, then unread, then waiting, and last done.
   public var status: SidebarThreadStatus {
-    if approvalCount > 0 || projectStatus == .needsYou { return .needsYou }
+    if approvalCount > 0 { return .needsYou }
     if running || projectStatus == .working { return .running }
-    if unread || failed { return .unread }
-    if projectStatus == .review { return .review }
-    if stopped != nil || projectStatus == .waiting { return .paused }
-    return .idle
+    if failed { return .error }
+    if projectStatus == .needsYou || projectStatus == .review { return .needsYou }
+    if unread { return .unread }
+    if stopped != nil || projectStatus == .waiting || projectStatus == .proposed { return .waiting }
+    return .done
   }
 
   /// How long ago it was last active, for the right side of a thread row.
@@ -216,15 +219,20 @@ extension SidebarViewOptions {
     let s = language.strings.sidebar
     switch groupBy {
     case .none:
-      return [SidebarThreadSection(id: "all", title: s.threads, isAttention: false, threads: list)]
+      return [SidebarThreadSection(id: "all", title: s.threads, tone: .normal, threads: list)]
     case .status:
       return SidebarThreadStatus.allCases.compactMap { status in
         let items = list.filter { $0.status == status }
         guard !items.isEmpty else { return nil }
+        let tone: SidebarThreadSection.Tone = switch status {
+        case .needsYou: .attention
+        case .error: .error
+        case .running, .unread, .waiting, .done: .normal
+        }
         return SidebarThreadSection(
           id: "status:\(status.rawValue)",
           title: status.label(in: language),
-          isAttention: status == .needsYou,
+          tone: tone,
           threads: items)
       }
     case .updated:
@@ -253,7 +261,7 @@ extension SidebarViewOptions {
       sections.first { thread.lastActiveAt >= $0.start }?.id
     }
     return sections.compactMap { id, title, _ in
-      threadsById[id].map { SidebarThreadSection(id: id, title: title, isAttention: false, threads: $0) }
+      threadsById[id].map { SidebarThreadSection(id: id, title: title, tone: .normal, threads: $0) }
     }
   }
 

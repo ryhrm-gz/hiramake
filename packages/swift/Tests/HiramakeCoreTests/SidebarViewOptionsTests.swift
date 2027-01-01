@@ -60,38 +60,48 @@ private func makeThread(
 @Test func threadStatusFollowsPriorityOrder() {
   #expect(makeThread(id: "1", running: true, approvals: 1, unread: true).status == .needsYou)
   #expect(makeThread(id: "2", projectStatus: .needsYou).status == .needsYou)
-  #expect(makeThread(id: "3", running: true, unread: true).status == .running)
-  #expect(makeThread(id: "4", projectStatus: .working).status == .running)
-  #expect(makeThread(id: "5", unread: true).status == .unread)
-  #expect(makeThread(id: "6", failed: true).status == .unread)
-  #expect(makeThread(id: "7", projectStatus: .review).status == .review)
-  #expect(makeThread(id: "8", stopped: true).status == .paused)
-  #expect(makeThread(id: "9", projectStatus: .waiting).status == .paused)
-  #expect(makeThread(id: "10").status == .idle)
+  #expect(makeThread(id: "3", projectStatus: .review).status == .needsYou)
+  #expect(makeThread(id: "4", running: true, unread: true, failed: true).status == .running)
+  #expect(makeThread(id: "5", failed: true, projectStatus: .working).status == .running)
+  #expect(makeThread(id: "6", unread: true, failed: true).status == .error)
+  #expect(makeThread(id: "7", failed: true).status == .error)
+  #expect(makeThread(id: "8", failed: true, projectStatus: .needsYou).status == .error)
+  #expect(makeThread(id: "9", unread: true).status == .unread)
+  #expect(makeThread(id: "10", stopped: true).status == .waiting)
+  #expect(makeThread(id: "11", projectStatus: .waiting).status == .waiting)
+  #expect(makeThread(id: "12", projectStatus: .proposed).status == .waiting)
+  #expect(makeThread(id: "13", projectStatus: .completed).status == .done)
+  #expect(makeThread(id: "14").status == .done)
 }
 
 @Test func groupsByStatusAndRespectsFilters() {
   let repos = [makeRepo(cwd: "/code/app", worktrees: ["/wt/a"])]
   let threads = [
-    makeThread(id: "idle", minutesAgo: 1),
+    makeThread(id: "done", minutesAgo: 1),
     makeThread(id: "wait", approvals: 1, minutesAgo: 5),
+    makeThread(id: "err", failed: true, minutesAgo: 6),
     makeThread(id: "run", provider: .antigravity, running: true, minutesAgo: 3),
     makeThread(id: "unread", unread: true, minutesAgo: 2),
     makeThread(id: "review", projectStatus: .review, minutesAgo: 4),
+    makeThread(id: "paused", stopped: true, minutesAgo: 7),
     makeThread(id: "arch", minutesAgo: 10, archived: true),
   ]
 
   var options = SidebarViewOptions(groupBy: .status)
   let sections = options.threadSections(from: threads, repositories: repos, language: .ja)
-  #expect(sections.map(\.id) == ["status:needsYou", "status:running", "status:unread", "status:review", "status:idle"])
-  #expect(sections.first?.isAttention == true)
-  #expect(sections.flatMap(\.threads).map(\.threadId) == ["wait", "run", "unread", "review", "idle"])
+  #expect(
+    sections.map(\.id) == [
+      "status:needsYou", "status:error", "status:running", "status:unread", "status:waiting", "status:done",
+    ])
+  #expect(sections.map(\.title) == ["対応待ち", "エラー", "実行中", "未読", "待機中", "完了"])
+  #expect(sections.map(\.tone) == [.attention, .error, .normal, .normal, .normal, .normal])
+  #expect(sections.flatMap(\.threads).map(\.threadId) == ["review", "wait", "err", "run", "unread", "paused", "done"])
 
   options.filterStatuses = [.needsYou, .running]
-  #expect(options.filteredThreads(from: threads, repositories: repos).map(\.threadId) == ["run", "wait"])
+  #expect(options.filteredThreads(from: threads, repositories: repos).map(\.threadId) == ["run", "review", "wait"])
 
   options.threadSort = .status
-  #expect(options.filteredThreads(from: threads, repositories: repos).map(\.threadId) == ["wait", "run"])
+  #expect(options.filteredThreads(from: threads, repositories: repos).map(\.threadId) == ["review", "wait", "run"])
 
   options.filterProviders = [.antigravity]
   #expect(options.filteredThreads(from: threads, repositories: repos).map(\.threadId) == ["run"])
