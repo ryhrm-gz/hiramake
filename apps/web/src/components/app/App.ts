@@ -1503,6 +1503,8 @@ export const AppNoDeps = AppDef.make({
         panes: ofOthers,
         lastTerminals: ofOthers,
         pickedRuns: ofOthers,
+        filesLocations: ofOthers,
+        fileTargets: ofOthers,
         gitOperations: ofOthers,
         ...(selected !== null && belongsToRepository(selected) ? replacePlace($.model, null) : {}),
         ...($.model.newThread?.repositoryCwd === cwd
