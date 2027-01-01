@@ -1,12 +1,8 @@
-<p align="center">
-  <img src="packages/design/app-icons/AppIcon.png" alt="hiramake" width="120" height="120" />
-</p>
+<img src="packages/design/app-icons/AppIcon.png" alt="hiramake" width="120" height="120" />
 
-<h1 align="center">hiramake</h1>
+# hiramake
 
-<p align="center">
-  English | <a href="README.ja.md">日本語</a>
-</p>
+English | [日本語](README.ja.md)
 
 hiramake is a workspace for coding agents.
 

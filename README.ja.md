@@ -1,12 +1,8 @@
-<p align="center">
-  <img src="packages/design/app-icons/AppIcon.png" alt="hiramake" width="120" height="120" />
-</p>
+<img src="packages/design/app-icons/AppIcon.png" alt="hiramake" width="120" height="120" />
 
-<h1 align="center">hiramake</h1>
+# hiramake
 
-<p align="center">
-  <a href="README.md">English</a> | 日本語
-</p>
+[English](README.md) | 日本語
 
 hiramake はコーディングエージェントのためのワークスペースです。
 
