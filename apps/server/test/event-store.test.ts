@@ -196,7 +196,7 @@ test("the workspace is the same after a restart, and the same as the events add 
       queuedMessages: [{ gitAction: "commitAndPush" }],
     });
     expect([...before.threads.values()].map(({ unread }) => unread)).toEqual([false, true]);
-    expect(before.agentPermissionModeSeq).toEqual({ claude: 14, antigravity: 0 });
+    expect(before.agentPermissionModeSeq).toEqual({ claude: 14, antigravity: 0, grok: 0 });
 
     await run(
       Effect.gen(function* () {

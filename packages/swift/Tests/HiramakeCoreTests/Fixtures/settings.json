@@ -5,6 +5,9 @@
     },
     "antigravity": {
       "effortLevels": ["low", "medium", "high", "xhigh"]
+    },
+    "grok": {
+      "effortLevels": ["low", "medium", "high", "xhigh", "max"]
     }
   },
   "prompts": {
@@ -115,6 +118,12 @@
         "defaultModel": "gemini",
         "defaultEffort": "low",
         "visibleModels": ["gemini"]
+      },
+      "grok": {
+        "permissionMode": "bypassPermissions",
+        "defaultModel": null,
+        "defaultEffort": null,
+        "visibleModels": null
       }
     },
     "mcpPermissionMode": "auto",
@@ -170,6 +179,12 @@
       },
       "antigravity": {
         "permissionMode": "default",
+        "defaultModel": null,
+        "defaultEffort": null,
+        "visibleModels": null
+      },
+      "grok": {
+        "permissionMode": "bypassPermissions",
         "defaultModel": null,
         "defaultEffort": null,
         "visibleModels": null

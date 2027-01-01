@@ -25,7 +25,7 @@ The new agent knows nothing of this conversation. Write the prompt so that it ca
 
 Use `--from-file` for anything longer than a line, so that the shell does not change it. `--prompt -` reads it from stdin.
 
-The new thread has the same kind of agent as this one unless you give `--provider claude` or `--provider antigravity`. Give `--model` and `--effort` only if the user named them. It never gets a freer permission mode than this thread has, so it may wait for the user's approval (`waiting`).
+The new thread has the same kind of agent as this one unless you give `--provider claude`, `--provider antigravity` or `--provider grok`. Give `--model` and `--effort` only if the user named them. It never gets a freer permission mode than this thread has, so it may wait for the user's approval (`waiting`).
 
 The command returns once the thread has started, not when it is done. Tell the user what you started, and don't wait for it unless they asked for the result.
 

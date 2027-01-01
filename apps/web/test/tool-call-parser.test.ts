@@ -294,6 +294,37 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
   expect(summarizeToolInput(todoParsed, cwd)).toBe("1/2 done");
 });
 
+test("Grok's tools are shown as those of the others", () => {
+  const cwd = "/Users/me/hiramake";
+  const shown = (name: string, input: object) => {
+    const parsed = parseToolInput(name, JSON.stringify(input));
+    return [parsed._tag, summarizeToolInput(parsed, cwd)];
+  };
+  expect(shown("run_terminal_command", { command: "bun test", description: "Test" })).toEqual(["Bash", "$ bun test"]);
+  expect(shown("search_replace", { file_path: `${cwd}/a.ts`, old_string: "a", new_string: "b" })).toEqual([
+    "Edit",
+    "a.ts",
+  ]);
+  expect(shown("write", { file_path: `${cwd}/a.ts`, content: "a" })[0]).toBe("Write");
+  expect(shown("read_file", { target_file: `${cwd}/a.ts` })).toEqual(["Read", "a.ts"]);
+  expect(shown("grep", { pattern: "x", path: null, glob: null, "-i": false, type: null })[0]).toBe("Grep");
+  expect(parseToolInput("glob", JSON.stringify({ target_directory: "src" }))).toEqual({
+    _tag: "Glob",
+    pattern: null,
+    path: "src",
+  });
+  expect(shown("web_search", { query: "effect ui" })[0]).toBe("WebSearch");
+  expect(shown("web_fetch", { url: "https://effect.website" })[0]).toBe("WebFetch");
+  expect(shown("spawn_subagent", { prompt: "Look", description: "Look around" })).toEqual(["Agent", "Look around"]);
+  expect(shown("todo_write", { todos: [{ content: "A", status: "completed", priority: "medium" }] })).toEqual([
+    "Todo",
+    "1/1 done",
+  ]);
+  expect(shown("ask_user_question", { questions: [{ question: "Color?", options: [{ label: "Red" }] }] })[0]).toBe(
+    "AskQuestion",
+  );
+});
+
 test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, and fallbacks", () => {
   const cwd = "/Users/me/hiramake";
 

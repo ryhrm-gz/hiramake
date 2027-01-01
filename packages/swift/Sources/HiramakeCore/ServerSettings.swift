@@ -4,12 +4,13 @@ import Foundation
 // both sides have the same.
 
 public enum ProviderKind: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable {
-  case claude, antigravity
+  case claude, antigravity, grok
 
   public var label: String {
     switch self {
     case .claude: "Claude"
     case .antigravity: "Antigravity"
+    case .grok: "Grok"
     }
   }
 
@@ -97,6 +98,7 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   public var agents: [ProviderKind: AgentSettings] = [
     .claude: AgentSettings(permissionMode: "bypassPermissions"),
     .antigravity: AgentSettings(permissionMode: "--dangerously-skip-permissions"),
+    .grok: AgentSettings(permissionMode: "bypassPermissions"),
   ]
   /// The mode of the threads that other apps start, in place of the agent's own.
   public var mcpPermissionMode = McpPermissionMode.auto

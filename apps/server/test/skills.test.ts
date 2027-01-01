@@ -7,6 +7,7 @@ import { Git } from "../src/git/Git";
 import { TurnCheckpoints } from "../src/git/TurnCheckpoints";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
+import { GrokAdapter } from "../src/providers/GrokAdapter";
 import { ProviderService } from "../src/providers/ProviderService";
 import { AttachmentStore } from "../src/store/AttachmentStore";
 import { EventStore } from "../src/store/EventStore";
@@ -59,6 +60,7 @@ const run = (
           Layer.mock(TurnCheckpoints, {}),
           Layer.mock(ClaudeAdapter, { kind: "claude", listSkills: agent.listSkills }),
           Layer.mock(AntigravityAdapter, { kind: "antigravity", listSkills: () => Effect.succeed([skill("agy")]) }),
+          Layer.mock(GrokAdapter, { kind: "grok" }),
         ),
       ),
       Layer.buildWithScope(scope),

@@ -60,6 +60,7 @@ const agentsSettings: Settings["agents"] = {
     defaultEffort: null,
     visibleModels: ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"],
   },
+  grok: { permissionMode: "bypassPermissions", defaultModel: null, defaultEffort: null, visibleModels: null },
 };
 const props = {
   id: "new-1",
@@ -88,6 +89,7 @@ test("NewThreadPanel offers the models and efforts of the settings and the catal
     expect(values(shown())).toEqual({
       claude: ["opus", "sonnet", "haiku"],
       antigravity: ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"],
+      grok: ["grok-4.7", "composer-2.5"],
     });
     expect([shown().model, shown().effort?.value]).toEqual(["opus", "xhigh"]);
     expect(childProps(s, WorktreeBranchNoDeps, "branch")).toMatchObject({ path: "/workspace", branch: "main" });
@@ -106,9 +108,9 @@ test("NewThreadPanel offers the models and efforts of the settings and the catal
     const standsIn = (label: string) => ({ models: [{ value: "", label, resolved: null }] });
     s.props({ ...bare, modelsLoading: ["claude"] });
     expect(shown().model).toBe("");
-    expect(shown().agents).toMatchObject([standsIn("Loading…"), standsIn("Default")]);
+    expect(shown().agents).toMatchObject([standsIn("Loading…"), standsIn("Default"), standsIn("Default")]);
     s.props({ ...bare, modelsLoading: [] });
-    expect(shown().agents).toMatchObject([standsIn("Default"), standsIn("Default")]);
+    expect(shown().agents).toMatchObject(Array(3).fill(standsIn("Default")));
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

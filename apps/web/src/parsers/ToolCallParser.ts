@@ -480,6 +480,7 @@ const ReadSchema = Schema.Struct({
   Path: OptString,
   path: OptString,
   AbsolutePath: OptString,
+  target_file: OptString,
   offset: OptNumber,
   limit: OptNumber,
   StartLine: OptNumber,
@@ -508,6 +509,7 @@ const GlobSchema = Schema.Struct({
   path: OptString,
   SearchDirectory: OptString,
   DirectoryPath: OptString,
+  target_directory: OptString,
 });
 const decodeGlob = Schema.decodeUnknownOption(GlobSchema);
 
@@ -724,7 +726,7 @@ const tryParseRead = (raw: Record<string, unknown>): ParsedToolInput | null => {
   const decoded = decodeRead(raw);
   if (Option.isNone(decoded)) return null;
   const v = decoded.value;
-  const filePath = firstNonEmpty(v.file_path, v.Path, v.path, v.AbsolutePath);
+  const filePath = firstNonEmpty(v.file_path, v.Path, v.path, v.AbsolutePath, v.target_file);
   if (filePath === null) return null;
   return {
     _tag: "Read",
@@ -755,13 +757,13 @@ const tryParseGrep = (raw: Record<string, unknown>): ParsedToolInput | null => {
   };
 };
 
-const tryParseGlob = (raw: Record<string, unknown>, allowPathOnly: boolean): ParsedToolInput | null => {
+const tryParseGlob = (raw: Record<string, unknown>): ParsedToolInput | null => {
   const decoded = decodeGlob(raw);
   if (Option.isNone(decoded)) return null;
   const v = decoded.value;
   const pattern = firstNonEmpty(v.pattern, v.Pattern);
-  const path = firstNonEmpty(v.path, v.SearchDirectory, v.DirectoryPath);
-  if (pattern === null && !(allowPathOnly && path !== null)) return null;
+  const path = firstNonEmpty(v.path, v.SearchDirectory, v.DirectoryPath, v.target_directory);
+  if (pattern === null && path === null) return null;
   return { _tag: "Glob", pattern, path };
 };
 
@@ -990,9 +992,16 @@ interface ToolKind {
 }
 
 const TOOL_KINDS: ReadonlyArray<ToolKind> = [
-  { names: ["bash", "run_command", "execute"], readOnly: false, parse: tryParseBash },
+  { names: ["bash", "run_command", "run_terminal_command", "execute"], readOnly: false, parse: tryParseBash },
   {
-    names: ["edit", "edit_file", "replace_file_content", "multi_replace_file_content", "str_replace_editor"],
+    names: [
+      "edit",
+      "edit_file",
+      "search_replace",
+      "replace_file_content",
+      "multi_replace_file_content",
+      "str_replace_editor",
+    ],
     readOnly: false,
     parse: tryParseEdit,
   },
@@ -1004,17 +1013,16 @@ const TOOL_KINDS: ReadonlyArray<ToolKind> = [
   },
   { names: ["read", "read_file", "view_file"], readOnly: true, parse: tryParseRead },
   { names: ["grep", "grep_search", "search_files"], readOnly: true, parse: tryParseGrep },
-  { names: ["glob", "find_by_name"], readOnly: true, parse: (raw) => tryParseGlob(raw, false) },
-  { names: ["list_dir"], readOnly: true, parse: (raw) => tryParseGlob(raw, true) },
-  { names: ["webfetch", "read_url_content"], readOnly: true, parse: tryParseWebFetch },
-  { names: ["websearch", "search_web"], readOnly: true, parse: tryParseWebSearch },
-  { names: ["agent", "task", "invoke_subagent"], readOnly: false, parse: tryParseAgent },
+  { names: ["glob", "find_by_name", "list_dir"], readOnly: true, parse: tryParseGlob },
+  { names: ["webfetch", "web_fetch", "read_url_content"], readOnly: true, parse: tryParseWebFetch },
+  { names: ["websearch", "web_search", "search_web"], readOnly: true, parse: tryParseWebSearch },
+  { names: ["agent", "task", "invoke_subagent", "spawn_subagent"], readOnly: false, parse: tryParseAgent },
   { names: ["notebookedit"], readOnly: false, parse: tryParseNotebookEdit },
-  { names: ["todowrite", "update_steps"], readOnly: true, parse: tryParseTodo },
+  { names: ["todowrite", "todo_write", "update_steps"], readOnly: true, parse: tryParseTodo },
   { names: ["taskcreate"], readOnly: true, parse: tryParseTaskCreate },
   { names: ["taskupdate"], readOnly: true, parse: tryParseTaskUpdate },
   { names: ["taskget", "tasklist"], readOnly: true, parse: () => null },
-  { names: ["askuserquestion", "ask_question"], readOnly: true, parse: tryParseAskQuestion },
+  { names: ["askuserquestion", "ask_user_question", "ask_question"], readOnly: true, parse: tryParseAskQuestion },
   { names: [SHOW_ARTIFACT_CALL], readOnly: true, parse: tryParseArtifact },
   // What a thread does is told by its own calls.
   ...[...LEAD_TOOLS, ...MEMBER_TOOLS, ...MEMO_TOOLS].map((tool) => ({

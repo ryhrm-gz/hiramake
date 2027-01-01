@@ -1,7 +1,8 @@
 {
   "clis": [
     { "provider": "claude", "version": "2.0.9", "availableUpdate": "2.1.0", "error": null },
-    { "provider": "antigravity", "version": null, "availableUpdate": null, "error": "not installed" }
+    { "provider": "antigravity", "version": null, "availableUpdate": null, "error": "not installed" },
+    { "provider": "grok", "version": "2.0.31", "availableUpdate": null, "error": null }
   ],
   "updates": [
     {

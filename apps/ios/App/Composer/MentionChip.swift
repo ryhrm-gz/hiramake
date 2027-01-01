@@ -57,7 +57,9 @@ nonisolated final class MentionChip: NSTextAttachment {
       path.stroke()
       let place = CGRect(x: margin + padding, y: (height - iconSize) / 2, width: iconSize, height: iconSize)
       let (icon, isLogo) = icon(of: mention, provider: provider)
-      (isLogo ? icon : icon.withTintColor(color(Flexoki.tx2))).draw(in: place)
+      // Only some logos have colors of their own. The others are in that of the text.
+      let tint = isLogo ? (isSkill ? Flexoki.maTx : Flexoki.tx) : Flexoki.tx2
+      (icon.renderingMode == .alwaysTemplate ? icon.withTintColor(color(tint)) : icon).draw(in: place)
       let start = place.maxX + gap
       let textHeight = name.size().height
       name.draw(

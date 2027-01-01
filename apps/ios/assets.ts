@@ -73,16 +73,14 @@ export const generatedFiles = async (): Promise<ReadonlyMap<string, string | Uin
       imageSet(`${name}.svg`, { "preserves-vector-representation": true, "template-rendering-intent": "template" }),
     );
   }
-  const logos = {
-    "claude.svg": join(logosDir, "claude.svg"),
-    "antigravity.png": join(logosDir, "antigravity.png"),
-  };
-  for (const [filename, path] of Object.entries(logos)) {
+  // Grok's is in one color, that of the text around it.
+  const logos = { "claude.svg": "original", "antigravity.png": "original", "grok.svg": "template" };
+  for (const [filename, intent] of Object.entries(logos)) {
     const folder = `Assets.xcassets/${filename.split(".")[0]}.imageset`;
-    files.set(`${folder}/${filename}`, await Bun.file(path).bytes());
+    files.set(`${folder}/${filename}`, await Bun.file(join(logosDir, filename)).bytes());
     files.set(
       `${folder}/Contents.json`,
-      imageSet(filename, { "preserves-vector-representation": true, "template-rendering-intent": "original" }),
+      imageSet(filename, { "preserves-vector-representation": true, "template-rendering-intent": intent }),
     );
   }
   return files;

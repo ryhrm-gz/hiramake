@@ -6,6 +6,7 @@ import { serverMessages } from "../host/ServerLanguage";
 export const CLI_NAMES: Readonly<Record<ProviderKind, string>> = {
   claude: "Claude Code",
   antigravity: "Antigravity CLI",
+  grok: "Grok CLI",
 };
 
 /**
@@ -35,5 +36,6 @@ export const readVersion = (executable: string, timeout: number) =>
       stderr: "ignore",
       timeout,
     });
-    return /^\d+\.\d+\.\d+/.exec(await new Response(proc.stdout).text())?.[0];
+    // Some say their name first.
+    return /^(?:\w+ )?(\d+\.\d+\.\d+)/.exec(await new Response(proc.stdout).text())?.[1];
   }).pipe(Effect.orElseSucceed(() => undefined));

@@ -417,8 +417,8 @@ export interface StartSessionInput {
 }
 
 /**
- * One implementation per agent (Claude, Antigravity). It owns the agent's process and turns the agent's own stream
- * into AppEvents via EventStore.
+ * One implementation per agent (Claude, Antigravity, Grok). It owns the agent's process and turns the agent's own
+ * stream into AppEvents via EventStore.
  */
 export interface ProviderAdapter {
   readonly kind: ProviderKind;

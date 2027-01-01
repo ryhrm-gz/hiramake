@@ -4,6 +4,7 @@ import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { BunHttpServer, BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer } from "effect";
 import { HttpRouter } from "effect/http";
+import type { ProviderKind } from "@hiramake/protocol";
 import { CliAccess } from "../src/cli/CliAccess";
 import { CliService } from "../src/cli/CliService";
 import { McpConnections, type McpConnectionsOptions } from "../src/cli/McpConnections";
@@ -35,6 +36,7 @@ import { AcpError, type AcpTransportFactory } from "../src/providers/AcpClient";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
 import type { ClaudeCli } from "../src/providers/ClaudeCli";
+import { GrokAdapter } from "../src/providers/GrokAdapter";
 import { ResourceMonitor } from "../src/host/ResourceMonitor";
 import { TerminalService } from "../src/host/TerminalService";
 import { WorktreeAutoDelete } from "../src/repositories/WorktreeAutoDelete";
@@ -50,15 +52,17 @@ interface TestServices {
   readonly acp?: AcpTransportFactory;
   /** Where Antigravity has its conversations. Without it there are none. */
   readonly conversations?: string;
+  /** Grok's agent. Without one, a test that runs it fails. */
+  readonly grok?: AcpTransportFactory;
   /** Where worktrees go. A test that makes some gives a folder that it deletes. */
   readonly worktreeRoot?: string;
   readonly db?: string;
   readonly sessionExists?: (sessionId: string) => Promise<boolean>;
   readonly claudeCli?: ClaudeCli;
   /** The agents' commands that are to be updated. Without them it is as if they were not installed. */
-  readonly agentClis?: { readonly claude?: string; readonly antigravity?: string };
+  readonly agentClis?: Partial<Record<ProviderKind, string>>;
   /** What the release server reports as the latest version of each CLI. Without it, none is fetched. */
-  readonly fetchLatestCli?: (provider: "claude" | "antigravity") => Effect.Effect<string | null>;
+  readonly fetchLatestCli?: (provider: ProviderKind) => Effect.Effect<string | null>;
   /** GitHub's CLI. Without one it is as if it were not installed. */
   readonly gh?: string;
   /** The other apps, and where their settings are. Without them none is installed, and the folders are empty ones. */
@@ -124,6 +128,7 @@ export const testServices = (options: TestServices = {}) =>
           {
             claude: "hiramake-test-no-claude",
             antigravity: "hiramake-test-no-agy",
+            grok: "hiramake-test-no-grok",
             ...options.agentClis,
           },
           { fetchLatest: options.fetchLatestCli ?? (() => Effect.succeed(null)) },
@@ -134,11 +139,14 @@ export const testServices = (options: TestServices = {}) =>
     Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer)),
     Layer.provideMerge(ClaudeAdapter.layerWith(options.query ?? unusedQuery, options.sessionExists, options.claudeCli)),
     Layer.provideMerge(
-      AntigravityAdapter.layerWith(
-        options.acp ?? (() => Effect.fail(new AcpError({ message: "This test has no Antigravity" }))),
-        undefined,
-        undefined,
-        options.conversations,
+      Layer.merge(
+        AntigravityAdapter.layerWith(
+          options.acp ?? (() => Effect.fail(new AcpError({ message: "This test has no Antigravity" }))),
+          undefined,
+          undefined,
+          options.conversations,
+        ),
+        GrokAdapter.layerWith(options.grok ?? (() => Effect.fail(new AcpError({ message: "This test has no Grok" })))),
       ),
     ),
     Layer.provideMerge(EventStore.layer),

@@ -290,6 +290,8 @@ export const providerLabel = (provider: ProviderKind): string => {
       return "Claude";
     case "antigravity":
       return "Antigravity";
+    case "grok":
+      return "Grok";
   }
 };
 

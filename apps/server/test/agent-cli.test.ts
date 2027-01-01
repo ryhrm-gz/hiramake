@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, type Layer, Schedule, type Scope } from "effect";
 import { HttpApiClient } from "effect/http-api";
-import { Api } from "@hiramake/protocol";
+import { Api, type ProviderKind } from "@hiramake/protocol";
 import { lastLines } from "../src/providers/AgentCliService";
 import { testServer } from "./server";
 
@@ -21,9 +21,9 @@ const fakeCli = (name: string, version: string, update: string) => {
 };
 
 const run = <A, E>(
-  agentClis: { readonly claude?: string; readonly antigravity?: string },
+  agentClis: Partial<Record<ProviderKind, string>>,
   effect: Effect.Effect<A, E, Layer.Success<ReturnType<typeof testServer>> | Scope.Scope>,
-  fetchLatestCli?: (provider: "claude" | "antigravity") => Effect.Effect<string | null>,
+  fetchLatestCli?: (provider: ProviderKind) => Effect.Effect<string | null>,
 ) =>
   effect.pipe(
     Effect.scoped,
@@ -34,13 +34,15 @@ const run = <A, E>(
 test("tells the versions of the agents that are installed, and updates one with its own command", async () => {
   const claude = fakeCli("claude", "2.0.9 (Claude Code)", `echo '2.1.0 (Claude Code)' > "$V"; echo Updated`);
   const antigravity = fakeCli("agy", "1.6.4", "echo 'Already up to date.' >&2");
+  const grok = fakeCli("grok", "grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]", "true");
   await run(
-    { claude, antigravity },
+    { claude, antigravity, grok },
     Effect.gen(function* () {
       const { listAgentClis, updateAgentCli } = yield* HttpApiClient.make(Api);
       expect((yield* listAgentClis()).clis).toEqual([
         { provider: "claude", version: "2.0.9", availableUpdate: "2.1.0", error: null },
         { provider: "antigravity", version: "1.6.4", availableUpdate: null, error: null },
+        { provider: "grok", version: "2.0.31", availableUpdate: null, error: null },
       ]);
       expect(yield* updateAgentCli({ params: { provider: "claude" } })).toEqual({
         from: "2.0.9",
@@ -53,7 +55,7 @@ test("tells the versions of the agents that are installed, and updates one with 
         output: "Already up to date.",
       });
     }),
-    (provider) => Effect.succeed(provider === "claude" ? "2.1.0" : "1.6.4"),
+    (provider) => Effect.succeed({ claude: "2.1.0", antigravity: "1.6.4", grok: "2.0.31" }[provider]),
   );
 });
 
@@ -71,6 +73,12 @@ test("caches latest version checks and skips uninstalled CLIs", async () => {
           version: null,
           availableUpdate: null,
           error: expect.stringContaining("Antigravity CLI was not found"),
+        },
+        {
+          provider: "grok",
+          version: null,
+          availableUpdate: null,
+          error: expect.stringContaining("Grok CLI was not found"),
         },
       ]);
       yield* listAgentClis();
@@ -97,6 +105,12 @@ test("says why an agent has no version or could not be updated", async () => {
           version: null,
           availableUpdate: null,
           error: expect.stringContaining("Antigravity CLI was not found"),
+        },
+        {
+          provider: "grok",
+          version: null,
+          availableUpdate: null,
+          error: expect.stringContaining("Grok CLI was not found"),
         },
       ]);
       expect(yield* Effect.flip(updateAgentCli({ params: { provider: "claude" } }))).toMatchObject({

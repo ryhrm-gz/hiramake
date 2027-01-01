@@ -136,6 +136,17 @@ export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
       { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
     ],
   },
+  {
+    provider: "grok",
+    permissionModes: [{ id: "bypassPermissions", name: "Always-approve" }],
+    defaultModelId: "grok-4.7",
+    defaultEffort: null,
+    error: null,
+    models: [
+      { id: "grok-4.7", name: "Grok 4.7" },
+      { id: "composer-2.5", name: "Composer 2.5" },
+    ],
+  },
 ];
 
 /** What a thread of Claude's has beside its state. */

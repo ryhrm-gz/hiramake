@@ -2428,6 +2428,13 @@ export interface ServerParams {
   readonly "adapter.claudeUsageFailed": { readonly error: string | number };
   readonly "adapter.claudeUsageTimeout": never;
   readonly "adapter.elicitationUnsupported": { readonly server: string | number };
+  readonly "adapter.grokCommandRefused": { readonly command: string | number };
+  readonly "adapter.grokInterrupted": { readonly stopReason: string | number };
+  readonly "adapter.grokModeWhileRunning": never;
+  readonly "adapter.grokModelsTimeout": never;
+  readonly "adapter.grokSkillsTimeout": never;
+  readonly "adapter.grokTimeout": never;
+  readonly "adapter.grokUsageTimeout": never;
   readonly "adapter.requestRefused": never;
   readonly "adapter.setEffort": { readonly effort: string | number };
   readonly "adapter.setModel": { readonly model: string | number };
@@ -2574,6 +2581,9 @@ export interface ServerParams {
   readonly "usage.claudeFormatChanged": never;
   readonly "usage.exitCode": { readonly code: string | number };
   readonly "usage.fiveHour": never;
+  readonly "usage.grokExecFailed": { readonly error: string | number };
+  readonly "usage.grokFormatChanged": never;
+  readonly "usage.grokReadFailed": { readonly detail: string | number };
   readonly "usage.weekly": never;
   readonly "worktree.alreadyRemoving": never;
   readonly "worktree.commandFailed": { readonly code: string | number };
@@ -2612,6 +2622,13 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "adapter.claudeUsageFailed": "Could not fetch Claude usage: {error}",
     "adapter.claudeUsageTimeout": "Timed out fetching Claude usage",
     "adapter.elicitationUnsupported": "Canceled a request from the MCP server \"{server}\", as hiramake can't show its format",
+    "adapter.grokCommandRefused": "{command} can't be sent from hiramake, as it changes what Grok does without asking. Use the permission mode, or run it in Grok CLI.",
+    "adapter.grokInterrupted": "Grok interrupted its response: {stopReason}",
+    "adapter.grokModeWhileRunning": "Grok can change what it does without asking only when it is not working. Change the permission mode again once it is done.",
+    "adapter.grokModelsTimeout": "Timed out fetching Grok models",
+    "adapter.grokSkillsTimeout": "Timed out fetching Grok skills",
+    "adapter.grokTimeout": "Grok response timed out",
+    "adapter.grokUsageTimeout": "Timed out fetching Grok usage",
     "adapter.requestRefused": "Request was refused",
     "adapter.setEffort": "set effort level \"{effort}\"",
     "adapter.setModel": "set model \"{model}\"",
@@ -2770,6 +2787,9 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "usage.claudeFormatChanged": "Cannot read Claude usage because the data format changed",
     "usage.exitCode": "exit code {code}",
     "usage.fiveHour": "5-hour",
+    "usage.grokExecFailed": "Could not run grok: {error}",
+    "usage.grokFormatChanged": "Cannot read Grok usage because the data format changed",
+    "usage.grokReadFailed": "Could not fetch Grok usage: {detail}",
     "usage.weekly": "weekly",
     "worktree.alreadyRemoving": "Removal is already in progress",
     "worktree.commandFailed": "Command failed with exit code {code}",
@@ -2804,6 +2824,13 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "adapter.claudeUsageFailed": "Claude の使用量を取得できませんでした: {error}",
     "adapter.claudeUsageTimeout": "Claude の使用量の取得がタイムアウトしました",
     "adapter.elicitationUnsupported": "MCP サーバー「{server}」からの確認は hiramake で表示できない形式だったため、キャンセルしました",
+    "adapter.grokCommandRefused": "{command} は Grok が確認なしで行える範囲を変えるため、hiramake からは送れません。権限モードを使うか、Grok CLI で実行してください。",
+    "adapter.grokInterrupted": "Grok が応答を中断しました: {stopReason}",
+    "adapter.grokModeWhileRunning": "Grok が確認なしで行える範囲は、作業中には変えられません。終わってから権限モードを変えてください。",
+    "adapter.grokModelsTimeout": "Grok のモデル一覧の取得がタイムアウトしました",
+    "adapter.grokSkillsTimeout": "Grok のスキル一覧の取得がタイムアウトしました",
+    "adapter.grokTimeout": "Grok の応答がタイムアウトしました",
+    "adapter.grokUsageTimeout": "Grok の使用量の取得がタイムアウトしました",
     "adapter.requestRefused": "リクエストが拒否されました",
     "adapter.setEffort": "推論レベル「{effort}」の設定",
     "adapter.setModel": "モデル「{model}」の設定",
@@ -2958,6 +2985,9 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "usage.claudeFormatChanged": "Claude の使用量データの形式が変わったため、読み取れません",
     "usage.exitCode": "終了コード {code}",
     "usage.fiveHour": "5時間枠",
+    "usage.grokExecFailed": "grok を実行できませんでした: {error}",
+    "usage.grokFormatChanged": "Grok の使用量データの形式が変わったため、読み取れません",
+    "usage.grokReadFailed": "Grok の使用量を取得できませんでした: {detail}",
     "usage.weekly": "週間枠",
     "worktree.alreadyRemoving": "すでに削除処理中です",
     "worktree.commandFailed": "コマンドが終了コード {code} で失敗しました",

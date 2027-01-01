@@ -951,6 +951,7 @@ test("repositories ModelChanged, EffortChanged, and SettingsUpdated.agents onto 
   expect(s1.settings.agents).toEqual({
     claude: { permissionMode: "acceptEdits", defaultModel: "sonnet", defaultEffort: "high", visibleModels: ["sonnet"] },
     antigravity: defaultSettings.agents.antigravity,
+    grok: defaultSettings.agents.grok,
   });
 });
 

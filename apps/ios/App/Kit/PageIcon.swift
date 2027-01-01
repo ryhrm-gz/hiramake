@@ -86,7 +86,7 @@ extension Button where Label == SwiftUI.Label<Text, Image> {
 }
 
 extension ProviderKind {
-  /// The official file, which neither brand lets anyone alter.
+  /// The official file, which no brand lets anyone alter. Grok's is in one color, that of the text around it.
   var logo: UIImage { UIImage(named: rawValue) ?? UIImage() }
 }
 

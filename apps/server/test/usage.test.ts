@@ -16,6 +16,7 @@ import {
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
 import { antigravityUsageWindows } from "../src/providers/antigravityUsage";
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
+import { GrokAdapter } from "../src/providers/GrokAdapter";
 import { claudeUsageWindows } from "../src/providers/claudeUsage";
 import { UsageReadFailed } from "../src/providers/ProviderAdapter";
 import { UsageService } from "../src/providers/UsageService";
@@ -177,6 +178,7 @@ test("an agent is asked again only when its usage may have changed", async () =>
             kind: "antigravity",
             checkInstalled: Effect.fail(new ProviderUnavailable({ provider: "antigravity", message: "missing" })),
           }),
+          Layer.mock(GrokAdapter, { kind: "grok" }),
         ),
       ),
     );
@@ -241,6 +243,7 @@ test("watched reads bypass the 1-minute cache once right after a window's reset 
             kind: "antigravity",
             checkInstalled: Effect.fail(new ProviderUnavailable({ provider: "antigravity", message: "missing" })),
           }),
+          Layer.mock(GrokAdapter, { kind: "grok" }),
         ),
       ),
     );
@@ -305,6 +308,7 @@ test("repeated usage failures back off exponentially up to 15 minutes and reset 
             kind: "antigravity",
             checkInstalled: Effect.fail(new ProviderUnavailable({ provider: "antigravity", message: "missing" })),
           }),
+          Layer.mock(GrokAdapter, { kind: "grok" }),
         ),
       ),
     );
@@ -374,6 +378,7 @@ test("backoff wait starts from when a slow read finishes, not when it began", as
             kind: "antigravity",
             checkInstalled: Effect.fail(new ProviderUnavailable({ provider: "antigravity", message: "missing" })),
           }),
+          Layer.mock(GrokAdapter, { kind: "grok" }),
         ),
       ),
     );

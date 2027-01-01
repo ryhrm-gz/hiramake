@@ -819,6 +819,7 @@ test("an agent has its own thread stop before the plan is used up, only as the u
       expect((yield* terminal.usage({ query: {} })).agents.map(({ provider }) => provider)).toEqual([
         "claude",
         "antigravity",
+        "grok",
       ]);
 
       expect((yield* Effect.flip(cli.setUsageStop(at(40)))).message).toContain("Only 40%");
@@ -1237,6 +1238,10 @@ test("another app adds a repository, but only a folder that is a repository", ()
         "Not a Git repository",
       );
       expect((yield* cli.listRepositories()).repositories).toHaveLength(1);
-      expect((yield* cli.listModels()).agents.map(({ provider }) => provider)).toEqual(["claude", "antigravity"]);
+      expect((yield* cli.listModels()).agents.map(({ provider }) => provider)).toEqual([
+        "claude",
+        "antigravity",
+        "grok",
+      ]);
     }),
   ));

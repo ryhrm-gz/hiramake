@@ -17,7 +17,7 @@ const workspace = makeWorkspace({
   ]),
 });
 const pane = makePane("pane-0", [threadTab("t-claude"), threadTab("t-antigravity"), newThreadTab("new-1")]);
-const [claude, antigravity] = [sampleProviderCatalog[0]!, sampleProviderCatalog[1]!];
+const [claude, antigravity, grok] = [sampleProviderCatalog[0]!, sampleProviderCatalog[1]!, sampleProviderCatalog[2]!];
 
 test("App has the models of an agent that has answered, while the other has not and once it failed", () => {
   Effect.gen(function* () {
@@ -37,14 +37,15 @@ test("App has the models of an agent that has answered, while the other has not 
     s.keepPending("providerModels");
     expect(propsOf("t-claude")).toMatchObject(claudeThread);
     expect(propsOf("t-antigravity")).toMatchObject({ providerCatalog: null, modelsLoading: true });
-    expect(propsOf("new-1")).toMatchObject({ providerCatalog: [claude], modelsLoading: ["antigravity"] });
+    expect(propsOf("new-1")).toMatchObject({ providerCatalog: [claude], modelsLoading: ["antigravity", "grok"] });
 
     s.loadFailed("providerModels", { provider: "antigravity" }, new CommandError({ message: "no answer" }));
     expect(propsOf("t-claude")).toMatchObject(claudeThread);
     expect(propsOf("t-antigravity")).toMatchObject({ providerCatalog: null, modelsLoading: false });
-    expect(propsOf("new-1")).toMatchObject({ providerCatalog: [claude], modelsLoading: [] });
+    expect(propsOf("new-1")).toMatchObject({ providerCatalog: [claude], modelsLoading: ["grok"] });
 
     s.loaded("providerModels", { provider: "antigravity" }, antigravity);
+    s.loaded("providerModels", { provider: "grok" }, grok);
     expect(propsOf("t-antigravity")).toMatchObject({ providerCatalog: antigravity, modelsLoading: false });
     // What is known stays while it is read again.
     s.loaded("providerModels", { provider: "claude" }, claude, { waiting: true });

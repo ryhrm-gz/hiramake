@@ -3,6 +3,7 @@ import type { ProviderKind, ProviderUsage } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
 import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
+import { GrokAdapter } from "./GrokAdapter";
 import type { ProviderAdapter } from "./ProviderAdapter";
 
 /** Each read may start a process of the agent, so there is at most one in this time. */
@@ -39,10 +40,12 @@ export class UsageService extends Context.Service<
       const adapters: Readonly<Record<ProviderKind, ProviderAdapter>> = {
         claude: yield* ClaudeAdapter,
         antigravity: yield* AntigravityAdapter,
+        grok: yield* GrokAdapter,
       };
       const locks: Readonly<Record<ProviderKind, Semaphore.Semaphore>> = {
         claude: yield* Semaphore.make(1),
         antigravity: yield* Semaphore.make(1),
+        grok: yield* Semaphore.make(1),
       };
       const readings = new Map<ProviderKind, Reading>();
       const lastTurnEnds = new Map<ProviderKind, number>();

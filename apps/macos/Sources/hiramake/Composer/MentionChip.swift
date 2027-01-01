@@ -103,15 +103,21 @@ private final class MentionCell: NSTextAttachmentCell {
 
   private func image(_ textView: PromptTextView?) -> NSImage? {
     switch mention.kind {
-    case .skill: textView?.provider.logo
-    case .model(let provider, _): provider.logo
-    case .thread(let thread?), .reply(let thread?): thread.provider.logo
+    case .skill: logo(of: textView?.provider, in: Flexoki.maTx)
+    case .model(let provider, _): logo(of: provider, in: Flexoki.tx)
+    case .thread(let thread?), .reply(let thread?): logo(of: thread.provider, in: Flexoki.tx)
     case .thread(nil), .reply(nil): PageIcon.message.nsImage().tinted(NSColor(Flexoki.tx2))
     case .terminal, .output: PageIcon.terminal.nsImage().tinted(NSColor(Flexoki.tx2))
     case .directory: PageIcon.folder.nsImage().tinted(NSColor(Flexoki.tx2))
     case .quote: PageIcon.quote.nsImage().tinted(NSColor(Flexoki.tx2))
     case .file: PageIcon.file.nsImage().tinted(NSColor(Flexoki.tx2))
     }
+  }
+
+  /// `text` is the color of one that has none of its own.
+  private func logo(of provider: ProviderKind?, in text: Color) -> NSImage? {
+    guard let logo = provider?.logo else { return nil }
+    return logo.isTemplate ? logo.tinted(NSColor(text)) : logo
   }
 }
 

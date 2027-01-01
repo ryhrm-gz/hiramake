@@ -18,12 +18,12 @@ export const unixSecondsIso = (seconds: number | undefined): string | null =>
   seconds === undefined ? null : Option.getOrNull(Option.map(DateTime.make(seconds * 1000), DateTime.formatIso));
 
 /**
- * Resettable provider plan/quota limit patterns (aligned with Claude SDK's `USAGE_LIMIT_ERROR_PREFIXES` and
- * Antigravity quota errors). Deliberately excludes non-resettable admin/seat blocks, disk quota errors, and
- * unrelated per-minute or third-party API rate limits.
+ * Resettable provider plan/quota limit patterns (aligned with Claude SDK's `USAGE_LIMIT_ERROR_PREFIXES`, Antigravity
+ * quota errors and what Grok says of its plans). Deliberately excludes non-resettable admin/seat blocks, disk quota
+ * errors, and unrelated per-minute or third-party API rate limits.
  */
 const USAGE_LIMIT_ERROR =
-  /you['’]ve (?:hit|reached) your\b|you['’]re out of (?:usage credits|extra usage)|resource_exhausted|exhausted your capacity|your quota (?:will reset|has been exceeded|is exhausted)|model quota (?:exceeded|exhausted)/i;
+  /you(?:['’]ve)? (?:hit|reached) your\b|hit the (?:credit|rate) limit for your plan|you['’]re out of (?:usage credits|extra usage)|resource_exhausted|exhausted your capacity|your quota (?:will reset|has been exceeded|is exhausted)|model quota (?:exceeded|exhausted)/i;
 
 export const looksLikeUsageLimitError = (error: string | undefined): boolean =>
   error !== undefined && USAGE_LIMIT_ERROR.test(error);

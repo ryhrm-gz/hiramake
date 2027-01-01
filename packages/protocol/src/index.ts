@@ -63,6 +63,7 @@ export const clampEffort = (effort: EffortLevel, supported: ReadonlyArray<Effort
 export const ProviderEffortLevels: Record<ProviderKind, ReadonlyArray<EffortLevel>> = {
   claude: ["low", "medium", "high", "xhigh", "max"],
   antigravity: ["low", "medium", "high", "xhigh"],
+  grok: ["low", "medium", "high", "xhigh", "max"],
 };
 
 export const ProviderModel = Schema.Struct({
@@ -941,6 +942,7 @@ const defaultAgentSettings: Omit<AgentSettings, "permissionMode"> = {
 export const AgentSettingsMap = Schema.Struct({
   claude: AgentSettings,
   antigravity: AgentSettings,
+  grok: AgentSettings,
 });
 
 const AgentSettingsPatch = Schema.Struct({
@@ -954,6 +956,7 @@ export type AgentSettingsPatch = typeof AgentSettingsPatch.Type;
 const AgentsSettingsPatch = Schema.Struct({
   claude: Schema.optional(AgentSettingsPatch),
   antigravity: Schema.optional(AgentSettingsPatch),
+  grok: Schema.optional(AgentSettingsPatch),
 });
 
 /** How much a thread that another app starts may do without asking. Each agent has a mode for it. */
@@ -1027,6 +1030,7 @@ export const defaultSettings: Settings = {
     // Each agent goes on without asking.
     claude: { permissionMode: "bypassPermissions", ...defaultAgentSettings },
     antigravity: { permissionMode: SKIP_PERMISSIONS, ...defaultAgentSettings },
+    grok: { permissionMode: "bypassPermissions", ...defaultAgentSettings },
   },
   mcpPermissionMode: "auto",
   autoResumeOnUsageReset: false,
@@ -1057,6 +1061,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   agents: {
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),
+    grok: applyAgentSettingsUpdate(settings.agents.grok, update.agents?.grok),
   },
   mcpPermissionMode: update.mcpPermissionMode ?? settings.mcpPermissionMode,
   autoResumeOnUsageReset: update.autoResumeOnUsageReset ?? settings.autoResumeOnUsageReset,
@@ -1635,7 +1640,11 @@ export type WorktreeState = typeof WorktreeState.Type;
 const Naming = { threadIds: Schema.Array(Schema.String), worktreeIds: Schema.Array(Schema.String) };
 
 /** When each provider's permission mode setting was last changed. */
-export const AgentPermissionModeSeq = Schema.Struct({ claude: Schema.Int, antigravity: Schema.Int });
+export const AgentPermissionModeSeq = Schema.Struct({
+  claude: Schema.Int,
+  antigravity: Schema.Int,
+  grok: Schema.Int,
+});
 
 /**
  * The repositories, worktrees, projects, threads and settings as they are now. The server keeps it and saves what each event
@@ -1661,7 +1670,7 @@ export const emptyWorkspace: WorkspaceState = {
   projects: new Map(),
   threads: new Map(),
   settings: defaultSettings,
-  agentPermissionModeSeq: { claude: 0, antigravity: 0 },
+  agentPermissionModeSeq: { claude: 0, antigravity: 0, grok: 0 },
   naming: { threadIds: [], worktreeIds: [] },
 };
 
@@ -2058,7 +2067,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       ...state,
       lastSeq: seq,
       settings: applySettingsUpdate(state.settings, event),
-      agentPermissionModeSeq: { claude: modeSeq("claude"), antigravity: modeSeq("antigravity") },
+      agentPermissionModeSeq: { claude: modeSeq("claude"), antigravity: modeSeq("antigravity"), grok: modeSeq("grok") },
     };
   }
 
@@ -2260,7 +2269,7 @@ export class ApprovalNotFound extends Schema.TaggedError<ApprovalNotFound>()(
 /** An agent that cannot be run, most likely as it is not installed; `message` tells the user what to do. */
 export class ProviderUnavailable extends Schema.TaggedError<ProviderUnavailable>()(
   "ProviderUnavailable",
-  { provider: Schema.String, message: Schema.String },
+  { provider: ProviderKind, message: Schema.String },
   { httpApiStatus: 422 },
 ) {}
 

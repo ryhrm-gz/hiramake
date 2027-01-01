@@ -109,6 +109,10 @@ struct ProviderLabel: View {
 }
 
 extension ProviderKind {
-  /// The official file, which neither brand lets anyone alter.
-  var logo: NSImage? { Bundle.main.image(forResource: rawValue) }
+  /// The official file, which no brand lets anyone alter. Grok's is in one color, that of the text around it.
+  var logo: NSImage? {
+    let logo = Bundle.main.image(forResource: rawValue)
+    logo?.isTemplate = self == .grok
+    return logo
+  }
 }

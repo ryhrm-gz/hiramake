@@ -1,7 +1,7 @@
 /** What the parts of the protocol have in common. All of it is exported by `index.ts`. */
 import { Schema } from "effect";
 
-export const ProviderKinds = ["claude", "antigravity"] as const;
+export const ProviderKinds = ["claude", "antigravity", "grok"] as const;
 export const ProviderKind = Schema.Literals(ProviderKinds);
 export type ProviderKind = typeof ProviderKind.Type;
 

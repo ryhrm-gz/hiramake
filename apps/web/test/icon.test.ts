@@ -85,15 +85,17 @@ describe("Icon", () => {
 });
 
 describe("ProviderLogo", () => {
-  test("shows each provider's own image, named by its label", () => {
+  test("shows each provider's own image, named by its label, and Grok's in the color of the text", () => {
     Effect.gen(function* () {
       const Host = makeHost((h) =>
         ProviderKinds.map((provider) => ProviderLogo(h, provider, { size: "14px", label: provider })),
       );
       const s = yield* HtmlScene.make(Host, {});
-      for (const provider of ProviderKinds) {
+      for (const provider of ["claude", "antigravity"]) {
         s.expect(HtmlLocator.role("img", { name: provider })).toHaveAttribute("src", new RegExp(`${provider}.*\\.svg`));
       }
+      s.expect(HtmlLocator.role("img", { name: "grok" })).toHaveAttributes({ width: "14px", height: "14px" });
+      s.expect(Locator.tag("path")).toHaveCount(2);
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

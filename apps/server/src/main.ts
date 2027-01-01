@@ -46,6 +46,7 @@ import { UsageStops } from "./providers/UsageStops";
 import * as RequestGuard from "./http/RequestGuard";
 import { AntigravityAdapter } from "./providers/AntigravityAdapter";
 import { ClaudeAdapter } from "./providers/ClaudeAdapter";
+import { GrokAdapter } from "./providers/GrokAdapter";
 import { TerminalService } from "./host/TerminalService";
 import * as WebFiles from "./http/WebFiles";
 import { WorktreeAutoDelete } from "./repositories/WorktreeAutoDelete";
@@ -72,6 +73,7 @@ const worktreeRoot = process.env.HIRAMAKE_WORKTREE_ROOT ?? join(homedir(), "hira
 // The agents the user installed, from the PATH unless told otherwise.
 const claudeBin = process.env.HIRAMAKE_CLAUDE_BIN ?? "claude";
 const agyBin = process.env.HIRAMAKE_AGY_BIN ?? "agy";
+const grokBin = process.env.HIRAMAKE_GROK_BIN ?? "grok";
 // Where the UI is when the server does not serve it: in development, the Rsbuild dev server.
 const webUrl = process.env.HIRAMAKE_WEB_URL;
 // Has a name of its own in the settings of other apps, or it would take the place of the built app.
@@ -126,13 +128,14 @@ const ServicesLive = Layer.mergeAll(
     Layer.mergeAll(
       ProviderService.layer,
       UsageService.layer,
-      AgentCliService.layer({ claude: claudeBin, antigravity: agyBin }),
+      AgentCliService.layer({ claude: claudeBin, antigravity: agyBin, grok: grokBin }),
     ),
   ),
   Layer.provideMerge(TurnCheckpoints.layer),
   Layer.provideMerge(Git.layer),
   Layer.provideMerge(ClaudeAdapter.layer({ command: claudeBin, stateDir })),
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),
+  Layer.provideMerge(GrokAdapter.layer({ command: grokBin })),
   Layer.provideMerge(EventStore.layer),
   Layer.provideMerge(Layer.mergeAll(ArtifactPreview.layer, ArtifactStore.layer)),
   Layer.provideMerge(AttachmentStore.layer(join(stateDir, "attachments"))),

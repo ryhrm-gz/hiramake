@@ -19,8 +19,8 @@ const CREATED_TASK = /^Task #(\S+) created successfully/;
  * The plan that the running turn works on, in the agent's own steps, also once none of them is left to do; null without
  * one. A plan from an earlier turn is only that of this one if the agent goes on with it.
  *
- * `TodoWrite` and Antigravity's `update_steps` give the whole list each time. Claude's tasks are added and changed one
- * by one, in a list that its subagents share.
+ * `TodoWrite`, Antigravity's `update_steps` and Grok's `todo_write` give the whole list each time. Claude's tasks are
+ * added and changed one by one, in a list that its subagents share.
  */
 export const activePlan = (
   items: ReadonlyArray<TimelineItem>,

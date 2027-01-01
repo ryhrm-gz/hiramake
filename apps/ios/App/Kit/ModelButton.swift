@@ -80,6 +80,6 @@ extension UIImage {
     return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
       draw(in: CGRect(
         x: (side - fitted.width) / 2, y: (side - fitted.height) / 2, width: fitted.width, height: fitted.height))
-    }
+    }.withRenderingMode(renderingMode)
   }
 }

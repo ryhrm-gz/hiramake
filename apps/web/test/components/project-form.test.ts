@@ -124,7 +124,7 @@ test("ProjectForm offers the models that a thread can start with, and leaves the
     const claude = { ...settings.claude, defaultModel: "opus", defaultEffort: "high" as const };
     const { s, shown, act } = yield* makeScene({ agentsSettings: { ...settings, claude } });
     expect(shown()).toMatchObject({ provider: "claude", model: "opus", effort: { value: "high" } });
-    expect(shown().agents.map(({ provider }) => provider)).toEqual(["claude", "antigravity"]);
+    expect(shown().agents.map(({ provider }) => provider)).toEqual(["claude", "antigravity", "grok"]);
 
     act(ProjectFormAction.PickedEffort({ value: "xhigh" }));
     expect(shown().effort?.value).toBe("xhigh");

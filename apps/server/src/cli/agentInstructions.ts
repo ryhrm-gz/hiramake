@@ -23,7 +23,7 @@ export const OWN_TOOLS: ReadonlyArray<string> = [SHOW_ARTIFACT, ...LEAD_TOOLS, .
 /** The trailer of the commits an agent makes, in place of one that names the agent. */
 export const CO_AUTHOR = "Co-Authored-By: hiramake <noreply@hiramake.com>";
 
-/** For Antigravity, which has no setting for the trailer as Claude Code does. */
+/** For Antigravity and Grok, which have no setting for the trailer as Claude Code does. */
 export const CO_AUTHOR_INSTRUCTIONS = `When you make a git commit, end its message with this trailer, after a blank line, unless the user or the repository's own rules say otherwise:
 
 ${CO_AUTHOR}`;

@@ -11,6 +11,7 @@ import {
   type ProviderUnavailable,
 } from "@hiramake/protocol";
 import { serverMessages } from "../host/ServerLanguage";
+import { GROK_ENVIRONMENT } from "./grokUsage";
 import { CLI_NAMES, findInstalled, readVersion } from "./installed";
 
 /** The first start after an update can be slow, as macOS checks the new file. */
@@ -32,16 +33,33 @@ const ANTIGRAVITY_MANIFEST_BASE = "https://antigravity-cli-auto-updater-97416903
 const ANTIGRAVITY_PLATFORM = process.arch === "arm64" ? "darwin_arm64" : "darwin_amd64";
 
 const decodeAntigravityManifest = Schema.decodeUnknownSync(Schema.Struct({ version: Schema.String }));
+const decodeGrokRelease = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ latestVersion: Schema.String })),
+);
 
 const parseVersion = (raw: string): string | null => {
   const trimmed = raw.trim();
   return SEMVER_PATTERN.test(trimmed) ? trimmed : null;
 };
 
-/** Queries the CLI's public release endpoint for the latest available version, returning null on any failure. */
-const fetchLatestRelease = (provider: ProviderKind): Effect.Effect<string | null> =>
+/**
+ * Queries the CLI's public release endpoint for the latest available version, returning null on any failure. Grok's
+ * depends on the channel that the user has chosen, so there the command at `executable` is asked.
+ */
+export const fetchLatestRelease = (provider: ProviderKind, executable: string): Effect.Effect<string | null> =>
   Effect.tryPromise(async () => {
     const signal = AbortSignal.timeout(LATEST_TIMEOUT_MS);
+    if (provider === "grok") {
+      const proc = Bun.spawn([executable, "update", "--check", "--json"], {
+        cwd: tmpdir(),
+        env: { ...process.env, ...GROK_ENVIRONMENT },
+        stdin: "ignore",
+        stderr: "ignore",
+        signal,
+        killSignal: "SIGKILL",
+      });
+      return parseVersion(decodeGrokRelease(await new Response(proc.stdout).text()).latestVersion);
+    }
     if (provider === "claude") {
       const response = await fetch(CLAUDE_LATEST_URL, { signal });
       if (!response.ok) return null;
@@ -62,7 +80,7 @@ export const lastLines = (output: string): string =>
     .join("\n");
 
 export interface AgentCliServiceOptions {
-  readonly fetchLatest?: (provider: ProviderKind) => Effect.Effect<string | null>;
+  readonly fetchLatest?: (provider: ProviderKind, executable: string) => Effect.Effect<string | null>;
 }
 
 /** The versions of the agents' commands that the user installed, and their updates. */
@@ -90,11 +108,11 @@ export class AgentCliService extends Context.Service<
 
         const find = (provider: ProviderKind) => findInstalled(provider, commands[provider]);
 
-        const latestOf = Effect.fnUntraced(function* (provider: ProviderKind) {
+        const latestOf = Effect.fnUntraced(function* (provider: ProviderKind, executable: string) {
           const now = yield* Clock.currentTimeMillis;
           const cached = latestCache.get(provider);
           if (cached !== undefined && now < cached.expiresAt) return cached.version;
-          const version = yield* fetchLatest(provider);
+          const version = yield* fetchLatest(provider, executable);
           latestCache.set(provider, {
             version,
             expiresAt: now + (version !== null ? LATEST_TTL_MS : LATEST_FAILURE_TTL_MS),
@@ -104,8 +122,10 @@ export class AgentCliService extends Context.Service<
 
         const read = (provider: ProviderKind): Effect.Effect<AgentCli> =>
           find(provider).pipe(
-            Effect.flatMap((executable) => readVersion(executable, VERSION_TIMEOUT_MS)),
-            Effect.flatMap((version) => {
+            Effect.flatMap((executable) =>
+              Effect.map(readVersion(executable, VERSION_TIMEOUT_MS), (version) => ({ executable, version })),
+            ),
+            Effect.flatMap(({ executable, version }) => {
               if (version === undefined) {
                 return Effect.succeed<AgentCli>({
                   provider,
@@ -114,7 +134,7 @@ export class AgentCliService extends Context.Service<
                   error: serverMessages()("cli.versionUnknown"),
                 });
               }
-              return latestOf(provider).pipe(
+              return latestOf(provider, executable).pipe(
                 Effect.map((latest): AgentCli => ({
                   provider,
                   version,

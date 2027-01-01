@@ -43,6 +43,7 @@ import { patrolNote } from "../projects/projectMessages";
 import { repositoryAdded } from "../repositories/RepositoryService";
 import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
+import { GrokAdapter } from "./GrokAdapter";
 import type {
   DelegateOutcome,
   ProviderAdapter,
@@ -260,15 +261,21 @@ export class ProviderService extends Context.Service<
       const adapters: Record<ProviderKind, ProviderAdapter> = {
         claude: yield* ClaudeAdapter,
         antigravity: yield* AntigravityAdapter,
+        grok: yield* GrokAdapter,
       };
       const skillLists = {
         claude: yield* makeSkillLists(adapters.claude),
         antigravity: yield* makeSkillLists(adapters.antigravity),
+        grok: yield* makeSkillLists(adapters.grok),
       };
       const threads = new Map<string, ProviderAdapter>();
       const idleStops = yield* FiberMap.make<string>();
       const modelCache = new Map<ProviderKind, ProviderCatalogEntry>();
-      const modelLocks = { claude: Semaphore.makeUnsafe(1), antigravity: Semaphore.makeUnsafe(1) };
+      const modelLocks = {
+        claude: Semaphore.makeUnsafe(1),
+        antigravity: Semaphore.makeUnsafe(1),
+        grok: Semaphore.makeUnsafe(1),
+      };
       /** What the folder of each delegate at work was when its work was handed over, by its thread. */
       const handedOver = new Map<string, WorkingTreeSnapshot>();
 
@@ -825,13 +832,15 @@ export class ProviderService extends Context.Service<
           yield* Effect.gen(function* () {
             if (threads.get(threadId) !== adapter) return;
             const thread = (yield* store.workspace).threads.get(threadId);
-            if (
-              provider === "antigravity" &&
-              thread !== undefined &&
-              thread.activeTurnId !== null &&
-              (permissionMode === SKIP_PERMISSIONS || thread.permissionMode === SKIP_PERMISSIONS)
-            ) {
-              return;
+            if (thread !== undefined && thread.activeTurnId !== null) {
+              // Neither can change what it does without asking while it works.
+              if (provider === "grok") return;
+              if (
+                provider === "antigravity" &&
+                (permissionMode === SKIP_PERMISSIONS || thread.permissionMode === SKIP_PERMISSIONS)
+              ) {
+                return;
+              }
             }
             yield* adapter.setPermissionMode(threadId, permissionMode).pipe(Effect.ignore);
           }).pipe(withThreadLock(threadId));

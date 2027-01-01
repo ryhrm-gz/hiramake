@@ -10,4 +10,5 @@ export const copyLogos = (resources: string) =>
   Promise.all([
     cp(join(logosDir, "claude.svg"), join(resources, "claude.svg")),
     cp(join(logosDir, "antigravity.png"), join(resources, "antigravity.png")),
+    cp(join(logosDir, "grok.svg"), join(resources, "grok.svg")),
   ]);

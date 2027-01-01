@@ -23,7 +23,7 @@ import { HrmkError, reasonOf, type Failure } from "./Server";
  * the app they are in, so that they need not open hiramake.
  */
 
-const INSTRUCTIONS = `hiramake is an app on this Mac that runs coding agents (Claude Code, Antigravity) in threads, each in a repository's folder or in a Git worktree of its own. Use these tools when the user asks for something in hiramake, or wants work done there. Don't move work there that they gave to you.
+const INSTRUCTIONS = `hiramake is an app on this Mac that runs coding agents (Claude Code, Antigravity, Grok) in threads, each in a repository's folder or in a Git worktree of its own. Use these tools when the user asks for something in hiramake, or wants work done there. Don't move work there that they gave to you.
 
 - Start with \`start_thread\`. The agent there knows nothing of your conversation, so write down all that it needs. For work that changes files, \`new_worktree\` keeps it apart from what the user has open.
 - After \`start_thread\`, \`send_message\`, \`run_git_action\` or \`answer_question\`, keep calling \`wait_thread\` without ending your turn while \`state\` is \`running\`. Once the thread has finished or needs something, tell the user. Stop waiting before that only if the user asked you not to wait: the thread goes on by itself.

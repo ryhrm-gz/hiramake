@@ -53,6 +53,7 @@ import { serverMessages } from "../host/ServerLanguage";
 import { TerminalService } from "../host/TerminalService";
 import { RepositoryService } from "../repositories/RepositoryService";
 import { WorktreeService } from "../repositories/WorktreeService";
+import { CLI_NAMES } from "../providers/installed";
 import { findWritable, permissionModeOf, ProviderService, type SendError } from "../providers/ProviderService";
 import { whyUnsent } from "../providers/unsent";
 import { UsageService } from "../providers/UsageService";
@@ -125,10 +126,8 @@ const reasonOf = (err: ServiceError): string => {
       return `Thread is already running: ${err.threadId}`;
     case "AttachmentNotFound":
       return `Attachment not found: ${err.id}`;
-    case "ProviderUnavailable": {
-      const name = err.provider === "claude" ? "Claude Code" : "Antigravity CLI";
-      return `${name} is not installed`;
-    }
+    case "ProviderUnavailable":
+      return `${CLI_NAMES[err.provider]} is not installed`;
     case "WorktreeTeardownFailed":
       return [
         `The repository's teardown command failed, so the worktree was not removed: ${err.path}`,
