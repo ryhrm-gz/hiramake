@@ -11,7 +11,7 @@ import { providerLabel } from "../../state/WorkspaceState";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { durationLabel } from "../kit/lib/durationLabel";
-import { focusRingClass, subagentBadgeClass } from "../kit/lib/styles";
+import { focusRingClass } from "../kit/lib/styles";
 import { Elapsed } from "./Elapsed";
 import { secondsBetween } from "./lib/activity";
 import { agentLineClass } from "./lib/styles";
@@ -33,8 +33,6 @@ export const DelegateLine = Html.component({
   name: "DelegateLine",
   props: Schema.Struct({
     item: DelegateItem,
-    /** The model's name. */
-    model: Schema.String,
     cwd: Schema.String,
   }),
   model: Schema.Null,
@@ -54,7 +52,7 @@ export const DelegateLine = Html.component({
   },
   view: (h) => {
     const lang = h.reads.lang;
-    const { item, model, cwd } = h.props;
+    const { item, cwd } = h.props;
     const { title, provider } = item.delegate;
     const running = item.status === "running";
     const { items } = h.queries;
@@ -65,7 +63,6 @@ export const DelegateLine = Html.component({
       .children(
         ProviderLogo(h, provider, { size: "14px", label: providerLabel(provider) }),
         h.span.attr("title", title).class("min-w-0 truncate text-tx").children(title),
-        h.span.class("shrink-0", subagentBadgeClass).children(model),
         step !== undefined &&
           h.span
             .attr("title", step)
