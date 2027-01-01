@@ -101,7 +101,7 @@ test("buildSidebarState keeps thread failure independent of unread status", () =
     ]),
   });
   const state = buildSidebarState({
-    model: initialModel({ openTabs: noOpenTabs }),
+    model: initialModel(),
     workspaceResult: AsyncResult.success(workspace),
     activePath: app,
     activeThreadId: "read-failed",
