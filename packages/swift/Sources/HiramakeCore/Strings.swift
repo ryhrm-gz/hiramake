@@ -4129,13 +4129,6 @@ public struct Strings: Sendable {
       }
     }
 
-    public var archivedTag: String {
-      switch _language {
-      case .en: "Archived"
-      case .ja: "アーカイブ済み"
-      }
-    }
-
     public var changeIcon: String {
       switch _language {
       case .en: "Change Icon…"

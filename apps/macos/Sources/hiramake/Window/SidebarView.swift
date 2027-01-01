@@ -27,10 +27,6 @@ struct SidebarView: View {
             }
             .padding(.bottom, 12)
           }
-          if let state, options.hasActiveFilters(in: state.repositories) {
-            ActiveFilterStrip(repositories: state.repositories)
-              .padding(.bottom, 8)
-          }
           if options.groupBy == .repository {
             RepositoriesHeading(frame: frame, state: state)
           }
@@ -83,79 +79,6 @@ private struct NewThreadRow: View {
     .accessibilityAddTraits(isActive ? .isSelected : [])
     .onHover { isHovered = $0 }
     .help(s.newThread)
-  }
-}
-
-/// Compact chips for active filters so filtered-out threads are never a surprise.
-private struct ActiveFilterStrip: View {
-  @Environment(Preferences.self) private var preferences
-  let repositories: [SidebarState.Repository]
-
-  var body: some View {
-    let lang = preferences.language
-    let s = lang.strings.sidebar
-    let opts = preferences.sidebarOptions
-    ScrollView(.horizontal) {
-      HStack(spacing: 4) {
-        ForEach(SidebarThreadStatus.allCases.filter { opts.filterStatuses.contains($0) }) { status in
-          FilterChip(
-            label: status.label(in: lang),
-            isAttention: status == .needsYou
-          ) {
-            preferences.sidebarOptions.toggle(status)
-          }
-        }
-        ForEach(repositories.filter { opts.filterRepositories.contains($0.cwd) }) { repo in
-          FilterChip(label: repo.name) {
-            preferences.sidebarOptions.toggleRepository(repo.cwd)
-          }
-        }
-        ForEach(ProviderKind.allCases.filter { opts.filterProviders.contains($0) }, id: \.self) { provider in
-          FilterChip(label: provider.label) {
-            preferences.sidebarOptions.toggle(provider)
-          }
-        }
-        if opts.isArchivedFilterEffective {
-          FilterChip(label: s.archivedTag) {
-            preferences.sidebarOptions.showArchived = false
-          }
-        }
-        Button {
-          preferences.sidebarOptions.clearFilters()
-        } label: {
-          Text(s.clearFilters)
-            .font(.system(size: 11))
-            .foregroundStyle(Flexoki.tx2)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-        }
-        .buttonStyle(.plain)
-      }
-      .padding(.horizontal, 6)
-    }
-    .scrollIndicators(.never)
-  }
-}
-
-private struct FilterChip: View {
-  let label: String
-  var isAttention = false
-  let onRemove: () -> Void
-
-  var body: some View {
-    Button(action: onRemove) {
-      HStack(spacing: 3) {
-        Text(label).lineLimit(1)
-        PageIcon.close.image(size: 9).opacity(0.75)
-      }
-      .font(.system(size: 11, weight: .medium))
-      .foregroundStyle(isAttention ? Flexoki.yeTx : Flexoki.cyTx)
-      .padding(.horizontal, 6)
-      .padding(.vertical, 2)
-      .background(isAttention ? Flexoki.yeBg : Flexoki.cyBg, in: .rect(cornerRadius: 5))
-      .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(isAttention ? Flexoki.yeUi : Flexoki.cyUi) }
-    }
-    .buttonStyle(.plain)
   }
 }
 
@@ -521,6 +444,7 @@ private struct SidebarFooter: View {
   var body: some View {
     let s = preferences.language.strings.sidebar
     let hasFilters = preferences.sidebarOptions.hasActiveFilters(in: repositories)
+    let isFilterLit = isFilterHovered || viewMenu.popup.isOpen
     HStack(spacing: 4) {
       SidebarIconButton(label: s.settings, icon: .settings, isRound: true, action: onOpenSettings).help(s.settings)
       SidebarIconButton(label: s.resources, icon: .pulse, isRound: true, action: onOpenResources).help(s.resources)
@@ -529,15 +453,15 @@ private struct SidebarFooter: View {
         label: s.viewOptions,
         icon: .filter,
         isRound: true,
-        isLit: isFilterHovered || viewMenu.popup.isOpen || hasFilters,
+        isLit: isFilterLit,
         action: toggleMenu
       )
       .overlay(alignment: .topTrailing) {
         if hasFilters {
           Circle()
-            .fill(Flexoki.cy)
-            .frame(width: 6, height: 6)
-            .offset(x: -3, y: 3)
+            .fill(isFilterLit ? Flexoki.tx : Flexoki.tx2)
+            .frame(width: 5, height: 5)
+            .offset(x: -4, y: 4)
             .allowsHitTesting(false)
         }
       }

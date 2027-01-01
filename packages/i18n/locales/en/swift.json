@@ -638,7 +638,6 @@
   "sidebar.updatedLast7Days": "Last 7 Days",
   "sidebar.updatedOlder": "Older",
   "sidebar.noMatchingThreads": "No matching threads",
-  "sidebar.archivedTag": "Archived",
   "statusMenu.open": "Open {appName}",
   "statusMenu.quit": "Quit {appName}",
   "statusMenu.waitingLabel": {

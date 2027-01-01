@@ -640,7 +640,6 @@
   "sidebar.updatedLast7Days": "過去 7 日間",
   "sidebar.updatedOlder": "それ以前",
   "sidebar.noMatchingThreads": "条件に一致するスレッドはありません",
-  "sidebar.archivedTag": "アーカイブ済み",
   "statusMenu.open": "{appName} を開く",
   "statusMenu.quit": "{appName} を終了",
   "statusMenu.waitingLabel": {
