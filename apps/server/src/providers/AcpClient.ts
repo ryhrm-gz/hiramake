@@ -187,7 +187,10 @@ export const connectAcp = Effect.fn("AcpClient.connectAcp")(function* (options: 
       pending.delete(key);
 
       if ("error" in raw && Predicate.isObject(raw.error)) {
-        const message = Predicate.isString(raw.error.message) ? raw.error.message : JSON.stringify(raw.error);
+        const { message: what, data } = raw.error;
+        const reason = Predicate.isString(what) ? what : JSON.stringify(raw.error);
+        // JSON-RPC only has general words for what went wrong. Some agents say the rest here.
+        const message = Predicate.isString(data) && !reason.includes(data) ? `${reason}: ${data}` : reason;
         yield* Deferred.fail(deferred, new AcpError({ message }));
       } else {
         yield* Deferred.succeed(deferred, "result" in raw ? raw.result : undefined);
