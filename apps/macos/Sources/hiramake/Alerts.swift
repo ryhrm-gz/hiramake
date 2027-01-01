@@ -4,12 +4,13 @@ import HiramakeCore
 /// The app's dialogs. It may have no window open, so each that is not in one comes to the front first.
 @MainActor
 enum Alerts {
-  static func confirmQuit(runningThreads count: Int, in language: AppLanguage) -> Bool {
+  /// Before the app quits, or quits to come back (`restarts`).
+  static func confirmQuit(runningThreads count: Int, restarts: Bool = false, in language: AppLanguage) -> Bool {
     let s = language.strings
     let alert = make(.warning, s.alerts.agentsRunningTitle)
-    alert.informativeText = s.alerts.quitMessage(count: count)
+    alert.informativeText = restarts ? s.alerts.restartMessage(count: count) : s.alerts.quitMessage(count: count)
     // Return must not end them by accident.
-    alert.addButton(withTitle: s.alerts.quit).keyEquivalent = ""
+    alert.addButton(withTitle: restarts ? s.alerts.restart : s.alerts.quit).keyEquivalent = ""
     alert.addButton(withTitle: s.common.cancel).keyEquivalent = "\u{1b}"
     return run(alert) == .alertFirstButtonReturn
   }

@@ -9,30 +9,32 @@ import SwiftUI
 final class WindowToolbar: NSObject, NSToolbarDelegate {
   private let frame: WindowFrame
   private let preferences: Preferences
-  private let cliUpdateModel: CliUpdateToolbarModel
-  private let cliUpdateHost: CliUpdateHost
+  private let updatesPill: UpdatesPill
+  private let updatesHost: UpdatesHost
   private let host: ToolbarHost
   private let runMenu = ListMenu()
-  private let cliUpdates = NSToolbarItem(itemIdentifier: .cliUpdates)
+  private let updates = NSToolbarItem(itemIdentifier: .updates)
   private let tabs = NSToolbarItem(itemIdentifier: .tabs)
   private let run = NSToolbarItem(itemIdentifier: .run)
   private static let iconSize = 18.0
 
-  init(frame: WindowFrame, settings: SettingsStore, preferences: Preferences, drag: TabDrag) {
+  init(
+    frame: WindowFrame, settings: SettingsStore, updates app: AppUpdateModel, preferences: Preferences, drag: TabDrag
+  ) {
     self.frame = frame
     self.preferences = preferences
-    let cliModel = CliUpdateToolbarModel(store: settings)
-    cliUpdateModel = cliModel
-    cliUpdateHost = CliUpdateHost(model: cliModel, preferences: preferences)
+    let pill = UpdatesPill(app: app, clis: CliUpdateToolbarModel(store: settings))
+    updatesPill = pill
+    updatesHost = UpdatesHost(pill: pill, preferences: preferences)
     let view = ToolbarHost(frame: frame, preferences: preferences, runMenu: runMenu, drag: drag)
     host = view
     super.init()
-    cliUpdateHost.translatesAutoresizingMaskIntoConstraints = false
-    NSLayoutConstraint.activate([cliUpdateHost.heightAnchor.constraint(equalToConstant: 36)])
-    cliUpdates.view = cliUpdateHost
-    cliUpdates.isBordered = false
-    cliUpdates.isHidden = !cliModel.isVisible
-    cliUpdates.visibilityPriority = .high
+    updatesHost.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([updatesHost.heightAnchor.constraint(equalToConstant: 36)])
+    updates.view = updatesHost
+    updates.isBordered = false
+    updates.isHidden = !pill.isVisible
+    updates.visibilityPriority = .high
 
     view.translatesAutoresizingMaskIntoConstraints = false
     // As wide as there is room for.
@@ -50,8 +52,12 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     run.target = self
     run.action = #selector(toggleRun)
     Task { [weak self] in
-      for await isVisible in Observations({ cliModel.isVisible }) {
-        self?.cliUpdates.isHidden = !isVisible
+      for await isVisible in Observations({ pill.isVisible }) {
+        guard let self else { return }
+        // What changes in it while it is hidden is drawn, and so measured, only now. The toolbar would keep the room it
+        // had before.
+        if isVisible { updatesHost.layoutSubtreeIfNeeded() }
+        updates.isHidden = !isVisible
       }
     }
     Task { [weak self] in
@@ -66,6 +72,8 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   func setLanguage(_ language: AppLanguage) {
     update(frame.toolbarButtons, preferences.shortcuts, language)
   }
+
+  func showUpdates() { updatesPill.isOpen = true }
 
   func install(in window: NSWindow) {
     host.mainWindow = window
@@ -107,7 +115,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.toggleSidebar, .cliUpdates, .sidebarTrackingSeparator, .tabs, .run]
+    [.toggleSidebar, .updates, .sidebarTrackingSeparator, .tabs, .run]
   }
 
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -124,7 +132,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
     willBeInsertedIntoToolbar flag: Bool
   ) -> NSToolbarItem? {
-    [cliUpdates, tabs, run].first { $0.itemIdentifier == identifier }
+    [updates, tabs, run].first { $0.itemIdentifier == identifier }
   }
 }
 
@@ -150,20 +158,20 @@ extension NSImage {
 }
 
 extension NSToolbarItem.Identifier {
-  fileprivate static let cliUpdates = Self("cliUpdates")
+  fileprivate static let updates = Self("updates")
   fileprivate static let tabs = Self("tabs")
   fileprivate static let run = Self("run")
 }
 
-private final class CliUpdateHost: NSHostingView<CliUpdateButton> {
-  init(model: CliUpdateToolbarModel, preferences: Preferences) {
-    super.init(rootView: CliUpdateButton(model: model, preferences: preferences))
+private final class UpdatesHost: NSHostingView<UpdatesButton> {
+  init(pill: UpdatesPill, preferences: Preferences) {
+    super.init(rootView: UpdatesButton(pill: pill, preferences: preferences))
     sizingOptions = .intrinsicContentSize
     safeAreaRegions = []
   }
 
   @available(*, unavailable)
-  required init(rootView: CliUpdateButton) { fatalError() }
+  required init(rootView: UpdatesButton) { fatalError() }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }

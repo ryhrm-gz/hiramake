@@ -5,7 +5,8 @@ import HiramakeCore
 /// only because they are in here. Those of the `ShortcutCommand`s are the user's own (`show`).
 @MainActor
 enum MainMenu {
-  static func make(language: AppLanguage) -> NSMenu {
+  /// An app that can't update itself (`AppUpdater`) has no item for it.
+  static func make(language: AppLanguage, updates: Bool) -> NSMenu {
     let s = language.strings
     let m = s.menu
     return menu(
@@ -15,6 +16,7 @@ enum MainMenu {
           "hiramake",
           [
             item(m.about, #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            updates ? item(m.checkForUpdates, #selector(AppDelegate.checkForUpdates)) : nil,
             .separator(),
             item(m.settings, #selector(AppDelegate.openSettings), ","),
             item(m.onboarding, #selector(AppDelegate.openOnboarding)),
@@ -24,7 +26,7 @@ enum MainMenu {
             item(m.showAll, #selector(NSApplication.unhideAllApplications)),
             .separator(),
             item(m.quit, #selector(NSApplication.terminate), "q"),
-          ]),
+          ].compactMap(\.self)),
         submenu(
           m.file,
           [item(.newTab, language: language), item(.replaceThread, language: language), .separator(),

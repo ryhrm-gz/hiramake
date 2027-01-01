@@ -61,6 +61,7 @@ public struct Strings: Sendable {
 
   public var agentCli: AgentCli { AgentCli(language) }
   public var alerts: Alerts { Alerts(language) }
+  public var appUpdate: AppUpdate { AppUpdate(language) }
   public var comment: Comment { Comment(language) }
   public var common: Common { Common(language) }
   public var composer: Composer { Composer(language) }
@@ -231,6 +232,17 @@ public struct Strings: Sendable {
       }
     }
 
+    public func restartMessage(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "Restarting hiramake will interrupt \(count) running thread."
+        default: "Restarting hiramake will interrupt \(count) running threads."
+        }
+      case .ja: "hiramake を再起動すると、実行中の \(count) 件のスレッドが中断されます。"
+      }
+    }
+
     public var serverDidNotStart: String {
       switch _language {
       case .en: "Could not start server"
@@ -242,6 +254,152 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Server stopped"
       case .ja: "サーバーが停止しました"
+      }
+    }
+  }
+
+  public struct AppUpdate: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var buttonFailed: String {
+      switch _language {
+      case .en: "hiramake update failed"
+      case .ja: "hiramake のアップデートに失敗しました"
+      }
+    }
+
+    public func buttonReady(version: String) -> String {
+      switch _language {
+      case .en: "hiramake \(version) is ready to install"
+      case .ja: "hiramake を \(version) にアップデートできます"
+      }
+    }
+
+    public func buttonUpdated(version: String) -> String {
+      switch _language {
+      case .en: "hiramake was updated to \(version)"
+      case .ja: "hiramake を \(version) にアップデートしました"
+      }
+    }
+
+    public var buttonWaiting: String {
+      switch _language {
+      case .en: "hiramake restarts when its threads are done"
+      case .ja: "スレッドが終わったら hiramake を再起動します"
+      }
+    }
+
+    public var changes: String {
+      switch _language {
+      case .en: "What's New"
+      case .ja: "変更点"
+      }
+    }
+
+    public var checking: String {
+      switch _language {
+      case .en: "Checking…"
+      case .ja: "確認中…"
+      }
+    }
+
+    public var cliNote: String {
+      switch _language {
+      case .en: "Updating a CLI does not stop running threads."
+      case .ja: "CLI の更新では、実行中のスレッドは止まりません。"
+      }
+    }
+
+    public func downloading(version: String) -> String {
+      switch _language {
+      case .en: "Downloading \(version)…"
+      case .ja: "\(version) をダウンロード中…"
+      }
+    }
+
+    public var draftIsLost: String {
+      switch _language {
+      case .en: "Restarting discards the message you are writing."
+      case .ja: "書きかけのメッセージは、再起動すると消えます。"
+      }
+    }
+
+    public var latest: String {
+      switch _language {
+      case .en: "Up to date"
+      case .ja: "最新のバージョンです"
+      }
+    }
+
+    public var restartNow: String {
+      switch _language {
+      case .en: "Restart Now"
+      case .ja: "いま再起動"
+      }
+    }
+
+    public var restartWhenDone: String {
+      switch _language {
+      case .en: "Restart When Done"
+      case .ja: "終わったら再起動"
+      }
+    }
+
+    public var restarting: String {
+      switch _language {
+      case .en: "Restarting…"
+      case .ja: "再起動しています…"
+      }
+    }
+
+    public func runningThreads(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) thread is running."
+        default: "\(count) threads are running."
+        }
+      case .ja: "スレッド \(count) 件が実行中です。"
+      }
+    }
+
+    public var stopWaiting: String {
+      switch _language {
+      case .en: "Stop Waiting"
+      case .ja: "待つのをやめる"
+      }
+    }
+
+    public var title: String {
+      switch _language {
+      case .en: "Updates"
+      case .ja: "アップデート"
+      }
+    }
+
+    public var waitingForDraft: String {
+      switch _language {
+      case .en: "Restarts once you send or discard the message you are writing."
+      case .ja: "書きかけのメッセージを送るか消すと、再起動します。"
+      }
+    }
+
+    public func waitingForThreads(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "Restarts when \(count) thread is done."
+        default: "Restarts when \(count) threads are done."
+        }
+      case .ja: "スレッド \(count) 件が終わったら再起動します。"
+      }
+    }
+
+    public var waitingSoon: String {
+      switch _language {
+      case .en: "Restarting soon."
+      case .ja: "まもなく再起動します。"
       }
     }
   }
@@ -1195,6 +1353,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "About hiramake"
       case .ja: "hiramake について"
+      }
+    }
+
+    public var checkForUpdates: String {
+      switch _language {
+      case .en: "Check for Updates…"
+      case .ja: "アップデートを確認…"
       }
     }
 

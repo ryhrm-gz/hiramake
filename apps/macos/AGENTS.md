@@ -160,8 +160,19 @@ The app tells the user of a thread that asks for something, and of a turn that e
 - `hiramake://thread/<id>` opens a thread, as a notification does (`NoticeSubject(link:)`). Other apps get such links from `hrmk mcp`. The app of `bun run dev` has `hiramake-dev://`, which `dev.ts` puts in its `Info.plist` and `main.ts` tells `hrmk`.
 - With `--background`, as `hrmk mcp` starts the app, the server runs and no window opens until the user asks for one. The script `hrmk` in the app names the app to open (`HRMK_APP`, `build.ts`).
 
+# Updates
+
+The pill beside the sidebar's button (`Window/UpdatesButton.swift`) tells of updates: of the app itself and of the agents' CLIs. `UpdatesPill` (`HiramakeMac`) has what it shows of both.
+
+- [Sparkle](https://sparkle-project.org) finds, fetches, checks and installs the app's own (`AppUpdater.swift`), without its windows. It looks every six hours and fetches what it finds without a word. That is installed with a restart, or when the app quits.
+- `AppUpdateModel` (`HiramakeMac`) decides what the user is told and when the app restarts. Until an update is ready, only what they asked for with 「アップデートを確認…」 is told, also why it failed.
+- 「終わったら再起動」 waits until no thread runs in three looks in a row, as one that ends can have another go on, and until nothing is half written: a restart loses it. The page tells of that as the part `Drafts` (`WrittenDrafts.ts` in `apps/web`), and `WindowFrame.hasDrafts` adds the forms that are open. 「いま再起動」 asks first if threads run.
+- After such a restart the window is as it was before: in front, behind the app the user works in, or closed (`MainWindow.Opening`).
+- Only an app with `SUFeedURL` and `SUPublicEDKey` in its `Info.plist` updates itself. What is built from the sources has neither, and so no menu item either: a release would take its place.
+
 # The build
 
+- `Sparkle.framework` is a binary target of `Package.swift`, with its checksum. `swift.ts` copies it into the app as it is, signed. SwiftPM runs with `--disable-keychain`, as it would otherwise ask the user for the password for github.com before it fetches that.
 - `swift.ts` tells the linker which SDK the app is built with. Without it the system draws the windows and controls as the oldest macOS the app runs on (26) did.
 - Logos are the brands' own files, copied into the app by `logos.ts`. `NSImage` leaves out the blur in Antigravity's SVG, so that one is a PNG in `Resources`. Grok's is in one color, so it is a template image, which takes that of the text.
 - App icons (`Resources/AppIcon.icon` for release, `Resources/AppIconDev.icon` for `bun run dev`) are compiled with `actool` into `Assets.car` and `.icns` by `icon.ts`, which keeps them in `dist/icons` until they change, and also copies the menu bar template SVGs (`menubar*.svg`).

@@ -17,7 +17,7 @@ import { $ } from "bun";
 import { compileIcons } from "./icon";
 import { copyLogos } from "./logos";
 import { copyPageIcons } from "./pageIcons";
-import { buildSwift } from "./swift";
+import { buildSwift, copySwift } from "./swift";
 
 const here = import.meta.dir;
 const web = join(here, "../web");
@@ -73,7 +73,7 @@ await Promise.all([
   copyLogos(join(contents, "Resources")),
   copyPageIcons(join(contents, "Resources")),
   compileIcons("AppIconDev", join(contents, "Resources")),
-  cp(built, executable),
+  copySwift(built, contents),
   // Reads the token in place of the server, which could not again after a restart (`apps/server/src/ManagedStart.ts`).
   Bun.write(
     server,

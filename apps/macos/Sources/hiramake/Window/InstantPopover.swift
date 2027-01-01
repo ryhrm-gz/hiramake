@@ -106,10 +106,15 @@ private struct InstantPopoverAnchor<Content: View>: NSViewRepresentable {
 
   func makeCoordinator() -> InstantPopover<Content> { InstantPopover(content) }
 
-  func makeNSView(context: Context) -> NSView { NSView() }
+  func makeNSView(context: Context) -> AnchorView { AnchorView() }
 
-  func updateNSView(_ anchor: NSView, context: Context) {
+  func updateNSView(_ anchor: AnchorView, context: Context) {
     let popover = context.coordinator
+    anchor.onPlace = { [weak anchor] in
+      guard let anchor, isPresented, !popover.isShown else { return }
+      popover.show(at: anchor.bounds, of: anchor, edge: edge)
+      if takesKeyboard { popover.takeKeyboard() }
+    }
     popover.onClose = { isPresented = false }
     popover.content = content
     if isPresented {
@@ -121,5 +126,17 @@ private struct InstantPopoverAnchor<Content: View>: NSViewRepresentable {
     }
   }
 
-  static func dismantleNSView(_ anchor: NSView, coordinator: InstantPopover<Content>) { coordinator.close() }
+  static func dismantleNSView(_ anchor: AnchorView, coordinator: InstantPopover<Content>) { coordinator.close() }
+}
+
+/// Tells once it has its place in a window. Before that there is nowhere to open a popover at, as when a button of the
+/// toolbar is shown only for it.
+private final class AnchorView: NSView {
+  var onPlace: () -> Void = {}
+
+  override func layout() {
+    super.layout()
+    // Not while the window is being laid out.
+    if window != nil, !bounds.isEmpty { Task { onPlace() } }
+  }
 }

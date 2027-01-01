@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "bun build.ts",
-    "test": "swift test --test-product HiramakeMacTests",
+    "test": "swift test --disable-keychain --test-product HiramakeMacTests",
     "typecheck": "bun check"
   },
   "devDependencies": {

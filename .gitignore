@@ -4,3 +4,5 @@ dist/
 *.sqlite*
 .DS_Store
 *.tsbuildinfo
+# Only on the Mac that makes the releases.
+apps/macos/release/

@@ -1,5 +1,6 @@
 import AppKit
 import HiramakeCore
+import HiramakeMac
 import WebKit
 
 /// The window with the UI, a page of the server in a native frame: a sidebar and a toolbar with the tabs. Closing it only hides it: the page goes on, with its drafts, until the
@@ -22,6 +23,7 @@ final class MainWindow: NSObject {
   private let usage = UsageStore()
   private let settings: SettingsStore
   private let preferences: Preferences
+  private let updates: AppUpdateModel
   private var background: NSKeyValueObservation?
   private var page: URL?
   private var server: ServerClient?
@@ -31,14 +33,16 @@ final class MainWindow: NSObject {
   private var isOpening = false
   /// To be shown once the page is there, so that the window never opens empty.
   private var showsWhenLoaded = false
+  private var comesToFront = true
   /// To be opened once there is a page to do it.
   private var subjectToOpen: NoticeSubject?
 
   init(
-    settings: SettingsStore, preferences: Preferences, onFailure: @escaping (Error) -> Void,
+    settings: SettingsStore, preferences: Preferences, updates: AppUpdateModel, onFailure: @escaping (Error) -> Void,
     onOpenSettings: @escaping () -> Void, onOpenResources: @escaping () -> Void
   ) {
     self.settings = settings
+    self.updates = updates
     self.onFailure = onFailure
     // An answer to an agent is often code, which these would change. The names are WebKit's own.
     UserDefaults.standard.register(defaults: [
@@ -56,7 +60,7 @@ final class MainWindow: NSObject {
     pageWindow.attach(to: webView)
     self.preferences = preferences
     let drag = TabDrag(frame: frame)
-    toolbar = WindowToolbar(frame: frame, settings: settings, preferences: preferences, drag: drag)
+    toolbar = WindowToolbar(frame: frame, settings: settings, updates: updates, preferences: preferences, drag: drag)
     composers = Composers(frame: frame, usage: usage, preferences: preferences)
     gitPrompt = GitPromptPopover(frame: frame, page: webView, preferences: preferences)
     comments = CommentPopovers(frame: frame, page: webView, preferences: preferences)
@@ -171,11 +175,23 @@ final class MainWindow: NSObject {
     toolbar.setLanguage(language)
   }
 
-  /// Brings the window to the front, as soon as it has the page.
-  func show() {
+  /// Opens the window as soon as it has the page, and brings it to the front.
+  func show(inFront: Bool = true) {
     showsWhenLoaded = isOpening
-    if !isOpening { AppWindows.show(window) }
+    comesToFront = inFront
+    if !isOpening { AppWindows.show(window, inFront: inFront) }
   }
+
+  /// Opens what tells of updates, in the toolbar.
+  func showUpdates() { toolbar.showUpdates() }
+
+  /// Whether the user has something half written in it, which is gone once the app quits.
+  var hasDrafts: Bool { frame.hasDrafts }
+
+  /// For the app to open it again as it is now.
+  var opening: Opening { !window.isVisible ? .closed : NSApp.isActive ? .front : .behind }
+
+  enum Opening: String { case front, behind, closed }
 
   /// What a dialog of the window goes over: the one for a new project, while that is open.
   private var front: NSWindow { projectDialog.sheet ?? window }
@@ -187,6 +203,7 @@ final class MainWindow: NSObject {
     pageWindow.setInFront(isInFront)
     if isInFront {
       usage.refresh()
+      updates.windowCameToFront()
       Task { await settings.loadAgentClis() }
     }
   }
@@ -315,7 +332,7 @@ extension MainWindow: WKNavigationDelegate {
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     passSubject()
     isOpening = false
-    if showsWhenLoaded { show() }
+    if showsWhenLoaded { show(inFront: comesToFront) }
   }
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

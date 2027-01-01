@@ -14,9 +14,35 @@
   "agentCli.retry": "再試行",
   "agentCli.updatedShort": "完了",
   "agentCli.runningThreadsNote": "実行中のスレッドは現在のバージョンのまま続行します。",
+  "appUpdate.title": "アップデート",
+  "appUpdate.checking": "確認中…",
+  "appUpdate.downloading": "{version} をダウンロード中…",
+  "appUpdate.latest": "最新のバージョンです",
+  "appUpdate.changes": "変更点",
+  "appUpdate.runningThreads": {
+    "other": "スレッド {count} 件が実行中です。"
+  },
+  "appUpdate.draftIsLost": "書きかけのメッセージは、再起動すると消えます。",
+  "appUpdate.restartWhenDone": "終わったら再起動",
+  "appUpdate.restartNow": "いま再起動",
+  "appUpdate.waitingForThreads": {
+    "other": "スレッド {count} 件が終わったら再起動します。"
+  },
+  "appUpdate.waitingForDraft": "書きかけのメッセージを送るか消すと、再起動します。",
+  "appUpdate.waitingSoon": "まもなく再起動します。",
+  "appUpdate.stopWaiting": "待つのをやめる",
+  "appUpdate.restarting": "再起動しています…",
+  "appUpdate.cliNote": "CLI の更新では、実行中のスレッドは止まりません。",
+  "appUpdate.buttonReady": "hiramake を {version} にアップデートできます",
+  "appUpdate.buttonWaiting": "スレッドが終わったら hiramake を再起動します",
+  "appUpdate.buttonUpdated": "hiramake を {version} にアップデートしました",
+  "appUpdate.buttonFailed": "hiramake のアップデートに失敗しました",
   "alerts.agentsRunningTitle": "エージェントが実行中です",
   "alerts.quitMessage": {
     "other": "hiramake を終了すると、実行中の {count} 件のスレッドが中断されます。"
+  },
+  "alerts.restartMessage": {
+    "other": "hiramake を再起動すると、実行中の {count} 件のスレッドが中断されます。"
   },
   "alerts.quit": "終了",
   "alerts.serverDidNotStart": "サーバーを起動できませんでした",
@@ -123,6 +149,7 @@
   "git.chooseAction": "Git 操作を選択",
   "git.systemPrompt": "システムプロンプト",
   "menu.about": "hiramake について",
+  "menu.checkForUpdates": "アップデートを確認…",
   "menu.settings": "設定…",
   "menu.onboarding": "初期設定…",
   "menu.hide": "hiramake を隠す",

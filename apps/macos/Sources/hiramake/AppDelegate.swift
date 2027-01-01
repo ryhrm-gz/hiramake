@@ -37,6 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private let settings = SettingsStore()
   private let mobile = MobileStore()
   private let resources = ResourceStore()
+  private let updates = AppUpdateModel(version: Bundle.main.version)
+  /// Nil in an app that is not a release.
+  private lazy var updater = AppUpdater(model: updates)
   private lazy var notifications = UserNotifications { [weak self] in self?.open($0) }
   private lazy var feed = NotificationFeed(preferences: preferences, display: self)
   /// Nil until it is first opened.
@@ -47,12 +50,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var window = MainWindow(
     settings: settings,
     preferences: preferences,
+    updates: updates,
     onFailure: { [weak self] error in self?.couldNotOpen(error) },
     onOpenSettings: { [weak self] in self?.openSettings(nil) },
     onOpenResources: { [weak self] in self?.resourcesWindow.show() }
   )
   /// Started by `hrmk mcp`, for an agent in another app: no window opens until the user asks for one.
   private var isInBackground = CommandLine.arguments.contains("--background")
+  /// How the window was before the app restarted by itself, until it has been opened again.
+  private var opening: MainWindow.Opening?
   /// Whether the window has the UI of the server that runs now, or is loading it.
   private var hasPage = false
 
@@ -65,7 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    NSApp.mainMenu = MainMenu.make(language: preferences.language)
+    opening = takeOpening()
+    if opening == .closed { isInBackground = true }
+    prepareUpdates()
     preferences.onChange = { [weak self] in self?.applyPreferences() }
     applyPreferences()
     menu.show()
@@ -77,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func applyPreferences() {
     let language = preferences.language
     NSApp.appearance = preferences.theme.appearance
-    NSApp.mainMenu = MainMenu.make(language: language)
+    NSApp.mainMenu = MainMenu.make(language: language, updates: updater != nil)
     MainMenu.show(preferences.shortcuts)
     menu.language = language
     resources.language = language
@@ -117,7 +125,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let count = (try? await client.runningThreads()) ?? 0
         // It may have ended by itself in the meantime, and has then been reported.
         guard case .running = state else { return sender.reply(toApplicationShouldTerminate: true) }
-        if count > 0 && !Alerts.confirmQuit(runningThreads: count, in: preferences.language) {
+        if updates.phase == .restarting {
+          // The user has agreed to that already.
+          keepOpening()
+        } else if count > 0 && !Alerts.confirmQuit(runningThreads: count, in: preferences.language) {
           return sender.reply(toApplicationShouldTerminate: false)
         }
         _ = stopServer()
@@ -160,7 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       state = .running(client)
       let language = preferences.language
       Task { try? await client.setLanguage(language) }
-      if !isInBackground { openUI() }
+      if !isInBackground { openUI(inFront: opening != .behind) }
+      opening = nil
       settingsWindow?.reload()
     case (.ready, _):
       break
@@ -200,24 +212,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   /// Shows the main window, or the onboarding with the main window's page behind it.
-  private func openUI() {
+  private func openUI(inFront: Bool = true) {
     isInBackground = false
     if let onboarding { onboarding.show() }
     guard let client else { return }
     if !hasPage {
-      loadPage(from: client)
+      loadPage(from: client, inFront: inFront)
     } else if onboarding == nil {
-      window.show()
+      window.show(inFront: inFront)
     }
     askForNotifications()
   }
 
-  private func loadPage(from client: ServerClient) {
+  private func loadPage(from client: ServerClient, inFront: Bool) {
     hasPage = true
     Task {
       do {
         window.load(try await client.loginURL())
-        if onboarding == nil { window.show() }
+        if onboarding == nil { window.show(inFront: inFront) }
       } catch {
         couldNotOpen(error)
       }
@@ -228,6 +240,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func couldNotOpen(_ error: Error) {
     hasPage = false
     if onboarding == nil { Alerts.couldNotOpen(reason: error.localizedDescription, in: preferences.language) }
+  }
+}
+
+/// The app's own updates.
+extension AppDelegate {
+  private static let openingKey = "windowOpening"
+
+  private func prepareUpdates() {
+    updates.countRunningThreads = { [weak self] in try? await self?.client?.runningThreads() }
+    updates.hasDrafts = { [weak self] in self?.window.hasDrafts ?? false }
+    updates.confirmRestart = { [weak self] in
+      guard let self else { return false }
+      return Alerts.confirmQuit(runningThreads: $0, restarts: true, in: preferences.language)
+    }
+  }
+
+  /// The user may be at work in another app when this one restarts, and is not to be disturbed.
+  private func keepOpening() { UserDefaults.standard.set(window.opening.rawValue, forKey: Self.openingKey) }
+
+  private func takeOpening() -> MainWindow.Opening? {
+    defer { UserDefaults.standard.removeObject(forKey: Self.openingKey) }
+    return UserDefaults.standard.string(forKey: Self.openingKey).flatMap(MainWindow.Opening.init)
+  }
+
+  @objc func checkForUpdates(_ sender: Any?) {
+    openUI()
+    window.showUpdates()
+    updater?.check()
   }
 }
 
@@ -301,6 +341,8 @@ extension Theme {
 }
 
 extension Bundle {
+  fileprivate var version: String { object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
+
   /// The server, the UI and `hrmk` as `build.ts` put them into the app.
   fileprivate func serverCommand(environment: [String: String]) -> Command {
     let contents = bundleURL.appending(path: "Contents")

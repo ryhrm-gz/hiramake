@@ -46,5 +46,17 @@
     <key>NSAllowsLocalNetworking</key>
     <true/>
   </dict>
+  <!--
+    How Sparkle updates the app (`AppUpdater.swift`). Only a release also has `SUFeedURL`, which tells where new ones are,
+    and `SUPublicEDKey`. Without them nothing takes the place of an app that was built from the sources.
+  -->
+  <key>SUAutomaticallyUpdate</key>
+  <true/>
+  <key>SUEnableAutomaticChecks</key>
+  <true/>
+  <key>SUScheduledCheckInterval</key>
+  <integer>21600</integer>
+  <key>SUVerifyUpdateBeforeExtraction</key>
+  <true/>
 </dict>
 </plist>

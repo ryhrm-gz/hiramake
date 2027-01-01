@@ -2,6 +2,7 @@
  * Builds `dist/hiramake.app`, which has all it needs but the agents:
  *
  *   Contents/MacOS/hiramake            the menu bar app (this package)
+ *   Contents/Frameworks/               Sparkle, which installs updates
  *   Contents/Helpers/hiramake-server   the server (`apps/server`) and `hrmk` (`apps/cli`), compiled to machine code
  *                                      (`server.ts`)
  *   Contents/Resources/web/            the page the server serves (`apps/web`)
@@ -14,7 +15,7 @@ import { $ } from "bun";
 import { compileIcons } from "./icon";
 import { copyLogos } from "./logos";
 import { copyPageIcons } from "./pageIcons";
-import { buildSwift } from "./swift";
+import { buildSwift, copySwift } from "./swift";
 
 const here = import.meta.dir;
 const app = join(here, "dist/hiramake.app");
@@ -61,7 +62,7 @@ await Promise.all([
   copyLogos(join(contents, "Resources")),
   copyPageIcons(join(contents, "Resources")),
   compileIcons("AppIcon", join(contents, "Resources")),
-  cp(built, join(contents, "MacOS/hiramake")),
+  copySwift(built, contents),
   cp(compiled, server),
   cp(join(here, "../web/dist/app"), join(contents, "Resources/web"), { recursive: true }),
   // It runs in the user's repositories. What is compiled reads no `.env` or `bunfig.toml` there.
