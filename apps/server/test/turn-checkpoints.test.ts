@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Schedule } from "effect";
-import { type AppEvent, placeAt } from "@hiramake/protocol";
+import { type AppEvent, MAX_TURN_FILES, placeAt } from "@hiramake/protocol";
 import { TurnCheckpoints } from "../src/git/TurnCheckpoints";
 import { RepositoryService } from "../src/repositories/RepositoryService";
 import { EventStore } from "../src/store/EventStore";
@@ -64,10 +64,30 @@ test("a turn's checkpoints say how the folder was at its start and at its end", 
       yield* completed("turn-1");
       const recorded = yield* said((event) => event._tag === "TurnFilesChanged");
       expect(recorded).toMatchObject({ turnId: "turn-1", files: 2, additions: 2, deletions: 0 });
+      expect(recorded.list).toEqual([
+        { path: "a.txt", origPath: null, kind: "modified", additions: 1, deletions: 0, binary: false },
+        { path: "new.txt", origPath: null, kind: "added", additions: 1, deletions: 0, binary: false },
+      ]);
 
       const { start, end } = (yield* turns.kept(repo)).get(threadId)!.get("turn-1")!;
       expect(git(repo, "diff", "--name-status", start, end!).split("\n")).toEqual(["M\ta.txt", "A\tnew.txt"]);
       expect(git(repo, "status", "--porcelain").split("\n").sort()).toEqual([" M a.txt", "?? mine.txt", "?? new.txt"]);
+    }),
+  ));
+
+test("a turn that changed very many files names only the first of them, and counts all", () =>
+  run(
+    Effect.gen(function* () {
+      const { repo, said, started, completed } = yield* startThread("many");
+      yield* started("turn-1");
+      for (let i = 0; i < MAX_TURN_FILES + 5; i++) {
+        writeFileSync(join(repo, `new-${String(i).padStart(3, "0")}.txt`), "new\n");
+      }
+      yield* completed("turn-1");
+      const recorded = yield* said((event) => event._tag === "TurnFilesChanged");
+      expect(recorded).toMatchObject({ files: MAX_TURN_FILES + 5, additions: MAX_TURN_FILES + 5 });
+      expect(recorded.list).toHaveLength(MAX_TURN_FILES);
+      expect(recorded.list?.at(-1)?.path).toBe(`new-${String(MAX_TURN_FILES - 1).padStart(3, "0")}.txt`);
     }),
   ));
 

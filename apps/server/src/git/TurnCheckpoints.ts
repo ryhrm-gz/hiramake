@@ -1,5 +1,11 @@
 import { Context, Effect, Layer, Semaphore, Stream } from "effect";
-import { GitCommandFailed, type RewindOutlook, type StoredEvent, ThreadNotFound } from "@hiramake/protocol";
+import {
+  GitCommandFailed,
+  MAX_TURN_FILES,
+  type RewindOutlook,
+  type StoredEvent,
+  ThreadNotFound,
+} from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
 import { Git, type GitError } from "./Git";
 
@@ -105,6 +111,7 @@ export class TurnCheckpoints extends Context.Service<
             files: files.length,
             additions: files.reduce((sum, file) => sum + (file.additions ?? 0), 0),
             deletions: files.reduce((sum, file) => sum + (file.deletions ?? 0), 0),
+            list: files.slice(0, MAX_TURN_FILES),
           });
         },
         Effect.catch((err) => Effect.logWarning(`No checkpoint of the turn: ${err.message}`)),

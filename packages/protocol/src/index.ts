@@ -691,6 +691,32 @@ export const TurnCompleted = Schema.TaggedStruct("TurnCompleted", {
   /** Present when the turn failed because the user's plan ran out. */
   usageLimit: Schema.optional(UsageLimitHit),
 });
+export const GitFileChangeKind = Schema.Literals([
+  "modified",
+  "added",
+  "deleted",
+  "renamed",
+  "copied",
+  "typechange",
+  "untracked",
+  "conflicted",
+]);
+export type GitFileChangeKind = typeof GitFileChangeKind.Type;
+
+/** A file that differs between two moments, such as since the branch left its base branch, or during a turn. */
+export const GitBranchFile = Schema.Struct({
+  path: Schema.String,
+  origPath: Schema.NullOr(Schema.String),
+  kind: GitFileChangeKind,
+  additions: Schema.NullOr(Schema.Int),
+  deletions: Schema.NullOr(Schema.Int),
+  binary: Schema.Boolean,
+});
+export type GitBranchFile = typeof GitBranchFile.Type;
+
+/** The most files that a `TurnFilesChanged` names. */
+export const MAX_TURN_FILES = 100;
+
 /**
  * What a turn that is over changed in its thread's folder, by anyone meanwhile: the files that differ between the
  * checkpoints of its start and its end. There is none for a turn that changed nothing, or outside a repository.
@@ -701,6 +727,8 @@ export const TurnFilesChanged = Schema.TaggedStruct("TurnFilesChanged", {
   files: Schema.Int,
   additions: Schema.Int,
   deletions: Schema.Int,
+  /** The files by their paths, or the first `MAX_TURN_FILES` of them. Turns from before the log had them have none. */
+  list: Schema.optional(Schema.Array(GitBranchFile)),
 });
 export const UnavailableMcpServer = Schema.Struct({
   name: Schema.String,
@@ -1069,18 +1097,6 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
 
 // Git status & diff
 
-export const GitFileChangeKind = Schema.Literals([
-  "modified",
-  "added",
-  "deleted",
-  "renamed",
-  "copied",
-  "typechange",
-  "untracked",
-  "conflicted",
-]);
-export type GitFileChangeKind = typeof GitFileChangeKind.Type;
-
 /**
  * What a file of the working tree is compared with: the last commit, whatever is staged of it, nothing, for a file that
  * git does not know yet, or the commit where its branch left the base branch.
@@ -1276,17 +1292,6 @@ export const canRunGitAction = (status: GitStatus, pullRequest: PullRequest | nu
       );
   }
 };
-
-/** A file that differs from the commit where the branch left its base branch. */
-export const GitBranchFile = Schema.Struct({
-  path: Schema.String,
-  origPath: Schema.NullOr(Schema.String),
-  kind: GitFileChangeKind,
-  additions: Schema.NullOr(Schema.Int),
-  deletions: Schema.NullOr(Schema.Int),
-  binary: Schema.Boolean,
-});
-export type GitBranchFile = typeof GitBranchFile.Type;
 
 /** Everything done in a worktree since its branch left `baseBranch`: committed, uncommitted and untracked. */
 export const GitBranchChanges = Schema.Struct({
