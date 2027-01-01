@@ -2067,8 +2067,9 @@ export const AppNoDeps = AppDef.make({
       const current = currentPath($.model, workspaceResult);
       const kept = $.evolve({ panes: (panes) => (current === path ? panes : keepPanes($.model, workspaceResult)) });
       const next = kept.evolve({
-        ...selectPlace(path),
         ...showToolIn(kept.model, workspaceResult.value, path, "pullRequest"),
+        // After the tool, as a terminal that comes with the other worktree is not to take the keyboard.
+        ...selectPlace(path),
         creatingProject: false,
       });
       return next.run(saveOpenTabs(next.model));
