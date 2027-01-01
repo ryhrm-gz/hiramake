@@ -5,12 +5,10 @@
 <h1 align="center">hiramake</h1>
 
 <p align="center">
-  A macOS menu bar app for running coding agents in Git worktrees.
-</p>
-
-<p align="center">
   English | <a href="README.ja.md">日本語</a>
 </p>
+
+hiramake is a workspace for coding agents.
 
 ## Features
 

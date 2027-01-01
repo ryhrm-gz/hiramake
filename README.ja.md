@@ -5,12 +5,10 @@
 <h1 align="center">hiramake</h1>
 
 <p align="center">
-  Git ワークツリーでコーディングエージェントを動かす macOS メニューバーアプリ。
-</p>
-
-<p align="center">
   <a href="README.md">English</a> | 日本語
 </p>
+
+hiramake はコーディングエージェントのためのワークスペースです。
 
 ## 主な機能
 
