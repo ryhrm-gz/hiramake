@@ -2,7 +2,7 @@ import type { FileEntry } from "@hiramake/protocol";
 
 const MAX_FILE_RESULTS = 50;
 
-/** The files and, in front of what they hold, the folders they are in. */
+/** The files and, in front of what they hold, the folders they are in. A path with a slash at its end is a folder's. */
 export const withDirectories = (files: ReadonlyArray<string>): ReadonlyArray<FileEntry> => {
   const directories = new Set<string>();
   const entries: Array<FileEntry> = [];
@@ -13,7 +13,7 @@ export const withDirectories = (files: ReadonlyArray<string>): ReadonlyArray<Fil
       directories.add(directory);
       entries.push({ path: directory, kind: "directory" });
     }
-    entries.push({ path: file, kind: "file" });
+    if (!file.endsWith("/")) entries.push({ path: file, kind: "file" });
   }
   return entries;
 };
