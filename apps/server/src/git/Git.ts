@@ -1,4 +1,17 @@
-import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Path, Schema, Semaphore, Stream } from "effect";
+import {
+  Cache,
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { serverMessages } from "../host/ServerLanguage";
 import type {
@@ -1313,8 +1326,15 @@ export class Git extends Context.Service<
         const index = path.join(directory, "index");
         const own = yield* ownIndexOf(cwd);
         // A repository without a commit or anything staged has none yet.
-        if (yield* fs.exists(own).pipe(Effect.orElseSucceed(() => false))) {
+        const ownStat = yield* Effect.option(fs.stat(own));
+        if (Option.isSome(ownStat)) {
           yield* fs.copyFile(own, index).pipe(Effect.mapError(failed));
+          // Git reads a file again whose last change is from when the index was written, as it may have missed one. With
+          // the time of the copy it would take such a file for unchanged.
+          const { mtime } = ownStat.value;
+          if (Option.isSome(mtime)) {
+            yield* fs.utimes(index, mtime.value, mtime.value).pipe(Effect.mapError(failed));
+          }
         }
         // A file that can't be read is left out, with an exit code that says so.
         const added = yield* run(cwd, ["add", "--all", "--ignore-errors"], { index });
