@@ -4,7 +4,9 @@ import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
 import { SidebarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
+import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { GitButtonNoDeps } from "../../src/components/app/GitButton";
+import { PaneViewNoDeps } from "../../src/components/app/PaneView";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { CommandError, CopyText, OpenInEditor, OpenInTerminal, ShowToast } from "../../src/services/Commands";
 import { newThreadTab, threadBesideTools } from "../../src/fixtures/panes";
@@ -144,5 +146,39 @@ test("App triggers external editor, terminal, and copy path actions, and reads a
       .resolve(LookAtProjects, Component.noop)
       .resolve(RefreshProviderModels, Component.noop)
       .resolve(RefreshPullRequest, Component.noop);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App suspends active pane DOM when the window stays hidden and restores immediately when visible", () => {
+  const path = "/Users/me/hiramake";
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {
+      openTabs: {
+        ...noOpenTabs,
+        panes: { [path]: threadBesideTools([newThreadTab("new-1")], ["changes"]) },
+        nextTabId: 2,
+        nextPaneId: 2,
+        nextTerminal: 1,
+      },
+    });
+    s.loaded(
+      "workspace",
+      makeWorkspace({ lastSeq: 1, repositories: new Map([[path, makeRepository(path, { addedSeq: 1 })]]) }),
+    ).loadedMany("providerModels", loadedModels);
+
+    expect(hasChild(s, PaneViewNoDeps)).toBe(true);
+    expect(childProps(s, GitDiffPanelNoDeps).active).toBe(true);
+
+    // Hiding schedules suspension; once suspended, active pane views unmount while bound children survive.
+    s.subscription("window-visible", AppMessage.ChangedWindowVisible({ visible: false }));
+    expect(hasChild(s, PaneViewNoDeps)).toBe(true);
+    s.subscription("suspend-hidden", AppMessage.SuspendedHiddenWindow());
+    expect(hasChild(s, PaneViewNoDeps)).toBe(false);
+    s.expectBound({ newThreads: ["new-1"], changes: [path], ...worktreeChildren(path) });
+
+    // Showing the window restores panes immediately.
+    s.subscription("window-visible", AppMessage.ChangedWindowVisible({ visible: true }));
+    expect(hasChild(s, PaneViewNoDeps)).toBe(true);
+    expect(childProps(s, GitDiffPanelNoDeps).active).toBe(true);
   }).pipe(Effect.scoped, Effect.runSync);
 });

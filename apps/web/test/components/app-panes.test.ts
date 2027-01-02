@@ -335,7 +335,7 @@ test("App shows a file in a tab of its own, at the lines it is opened at", () =>
 
     // A file that is opened again after its tab was closed begins at its top
     inPane(PaneAction.ClosedTab({ key: "file:src/a.ts" }), "pane-1");
-    s.expectBound({ panels: ["t1"], openFiles: [key("lib/a.ts")], ...worktreeChildren(path) });
+    s.expectBound({ panels: ["t1"], files: [path], openFiles: [key("lib/a.ts")], ...worktreeChildren(path) });
     inPane(PaneAction.SelectedTab({ key: "files" }), "pane-1");
     s.childEmit(FilesPanelNoDeps, path, FilesPanelEvents.OpenedFile({ file: "src/a.ts" }));
     save();

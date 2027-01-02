@@ -323,15 +323,17 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
     }
     return previous.active && !active ? GitDiffPanelMessage.LeftScreen() : undefined;
   },
-  subscriptions: ({ props: { active } }) => [
-    Subscription.make(
-      "clock",
-      Stream.tick("1 minute").pipe(
-        Stream.mapEffect(() =>
-          Effect.map(DateTime.now, (now) => GitDiffPanelMessage.Ticked({ now: DateTime.formatIso(now) })),
+  subscriptions: ({ props: { active }, model: { view } }) => [
+    active &&
+      view !== "all" &&
+      Subscription.make(
+        "clock",
+        Stream.tick("1 minute").pipe(
+          Stream.mapEffect(() =>
+            Effect.map(DateTime.now, (now) => GitDiffPanelMessage.Ticked({ now: DateTime.formatIso(now) })),
+          ),
         ),
       ),
-    ),
     active &&
       Subscription.make(
         "highlights",

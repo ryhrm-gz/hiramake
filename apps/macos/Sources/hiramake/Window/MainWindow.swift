@@ -179,7 +179,10 @@ final class MainWindow: NSObject {
   func show(inFront: Bool = true) {
     showsWhenLoaded = isOpening
     comesToFront = inFront
-    if !isOpening { AppWindows.show(window, inFront: inFront) }
+    if !isOpening {
+      pageWindow.setWindowVisible(true)
+      AppWindows.show(window, inFront: inFront)
+    }
   }
 
   /// Opens what tells of updates, in the toolbar.
@@ -300,16 +303,26 @@ extension MainWindow: NSMenuItemValidation {
 
 extension MainWindow: NSWindowDelegate {
   func windowDidBecomeKey(_ notification: Notification) {
+    pageWindow.setWindowVisible(true)
     pageWindow.windowCameToFront()
     frontChanged()
     usage.refresh()
   }
 
-  func windowDidMiniaturize(_ notification: Notification) { frontChanged() }
+  func windowDidMiniaturize(_ notification: Notification) {
+    pageWindow.setWindowVisible(false)
+    frontChanged()
+  }
+
+  func windowDidDeminiaturize(_ notification: Notification) {
+    pageWindow.setWindowVisible(true)
+    frontChanged()
+  }
 
   func windowWillClose(_ notification: Notification) {
     // It is still visible now.
     pageWindow.setInFront(false)
+    pageWindow.setWindowVisible(false)
     AppWindows.willClose(window)
   }
 }
@@ -333,6 +346,7 @@ extension MainWindow: WKNavigationDelegate {
     passSubject()
     isOpening = false
     if showsWhenLoaded { show(inFront: comesToFront) }
+    pageWindow.setWindowVisible(window.isVisible && !window.isMiniaturized)
   }
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

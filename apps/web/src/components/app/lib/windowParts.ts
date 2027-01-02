@@ -194,9 +194,42 @@ export const ShowPane = Mount.makeStream(
   (_: HTMLElement, { id }, changes) => showActivePart("Pane", changes, PaneAction, id),
 );
 
+/**
+ * Where a pane element is, without running a 60fps rAF loop. Watches `ResizeObserver` on the pane and its ancestors
+ * (which fires across sidebar animations and split drags) plus window resizes.
+ */
+const panePlaceChanges = (element: HTMLElement): Stream.Stream<PagePlace> =>
+  Stream.callback<PagePlace>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        let last: DOMRect | undefined;
+        const report = () => {
+          const place = element.getBoundingClientRect();
+          const { x, y, width, height } = place;
+          if (last?.x === x && last.y === y && last.width === width && last.height === height) return;
+          last = place;
+          Queue.offerUnsafe(queue, { x, y, width, height });
+        };
+
+        const observer = new ResizeObserver(report);
+        for (let node: Element | null = element; node !== null; node = node.parentElement) observer.observe(node);
+
+        const listening = new AbortController();
+        window.addEventListener("resize", report, { signal: listening.signal });
+
+        report();
+        return () => {
+          observer.disconnect();
+          listening.abort();
+        };
+      }),
+      (stop) => Effect.sync(stop),
+    ),
+  );
+
 /** Tells the app where the pane of this id is: the element, with the room at its top for the tabs. */
 export const HoldPane = Mount.makeStream("HoldPane", { args: { id: Schema.String } }, (element: HTMLElement, { id }) =>
-  showPart("PanePlace", placeChanges(element).pipe(Stream.map((state) => ({ state }))), id),
+  showPart("PanePlace", panePlaceChanges(element).pipe(Stream.map((state) => ({ state }))), id),
 );
 
 /**

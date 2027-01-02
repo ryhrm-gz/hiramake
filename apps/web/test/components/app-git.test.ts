@@ -295,7 +295,7 @@ test("App shows the pull request in a pane beside the thread, from the git butto
     s.childEmit(GitButtonNoDeps, `git:${cwd}`, GitButtonEvents.PickedOperation({ operation: "openPullRequest" }))
       .resolve(SaveOpenTabs, Component.noop)
       .expectNone();
-    expect(panelOf(cwd)).toEqual({ path: cwd, connected: true, running: null });
+    expect(panelOf(cwd)).toEqual({ path: cwd, connected: true, active: true, running: null });
     expect(tabKeys(s, cwd)).toEqual([autoTabId(cwd)]);
     expect(paneState(s, cwd, "pane-1")).toMatchObject({ activeKey: "pullRequest", focused: true });
 

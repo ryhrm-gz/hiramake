@@ -89,6 +89,7 @@ test("PageBridge uses the exact bridge names of the protocol", () => {
     phoneDevice: WindowBridge.phoneDevice,
     languageKey: WindowBridge.dataset.language,
     inFrontKey: WindowBridge.dataset.inFront,
+    windowVisibleKey: WindowBridge.dataset.windowVisible,
     openThreadKey: WindowBridge.dataset.openThread,
     openPullRequestKey: WindowBridge.dataset.openPullRequest,
     composerHeightVar: WindowBridge.cssVars.composerHeight,
