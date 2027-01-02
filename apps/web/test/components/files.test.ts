@@ -5,6 +5,7 @@ import { Locator } from "effect/ui/testing";
 import { FilesPanelNoDeps } from "../../src/components/files/FilesPanel";
 import { FilesPanelEvents, filesTop } from "../../src/components/files/lib/FilesPanelModel";
 import { makeGitStatus, modifiedFile, untrackedFile } from "../../src/fixtures/git";
+import { CommandError } from "../../src/services/Commands";
 
 const path = "/Users/me/wt/feat";
 const files = ["README.md", "src/app/App.ts", "src/app/Sidebar.ts", "src/git/Git.ts", "src/index.ts"];
@@ -17,7 +18,7 @@ const { EnteredFolder, OpenedFile } = FilesPanelEvents;
 const panel = Effect.fnUntraced(function* (location = filesTop) {
   const props = { path, name: "repo", location, connected: true, active: true };
   const s = yield* HtmlScene.make(FilesPanelNoDeps, props);
-  s.loaded("files", files).loaded("status", status);
+  s.loaded("files", { files, outside: ["node_modules/", "debug.log"] }).loaded("status", status);
   return { s, props };
 });
 
@@ -87,6 +88,66 @@ test("FilesPanel searches all files, from the keyboard too", () => {
       .toHaveValue("")
       .expect(button(/^index\.ts/))
       .toExist();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("FilesPanel has what git leaves out, and reads such a folder once the user is in it", () => {
+  Effect.gen(function* () {
+    const { s, props } = yield* panel();
+    s.expect(button(/^debug\.log/))
+      .toExist()
+      .click(button(/^node_modules/))
+      .emitted(EnteredFolder({ folder: "node_modules" }));
+
+    s.props({ ...props, location: { folder: "node_modules", at: null, count: 1 } })
+      .expect(HtmlLocator.role("status"))
+      .toHaveText("Loading files…")
+      .expect(button("node_modules"))
+      .toHaveAttribute("aria-current", "location");
+    s.loaded("entries", [
+      { path: "node_modules/.lock", kind: "file" },
+      { path: "node_modules/effect", kind: "directory" },
+    ])
+      .keydown(search, "ArrowDown")
+      .keydown(search, "Enter")
+      .emitted(EnteredFolder({ folder: "node_modules/effect" }))
+      .click(button(/^\.lock/))
+      .emitted(OpenedFile({ file: "node_modules/.lock" }));
+    // The search goes through the worktree's own files from there too
+    s.type(search, "gts")
+      .expect(button(/^Git\.ts/))
+      .toExist();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("FilesPanel says so when a folder outside git can't be read or is empty, and keeps the way out", () => {
+  Effect.gen(function* () {
+    const { s, props } = yield* panel({ folder: "node_modules", at: null, count: 1 });
+    const refresh = HtmlLocator.role("button", { name: "Refresh" });
+    s.loadFailed("entries", new CommandError({ message: "EACCES" }))
+      .expect(HtmlLocator.role("alert"))
+      .toHaveText(/EACCES/)
+      .click(button("repo"))
+      .emitted(EnteredFolder({ folder: "" }));
+    s.type(search, "gts")
+      .expect(button(/^Git\.ts/))
+      .toExist()
+      .keydown(search, "Escape");
+
+    s.loaded("entries", [{ path: "node_modules/effect", kind: "directory" }], { waiting: true })
+      .expect(refresh)
+      .toBeDisabled();
+    s.loaded("entries", [{ path: "node_modules/effect", kind: "directory" }])
+      .expect(refresh)
+      .toBeEnabled();
+
+    // What was in the last folder is gone while the next one is read
+    s.props({ ...props, location: { folder: "node_modules/effect", at: null, count: 2 } })
+      .expect(HtmlLocator.role("status"))
+      .toHaveText("Loading files…")
+      .expect(Locator.text("No files"))
+      .toBeAbsent();
+    s.loaded("entries", []).expect(Locator.text("No files")).toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

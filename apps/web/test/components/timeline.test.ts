@@ -526,7 +526,7 @@ test("a reply's files are buttons that open them, once the files of the folder a
     s.loaded("items", [reply]);
     const listed = () => childProps(s, TimelineList).files;
     expect(listed()).toEqual([]);
-    s.loaded("files", ["src/git/Git.ts"]);
+    s.loaded("files", { files: ["src/git/Git.ts"], outside: [] });
     expect(listed()).toEqual(["src/git/Git.ts"]);
     const reference = { text: "Git.ts:15-18", file: "src/git/Git.ts", lines: { from: 15, to: 18 } };
     s.childEmit(TimelineList, "own", TimelineEvents.OpenedFile({ reference })).emitted(

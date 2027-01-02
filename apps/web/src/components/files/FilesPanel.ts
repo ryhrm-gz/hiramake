@@ -1,11 +1,12 @@
-import { Schema } from "effect";
+import { type Cause, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
+import type { FileEntry, FileList } from "@hiramake/protocol";
 import { AppLocale, t } from "../../services/AppLanguage";
-import { failureMessage } from "../../services/Commands";
-import { WorktreeFileList } from "../../services/FileQueries";
+import { type CommandError, failureMessage } from "../../services/Commands";
+import { WorktreeFileList, WorktreeFolder } from "../../services/FileQueries";
 import { RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitStatus } from "../../services/GitQueries";
 import { CenterState, LoadingState, ReadFailure } from "../kit/CenterState";
 import { focusRingClass } from "../kit/lib/styles";
@@ -13,7 +14,7 @@ import { searchField } from "../kit/SearchField";
 import { scrollToRow } from "../kit/VirtualRows";
 import { FileItem, FolderItem } from "./FileListRows";
 import { changedFiles } from "./lib/fileChanges";
-import { cursorIndex, type FilesRow, filesRows, shownFolder } from "./lib/filesRows";
+import { cursorIndex, type FilesRow, filesRows, isOutside, outsideRows, shownFolder } from "./lib/filesRows";
 import { FilesLocation, FilesPanelEvents, FilesPanelMessage, FilesPanelModel, ListKey } from "./lib/FilesPanelModel";
 import { isFiltered } from "./lib/fileTree";
 import { paneHeaderClass } from "./lib/styles";
@@ -40,6 +41,15 @@ const FilesPanelDef = Html.component({
       query: WorktreeFileList,
       args: ({ props }) => (props.connected && props.active ? { path: props.path } : undefined),
     },
+    /** What is in the folder that is shown, where git leaves that out. */
+    entries: {
+      query: WorktreeFolder,
+      dropPrevious: true,
+      args: ({ props, queries }) =>
+        AsyncResult.isSuccess(queries.files) && isOutside(queries.files.value, props.location.folder)
+          ? { path: props.path, folder: props.location.folder }
+          : undefined,
+    },
     status: {
       query: WorktreeGitStatus,
       args: ({ props }) => (props.connected && props.active ? { path: props.path } : undefined),
@@ -56,12 +66,21 @@ const FilesPanelDef = Html.component({
 
 const listTop = { index: 0, offset: 0 };
 
-/** What the list shows, as far as the files are read. */
+/** What the list shows, or why there is none yet. */
 const rowsOf = (
-  files: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>,
+  {
+    files,
+    entries,
+  }: {
+    readonly files: AsyncResult.AsyncResult<FileList, CommandError>;
+    readonly entries: AsyncResult.AsyncResult<ReadonlyArray<FileEntry>, CommandError>;
+  },
   folder: string,
   { filter }: Pick<FilesPanelModel, "filter">,
-): ReadonlyArray<FilesRow> => (AsyncResult.isSuccess(files) ? filesRows(files.value, folder, filter) : []);
+): AsyncResult.AsyncResult<ReadonlyArray<FilesRow>, CommandError> =>
+  AsyncResult.isSuccess(files) && !isFiltered(filter) && isOutside(files.value, folder)
+    ? AsyncResult.map(entries, (entries) => outsideRows(entries, folder))
+    : AsyncResult.map(files, (files) => filesRows(files, folder, filter));
 
 /** What a press on the row does, or Enter. */
 const openRow = (row: FilesRow) =>
@@ -90,7 +109,7 @@ export const FilesPanelNoDeps = FilesPanelDef.make({
     PressedKey: ($, { key }) => {
       const { cursor, filter, scrollTo } = $.model;
       if (key === "Escape") return $.evolve({ filter: "", cursor: null, place: listTop, scrollTo: null });
-      const rows = rowsOf($.queries.files, $.props.location.folder, $.model);
+      const rows = AsyncResult.getOrElse(rowsOf($.queries, $.props.location.folder, $.model), () => []);
       const at = cursorIndex(rows, cursor, filter);
       if (key === "Enter") return rows[at] === undefined ? $.model : $.emit(openRow(rows[at]));
       const index = Math.min(Math.max(at + (key === "ArrowDown" ? 1 : -1), 0), rows.length - 1);
@@ -109,7 +128,7 @@ export const FilesPanelNoDeps = FilesPanelDef.make({
   view: (h, model) => {
     const lang = h.reads.lang;
     const tr = t(lang);
-    const { files } = h.queries;
+    const { files, entries } = h.queries;
     const { connected, name, location } = h.props;
     return h.section
       .attr("aria-label", tr("common.toolFiles"))
@@ -119,25 +138,42 @@ export const FilesPanelNoDeps = FilesPanelDef.make({
           name,
           folder: AsyncResult.isSuccess(files) ? shownFolder(files.value, location.folder) : location.folder,
           connected,
-          refreshing: h.isRunning(RefreshWorktreeGit) || (AsyncResult.isSuccess(files) && files.waiting),
+          refreshing:
+            h.isRunning(RefreshWorktreeGit) ||
+            (AsyncResult.isSuccess(files) && files.waiting) ||
+            (AsyncResult.isSuccess(entries) && entries.waiting),
           language: lang,
         }),
         AsyncResult.match(files, {
           onInitial: () =>
             connected ? LoadingState(h, tr("files.loading")) : CenterState(h, { text: tr("common.waitingForServer") }),
-          onFailure: ({ cause }) =>
-            ReadFailure(h, {
-              heading: tr("files.loadFailed"),
-              text: failureMessage(cause),
-              connected,
-              onRetry: FilesPanelMessage.ClickedRefresh(),
-              language: lang,
-            }),
+          onFailure: ({ cause }) => ListFailure(h, { cause, connected, language: lang }),
           onSuccess: () => fileList(h, model),
         }),
       );
   },
 });
+
+/** The files, or what is in a folder, could not be read. */
+const ListFailure = (
+  h: Html.H<FilesPanelMessage>,
+  {
+    cause,
+    connected,
+    language,
+  }: {
+    readonly cause: Cause.Cause<CommandError>;
+    readonly connected: boolean;
+    readonly language: Language | undefined;
+  },
+) =>
+  ReadFailure(h, {
+    heading: t(language)("files.loadFailed"),
+    text: failureMessage(cause),
+    connected,
+    onRetry: FilesPanelMessage.ClickedRefresh(),
+    language,
+  });
 
 /** `header`: the way to the folder that is shown, and the button that reads the files again. */
 const FilesHeader = (
@@ -202,22 +238,12 @@ const isListKey = Schema.is(ListKey);
 /**
  * ```
  * div search
- * TreeList | p (nothing in it)
- * └─ FolderItem | FileItem
+ * LoadingState | ListFailure | listedRows
  * ```
  */
 const fileList = FilesPanelDef.fragment((h, model: FilesPanelModel) => {
   const lang = h.reads.lang;
   const tr = t(lang);
-  const { files, status, branchChanges } = h.queries;
-  const { folder } = h.props.location;
-  const { filter, cursor, scrollTo } = model;
-  const rows = rowsOf(files, folder, model);
-  const current = cursorIndex(rows, cursor, filter);
-  const changes = changedFiles(
-    AsyncResult.isSuccess(status) ? status.value : null,
-    AsyncResult.isSuccess(branchChanges) ? branchChanges.value : null,
-  );
   return [
     h.div
       .key("search")
@@ -226,40 +252,64 @@ const fileList = FilesPanelDef.fragment((h, model: FilesPanelModel) => {
         searchField(h, {
           label: tr("files.searchLabel"),
           placeholder: tr("files.searchLabel"),
-          value: filter,
+          value: model.filter,
           onUpdate: (filter) => FilesPanelMessage.UpdatedFilter({ filter }),
           onKey: (key) => (isListKey(key) ? FilesPanelMessage.PressedKey({ key }) : undefined),
         }),
       ),
-    rows.length === 0
-      ? h.p
-          .key("empty")
-          .class("my-1 mx-3 text-xs text-tx-2")
-          .children(isFiltered(filter) ? tr("files.noMatchingFiles") : tr("files.noFiles"))
-      : TreeList(h, {
-          key: isFiltered(filter) ? `found:${filter}` : `folder:${folder}`,
-          label: tr("common.toolFiles"),
-          count: rows.length,
-          scrolling: {
-            // Where the user came from is in view at first.
-            to: scrollTo ?? (current < 0 ? null : scrollToRow(null, { index: current }, "nearest")),
-            onRest: (place) => FilesPanelMessage.ScrolledList({ place }),
-          },
-          row: (index) => {
-            const row = rows[index]!;
-            const options = { current: index === current, language: lang };
-            return row._tag === "Folder"
-              ? FolderItem(h, row, {
-                  ...options,
-                  changed: changes.folders.has(row.path),
-                  onPress: FilesPanelMessage.ClickedFolder({ folder: row.path }),
-                })
-              : FileItem(h, row, {
-                  ...options,
-                  change: changes.files.get(row.path),
-                  onPress: FilesPanelMessage.ClickedFile({ file: row.path }),
-                });
-          },
-        }),
+    AsyncResult.match(rowsOf(h.queries, h.props.location.folder, model), {
+      onInitial: () => LoadingState(h, tr("files.loading")).key("loading"),
+      onFailure: ({ cause }) => ListFailure(h, { cause, connected: h.props.connected, language: lang }).key("failed"),
+      onSuccess: ({ value }) => listedRows(h, model, value),
+    }),
   ];
+});
+
+/**
+ * ```
+ * TreeList | p (nothing in it)
+ * └─ FolderItem | FileItem
+ * ```
+ */
+const listedRows = FilesPanelDef.fragment((h, model: FilesPanelModel, rows: ReadonlyArray<FilesRow>) => {
+  const lang = h.reads.lang;
+  const tr = t(lang);
+  const { status, branchChanges } = h.queries;
+  const { folder } = h.props.location;
+  const { filter, cursor, scrollTo } = model;
+  const current = cursorIndex(rows, cursor, filter);
+  const changes = changedFiles(
+    AsyncResult.isSuccess(status) ? status.value : null,
+    AsyncResult.isSuccess(branchChanges) ? branchChanges.value : null,
+  );
+  return rows.length === 0
+    ? h.p
+        .key("empty")
+        .class("my-1 mx-3 text-xs text-tx-2")
+        .children(isFiltered(filter) ? tr("files.noMatchingFiles") : tr("files.noFiles"))
+    : TreeList(h, {
+        key: isFiltered(filter) ? `found:${filter}` : `folder:${folder}`,
+        label: tr("common.toolFiles"),
+        count: rows.length,
+        scrolling: {
+          // Where the user came from is in view at first.
+          to: scrollTo ?? (current < 0 ? null : scrollToRow(null, { index: current }, "nearest")),
+          onRest: (place) => FilesPanelMessage.ScrolledList({ place }),
+        },
+        row: (index) => {
+          const row = rows[index]!;
+          const options = { current: index === current, language: lang };
+          return row._tag === "Folder"
+            ? FolderItem(h, row, {
+                ...options,
+                changed: changes.folders.has(row.path),
+                onPress: FilesPanelMessage.ClickedFolder({ folder: row.path }),
+              })
+            : FileItem(h, row, {
+                ...options,
+                change: changes.files.get(row.path),
+                onPress: FilesPanelMessage.ClickedFile({ file: row.path }),
+              });
+        },
+      });
 });

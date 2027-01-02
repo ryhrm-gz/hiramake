@@ -11,6 +11,7 @@ import type {
   GitStatus,
 } from "@hiramake/protocol";
 import { collectOutput, type CommandOutput } from "../host/collectOutput";
+import { withDirectories } from "./fileSearch";
 
 const MAX_DIFF_BYTES = 256 * 1024;
 export const MAX_STATUS_FILES = 500;
@@ -21,8 +22,8 @@ const MAX_PATCH_LINES = 20_000;
 const ONLY_MOVED =
   /^(reset|checkout|Branch): |^(merge|pull)\b.*: Fast-forward$|^(rebase|pull)\b.* \((start|finish|abort)\): /;
 
-/** Files that git mostly ignores, but that the user edits, in any folder. */
-const ENV_FILES = [".env", ".env.*", ".dev.vars", ".dev.vars.*"].map((name) => `:(glob)**/${name}`);
+/** Files that git mostly ignores, but that the user edits, in any folder: `.env`, `.env.local`, `.dev.vars`. */
+const ENV_FILE = /(^|\/)\.(env|dev\.vars)(\.[^/]*)?$/;
 
 interface GitNumstatEntry {
   readonly additions: number | null;
@@ -478,8 +479,13 @@ export class Git extends Context.Service<
       readonly origPath?: string | undefined;
       readonly scope: "untracked" | { readonly since: string };
     }): Effect.Effect<Omit<GitFileDiff, "scope">, GitError>;
-    /** Files in `cwd`'s working tree, tracked or not, except ignored ones other than `.env` and `.dev.vars`. */
-    listFiles(cwd: string): Effect.Effect<ReadonlyArray<string>, GitError>;
+    /**
+     * The `files` in `cwd`'s working tree, tracked or not, and what is `ignored`. Ignored `.env` and `.dev.vars` are among
+     * the files. An ignored folder has a slash at its end, as has an untracked repository among the files.
+     */
+    listFiles(
+      cwd: string,
+    ): Effect.Effect<{ readonly files: ReadonlyArray<string>; readonly ignored: ReadonlyArray<string> }, GitError>;
     /**
      * Pushes the local `branch` to the branch of that name on `remote`, and gives false when the remote's has commits
      * that the local one doesn't. A branch without an upstream gets this one.
@@ -1385,15 +1391,20 @@ export class Git extends Context.Service<
             lsFiles(cwd, ["--cached", "--others", "--exclude-standard"]),
             lsFiles(cwd, ["--deleted"]),
             // `--directory` names an ignored folder, `node_modules/`, without going through what is in it.
-            lsFiles(cwd, ["--others", "--ignored", "--exclude-standard", "--directory", "--", ...ENV_FILES]),
+            lsFiles(cwd, ["--others", "--ignored", "--exclude-standard", "--directory"]),
           ],
           { concurrency: "unbounded" },
         );
         // A conflicted file is in the index once per side.
         const files = new Set(present);
         for (const file of deleted) files.delete(file);
-        for (const file of ignored) if (!file.endsWith("/")) files.add(file);
-        return [...files];
+        const envFiles = ignored.filter((file) => ENV_FILE.test(file));
+        for (const file of envFiles) files.add(file);
+        // Git also names a folder, `secrets/`, that is not ignored itself but has only ignored files in it.
+        const own = new Set(
+          withDirectories(envFiles).map(({ path, kind }) => (kind === "directory" ? `${path}/` : path)),
+        );
+        return { files: [...files], ignored: ignored.filter((file) => !own.has(file)) };
       });
 
       const push = Effect.fn("Git.push")(function* (

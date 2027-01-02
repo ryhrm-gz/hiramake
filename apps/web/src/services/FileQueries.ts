@@ -1,14 +1,14 @@
 import { Effect, Schema, Semaphore } from "effect";
 import { Query } from "effect/ui";
-import { FileContent } from "@hiramake/protocol";
+import { FileContent, FileEntry, FileList } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
 import { CommandError, orCommandError } from "./Commands";
 import { ServerConnection, signedUrl } from "./ServerConnection";
 
-/** Every file of a worktree except ignored ones other than `.env` and `.dev.vars`. */
+/** Every file of a worktree, and what git leaves out of them. */
 export class WorktreeFileList extends Query.Service<WorktreeFileList>()("hiramake/web/WorktreeFileList", {
   args: { path: Schema.String },
-  success: Schema.Array(Schema.String),
+  success: FileList,
   error: CommandError,
   staleTime: "3 seconds",
   idleTimeToLive: "30 seconds",
@@ -19,7 +19,30 @@ export class WorktreeFileList extends Query.Service<WorktreeFileList>()("hiramak
       return ({ path }) =>
         client.listFiles({ query: { path } }).pipe(
           Effect.tapErrorTag(["WorktreeNotFound", "NotAGitRepository"], () => Query.clearSuccess),
-          Effect.map(({ files }) => files),
+          orCommandError,
+        );
+    }),
+  );
+}
+
+/** What is right in a folder that git leaves out, of which the list of files only has the name. */
+export class WorktreeFolder extends Query.Service<WorktreeFolder>()("hiramake/web/WorktreeFolder", {
+  args: { path: Schema.String, folder: Schema.String },
+  success: Schema.Array(FileEntry),
+  error: CommandError,
+  staleTime: "3 seconds",
+  idleTimeToLive: "30 seconds",
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ path, folder }) =>
+        client.listFolder({ query: { path, folder } }).pipe(
+          Effect.tapErrorTag(
+            ["FileNotFound", "WorktreeNotFound", "NotAGitRepository", "InvalidGitFilePath"],
+            () => Query.clearSuccess,
+          ),
+          Effect.map(({ entries }) => entries),
           orCommandError,
         );
     }),

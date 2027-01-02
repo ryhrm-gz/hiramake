@@ -59,7 +59,12 @@ import { filesTop } from "../files/lib/FilesPanelModel";
 import { splitPath } from "../files/lib/fileTree";
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel";
 import { type GitOperation, isGitAction } from "../git/lib/gitOperations";
-import { WorktreeFileContent, WorktreeFileImageUrl, WorktreeFileList } from "../../services/FileQueries";
+import {
+  WorktreeFileContent,
+  WorktreeFileImageUrl,
+  WorktreeFileList,
+  WorktreeFolder,
+} from "../../services/FileQueries";
 import {
   MergeFromBase,
   MergeIntoBase,
@@ -2360,6 +2365,7 @@ const AppDomainLive = Layer.mergeAll(
     MarkPullRequestReady.layer,
     RerunFailedChecks.layer,
     WorktreeFileList.layer,
+    WorktreeFolder.layer,
     WorktreeFileContent.layer,
     SendGitAction.layer,
     PushBranch.layer,

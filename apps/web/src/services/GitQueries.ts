@@ -16,7 +16,7 @@ import {
 } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
 import { CommandError, orCommandError } from "./Commands";
-import { WorktreeFileContent, WorktreeFileList } from "./FileQueries";
+import { WorktreeFileContent, WorktreeFileList, WorktreeFolder } from "./FileQueries";
 import { GitReads } from "./GitReads";
 import { ShownWorktree } from "./ShownWorktree";
 
@@ -194,6 +194,7 @@ const worktreeReads = (path: string) => [
   WorktreeGitCommits.entry({ path }),
   WorktreeGitDiff,
   WorktreeFileList.entry({ path }),
+  WorktreeFolder,
   WorktreeFileContent,
 ];
 
@@ -206,6 +207,7 @@ export const allWorktreeReads = [
   WorktreeGitCommits,
   WorktreeGitDiff,
   WorktreeFileList,
+  WorktreeFolder,
   WorktreeFileContent,
 ];
 
