@@ -574,7 +574,6 @@
   "thread.enlargeImage": "{name} を拡大",
   "thread.closeEnlarged": "拡大表示を閉じる",
   "thread.copied": "コピーしました",
-  "thread.copiedMessage": "メッセージをコピーしました",
   "thread.copyCode": "コードをコピー",
   "thread.copyMessage": "メッセージをコピー",
   "thread.delegateCompleted": "完了",

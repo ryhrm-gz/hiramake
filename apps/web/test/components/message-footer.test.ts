@@ -5,7 +5,7 @@ import { Component, type Mount, type View } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { menuItem, ShowMenu } from "../../src/components/kit/lib/ShowMenu";
-import { CopyMessageButton } from "../../src/components/thread/CopyMessageButton";
+import { CopyMessageButton, CopyMessageButtonMessage } from "../../src/components/thread/CopyMessageButton";
 import { ForwardMenu, ForwardMenuEvents } from "../../src/components/thread/ForwardMenu";
 import { MessageFooter, MessageFooterEvents } from "../../src/components/thread/MessageFooter";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
@@ -16,22 +16,34 @@ import { CommandError, CopyText, ShowToast } from "../../src/services/Commands";
 import { childProps, hasChild, mountArgs } from "./lib/scene";
 
 const copy = HtmlLocator.role("button", { name: "Copy message" });
+const copied = Locator.text("Copied");
 const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
 
-test("CopyMessageButton copies the message as it was written, and tells whether it did", () => {
+test("CopyMessageButton copies the message as it was written, and says so in its place for a moment", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(CopyMessageButton, { text: "**Done**" });
-    s.click(copy).expectExact(CopyText);
-    expect(s.pending[0]?.command.args).toEqual({ text: "**Done**" });
-    s.resolve(CopyText, { text: "**Done**" }).expectExact(ShowToast);
-    expect(s.pending[0]?.command.args).toEqual({ id: "copied-message", title: "Copied message" });
-    s.resolve(ShowToast, Component.noop);
+    s.expect(copied)
+      .toBeAbsent()
+      .click(copy)
+      .expectExact(CopyText.make({ text: "**Done**" }));
+    s.resolve(CopyText, { text: "**Done**" }).expect(copied).toExist();
+    // No toast says so too.
+    expect(s.pending).toEqual([]);
+    s.subscription("copied:1", CopyMessageButtonMessage.FinishedCopied()).expect(copied).toBeAbsent();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
 
+test("CopyMessageButton tells in a toast when it could not copy", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(CopyMessageButton, { text: "**Done**" });
+    // Also right after it could, which it then no longer says.
+    s.click(copy).resolve(CopyText, { text: "**Done**" }).expect(copied).toExist();
     s.click(copy)
-      .fail(CopyText, new CommandError({ message: "テキストをコピーできませんでした" }))
-      .expectExact(ShowToast);
-    expect(s.pending[0]?.command.args).toEqual({ id: "copied-message", title: "テキストをコピーできませんでした" });
-    s.resolve(ShowToast, Component.noop);
+      .fail(CopyText, new CommandError({ message: "Could not copy text" }))
+      .expectExact(ShowToast.make({ id: "copied-message", title: "Could not copy text" }))
+      .resolve(ShowToast, Component.noop)
+      .expect(copied)
+      .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
