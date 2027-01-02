@@ -18,7 +18,7 @@ import {
   WorktreeGitStatus,
   WorktreeGitTurns,
 } from "../services/GitQueries";
-import { WorktreeFileContent, WorktreeFileList } from "../services/FileQueries";
+import { WorktreeFileContent, WorktreeFileList, WorktreeFolder } from "../services/FileQueries";
 import { LivePullRequest } from "../services/PullRequestQueries";
 import { ProviderModels } from "../services/ProviderQueries";
 import { WorktreeTerminals } from "../services/TerminalQueries";
@@ -123,6 +123,7 @@ const invalidateGit = (changes: ReadonlyArray<GitChange>): Effect.Effect<void, n
         WorktreeFileList.invalidate({ path }),
       ]),
       WorktreeGitDiff.invalidate(),
+      WorktreeFolder.invalidate(),
       WorktreeFileContent.invalidate(),
     ],
     { discard: true },

@@ -595,7 +595,6 @@
   "thread.forwardedFromNamed": "「{title}」から転送",
   "thread.subagent": "サブエージェント",
   "thread.backToOriginal": "元のスレッドに戻る",
-  "thread.subagentReadOnly": "サブエージェントには返信できません。",
   "thread.archivedReadOnly": "このスレッドの Worktree は削除されています。履歴は読み取り専用です。",
   "thread.unknownModel": "モデル不明",
   "thread.planLabel": "プラン",

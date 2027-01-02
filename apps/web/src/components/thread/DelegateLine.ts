@@ -14,7 +14,7 @@ import { durationLabel } from "../kit/lib/durationLabel";
 import { focusRingClass } from "../kit/lib/styles";
 import { Elapsed } from "./Elapsed";
 import { secondsBetween } from "./lib/activity";
-import { agentLineClass } from "./lib/styles";
+import { AGENT_LINE, agentLineClass } from "./lib/styles";
 import { threadStep } from "./lib/subagents";
 import { StepText } from "./StepText";
 import { AgentLineChevron } from "./SubagentLine";
@@ -58,7 +58,7 @@ export const DelegateLine = Html.component({
     const { items } = h.queries;
     const step = running && AsyncResult.isSuccess(items) ? threadStep(items.value, cwd, lang) : undefined;
     return Button(h, { onPress: DelegateLineMessage.Clicked() })
-      .attr("data-testid", "delegate")
+      .attrs({ "data-testid": "delegate", [AGENT_LINE]: item.delegate.threadId })
       .class(agentLineClass)
       .children(
         ProviderLogo(h, provider, { size: "14px", label: providerLabel(provider) }),
@@ -121,6 +121,7 @@ export const DelegateReportLine = <M>(
     )
     .children(
       Button(h, { onPress })
+        .attr(AGENT_LINE, item.report.threadId)
         .class("min-w-0 inline-flex items-center gap-2 px-1 rounded-lg cursor-pointer hover:text-tx", focusRingClass)
         .children(
           ProviderLogo(h, provider, { size: "14px", label: providerLabel(provider) }),

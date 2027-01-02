@@ -60,7 +60,12 @@ import { filesTop } from "../files/lib/FilesPanelModel";
 import { splitPath } from "../files/lib/fileTree";
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel";
 import { type GitOperation, isGitAction } from "../git/lib/gitOperations";
-import { WorktreeFileContent, WorktreeFileImageUrl, WorktreeFileList } from "../../services/FileQueries";
+import {
+  WorktreeFileContent,
+  WorktreeFileImageUrl,
+  WorktreeFileList,
+  WorktreeFolder,
+} from "../../services/FileQueries";
 import {
   MergeFromBase,
   MergeIntoBase,
@@ -328,6 +333,7 @@ const AppDef = Html.component({
     const activeTerminalPath = terminalPath($.model, workspace);
     const terminals = terminalsIn($.model, workspace, activeTerminalPath, $.queries.terminals);
     const terminalsOf = (path: string | undefined) => (path === activeTerminalPath ? terminals : noTerminals);
+    const focusedThread = focusedThreadOf($.model, workspace);
     const isShown = (path: string, tool: ToolTab) =>
       !$.model.suspended && path === shownPath && isToolShown($.model, workspace, path, tool);
     const standaloneTarget = $.model.newThread === null ? null : resolveNewThreadTarget($.model, workspace);
@@ -347,6 +353,7 @@ const AppDef = Html.component({
             branchNaming: isBranchBeingNamed(workspace, thread.worktreeId),
             homeDir: $.props.homeDir ?? null,
             connected,
+            focused: id === focusedThread,
             archived: isThreadArchived(workspace, thread),
             agentSettings: workspace.settings.agents[thread.provider],
             providerCatalog: catalogForProvider(providerCatalog, thread.provider) ?? null,
@@ -655,6 +662,13 @@ const watchedThreadsOf = (model: AppModel, workspace: WorkspaceState): ReadonlyA
   );
 };
 
+/** The thread in the pane that the user is in, if one is shown there. */
+const focusedThreadOf = (model: AppModel, workspace: WorkspaceState): string | null => {
+  const shown = shownPlace(model, workspace);
+  const tab = shown === null ? undefined : activeTabOf(focusedPane(panesIn(model, workspace, shown.path)));
+  return tab?._tag === "Thread" ? tab.threadId : null;
+};
+
 /** Whether the tool's tab is on screen once the worktree is. */
 const isToolShown = (model: AppModel, workspace: WorkspaceState, path: string, tool: ToolTab): boolean =>
   shownTabs(panesIn(model, workspace, path)).some((tab) => tab._tag === "Tool" && tab.tool === tool);
@@ -676,13 +690,12 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
   const workspaceResult = h.queries.workspace;
   const workspace = loaded(workspaceResult);
   const shown = workspace === null ? null : shownPlace(model, workspace);
-  const activeTab = shown === null ? undefined : activeTabOf(focusedPane(panesIn(model, workspace, shown.path)));
   return SidebarNoDeps(h, {
     props: buildSidebarState({
       model,
       workspaceResult,
       activePath: shown?.path ?? null,
-      activeThreadId: activeTab?._tag === "Thread" ? activeTab.threadId : null,
+      activeThreadId: workspace === null ? null : focusedThreadOf(model, workspace),
       isNewThread: model.showingNewThread,
       watchedThreads: workspace === null ? [] : watchedThreadsOf(model, workspace),
       addingRepository: isAddingRepository(h),
@@ -2357,6 +2370,7 @@ const AppDomainLive = Layer.mergeAll(
     MarkPullRequestReady.layer,
     RerunFailedChecks.layer,
     WorktreeFileList.layer,
+    WorktreeFolder.layer,
     WorktreeFileContent.layer,
     SendGitAction.layer,
     PushBranch.layer,

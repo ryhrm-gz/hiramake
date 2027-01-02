@@ -1477,6 +1477,18 @@ export const FileEntry = Schema.Struct({
 });
 export type FileEntry = typeof FileEntry.Type;
 
+/** What is in a worktree. */
+export const FileList = Schema.Struct({
+  /** Every file, tracked or not, except ignored ones other than `.env` and `.dev.vars`. */
+  files: Schema.Array(Schema.String),
+  /**
+   * What git leaves out of that: ignored files and folders, and other repositories in the worktree. A folder has a slash
+   * at its end, and what is in it is mostly not named (see `listFolder`).
+   */
+  outside: Schema.Array(Schema.String),
+});
+export type FileList = typeof FileList.Type;
+
 /** A worktree file as text. `content` is empty for a binary file, and cut at a line end when `truncated`. */
 export const FileContent = Schema.Struct({
   file: Schema.String,
@@ -3328,11 +3340,16 @@ class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     success: Schema.Struct({ entries: Schema.Array(FileEntry) }),
     error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
   }),
-  /** Every file of the worktree, tracked or not, except ignored ones other than `.env` and `.dev.vars`. */
   HttpApiEndpoint.get("listFiles", "/git/tree", {
     query: { path: Schema.NonEmptyString },
-    success: Schema.Struct({ files: Schema.Array(Schema.String) }),
+    success: FileList,
     error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
+  }),
+  /** What is right in a folder of the worktree, whether git knows of it or not. */
+  HttpApiEndpoint.get("listFolder", "/git/folder", {
+    query: { path: Schema.NonEmptyString, folder: Schema.NonEmptyString },
+    success: Schema.Struct({ entries: Schema.Array(FileEntry) }),
+    error: [WorktreeNotFound, NotAGitRepository, InvalidGitFilePath, FileNotFound, FileReadFailed],
   }),
   HttpApiEndpoint.get("readFile", "/git/file", {
     query: { path: Schema.NonEmptyString, file: Schema.NonEmptyString },

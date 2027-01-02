@@ -194,7 +194,7 @@ extension [UsageStopLine] {
   fileprivate func of(_ window: UsageWindow) -> UsageStopLine? { first { $0.window == window.kind } }
 }
 
-private struct UsageBar: View {
+struct UsageBar: View {
   let window: UsageWindow
   let display: UsageDisplay
   /// Marked on the bar, a little taller than it.
@@ -223,7 +223,7 @@ private struct UsageBar: View {
 
 extension UsageWindow.Level {
   /// Only once there is little left.
-  fileprivate var textColor: Color? {
+  var textColor: Color? {
     switch self {
     case .normal: nil
     case .high: Flexoki.orTx

@@ -80,6 +80,9 @@ export const messageFooterClass = `flex items-center gap-2.5 -mb-2 text-xs text-
 /** The line of an agent that works for the thread's own, such as a subagent. */
 export const agentLineClass = `group/agent flex items-center gap-2 w-full min-h-5 px-2 rounded-lg text-start text-sm text-tx-2 cursor-pointer hover:text-tx ${focusRingClass}`;
 
+/** Marks what opens the thread of a subagent or a delegate with that one's id, by which `SlideThreads` finds it again. */
+export const AGENT_LINE = "data-agent-line";
+
 /**
  * The card stands on the composer and goes on behind it, narrower than that one. It reaches down far enough to be
  * behind the composer's round corners, also when the tab over the composer's edge (`FollowUpTab.swift`) pushes them down.

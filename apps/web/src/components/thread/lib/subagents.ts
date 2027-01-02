@@ -30,7 +30,16 @@ export const subagentOf = (item: ToolCallItem, language: Language = currentLangu
 };
 
 const findCall = (items: ReadonlyArray<TimelineItem>, toolUseId: string): ToolCallItem | undefined =>
-  items.filter(isSubagentCall).find((item) => item.toolUseId === toolUseId);
+  items.find((item): item is ToolCallItem => isSubagentCall(item) && item.toolUseId === toolUseId);
+
+export const findSubagent = (
+  items: ReadonlyArray<TimelineItem>,
+  toolUseId: string,
+  language: Language = currentLanguage(),
+): Subagent | undefined => {
+  const call = findCall(items, toolUseId);
+  return call === undefined ? undefined : subagentOf(call, language);
+};
 
 export const isSubagentAtWork = (items: ReadonlyArray<TimelineItem>, toolUseId: string): boolean =>
   findCall(items, toolUseId)?.status === "running";

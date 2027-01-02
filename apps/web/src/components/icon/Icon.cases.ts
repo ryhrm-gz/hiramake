@@ -31,6 +31,7 @@ import filterSvg from "@hiramake/design/icons/filter.svg" with { type: "text" };
 import flagSvg from "@hiramake/design/icons/flag.svg" with { type: "text" };
 import folderSvg from "@hiramake/design/icons/folder.svg" with { type: "text" };
 import folderPlusSvg from "@hiramake/design/icons/folder-plus.svg" with { type: "text" };
+import gaugeSvg from "@hiramake/design/icons/gauge.svg" with { type: "text" };
 import gitBranchSvg from "@hiramake/design/icons/git-branch.svg" with { type: "text" };
 import gitCommitSvg from "@hiramake/design/icons/git-commit.svg" with { type: "text" };
 import gitMergeSvg from "@hiramake/design/icons/git-merge.svg" with { type: "text" };
@@ -123,6 +124,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "flag", svg: flagSvg },
   { name: "folder", svg: folderSvg },
   { name: "folder-plus", svg: folderPlusSvg },
+  { name: "gauge", svg: gaugeSvg },
   { name: "git-branch", svg: gitBranchSvg },
   { name: "git-commit", svg: gitCommitSvg },
   { name: "git-merge", svg: gitMergeSvg },

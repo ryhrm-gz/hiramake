@@ -183,7 +183,7 @@ test("FilePanel lays Markdown out, opens the files it names, and shows its sourc
   const file = "docs/guide.md";
   Effect.gen(function* () {
     const s = yield* opened(content(file, { content: "# Guide\n" }));
-    s.loaded("files", [file, "src/a.ts"]).expectMount(KeepScroll({ top: 0, line: 1 }));
+    s.loaded("files", { files: [file, "src/a.ts"], outside: ["dist/"] }).expectMount(KeepScroll({ top: 0, line: 1 }));
     expect(childProps(s, FileMarkdown)).toEqual({ root: path, file, text: "# Guide\n", files: [file, "src/a.ts"] });
     const reference = { file: "src/a.ts", lines: { from: 2, to: 2 } };
     s.childEmit(FileMarkdown, "markdown", FileMarkdownEvents.OpenedFile(reference)).emitted(
@@ -193,7 +193,7 @@ test("FilePanel lays Markdown out, opens the files it names, and shows its sourc
     expect([hasChild(s, FileMarkdown), hasChild(s, FileLines)]).toEqual([false, true]);
     s.expect(button("Show source")).toHaveAttribute("aria-pressed", "true").click(button("Show source"));
     expect(hasChild(s, FileMarkdown)).toBe(true);
-    s.loaded("files", [file]).expectMount(KeepScroll({ top: 0, line: 1 }));
+    s.loaded("files", { files: [file], outside: [] }).expectMount(KeepScroll({ top: 0, line: 1 }));
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -202,7 +202,7 @@ test("FilePanel syncs scroll position between Markdown preview and source", () =
   const body = lines(80);
   Effect.gen(function* () {
     const s = yield* opened(content(file, { content: body }));
-    s.loaded("files", [file]);
+    s.loaded("files", { files: [file], outside: [] });
 
     // Scrolling in preview updates both previewTop and the synced source line.
     s.mounted(KeepScroll, { top: 240, line: 18 });
@@ -212,7 +212,7 @@ test("FilePanel syncs scroll position between Markdown preview and source", () =
     s.props({ ...open(file), active: false }).props(open(file));
     s.loaded("content", content(file, { content: body }))
       .loaded("status", makeGitStatus(path))
-      .loaded("files", [file]);
+      .loaded("files", { files: [file], outside: [] });
     s.expectMount(KeepScroll({ top: 240, line: 18 }));
 
     // Toggling to source scrolls to the line seen at the top of the preview.
@@ -222,7 +222,7 @@ test("FilePanel syncs scroll position between Markdown preview and source", () =
     // Scrolling in source clears previewTop so returning to preview jumps to the new line.
     s.childEmit(FileLines, "lines", FileLinesEvents.Scrolled({ place: { index: 49, offset: 5 } }));
     s.click(button("Show source"));
-    s.loaded("files", [file]).expectMount(KeepScroll({ top: null, line: 50 }));
+    s.loaded("files", { files: [file], outside: [] }).expectMount(KeepScroll({ top: null, line: 50 }));
   }).pipe(Effect.scoped, Effect.runSync);
 
   // Opening a Markdown file at a target line and switching to preview jumps to that line.
@@ -232,7 +232,7 @@ test("FilePanel syncs scroll position between Markdown preview and source", () =
       target: { from: 30, to: 31, count: 1 },
     });
     s.click(button("Show source"));
-    s.loaded("files", [file]).expectMount(KeepScroll({ top: null, line: 30 }));
+    s.loaded("files", { files: [file], outside: [] }).expectMount(KeepScroll({ top: null, line: 30 }));
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

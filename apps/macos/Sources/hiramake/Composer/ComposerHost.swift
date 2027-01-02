@@ -109,8 +109,10 @@ private struct ShownComposer: View {
         model.paneRect = .zero
       }
     let provider = composer.state.provider
+    let usage = model.usage.usage[provider]
     UsageLine(
-      provider: provider, usage: model.usage.usage[provider], isLoading: model.usage.loading.contains(provider),
+      // `loading` changes with each read, also of another agent, so it is left alone once there is something to show.
+      provider: provider, usage: usage, isLoading: usage == nil && model.usage.loading.contains(provider),
       display: model.preferences.usageDisplay, lines: composer.state.usageLines, hasBars: rect.width >= 480
     )
     .id(composer.id)
