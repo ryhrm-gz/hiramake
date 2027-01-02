@@ -10,6 +10,7 @@ export class FullToolOutput extends Query.Service<FullToolOutput>()("hiramake/we
   success: ToolOutput,
   error: CommandError,
   staleTime: "3 seconds",
+  idleTimeToLive: "10 seconds",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

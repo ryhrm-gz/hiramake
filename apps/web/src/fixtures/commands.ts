@@ -53,6 +53,7 @@ import { ShownWorktree } from "../services/ShownWorktree";
 import { PullRequestsToOpen } from "../services/PullRequestsToOpen";
 import { ThreadsToOpen } from "../services/ThreadsToOpen";
 import { WindowInFront } from "../services/WindowInFront";
+import { WindowVisible } from "../services/WindowVisible";
 import { LiveUsage, ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
 import { AddPassageComment } from "../services/PassageComments";
 import { ForwardTargets } from "../services/ThreadQueries";
@@ -202,6 +203,7 @@ export const quietAppLayer = Layer.mergeAll(
   Layer.succeed(ThreadsToOpen, Stream.empty),
   Layer.succeed(PullRequestsToOpen, Stream.empty),
   Layer.succeed(WindowInFront, Stream.empty),
+  Layer.succeed(WindowVisible, Stream.empty),
   ShownWorktree.layer,
 );
 

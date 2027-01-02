@@ -13,10 +13,11 @@ const utf8 = (text: string) => new TextEncoder().encode(text);
 const hmacKey = (token: string) =>
   crypto.subtle.importKey("raw", utf8(token), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 
-/** `path` (no query) with what lets a GET of it through without the token for `lifetime`. */
+/** `path` (with or without query params) with what lets a GET of it through without the token for `lifetime`. */
 export const signPath = Effect.fnUntraced(function* (token: string, path: string, lifetime: Duration.Input) {
   const expires = (yield* Clock.currentTimeMillis) + Duration.toMillis(lifetime);
-  const target = `${path}?expires=${expires}`;
+  const separator = path.includes("?") ? "&" : "?";
+  const target = `${path}${separator}expires=${expires}`;
   const signature = yield* Effect.promise(async () => crypto.subtle.sign("HMAC", await hmacKey(token), utf8(target)));
   return `${target}${SIGNATURE}${Hex.encode(new Uint8Array(signature))}`;
 });

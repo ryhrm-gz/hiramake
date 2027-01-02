@@ -55,11 +55,8 @@ export const mountArgs = <Args>(node: View.Node<any, any>, mount: (args: Args) =
   return undefined;
 };
 
-/** What the App keeps bound besides threads and composers: of each worktree visited, and the form of a new project. */
-export const worktreeChildren = (...paths: ReadonlyArray<string>) => ({
-  files: paths,
-  changes: paths,
-  pullRequests: paths,
+/** What the App keeps bound besides threads, composers, and open tool tabs: the form of a new project. */
+export const worktreeChildren = (..._paths: ReadonlyArray<string>) => ({
   projectForms: ["0"],
 });
 

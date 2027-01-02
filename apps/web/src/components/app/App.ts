@@ -1,4 +1,4 @@
-import { Layer, Ref, Schema, Stream, Struct } from "effect";
+import { Effect, Layer, Ref, Schema, Stream, Struct } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Subscription, type View } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
@@ -59,7 +59,7 @@ import { filesTop } from "../files/lib/FilesPanelModel";
 import { splitPath } from "../files/lib/fileTree";
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel";
 import { type GitOperation, isGitAction } from "../git/lib/gitOperations";
-import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries";
+import { WorktreeFileContent, WorktreeFileImageUrl, WorktreeFileList } from "../../services/FileQueries";
 import {
   MergeFromBase,
   MergeIntoBase,
@@ -129,7 +129,9 @@ import { AddPassageComment } from "../../services/PassageComments";
 import { GitReads } from "../../services/GitReads";
 import { ReportShownWorktree, ReportShownWorktreeLive, ShownWorktree } from "../../services/ShownWorktree";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
+import { trimHighlightCache } from "../../services/CodeHighlight";
 import { WindowInFront } from "../../services/WindowInFront";
+import { WindowVisible } from "../../services/WindowVisible";
 import { PaneAction, type TerminalName, TerminalTab, type ToolKind, type ToolTab } from "@hiramake/protocol/window";
 import { Layout } from "../../state/Layout";
 import { OpenTabs, type Pane, type Tab, type WorktreePanes } from "../../state/OpenTabs";
@@ -279,7 +281,9 @@ const AppDef = Html.component({
     }
     const threadKeys: Array<string> = [];
     const composers = new Map<string, WorktreeEntry>();
-    const worktreePaths: Array<string> = [];
+    const filesPaths: Array<string> = [];
+    const changesPaths: Array<string> = [];
+    const pullRequestPaths: Array<string> = [];
     const projects = new Map<string, ProjectState>();
     const openFiles = new Map<string, { readonly path: string; readonly tool: ToolTab; readonly file: string }>();
     for (const [path, layout] of Object.entries(panesByPath)) {
@@ -292,25 +296,37 @@ const AppDef = Html.component({
         continue;
       }
       const entry = place;
-      worktreePaths.push(entry.path);
+      let hasFiles = false;
+      let hasChanges = false;
+      let hasPullRequest = false;
       for (const tab of panesOf(layout.root).flatMap((pane) => pane.tabs)) {
         if (tab._tag === "Thread") {
           const thread = workspace.threads.get(tab.threadId);
           if (thread !== undefined && isThreadVisible(workspace, thread)) threadKeys.push(tab.threadId);
         } else if (tab._tag === "NewThread") {
           composers.set(tab.id, entry);
+        } else if (tab.tool === "files") {
+          hasFiles = true;
+        } else if (tab.tool === "changes") {
+          hasChanges = true;
+        } else if (tab.tool === "pullRequest") {
+          hasPullRequest = true;
         } else {
           const file = filePathOf(tab.tool);
           if (file !== null)
             openFiles.set(openFileKey(entry.path, tab.tool), { path: entry.path, tool: tab.tool, file });
         }
       }
+      if (hasFiles) filesPaths.push(entry.path);
+      if (hasChanges) changesPaths.push(entry.path);
+      if (hasPullRequest) pullRequestPaths.push(entry.path);
     }
     const shownPath = shownPlace($.model, workspace)?.path ?? null;
     const activeTerminalPath = terminalPath($.model, workspace);
     const terminals = terminalsIn($.model, workspace, activeTerminalPath, $.queries.terminals);
     const terminalsOf = (path: string | undefined) => (path === activeTerminalPath ? terminals : noTerminals);
-    const isShown = (path: string, tool: ToolTab) => path === shownPath && isToolShown($.model, workspace, path, tool);
+    const isShown = (path: string, tool: ToolTab) =>
+      !$.model.suspended && path === shownPath && isToolShown($.model, workspace, path, tool);
     const standaloneTarget = $.model.newThread === null ? null : resolveNewThreadTarget($.model, workspace);
     const newThreadKeys = [
       ...composers.keys(),
@@ -398,7 +414,7 @@ const AppDef = Html.component({
         },
       }),
       files: Component.childMany<typeof FilesPanelNoDeps, AppMessage>(FilesPanelNoDeps, {
-        keys: worktreePaths,
+        keys: filesPaths,
         props: (path) => {
           const repository = placeAt(workspace, path)?.repository;
           return {
@@ -438,7 +454,7 @@ const AppDef = Html.component({
         },
       }),
       changes: Component.childMany<typeof GitDiffPanelNoDeps, AppMessage>(GitDiffPanelNoDeps, {
-        keys: worktreePaths,
+        keys: changesPaths,
         props: (path) => ({
           path,
           connected,
@@ -452,8 +468,13 @@ const AppDef = Html.component({
         },
       }),
       pullRequests: Component.childMany<typeof PullRequestPanelNoDeps, AppMessage>(PullRequestPanelNoDeps, {
-        keys: worktreePaths,
-        props: (path) => ({ path, connected, running: gitOperationIn($.model, workspace, path) }),
+        keys: pullRequestPaths,
+        props: (path) => ({
+          path,
+          connected,
+          active: isShown(path, "pullRequest"),
+          running: gitOperationIn($.model, workspace, path),
+        }),
         onEmit: {
           PickedOperation: ({ operation }, path) => AppMessage.PickedGitOperation({ path, operation }),
           PickedMerge: ({ merge }, path) => AppMessage.PickedMergePullRequest({ path, merge }),
@@ -727,35 +748,37 @@ const panes = AppDef.fragment((h, model: AppModel) => {
     .key("panes")
     .class("relative flex-1 min-w-0 overflow-hidden")
     .children(
-      AsyncResult.match(h.queries.workspace, {
-        onInitial: () => [Unpaned(h, LoadingState(h, tr("app.connecting")))],
-        onFailure: () => [
-          Unpaned(
-            h,
-            CenterState(h, {
-              heading: tr("app.connectionFailedTitle"),
-              text: tr("app.connectionFailedText"),
-              alert: true,
-            }),
-          ),
-        ],
-        onSuccess: ({ value }) => {
-          if (model.showingNewThread && model.newThread !== null) {
-            if (orderedRepositories(value).length === 0) return [Unpaned(h, noRepositories(h))];
-            return [
-              h.div
-                .key("unpaned-new-thread")
-                .class(unpanedClass)
-                .children(h.children.newThreads(model.newThread.tabId)),
-            ];
-          }
-          const place = resolvePlace(model, value);
-          if (place === null) return [Unpaned(h, noRepositories(h))];
-          return place === "loading"
-            ? [Unpaned(h, LoadingState(h, tr("common.loading")))]
-            : placePanes(h, model, value, place);
-        },
-      }),
+      model.suspended
+        ? []
+        : AsyncResult.match(h.queries.workspace, {
+            onInitial: () => [Unpaned(h, LoadingState(h, tr("app.connecting")))],
+            onFailure: () => [
+              Unpaned(
+                h,
+                CenterState(h, {
+                  heading: tr("app.connectionFailedTitle"),
+                  text: tr("app.connectionFailedText"),
+                  alert: true,
+                }),
+              ),
+            ],
+            onSuccess: ({ value }) => {
+              if (model.showingNewThread && model.newThread !== null) {
+                if (orderedRepositories(value).length === 0) return [Unpaned(h, noRepositories(h))];
+                return [
+                  h.div
+                    .key("unpaned-new-thread")
+                    .class(unpanedClass)
+                    .children(h.children.newThreads(model.newThread.tabId)),
+                ];
+              }
+              const place = resolvePlace(model, value);
+              if (place === null) return [Unpaned(h, noRepositories(h))];
+              return place === "loading"
+                ? [Unpaned(h, LoadingState(h, tr("common.loading")))]
+                : placePanes(h, model, value, place);
+            },
+          }),
     );
 });
 
@@ -1335,14 +1358,15 @@ const closingTab = (model: AppModel, workspace: WorkspaceResult, path: string, k
   if (terminal !== null && !isConnected(workspace)) return null;
   const after = closeTab(layout, key);
   const gitOperations = withoutComposer(model.gitOperations, key);
-  // A file that is opened again begins at its top.
+  // A file or changes tab that is opened again after being closed begins fresh instead of jumping to an old target.
   const fileTargets = {
     ...model.fileTargets,
     [path]: withoutPath(model.fileTargets[path] ?? {}, key.replace(/^file:/, "")),
   };
+  const changesTargets = key === "changes" ? withoutPath(model.changesTargets, path) : model.changesTargets;
   if (after !== null) {
     return {
-      changes: { panes: setPanes(model.panes, path, after), gitOperations, fileTargets },
+      changes: { panes: setPanes(model.panes, path, after), gitOperations, fileTargets, changesTargets },
       discards: false,
       terminal,
     };
@@ -1355,6 +1379,7 @@ const closingTab = (model: AppModel, workspace: WorkspaceResult, path: string, k
       nextTabId: model.nextTabId + 1,
       gitOperations,
       fileTargets,
+      changesTargets,
     },
     discards: isUnusedWorktree(workspace, path) && !model.removingWorktrees.includes(path),
     terminal,
@@ -1391,6 +1416,21 @@ export const AppNoDeps = AppDef.make({
         "window-in-front",
         Stream.unwrap(WindowInFront).pipe(Stream.map((inFront) => AppMessage.ChangedWindowInFront({ inFront }))),
       ),
+      Subscription.make(
+        "window-visible",
+        Stream.unwrap(WindowVisible).pipe(Stream.map((visible) => AppMessage.ChangedWindowVisible({ visible }))),
+      ),
+      !model.windowVisible &&
+        !model.suspended &&
+        Subscription.make(
+          "suspend-hidden",
+          Stream.fromEffect(
+            Effect.sync(trimHighlightCache).pipe(
+              Effect.andThen(Effect.sleep("5 minutes")),
+              Effect.as(AppMessage.SuspendedHiddenWindow()),
+            ),
+          ),
+        ),
       ...(connected ? unread : []).map((id) =>
         Subscription.make("unread-thread-watched", id, (threadId) =>
           Stream.succeed(AppMessage.SawUnreadThread({ threadId })),
@@ -2245,6 +2285,9 @@ export const AppNoDeps = AppDef.make({
       return shown === null || isProjectPlace(shown) ? next : next.run(RefreshPullRequest.make({ path: shown.path }));
     },
     ChangedWindowInFront: ($, { inFront }) => $.evolve({ windowInFront: inFront }),
+    ChangedWindowVisible: ($, { visible }) =>
+      $.evolve({ windowVisible: visible, ...(visible ? { suspended: false } : {}) }),
+    SuspendedHiddenWindow: ($) => ($.model.windowVisible ? $.model : $.evolve({ suspended: true })),
     SawUnreadThread: ($, { threadId }) =>
       $.run(
         MarkThreadRead.make({ threadId }).pipe(
@@ -2356,6 +2399,7 @@ const AppDomainLive = Layer.mergeAll(
     SetModel.layer,
     SetEffort.layer,
   ).pipe(Layer.provide(HiramakeClient.layer)),
+  WorktreeFileImageUrl.layer,
   RefreshProjectMemos.layer,
   ConfirmDeleteProject.layer,
   ConfirmDeleteMemo.layer,
@@ -2374,6 +2418,7 @@ const AppDomainLive = Layer.mergeAll(
   ThreadsToOpen.layer,
   PullRequestsToOpen.layer,
   WindowInFront.layer,
+  WindowVisible.layer,
   ShownWorktree.layer,
   SaveOpenTabs.layer,
   SaveLayout.layer,

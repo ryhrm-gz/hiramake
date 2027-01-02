@@ -3,7 +3,7 @@
  */
 import { Duration, Effect, Layer } from "effect";
 import { CommandError } from "../services/Commands";
-import { WorktreeFileContent, WorktreeFileList } from "../services/FileQueries";
+import { WorktreeFileContent, WorktreeFileImageUrl, WorktreeFileList } from "../services/FileQueries";
 import { gitFailureLayer, gitLayer, gitLoadingLayer, makeGitStatus, modifiedFile, untrackedFile } from "./git";
 import { FIXTURE_CWD } from "./workspace";
 
@@ -153,6 +153,7 @@ export const fileQueriesLayer = (fixture: FilesFixture = {}) => {
   const delay = fixture.latency ?? Duration.zero;
   return Layer.mergeAll(
     WorktreeFileList.toLayer(() => Effect.succeed(Object.keys(contents)).pipe(Effect.delay(delay))),
+    WorktreeFileImageUrl.toLayer(() => Effect.succeed("")),
     WorktreeFileContent.toLayer(({ file }) => {
       const content = contents[file];
       return content === undefined
@@ -187,6 +188,7 @@ export const filesLayer = (fixture: FilesFixture = {}) =>
 export const filesLoadingLayer = Layer.mergeAll(
   WorktreeFileList.toLayer(() => Effect.never),
   WorktreeFileContent.toLayer(() => Effect.never),
+  WorktreeFileImageUrl.toLayer(() => Effect.never),
   gitLoadingLayer,
 );
 
@@ -195,5 +197,6 @@ export const filesFailureLayer = (message: string) =>
   Layer.mergeAll(
     WorktreeFileList.toLayer(() => Effect.fail(new CommandError({ message }))),
     WorktreeFileContent.toLayer(() => Effect.fail(new CommandError({ message }))),
+    WorktreeFileImageUrl.toLayer(() => Effect.succeed("")),
     gitFailureLayer(message),
   );

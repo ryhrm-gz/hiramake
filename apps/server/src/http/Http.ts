@@ -345,8 +345,8 @@ const DeviceHandlers = HttpApiBuilder.group(
 );
 
 /**
- * GET /attachments/:id — the file, for an `<img>`. Its type comes from whoever uploaded it, so a browser
- * must neither guess another one nor run the file as a page.
+ * GET /attachments/:id — the file, for an `<img>`. Pass `?thumbnail=1` for a downscaled preview. Its type comes from
+ * whoever uploaded it, so a browser must neither guess another one nor run the file as a page.
  */
 const AttachmentRoute = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
@@ -355,10 +355,19 @@ const AttachmentRoute = HttpRouter.use(
       "GET",
       "/attachments/:id",
       Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
         const { id } = yield* HttpRouter.params;
-        const { attachment, bytes } = yield* attachments.read(id ?? "");
-        return HttpServerResponse.uint8Array(bytes, {
-          contentType: isImageAttachment(attachment) ? attachment.mimeType : "application/octet-stream",
+        const thumbnail = new URL(request.url, "http://host").searchParams.get("thumbnail") === "1";
+        const result = thumbnail
+          ? yield* attachments.readThumbnail(id ?? "")
+          : yield* attachments.read(id ?? "").pipe(
+              Effect.map(({ attachment, bytes }) => ({
+                mimeType: isImageAttachment(attachment) ? attachment.mimeType : "application/octet-stream",
+                bytes,
+              })),
+            );
+        return HttpServerResponse.uint8Array(result.bytes, {
+          contentType: result.mimeType,
           headers: {
             "cache-control": "private, max-age=31536000, immutable",
             "content-security-policy": "sandbox",
@@ -368,6 +377,40 @@ const AttachmentRoute = HttpRouter.use(
       }).pipe(
         Effect.catchTag("AttachmentNotFound", () =>
           Effect.succeed(HttpServerResponse.text("Attachment not found", { status: 404 })),
+        ),
+      ),
+    );
+  }),
+);
+
+/** GET /git/file-raw?path=...&file=... — serves a worktree image directly so the page never holds multi-MB base64 strings. */
+const WorktreeImageRoute = HttpRouter.use(
+  Effect.fnUntraced(function* (router) {
+    const git = yield* GitService;
+    yield* router.add(
+      "GET",
+      "/git/file-raw",
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const params = new URL(request.url, "http://host").searchParams;
+        const worktreePath = params.get("path");
+        const file = params.get("file");
+        if (worktreePath === null || file === null) {
+          return HttpServerResponse.text("Missing path or file", { status: 400 });
+        }
+        const { mimeType, bytes } = yield* git.readImage(worktreePath, file);
+        return HttpServerResponse.uint8Array(bytes, {
+          contentType: mimeType,
+          headers: {
+            "cache-control": "private, no-cache",
+            "content-security-policy": "sandbox",
+            "x-content-type-options": "nosniff",
+          },
+        });
+      }).pipe(
+        Effect.catchTag(
+          ["WorktreeNotFound", "NotAGitRepository", "InvalidGitFilePath", "FileNotFound", "FileReadFailed"],
+          () => Effect.succeed(HttpServerResponse.text("File not found", { status: 404 })),
         ),
       ),
     );
@@ -537,6 +580,7 @@ export const HttpLive = Layer.mergeAll(
   McpHttpLive,
   ArtifactRoute,
   AttachmentRoute,
+  WorktreeImageRoute,
   EventsRoute,
   NotificationsRoute,
   TerminalWsRoute,

@@ -19,6 +19,7 @@ public final class PageBridge {
     public static let phoneDevice = "phone"
     public static let languageKey = "language"
     public static let inFrontKey = "inFront"
+    public static let windowVisibleKey = "windowVisible"
     public static let openThreadKey = "openThread"
     public static let openPullRequestKey = "openPullRequest"
     public static let composerHeightVar = "--composer-height"
@@ -38,6 +39,7 @@ public final class PageBridge {
   private var composerHeights: [String: Double] = [:]
   private var usageWidths: [String: Double] = [:]
   private var isInFront = false
+  private var isWindowVisible = true
   private var language: AppLanguage
 
   /// Installs the message handlers and initial user scripts on `configuration` before the `WKWebView` is created,
@@ -75,6 +77,7 @@ public final class PageBridge {
     for (id, width) in usageWidths { sendComposerRoom(Name.usageWidthVar, of: id, width) }
     sendTallestComposer()
     sendInFront()
+    sendWindowVisible()
     sendLanguage()
   }
 
@@ -113,6 +116,13 @@ public final class PageBridge {
     guard inFront != isInFront else { return }
     isInFront = inFront
     sendInFront()
+  }
+
+  /// Tells the page whether its window is visible on screen (false only when closed or miniaturized, not merely behind another app).
+  public func setWindowVisible(_ visible: Bool) {
+    guard visible != isWindowVisible else { return }
+    isWindowVisible = visible
+    sendWindowVisible()
   }
 
   /// Names a thread or pull request on the page's root, where `ThreadsToOpen.ts` and `PullRequestsToOpen.ts` take it from.
@@ -199,6 +209,12 @@ public final class PageBridge {
 
   private func sendInFront() {
     run("document.documentElement.dataset[key] = inFront", ["key": Name.inFrontKey, "inFront": isInFront])
+  }
+
+  private func sendWindowVisible() {
+    run(
+      "document.documentElement.dataset[key] = visible",
+      ["key": Name.windowVisibleKey, "visible": isWindowVisible])
   }
 
   private func sendLanguage() {

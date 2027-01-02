@@ -71,6 +71,10 @@ export const AppModel = Schema.Struct({
   terminalTakesKeyboard: Schema.Boolean,
   /** Whether the user has the app's window before them. */
   windowInFront: Schema.Boolean,
+  /** Whether the app's window is visible (false when closed or miniaturized). */
+  windowVisible: Schema.Boolean,
+  /** Active pane DOM is unmounted after the window stays hidden so WebKit can reclaim memory while keeping drafts. */
+  suspended: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
 });
 export type AppModel = typeof AppModel.Type;
@@ -101,6 +105,8 @@ export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = d
   changesTargets: {},
   terminalTakesKeyboard: false,
   windowInFront: false,
+  windowVisible: true,
+  suspended: false,
   error: null,
 });
 
@@ -232,6 +238,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   LoadedWorkspace: {},
   FocusedWindow: {},
   ChangedWindowInFront: { inFront: Schema.Boolean },
+  ChangedWindowVisible: { visible: Schema.Boolean },
+  SuspendedHiddenWindow: {},
   /** The user has a thread before them of which they had not seen the last turn end. */
   SawUnreadThread: { threadId: Schema.String },
   SucceededMarkThreadRead: {},

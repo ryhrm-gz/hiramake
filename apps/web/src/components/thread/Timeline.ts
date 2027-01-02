@@ -21,6 +21,7 @@ import { isActiveEntry, isNote, type TimelineEntry, timelineEntries } from "./li
 import { anyMayNameFiles, filesNamedInReply } from "./lib/fileNames";
 import { ForwardedReply } from "./lib/forwarding";
 import { KeepAtEnd } from "./lib/KeepAtEnd";
+import { ObserveNearViewport } from "./lib/ObserveNearViewport";
 import { isSubagentAtWork, ownItems, subagentItems, subagentSteps } from "./lib/subagents";
 import { arrivingCardClass, risingEntriesClass, threadColumnClass, TIMELINE_ID } from "./lib/styles";
 import { threadsNamedIn } from "./lib/threadNames";
@@ -33,6 +34,24 @@ const DownIcon = defineIcon(arrowDownSvg);
 
 const noFiles: ReadonlyArray<string> = [];
 
+/** Number of trailing timeline entries rendered initially so long threads stay light in DOM memory. */
+export const INITIAL_VISIBLE_ENTRIES = 40;
+/** Number of additional earlier entries revealed each time the user scrolls near the top. */
+const LOAD_MORE_ENTRIES = 30;
+/** Extra entries kept before trimming when scrolling back to the bottom, so small streams don't thrash. */
+const TRIM_BUFFER = 20;
+
+/** The entry id to begin rendering from so only the trailing `INITIAL_VISIBLE_ENTRIES` are mounted. */
+const trailingStartId = (entries: ReadonlyArray<TimelineEntry>): string | null =>
+  entries.length > INITIAL_VISIBLE_ENTRIES ? entries[entries.length - INITIAL_VISIBLE_ENTRIES]!.id : null;
+
+/** The index in `entries` corresponding to `startId`, falling back cleanly if that entry was rewound or merged. */
+const startIndexOf = (entries: ReadonlyArray<TimelineEntry>, startId: string | null): number => {
+  if (startId === null) return 0;
+  const index = entries.findIndex((entry) => entry.id === startId);
+  return index >= 0 ? index : Math.max(0, entries.length - INITIAL_VISIBLE_ENTRIES);
+};
+
 const TimelineListMessage = UiSchema.TaggedEnum({
   /** `sent`: with a message of the user's own among what came. */
   AppendedTimeline: { sent: Schema.Boolean },
@@ -41,6 +60,7 @@ const TimelineListMessage = UiSchema.TaggedEnum({
   ReachedEnd: {},
   LeftEnd: {},
   ClickedLatest: {},
+  SawEarlierSentinel: { near: Schema.Boolean },
   ClickedSubagent: { toolUseId: Schema.String },
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
@@ -128,13 +148,23 @@ export const TimelineList = Html.component({
     atEnd: Schema.Boolean,
     /** How many times the timeline was sent back to its end. */
     returns: Schema.Int,
+    /** First rendered entry id (null renders from the beginning). Anchored by id so appends never shift reading position. */
+    startId: Schema.NullOr(Schema.String),
   }),
   message: TimelineListMessage,
   events: TimelineEvents,
   reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   // A thread is first shown once its first message is sent, so that one has only just arrived.
-  init: ($) => ({ rising: timelineEntries($.props.items, $.props.activeTurnId).length <= 1, atEnd: true, returns: 0 }),
+  init: ($) => {
+    const entries = timelineEntries($.props.items, $.props.activeTurnId);
+    return {
+      rising: entries.length <= 1,
+      atEnd: true,
+      returns: 0,
+      startId: trailingStartId(entries),
+    };
+  },
   onPropsChange: (props, prev) =>
     prev.shown && !props.shown
       ? TimelineListMessage.HidTimeline()
@@ -142,12 +172,31 @@ export const TimelineList = Html.component({
         ? TimelineListMessage.AppendedTimeline({ sent: countSent(props.items) > countSent(prev.items) })
         : undefined,
   update: {
-    // All of them would rise once it is shown again.
+    // All of them would rise once it is shown again. Leave `startId` intact so nothing the user reads ever shifts.
     AppendedTimeline: ($, { sent }) => $.evolve({ rising: $.props.shown, returns: $.model.returns + (sent ? 1 : 0) }),
+    // Keep `startId` when hiding for a subagent or delegate so returning restores the user's exact reading position.
     HidTimeline: ($) => $.evolve({ rising: false }),
-    ReachedEnd: ($) => $.evolve({ atEnd: true }),
+    ReachedEnd: ($) => {
+      const entries = timelineEntries($.props.items, $.props.activeTurnId);
+      const rendered = entries.length - startIndexOf(entries, $.model.startId);
+      return $.evolve({
+        atEnd: true,
+        ...(rendered > INITIAL_VISIBLE_ENTRIES + TRIM_BUFFER ? { startId: trailingStartId(entries) } : {}),
+      });
+    },
     LeftEnd: ($) => $.evolve({ atEnd: false }),
-    ClickedLatest: ($) => $.evolve({ returns: $.model.returns + 1 }),
+    ClickedLatest: ($) => {
+      const entries = timelineEntries($.props.items, $.props.activeTurnId);
+      return $.evolve({ returns: $.model.returns + 1, startId: trailingStartId(entries) });
+    },
+    SawEarlierSentinel: ($, { near }) => {
+      if (!near) return $.model;
+      const entries = timelineEntries($.props.items, $.props.activeTurnId);
+      const current = startIndexOf(entries, $.model.startId);
+      if (current === 0) return $.model;
+      const next = Math.max(0, current - LOAD_MORE_ENTRIES);
+      return $.evolve({ rising: false, startId: next === 0 ? null : entries[next]!.id });
+    },
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineEvents.OpenedSubagent({ toolUseId })),
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineEvents.OpenedThread({ threadId })),
@@ -156,8 +205,11 @@ export const TimelineList = Html.component({
     Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
     ClickedRewind: ($, turn) => $.emit(TimelineEvents.RequestedRewind(turn)),
   },
-  view: (h, { rising, atEnd, returns }) => {
+  view: (h, { rising, atEnd, returns, startId }) => {
     const lang = h.reads.lang;
+    const allEntries = h.props.items.length === 0 ? [] : timelineEntries(h.props.items, h.props.activeTurnId);
+    const hiddenCount = startIndexOf(allEntries, startId);
+    const visibleEntries = hiddenCount > 0 ? allEntries.slice(hiddenCount) : allEntries;
     return h.div.class("relative flex-1 min-h-0 flex flex-col").children(
       h.div
         .attrs({ id: h.props.shown ? TIMELINE_ID : undefined })
@@ -176,22 +228,34 @@ export const TimelineList = Html.component({
                   ? // A project's threads begin by themselves, so there is nothing for the user to do.
                     h.props.project === undefined &&
                       h.div.class("px-2 py-6 text-sm text-tx-2").children(t(lang)("thread.emptyHint"))
-                  : timelineEntries(h.props.items, h.props.activeTurnId).map((entry, index, entries) =>
-                      TimelineEntryView(h, entry, {
-                        steps: h.props.steps,
-                        provider: h.props.provider,
-                        cwd: h.props.cwd,
-                        mentionable: h.props.mentionable,
-                        threads: h.props.threads ?? [],
-                        terminals: h.props.terminals ?? [],
-                        files: h.props.files ?? noFiles,
-                        threadId: h.props.threadId,
-                        rewindable: h.props.rewindable === true && h.props.activeTurnId === null,
-                        archived: h.props.archived,
-                        project: h.props.project,
-                        active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
-                      }),
-                    ),
+                  : [
+                      hiddenCount > 0 &&
+                        h.div
+                          .key("earlier-sentinel")
+                          .attr("data-earlier-sentinel", "")
+                          .class("h-1 shrink-0")
+                          .onMount(
+                            ObserveNearViewport({ rootMargin: "400px 0px" }).pipe(
+                              Mount.map((near) => TimelineListMessage.SawEarlierSentinel({ near })),
+                            ),
+                          ),
+                      ...visibleEntries.map((entry, index) =>
+                        TimelineEntryView(h, entry, {
+                          steps: h.props.steps,
+                          provider: h.props.provider,
+                          cwd: h.props.cwd,
+                          mentionable: h.props.mentionable,
+                          threads: h.props.threads ?? [],
+                          terminals: h.props.terminals ?? [],
+                          files: h.props.files ?? noFiles,
+                          threadId: h.props.threadId,
+                          rewindable: h.props.rewindable === true && h.props.activeTurnId === null,
+                          archived: h.props.archived,
+                          project: h.props.project,
+                          active: isActiveEntry(entry, index === visibleEntries.length - 1, h.props.activeTurnId),
+                        }),
+                      ),
+                    ],
               ),
           ),
         ),

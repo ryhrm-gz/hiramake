@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Schedule } from "effect";
+import { HttpClient } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import { Api } from "@hiramake/protocol";
 import { decodeTruncated, Git, parseChangesZ, parseNumstatZ, parsePorcelainV2Status } from "../src/git/Git";
@@ -607,6 +608,28 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
       expect(big.truncated).toBe(true);
       expect(Buffer.byteLength(big.content)).toBeLessThanOrEqual(MAX_FILE_BYTES);
       expect(big.content.endsWith("あいう\n")).toBe(true);
+
+      // Medium raster images skip base64 inlining and report imageSize + imageVersion for `/git/file-raw`.
+      const mediumPng = Buffer.alloc(40 * 1024);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]).copy(mediumPng);
+      writeFileSync(join(repo, "medium.png"), mediumPng);
+      const medium = yield* read("medium.png");
+      expect(medium).toEqual({
+        file: "medium.png",
+        content: "",
+        binary: true,
+        truncated: false,
+        image: null,
+        imageSize: mediumPng.length,
+        imageVersion: expect.stringMatching(new RegExp(`^${mediumPng.length}-\\d+$`)),
+      });
+      const http = yield* HttpClient.HttpClient;
+      const rawRes = yield* http.get(
+        `/git/file-raw?path=${encodeURIComponent(repo)}&file=${encodeURIComponent("medium.png")}&v=${encodeURIComponent(medium.imageVersion!)}`,
+      );
+      expect(rawRes.status).toBe(200);
+      expect(rawRes.headers["content-type"]).toBe("image/png");
+      expect(new Uint8Array(yield* rawRes.arrayBuffer)).toEqual(new Uint8Array(mediumPng));
 
       expect((yield* Effect.flip(read("delete-me.txt")))._tag).toBe("FileNotFound");
       expect((yield* Effect.flip(read("nested")))._tag).toBe("FileReadFailed");

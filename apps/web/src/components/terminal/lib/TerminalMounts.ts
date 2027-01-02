@@ -82,7 +82,8 @@ export const AttachTerminal = Mount.makeStream(
           // `text-xs`, as code has everywhere in the page
           fontSize: 12,
           lineHeight: 1.35,
-          scrollback: 5000,
+          // Keep scrollback bounded so multiple open/reconnected terminals do not hold tens of MB of cell buffers.
+          scrollback: 1500,
           // Or nothing could be selected in a program that takes the mouse, such as vim.
           macOptionClickForcesSelection: true,
           theme: terminalTheme(node),
@@ -103,10 +104,17 @@ export const AttachTerminal = Mount.makeStream(
           term.options.theme = terminalTheme(node);
         });
 
+        // Keep WebGL2 for crisp box-drawing glyphs at lineHeight 1.35 while visible, and explicitly lose the context on
+        // unmount so WebKit immediately reclaims GPU/IOSurface buffers instead of retaining them across tab switches.
+        let webglAddon: InstanceType<typeof WebglAddon> | null = null;
         try {
-          const webglAddon = new WebglAddon();
-          term.loadAddon(webglAddon);
-          webglAddon.onContextLoss(() => webglAddon.dispose());
+          const addon = new WebglAddon();
+          term.loadAddon(addon);
+          webglAddon = addon;
+          addon.onContextLoss(() => {
+            addon.dispose();
+            if (webglAddon === addon) webglAddon = null;
+          });
         } catch {
           // WebGL2 unavailable; fall back to the default DOM renderer.
         }
@@ -194,6 +202,13 @@ export const AttachTerminal = Mount.makeStream(
             ws.onclose = null;
             if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
               ws.close(1000, "Detached");
+            }
+            if (webglAddon !== null) {
+              const canvas = node.querySelector("canvas");
+              const gl = canvas?.getContext("webgl2") ?? canvas?.getContext("webgl");
+              webglAddon.dispose();
+              webglAddon = null;
+              gl?.getExtension("WEBGL_lose_context")?.loseContext();
             }
             term.dispose();
           }),

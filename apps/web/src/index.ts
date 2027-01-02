@@ -19,10 +19,9 @@ const start = Effect.gen(function* () {
 
   yield* Effect.forkChild(tellDrafts);
   const { homeDir } = session;
-  return yield* BrowserHost.mount(App, { openTabs: loadOpenTabs(), layout: loadLayout(), homeDir }, root).pipe(
-    Layer.provide(Layer.succeed(ServerConnection, session.connection)),
-    Layer.launch,
-  );
+  return yield* BrowserHost.mount(App, { openTabs: loadOpenTabs(), layout: loadLayout(), homeDir }, root, {
+    query: { idleTimeToLive: "30 seconds" },
+  }).pipe(Layer.provide(Layer.succeed(ServerConnection, session.connection)), Layer.launch);
 }).pipe(Effect.provide(FetchHttpClient.layer));
 
 Effect.runFork(start);

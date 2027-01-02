@@ -630,6 +630,7 @@ export const WindowBridge = {
     device: "device",
     language: "language",
     inFront: "inFront",
+    windowVisible: "windowVisible",
     openThread: "openThread",
     openPullRequest: "openPullRequest",
   },

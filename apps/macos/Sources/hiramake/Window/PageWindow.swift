@@ -49,6 +49,8 @@ final class PageWindow {
 
   func setInFront(_ inFront: Bool) { bridge.setInFront(inFront) }
 
+  func setWindowVisible(_ visible: Bool) { bridge.setWindowVisible(visible) }
+
   func open(_ subject: NoticeSubject) { bridge.open(subject) }
 
   /// The window has come to the front. The page knows by itself only while it has the keyboard.

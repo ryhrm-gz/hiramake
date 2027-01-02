@@ -74,6 +74,20 @@ export const highlightSides = (
   };
 };
 
+/** Highlighted lines cached per hunk so LRU eviction in CodeHighlight can never re-request completed blocks. */
+const highlightedHunks = new WeakMap<
+  DiffHunk,
+  { readonly language: HighlightLanguage | null; readonly lines: ReadonlyArray<CodeLine> }
+>();
+
+const highlightHunk = (hunk: DiffHunk, language: HighlightLanguage | null): ReadonlyArray<CodeLine> => {
+  const cached = highlightedHunks.get(hunk);
+  if (cached !== undefined && cached.language === language) return cached.lines;
+  const result = highlightSides(hunk.lines, language);
+  if (result.ready) highlightedHunks.set(hunk, { language, lines: result.lines });
+  return result.lines;
+};
+
 /** The rows of a whole diff, its code highlighted as `language`. */
 export const diffRows = (
   diff: ParsedDiff,
@@ -81,21 +95,21 @@ export const diffRows = (
   uiLanguage: Language = currentLanguage(),
 ): ReadonlyArray<DiffRow> =>
   diff.hunks.flatMap((hunk, index) => {
-    const rows: Array<DiffRow> = [];
+    const out: Array<DiffRow> = [];
     if (hunk.combined) {
-      rows.push({ _tag: "Gap", text: hunk.header });
+      out.push({ _tag: "Gap", text: hunk.header });
     } else {
       const { from, to } = hiddenBefore(diff.hunks[index - 1], hunk);
       const hidden = to - from + 1;
       const context = contextOf(hunk);
       if (hidden > 0) {
-        rows.push({ _tag: "Gap", text: `${gapText(hidden, uiLanguage)}${context === "" ? "" : ` · ${context}`}` });
+        out.push({ _tag: "Gap", text: `${gapText(hidden, uiLanguage)}${context === "" ? "" : ` · ${context}`}` });
       }
     }
     // A merge conflict's diff has a sign per parent in front of each line, so it is not code to highlight.
-    const code = highlightSides(hunk.lines, hunk.combined ? null : language).lines;
+    const code = highlightHunk(hunk, hunk.combined ? null : language);
     hunk.lines.forEach((line, at) =>
-      rows.push({
+      out.push({
         _tag: "Line",
         kind: line.kind,
         number: line.newLine ?? line.oldLine,
@@ -103,10 +117,15 @@ export const diffRows = (
         code: code[at]!,
       }),
     );
-    return rows;
+    return out;
   });
 
 const SIGNS = { add: "+", delete: "-", context: " " } as const;
+
+const highlightedTextBlocks = new WeakMap<
+  TextDiffRow,
+  { readonly language: HighlightLanguage | null; readonly length: number; readonly lines: ReadonlyArray<CodeLine> }
+>();
 
 /** The rows of an edit, of which only the text that it replaces is known, not where in the file that is. */
 export const textDiffRows = (
@@ -124,12 +143,21 @@ export const textDiffRows = (
       continue;
     }
     // Up to the next gap the lines follow each other.
-    const lines = [];
+    const lines: Array<Extract<TextDiffRow, { readonly _tag: "Line" }>> = [];
     for (let line = rows[start]; line?._tag === "Line"; line = rows[start]) {
       lines.push(line);
       start++;
     }
-    const code = highlightSides(lines, language).lines;
+    const anchor = lines[0]!;
+    const cached = highlightedTextBlocks.get(anchor);
+    let code: ReadonlyArray<CodeLine>;
+    if (cached !== undefined && cached.language === language && cached.length === lines.length) {
+      code = cached.lines;
+    } else {
+      const result = highlightSides(lines, language);
+      code = result.lines;
+      if (result.ready) highlightedTextBlocks.set(anchor, { language, length: lines.length, lines: code });
+    }
     lines.forEach(({ kind, segments }, index) =>
       out.push({
         _tag: "Line",

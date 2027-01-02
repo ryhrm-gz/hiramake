@@ -38,6 +38,8 @@ const PullRequestPanelDef = Html.component({
   props: Schema.Struct({
     path: Schema.String,
     connected: Schema.Boolean,
+    /** Whether the panel is on screen: it watches nothing while hidden. */
+    active: Schema.optional(Schema.Boolean),
     /** The git operation on its way in the worktree. */
     running: Schema.NullOr(GitOperation),
   }),
@@ -48,11 +50,11 @@ const PullRequestPanelDef = Html.component({
   queries: {
     status: {
       query: WorktreeGitStatus,
-      args: ({ props }) => (props.connected ? { path: props.path } : undefined),
+      args: ({ props }) => (props.connected && props.active !== false ? { path: props.path } : undefined),
     },
     pullRequest: {
       query: LivePullRequest,
-      args: ({ props }) => (props.connected ? { path: props.path } : undefined),
+      args: ({ props }) => (props.connected && props.active !== false ? { path: props.path } : undefined),
     },
   },
 });

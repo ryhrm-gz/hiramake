@@ -111,7 +111,7 @@ export class WorktreeGitCommits extends Query.Service<WorktreeGitCommits>()("hir
 }
 
 /** What never changes is kept as long as it is shown. While agents work, there is soon a newer one in its place. */
-const UNCHANGING = { staleTime: "Infinity", idleTimeToLive: "30 seconds" } as const;
+const UNCHANGING = { staleTime: "Infinity", idleTimeToLive: "10 seconds" } as const;
 
 const comparisonArgs = {
   path: Schema.String,
@@ -171,6 +171,7 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("hiramake/
   success: GitFileDiff,
   error: CommandError,
   staleTime: "3 seconds",
+  idleTimeToLive: "15 seconds",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

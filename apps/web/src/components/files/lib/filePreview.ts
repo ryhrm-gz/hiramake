@@ -5,9 +5,12 @@ export type FilePreview =
   | { readonly _tag: "Markdown"; readonly text: string }
   | {
       readonly _tag: "Image";
-      readonly url: string;
+      /** Data URL when inlined (SVGs and tiny images); null when served directly from `/git/file-raw`. */
+      readonly url: string | null;
       /** In bytes. */
       readonly size: number;
+      /** Cache-busting token for `/git/file-raw`. */
+      readonly version?: string | undefined;
     };
 
 const isMarkdown = (file: string): boolean => /\.(md|mdx|markdown)$/i.test(file);
@@ -20,8 +23,16 @@ const sizeOfDataUrl = (url: string): number => {
 };
 
 /** What the file can be drawn as; null for one with nothing but lines, or without any of its content. */
-export const previewOf = ({ file, content, image, truncated }: FileContent): FilePreview | null => {
+export const previewOf = ({
+  file,
+  content,
+  image,
+  imageSize,
+  imageVersion,
+  truncated,
+}: FileContent): FilePreview | null => {
   if (image !== null) return { _tag: "Image", url: image, size: sizeOfDataUrl(image) };
+  if (imageSize !== undefined) return { _tag: "Image", url: null, size: imageSize, version: imageVersion };
   if (content.trim() === "") return null;
   if (isMarkdown(file)) return { _tag: "Markdown", text: content };
   // Half of a drawing can't be drawn.

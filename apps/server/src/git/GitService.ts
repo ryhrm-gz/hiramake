@@ -31,8 +31,10 @@ import { decodeTruncated, Git, MAX_STATUS_FILES } from "./Git";
 
 /** The most of a file `readFile` returns. */
 export const MAX_FILE_BYTES = 512 * 1024;
-/** The largest image that `readFile` gives as one. */
+/** The largest image that `readFile` / `readImage` serves. */
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+/** Only tiny raster images are inlined as base64 in `FileContent`; larger ones load via signed `/git/file-raw`. */
+const INLINE_IMAGE_MAX_BYTES = 32 * 1024;
 
 /** The images that a page can show, but for an SVG, which is text. */
 const IMAGE_TYPES: Readonly<Record<string, string>> = {
@@ -107,6 +109,11 @@ export class GitService extends Context.Service<
     /** Every file, tracked or not, except ignored ones other than `.env` and `.dev.vars`. */
     listFiles(path: string): Effect.Effect<ReadonlyArray<string>, GitStatusError>;
     readFile(path: string, file: string): Effect.Effect<FileContent, ReadFileError>;
+    /** Raw image bytes of a worktree file, for `GET /git/file-raw` without base64 JSON inflation. */
+    readImage(
+      path: string,
+      file: string,
+    ): Effect.Effect<{ readonly mimeType: string; readonly bytes: Uint8Array }, ReadFileError>;
   }
 >()("hiramake/server/GitService") {
   static readonly layer = Layer.effect(
@@ -407,16 +414,62 @@ export class GitService extends Context.Service<
         if (info.type !== "File") {
           return yield* new FileReadFailed({ path: cwd, file, message: serverMessages()("git.notRegularFile") });
         }
-        const imageType =
-          Number(info.size) <= MAX_IMAGE_BYTES ? IMAGE_TYPES[path.extname(file).toLowerCase()] : undefined;
+        const size = Number(info.size);
+        const imageType = size <= MAX_IMAGE_BYTES ? IMAGE_TYPES[path.extname(file).toLowerCase()] : undefined;
+        // For larger raster images, sniff only the header instead of base64-encoding megabytes into JSON.
+        if (imageType !== undefined && size > INLINE_IMAGE_MAX_BYTES) {
+          const headChunks = yield* fs
+            .stream(realFile, { bytesToRead: BINARY_SNIFF_BYTES })
+            .pipe(Stream.runCollect, Effect.mapError(failed));
+          if (isBinary(Buffer.concat(headChunks))) {
+            const mtimeMs = info.mtime._tag === "Some" ? info.mtime.value.getTime() : 0;
+            return {
+              file,
+              content: "",
+              binary: true,
+              truncated: false,
+              image: null,
+              imageSize: size,
+              imageVersion: `${size}-${mtimeMs}`,
+            } satisfies FileContent;
+          }
+        }
         const chunks = yield* fs
-          .stream(realFile, { bytesToRead: (imageType === undefined ? MAX_FILE_BYTES : MAX_IMAGE_BYTES) + 1 })
+          .stream(realFile, {
+            bytesToRead:
+              (imageType === undefined ? MAX_FILE_BYTES : Math.max(MAX_FILE_BYTES, INLINE_IMAGE_MAX_BYTES)) + 1,
+          })
           .pipe(Stream.runCollect, Effect.mapError(failed));
         const bytes = Buffer.concat(chunks);
         const binary = isBinary(bytes);
-        const image = binary && imageType !== undefined ? `data:${imageType};base64,${bytes.toString("base64")}` : null;
+        const image =
+          binary && imageType !== undefined && bytes.length <= INLINE_IMAGE_MAX_BYTES
+            ? `data:${imageType};base64,${bytes.toString("base64")}`
+            : null;
         const { text, truncated } = binary ? { text: "", truncated: false } : decodeTruncated(bytes, MAX_FILE_BYTES);
         return { file, content: text, binary, truncated, image } satisfies FileContent;
+      });
+
+      const readImage = Effect.fn("GitService.readImage")(function* (rawPath: string, file: string) {
+        const { cwd } = yield* resolveTarget(rawPath);
+        const resolved = yield* resolveFile(cwd, file);
+        const exists = yield* fs.exists(resolved).pipe(Effect.orElseSucceed(() => false));
+        if (!exists) return yield* new FileNotFound({ path: cwd, file });
+        const realFile = yield* realPathInside(cwd, file, resolved);
+
+        const failed = (err: { readonly message: string }) =>
+          new FileReadFailed({ path: cwd, file, message: err.message });
+        const info = yield* fs.stat(realFile).pipe(Effect.mapError(failed));
+        if (info.type !== "File") {
+          return yield* new FileReadFailed({ path: cwd, file, message: serverMessages()("git.notRegularFile") });
+        }
+        const mimeType = IMAGE_TYPES[path.extname(file).toLowerCase()];
+        if (mimeType === undefined || Number(info.size) > MAX_IMAGE_BYTES) {
+          return yield* new FileNotFound({ path: cwd, file });
+        }
+        const bytes = yield* fs.readFile(realFile).pipe(Effect.mapError(failed));
+        if (!isBinary(bytes)) return yield* new FileNotFound({ path: cwd, file });
+        return { mimeType, bytes };
       });
 
       return GitService.of({
@@ -432,6 +485,7 @@ export class GitService extends Context.Service<
         searchFiles,
         listFiles,
         readFile,
+        readImage,
       });
     }),
   );
