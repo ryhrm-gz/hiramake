@@ -782,6 +782,7 @@ export class Git extends Context.Service<
             "-z",
             "--no-ext-diff",
             "-M",
+            "--end-of-options",
             ...commits,
             "--",
             ...paths,
@@ -1041,6 +1042,7 @@ export class Git extends Context.Service<
                 "core.quotepath=false",
                 "diff",
                 ...patchFlags,
+                "--end-of-options",
                 from,
                 to,
                 "--",
@@ -1168,8 +1170,9 @@ export class Git extends Context.Service<
           ...(folders ? ["-t"] : []),
           "-z",
           "--full-tree",
+          // After this a path is not taken for an option either, and "--" would be taken for a path.
+          "--end-of-options",
           tree,
-          "--",
           ...(paths ?? []),
         ]);
         return new Map(
