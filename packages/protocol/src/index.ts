@@ -1323,6 +1323,26 @@ export const GitSpanTotals = Schema.Struct({
 });
 export type GitSpanTotals = typeof GitSpanTotals.Type;
 
+/** Lines of a file that follow each other. Where `count` is 0, they would begin at `start`. */
+const LineSpan = Schema.Struct({
+  start: Schema.Int.check(Schema.isGreaterThan(0)),
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+
+/** One change in a file: the lines that are in place of others, by their numbers on each side. */
+export const GitLineChange = Schema.Struct({ from: LineSpan, to: LineSpan });
+export type GitLineChange = typeof GitLineChange.Type;
+
+/** What of a changed file is put back to what it was. Each file is named once. */
+export const GitFileToPutBack = Schema.Struct({
+  path: Schema.NonEmptyString,
+  /** Where a moved file goes back to. */
+  origPath: Schema.NullOr(Schema.NonEmptyString),
+  /** Null for all of the file. */
+  lines: Schema.NullOr(GitLineChange),
+});
+export type GitFileToPutBack = typeof GitFileToPutBack.Type;
+
 /** A file that the user has looked through. */
 export const GitReview = Schema.Struct({
   path: Schema.String,
@@ -2484,6 +2504,13 @@ export class MergeConflicts extends Schema.TaggedError<MergeConflicts>()(
   { httpApiStatus: 409 },
 ) {}
 
+/** What was to be put back in these files has changed in the same place since. None of the files was touched. */
+export class FilesChangedSince extends Schema.TaggedError<FilesChangedSince>()(
+  "FilesChangedSince",
+  { path: Schema.String, files: Schema.Array(Schema.String) },
+  { httpApiStatus: 409 },
+) {}
+
 /** There is nothing to do for the action in the worktree as it is now. */
 export class GitActionUnavailable extends Schema.TaggedError<GitActionUnavailable>()(
   "GitActionUnavailable",
@@ -3231,6 +3258,20 @@ class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     }),
     success: HttpApiSchema.NoContent,
     error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
+  }),
+  /**
+   * Takes what differs between `from` and `to` out of the folder again, in all files or in those of `files`. What has
+   * changed in them since `to` stays. Gives the folder before and after: put back from one to the other, all is as it
+   * was. Not while a turn runs in the folder.
+   */
+  HttpApiEndpoint.post("putBackFiles", "/git/put-back", {
+    payload: Schema.Struct({
+      path: Schema.NonEmptyString,
+      ...GitSpan.fields,
+      files: Schema.optional(Schema.Array(GitFileToPutBack)),
+    }),
+    success: GitSpan,
+    error: [WorktreeNotFound, NotAGitRepository, TurnInProgress, FilesChangedSince, GitCommandFailed],
   }),
   HttpApiEndpoint.get("getGitBranchChanges", "/git/branch", {
     query: { path: Schema.NonEmptyString },

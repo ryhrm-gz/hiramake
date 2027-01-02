@@ -165,6 +165,12 @@ const isIn = (thread: ThreadState, { repositoryId, worktreeId }: WorktreeEntry):
 export const threadsForWorktree = (workspace: WorkspaceState, entry: WorktreeEntry): ReadonlyArray<ThreadState> =>
   orderedThreads(workspace).filter((thread) => isIn(thread, entry));
 
+/** Whether an agent works in the worktree right now, so that its files are not to be changed under its hands. */
+export const isTurnRunningIn = (workspace: WorkspaceState, path: string): boolean => {
+  const entry = findWorktree(workspace, path);
+  return entry !== undefined && threadsForWorktree(workspace, entry).some(({ activeTurnId }) => activeTurnId !== null);
+};
+
 /** The threads that work or have worked for the thread's agent, and are only shown in it, oldest first. */
 export const delegatesOf = (workspace: WorkspaceState, { threadId }: ThreadState): ReadonlyArray<ThreadState> =>
   orderedThreads(workspace)

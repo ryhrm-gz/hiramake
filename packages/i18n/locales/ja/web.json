@@ -72,6 +72,7 @@
   "activity.collapse": "折りたたむ",
   "apiError.threadNotFound": "スレッドが見つかりません ({threadId})",
   "apiError.turnInProgress": "このスレッドはすでに実行中です",
+  "apiError.filesChangedSince": "同じ箇所がその後に変更されているため、ファイルには触れていません（{files}）",
   "apiError.queuedMessageNotFound": "このメッセージはすでに送信または削除されています",
   "apiError.approvalNotFound": "承認リクエストはすでに処理されています",
   "apiError.attachmentNotFound": "添付ファイルが見つかりません。削除してから添付し直してください",
@@ -174,6 +175,10 @@
   "confirm.deleteProjectDetail": "リードとのやりとりと共有メモが削除され、元に戻せません。スレッドと Worktree は残り、「リポジトリ」に移動します。",
   "confirm.deleteMemoTitle": "共有メモ「{title}」を削除しますか？",
   "confirm.deleteMemoDetail": "以前の版も含めて削除され、元に戻せません。",
+  "confirm.discardChangesTitle": "未コミットの変更をすべて破棄しますか？",
+  "confirm.discardChangesDetail": {
+    "other": "{count} ファイルが最後のコミットの内容に戻ります。新しく作ったファイルは削除されます。破棄した直後なら、変更の一覧から元に戻せます。"
+  },
   "confirm.rewindTitle": "このメッセージの前まで巻き戻しますか？",
   "confirm.rewindNoCheckpoint": "この時点のチェックポイントが記録されていないため、フォルダ内のファイルは変更されません。",
   "confirm.rewindNoChanges": "このメッセージの送信以降、フォルダ内のファイルに変更はありません。",
@@ -202,6 +207,19 @@
   "diff.showWhole": "すべて表示",
   "diff.whole": "変更をすべて表示中",
   "diff.showOnlyNew": "確認後の変更だけ表示",
+  "diff.discardToCommit": "変更を破棄（最後のコミットに戻す）",
+  "diff.discardToBase": "変更を破棄（{baseBranch} から分岐した時点に戻す）",
+  "diff.discardNew": "確認後の変更を破棄",
+  "diff.discardAtWork": "エージェントの作業中は破棄できません",
+  "diff.discardAll": "すべて破棄",
+  "diff.discardLines": "破棄",
+  "diff.discardLinesLabel": "この部分の変更を破棄",
+  "diff.discarded": "破棄しました",
+  "diff.discardedLines": "この部分の変更を破棄しました",
+  "diff.undoDiscard": "元に戻す",
+  "diff.undoDiscardAll": "すべて元に戻す",
+  "diff.discardFailed": "変更を破棄できませんでした",
+  "diff.undoDiscardFailed": "元に戻せませんでした",
   "diff.toReview": {
     "other": "未確認 {count} ファイル"
   },

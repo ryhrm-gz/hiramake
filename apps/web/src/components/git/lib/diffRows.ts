@@ -23,7 +23,7 @@ export const contextOf = (hunk: DiffHunk): string => hunk.header.replace(/^@@ .*
 const gapText = (lines: number, uiLanguage: Language): string => t(uiLanguage)("diff.unchangedLines", { count: lines });
 
 /** The hunk's first line on a side. One with no lines there is numbered by the line before it. */
-const firstLine = (start: number | null, count: number | null): number => (start ?? 1) + (count === 0 ? 1 : 0);
+export const firstLine = (start: number | null, count: number | null): number => (start ?? 1) + (count === 0 ? 1 : 0);
 
 /** Unchanged lines that a diff leaves out. */
 export interface HiddenLines {

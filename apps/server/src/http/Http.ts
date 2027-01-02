@@ -269,6 +269,7 @@ const GitHandlers = HttpApiBuilder.group(
       compareGit: ({ payload }) => changes.compare(payload),
       readPastFile: ({ query }) => changes.pastFile(query),
       reviewFile: ({ payload }) => changes.review(payload),
+      putBackFiles: ({ payload }) => changes.putBack(payload),
       searchFiles: ({ query }) => git.searchFiles(query.path, query.query).pipe(Effect.map((entries) => ({ entries }))),
       listFiles: ({ query }) => git.listFiles(query.path).pipe(Effect.map((files) => ({ files }))),
       readFile: ({ query }) => git.readFile(query.path, query.file),

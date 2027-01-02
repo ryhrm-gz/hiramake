@@ -18,6 +18,7 @@ import { Git } from "./git/Git";
 import { GitActionService } from "./git/GitActionService";
 import { GitHub } from "./git/GitHub";
 import { GitService } from "./git/GitService";
+import { DiscardedChanges } from "./git/DiscardedChanges";
 import { TurnCheckpoints } from "./git/TurnCheckpoints";
 import { WorktreeChanges } from "./git/WorktreeChanges";
 import { HostService } from "./host/HostService";
@@ -146,7 +147,7 @@ const ServicesLive = Layer.mergeAll(
       AgentCliService.layer({ claude: claudeBin, antigravity: agyBin, grok: grokBin }),
     ),
   ),
-  Layer.provideMerge(TurnCheckpoints.layer),
+  Layer.provideMerge(Layer.mergeAll(TurnCheckpoints.layer, DiscardedChanges.layer)),
   Layer.provideMerge(Git.layer),
   Layer.provideMerge(ClaudeAdapter.layer({ command: claudeBin, stateDir })),
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),

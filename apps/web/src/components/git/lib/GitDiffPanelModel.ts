@@ -1,3 +1,4 @@
+import { GitLineChange, GitSpan } from "@hiramake/protocol";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { VirtualListScrollTo } from "effect/ui/kit";
@@ -24,6 +25,32 @@ export type TurnPlace = typeof TurnPlace.Type;
 export const ChangesTarget = Schema.Struct({ threadId: Schema.String, ...TurnPlace.fields, count: Schema.Int });
 export type ChangesTarget = typeof ChangesTarget.Type;
 
+/**
+ * What the user threw away here, of a file or of one change in it, and can take back. It is there until they leave the
+ * panel or a turn begins; the server keeps what it was for longer.
+ */
+export const Discard = Schema.Struct({
+  id: Schema.Int,
+  /** The key of the section it was in, and what that one changed from: once it is another, this is over. */
+  section: Schema.String,
+  from: Schema.String,
+  path: Schema.String,
+  /** Where a file that was moved is again. */
+  origPath: Schema.NullOr(Schema.String),
+  /** Null for all that was shown of the file. */
+  lines: Schema.NullOr(GitLineChange),
+  /** Only what had changed since the file was reviewed was shown, and has gone. */
+  onlyNew: Schema.Boolean,
+  /** It went with all that was not committed. */
+  withAll: Schema.Boolean,
+  state: Schema.Literals(["discarding", "discarded", "returning", "returned"]),
+  /** Until when the file was shown as that was done. As long as it still is, the change is not seen in it yet. */
+  seen: Schema.String,
+  /** What to put back to have it again. Null until it is gone. */
+  undo: Schema.NullOr(GitSpan),
+});
+export type Discard = typeof Discard.Type;
+
 export const GitDiffPanelModel = Schema.Struct({
   view: ChangesView,
   /** The turns and commits, by their keys, that are not as they are at first (`isSectionOpen`). */
@@ -34,6 +61,10 @@ export const GitDiffPanelModel = Schema.Struct({
   gaps: Schema.Array(Schema.String),
   /** The files that changed after they were reviewed, and of which all changes are shown all the same. */
   whole: Schema.Array(Schema.String),
+  /** The oldest first. */
+  discards: Schema.Array(Discard),
+  /** The id of the last one there was. */
+  lastDiscard: Schema.Int,
   places: Schema.Struct({ all: PlaceOrTop, turns: PlaceOrTop, commits: PlaceOrTop }),
   scrollTo: Schema.NullOr(VirtualListScrollTo),
   /** Where the list is to go once that is read. */
@@ -64,6 +95,20 @@ export const GitDiffPanelMessage = UiSchema.TaggedEnum({
   /** Shows all changes of a file that changed after it was reviewed, or only what is new. */
   ToggledWhole: { file: Schema.String },
   OpenedGap: { key: Schema.String },
+  /** Throws away what is shown of a file, or one change in it. */
+  ClickedDiscard: { key: Schema.String, lines: Schema.NullOr(GitLineChange) },
+  /** All that is not committed. */
+  ClickedDiscardAll: {},
+  ConfirmedDiscardAll: { confirmed: Schema.Boolean },
+  SucceededDiscard: { ids: Schema.Array(Schema.Int), undo: GitSpan },
+  FailedDiscard: { ids: Schema.Array(Schema.Int), message: Schema.String },
+  ClickedUndoDiscard: { id: Schema.Int },
+  ClickedUndoDiscardAll: {},
+  /** `to` is what the folder is now. */
+  SucceededUndoDiscard: { ids: Schema.Array(Schema.Int), to: Schema.String },
+  FailedUndoDiscard: { ids: Schema.Array(Schema.Int), message: Schema.String },
+  /** A turn began in the worktree. */
+  AgentStarted: {},
   Scrolled: { place: ChangesPlace },
   LeftScreen: {},
   ClickedRefresh: {},

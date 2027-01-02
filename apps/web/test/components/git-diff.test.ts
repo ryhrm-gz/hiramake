@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Deferred, Effect, Layer, type Scope } from "effect";
 import type { Component } from "effect/ui";
+import { TestClock } from "effect/testing";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Toaster } from "effect/ui/kit";
 import { Locator, TestHost } from "effect/ui/testing";
@@ -9,8 +10,15 @@ import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import type { ChangesTarget } from "../../src/components/git/lib/GitDiffPanelModel";
 import { type ChangesFixture, comparedFile } from "../../src/fixtures/changes";
 import { branchFile, conflictedFile, gitFailureLayer, gitLayer, makeGitStatus } from "../../src/fixtures/git";
-import { CommandError, CopyText, ShowToast } from "../../src/services/Commands";
-import { RefreshWorktreeGit, ReviewFile, WorktreeGitComparison, WorktreeGitTurns } from "../../src/services/GitQueries";
+import { CommandError, ConfirmDiscardChanges, CopyText, ShowToast } from "../../src/services/Commands";
+import {
+  PutBackFiles,
+  RefreshWorktreeGit,
+  ReviewFile,
+  WorktreeGitComparison,
+  WorktreeGitStatus,
+  WorktreeGitTurns,
+} from "../../src/services/GitQueries";
 import { nth } from "./lib/scene";
 
 const path = "/Users/me/wt/feat";
@@ -19,6 +27,7 @@ const props: Component.Props<typeof GitDiffPanelNoDeps> = {
   connected: true,
   active: true,
   composer: "t1",
+  atWork: false,
   target: null,
 };
 
@@ -62,9 +71,10 @@ const played = (
   layers: Layers,
   play: (play: Play) => Effect.Effect<void, any, Scope.Scope | TestHost.TestHost>,
   target: ChangesTarget | null = null,
+  atWork = false,
 ): Promise<void> =>
   Effect.gen(function* () {
-    yield* play(yield* HtmlPlay.make(GitDiffPanelNoDeps, { ...props, target }));
+    yield* play(yield* HtmlPlay.make(GitDiffPanelNoDeps, { ...props, target, atWork }));
   }).pipe(
     Effect.scoped,
     Effect.provide(layers.pipe(Layer.provideMerge(TestHost.layer()))),
@@ -458,5 +468,257 @@ test("what is copied is told, and what can't be copied or saved", async () => {
   expect(told).toEqual([
     { title: "Not now", description: undefined },
     { title: "Could not save review state", description: "Not now" },
+  ]);
+});
+
+const undo = (index = 0) => nth(button("Undo"), index);
+const discard = (index = 0, label: RegExp = /^Discard changes \(/) => nth(button(label), index);
+const discarded = (play: Play) => play.root.all(Locator.text("Discarded")).length;
+
+test("a file whose changes are thrown away stays in its place, to have them again there", async () => {
+  await played(layersOf({ files: [logo, notes, app] }), (play) =>
+    Effect.gen(function* () {
+      const label = "Discard changes (back to where it branched from main)";
+      yield* play.expect(discard(0)).toHaveAttribute("aria-label", label);
+      yield* play.click(discard(1));
+      yield* play.expect(Locator.text("2 files left to review")).toExist();
+      yield* play.expect(Locator.text("0 / 2 reviewed")).toExist();
+      expect(headings(play)).toEqual(["assets/logo.png", "src/App.ts+1-1"]);
+      expect(discarded(play)).toBe(1);
+      expect(lines(play).map(([file]) => file)).not.toContain("docs/notes.md");
+
+      // With all of them gone, all can still be had again
+      yield* play.click(discard(1));
+      yield* play.click(discard(0));
+      yield* play.expect(text("left to review")).toBeAbsent();
+      expect(discarded(play)).toBe(3);
+
+      // As it was, between the others, and open again
+      yield* play.click(undo(1));
+      yield* play.expect(Locator.text("1 file left to review")).toExist();
+      expect(headings(play)).toEqual(["docs/notes.md+1Added"]);
+      expect(lines(play)).toEqual([["docs/notes.md", "1", "+"]]);
+      expect(discarded(play)).toBe(2);
+    }),
+  );
+});
+
+test("what is not committed is thrown away at once after a question, and is there again in one press", async () => {
+  const fixture = { uncommitted: [notes, app], commits: [{ subject: "feat: logo", agoMinutes: 5, files: [logo] }] };
+  await played(layersOf(fixture), (play) =>
+    Effect.gen(function* () {
+      yield* play.click(tab("Commits"));
+      yield* play.expect(discard(0)).toHaveAttribute("aria-label", "Discard changes (back to the last commit)");
+      yield* play.click(button("Discard all"));
+      yield* play.expect(button("Undo all")).toExist();
+      expect(headings(play)).toEqual(["Uncommitted0 files", expect.stringContaining("feat: logo")]);
+      expect(discarded(play)).toBe(2);
+
+      // One of them alone first
+      yield* play.click(undo(1));
+      yield* play.expect(button("Undo all")).toBeAbsent();
+      expect(discarded(play)).toBe(1);
+      yield* play.click(button("Discard all"));
+      yield* play.expect(button("Undo all")).toExist();
+      yield* play.click(button("Undo all"));
+      yield* play.expect(Locator.text("Uncommitted")).toExist();
+      yield* play.expect(text("2 files")).toExist();
+      expect(discarded(play)).toBe(0);
+      // Nothing of a commit can be thrown away
+      yield* play.click(button(/feat: logo/));
+      yield* play.expect(button(/logo\.png/)).toExist();
+      expect(play.root.all(button(/^Discard changes \(/))).toHaveLength(2);
+    }),
+  );
+});
+
+test("nothing can be thrown away until it is known which files have conflicts", async () => {
+  const unread = WorktreeGitStatus.toLayer(() => Effect.never);
+  await played(layersOf({ files: [app], uncommitted: [app] }, unread), (play) =>
+    Effect.gen(function* () {
+      expect(headings(play)).toHaveLength(1);
+      yield* play.expect(button(/^Discard/)).toBeAbsent();
+      yield* play.click(tab("Commits"));
+      yield* play.expect(text("1 file")).toExist();
+      yield* play.expect(button(/^Discard/)).toBeAbsent();
+    }),
+  );
+});
+
+test("nothing is thrown away without the user's consent", async () => {
+  await played(
+    layersOf(
+      { uncommitted: [notes, app] },
+      ConfirmDiscardChanges.toLayer(() => Effect.succeed(false)),
+    ),
+    (play) =>
+      Effect.gen(function* () {
+        yield* play.click(tab("Commits"));
+        yield* play.click(button("Discard all"));
+        yield* play.expect(text("2 files")).toExist();
+        expect(discarded(play)).toBe(0);
+      }),
+  );
+});
+
+const twoChanges = comparedFile(branchFile("src/App.ts", "modified", 2, 1), {
+  patch: [
+    "--- a/src/App.ts",
+    "+++ b/src/App.ts",
+    "@@ -11,5 +11,6 @@ const start = () => {",
+    " const keep = true;",
+    "-const old = 1;",
+    "+const now = 2;",
+    " run();",
+    "+stop();",
+    " const also = true;",
+    " done();",
+    "",
+  ].join("\n"),
+});
+
+test("one change in a file is thrown away alone, and is there again where it was", async () => {
+  await played(layersOf({ files: [twoChanges] }), (play) =>
+    Effect.gen(function* () {
+      const change = (index: number) => nth(button("Discard this change"), index);
+      yield* play.click(change(0));
+      yield* play.expect(text("This change was discarded")).toExist();
+      expect(lines(play)).toEqual([
+        ["src/App.ts", "11", " "],
+        ["src/App.ts", "12", " "],
+        ["src/App.ts", "13", " "],
+        ["src/App.ts", "14", "+"],
+        ["src/App.ts", "15", " "],
+        ["src/App.ts", "16", " "],
+      ]);
+      // It stands after the line that is there again
+      const rows = play.root.all(Locator.inside(list, Locator.attr(LINE_SIGN))).length;
+      expect(rows).toBe(6);
+      yield* play.expect(text("1 file left to review")).toExist();
+
+      // With the other one the file has no change left
+      yield* play.click(change(0));
+      yield* play.expect(Locator.text("Discarded")).toExist();
+      expect(headings(play)).toEqual([]);
+      yield* play.click(undo());
+      yield* play.expect(text("This change was discarded")).toExist();
+      yield* play.click(undo());
+      yield* play.expect(text("This change was discarded")).toBeAbsent();
+      expect(headings(play)).toEqual(["src/App.ts+2-1"]);
+      expect(lines(play)).toHaveLength(7);
+    }),
+  );
+});
+
+test("a change that is there again is not told of any more, also where the user was elsewhere meanwhile", async () => {
+  const layers = layersOf({ files: [twoChanges], latency: "1 second" }, TestClock.layer());
+  await played(layers, (play) =>
+    Effect.gen(function* () {
+      const read = Effect.repeat(TestClock.adjust("1 second"), { times: 4 });
+      yield* read;
+      yield* play.click(nth(button("Discard this change"), 0));
+      yield* read;
+      yield* play.expect(text("This change was discarded")).toExist();
+      yield* play.click(undo());
+      yield* play.click(tab("Commits"));
+      yield* read;
+      yield* play.click(tab("All"));
+      yield* read;
+      expect(lines(play)).toHaveLength(7);
+      yield* play.expect(text("This change was discarded")).toBeAbsent();
+      expect(play.root.model().discards).toEqual([]);
+    }),
+  );
+});
+
+test("only what is new since the review is thrown away, where only that is shown", async () => {
+  const since = comparedFile(branchFile("src/App.ts", "modified", 1, 0), {
+    patch: ["--- a/src/App.ts", "+++ b/src/App.ts", "@@ -14,0 +15 @@", "+stop();", ""].join("\n"),
+  });
+  const reviews = [{ path: "src/App.ts", changed: true }];
+  await played(layersOf({ files: [app], reviews, sinceReview: [since] }), (play) =>
+    Effect.gen(function* () {
+      yield* play.click(button("Discard changes since review"));
+      yield* play.expect(Locator.text("All reviewed")).toExist();
+      expect(headings(play)).toEqual(["src/App.ts+1-1"]);
+      expect(discarded(play)).toBe(1);
+      yield* play.click(undo());
+      yield* play.expect(text("Changed since review")).toExist();
+      expect(discarded(play)).toBe(0);
+      expect(play.root.model().discards).toEqual([]);
+    }),
+  );
+});
+
+test("one of the changes since the review is thrown away alone, and is there again", async () => {
+  const reviews = [{ path: "src/App.ts", changed: true }];
+  await played(layersOf({ files: [twoChanges], reviews, sinceReview: [twoChanges] }), (play) =>
+    Effect.gen(function* () {
+      yield* play.click(nth(button("Discard this change"), 0));
+      yield* play.expect(text("This change was discarded")).toExist();
+      yield* play.expect(text("Changed since review")).toExist();
+      expect(lines(play)).toHaveLength(6);
+      yield* play.click(undo());
+      yield* play.expect(text("This change was discarded")).toBeAbsent();
+      expect(lines(play)).toHaveLength(7);
+      expect(play.root.model().discards).toEqual([]);
+    }),
+  );
+});
+
+test("while the agent works nothing can be thrown away", async () => {
+  await played(
+    layersOf({ files: [notes, app], uncommitted: [notes, app] }),
+    (play) =>
+      Effect.gen(function* () {
+        yield* play.expect(discard()).toHaveAttribute("aria-disabled", "true");
+        yield* play.expect(button("Discard this change")).toBeAbsent();
+        yield* play.click(tab("Commits"));
+        yield* play.expect(text("2 files")).toExist();
+        yield* play.expect(button("Discard all")).toBeAbsent();
+      }),
+    null,
+    true,
+  );
+});
+
+test("what can't be thrown away or taken back stays as it was, and the user is told why", async () => {
+  const told: Array<{ readonly title: string; readonly description?: string | undefined }> = [];
+  const toasts = ShowToast.toLayer(({ title, description }) =>
+    Effect.sync(() => void told.push({ title, description })),
+  );
+  const message = "The same lines have changed";
+  const refused = Effect.fail(new CommandError({ message }));
+  await played(
+    layersOf(
+      { files: [notes, app] },
+      toasts,
+      PutBackFiles.toLayer(() => refused),
+    ),
+    (play) =>
+      Effect.gen(function* () {
+        yield* play.click(discard());
+        yield* play.expect(Locator.text("2 files left to review")).toExist();
+        expect(headings(play)).toHaveLength(2);
+        expect(discarded(play)).toBe(0);
+      }),
+  );
+  let requests = 0;
+  const onlyOnce = PutBackFiles.toLayer(() =>
+    requests++ === 0 ? Effect.succeed({ from: "before", to: "after" }) : refused,
+  );
+  await played(layersOf({ files: [notes, app] }, toasts, onlyOnce), (play) =>
+    Effect.gen(function* () {
+      yield* play.click(discard());
+      yield* play.expect(Locator.text("Discarded")).toExist();
+      yield* play.click(undo());
+      // To try again
+      yield* play.expect(undo()).toExist();
+      expect(requests).toBe(2);
+    }),
+  );
+  expect(told).toEqual([
+    { title: "Could not discard the changes", description: message },
+    { title: "Could not undo", description: message },
   ]);
 });
