@@ -102,7 +102,7 @@ test("a delegate asks in the thread it works for, and a comment on what it said 
     );
 
     s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedDelegate({ threadId: "d1" }));
-    s.expectMount(SlideThreads({ thread: "d1:", depth: 1 })).expectMount(MoveCards());
+    s.expectMount(SlideThreads({ path: ["d1"] })).expectMount(MoveCards());
     expect(childProps(s, ThreadTimeline, "own").shown).toBe(false);
     expect(childProps(s, ThreadTimeline, "delegate:d1")).toMatchObject({ threadId: "d1", provider: "antigravity" });
     expect(childProps(s, ThreadTimeline, "delegate:d1").archived).toBeUndefined();
@@ -115,7 +115,7 @@ test("a delegate asks in the thread it works for, and a comment on what it said 
       ThreadPanelEvents.OpenedChanges({ threadId: "d1", ...place }),
     );
     s.childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.Commented());
-    s.expectMount(SlideThreads({ thread: "own:", depth: 0 })).expectMount(MoveCards());
+    s.expectMount(SlideThreads({ path: [] })).expectMount(MoveCards());
     expect(hasChild(s, ThreadTimeline, "delegate:d1")).toBe(false);
   }).pipe(Effect.scoped, Effect.runSync);
 });

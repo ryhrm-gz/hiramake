@@ -1,4 +1,4 @@
-import { Layer, Schema } from "effect";
+import { Layer, Predicate, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
@@ -307,8 +307,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     const approvals = pendingApprovals(h.props);
     const atWork = delegatesAtWork(h.props);
     const stopping = h.isRunning(InterruptThread);
-    const shownThread = `${delegate?.threadId ?? "own"}:${subagent ?? ""}`;
-    const depth = (delegate === undefined ? 0 : 1) + (subagent === null ? 0 : 1);
+    const path = [delegate?.threadId, subagent].filter(Predicate.isNotNullish);
     const paneClass = "flex-1 min-h-0 flex flex-col overflow-x-clip bg-bg";
     return h.section
       .attr(THREAD_PANE, "")
@@ -317,7 +316,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
         h.div
           .key("threads")
           .class("flex-1 min-h-0 flex flex-col")
-          .onMount(SlideThreads({ thread: shownThread, depth }))
+          .onMount(SlideThreads({ path }))
           .children(
             h.div
               .key("own")
@@ -360,7 +359,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
           ),
         // Another thread brings its own cards at once, so each has a stack of its own.
         h.div
-          .key(`cards:${shownThread}`)
+          .key(`cards:${path.join(":")}`)
           .class("shrink-0 flex flex-col")
           .onMount(MoveCards())
           .children(

@@ -61,11 +61,11 @@ test("ThreadPanel goes back to the thread for a comment, which only a composer o
     const s = yield* threadPanelScene({ thread, connected: true, ...claudeProps });
     const shown = () => childProps(s, ThreadTimeline, "own").subagent;
     s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedSubagent({ toolUseId: "agent-draws" }));
-    s.expectMount(SlideThreads({ thread: "own:agent-draws", depth: 1 })).expectMount(MoveCards());
+    s.expectMount(SlideThreads({ path: ["agent-draws"] })).expectMount(MoveCards());
     expect(shown()).toBe("agent-draws");
     expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(false);
     s.childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.Commented());
-    s.expectMount(SlideThreads({ thread: "own:", depth: 0 })).expectMount(MoveCards());
+    s.expectMount(SlideThreads({ path: [] })).expectMount(MoveCards());
     expect(shown()).toBeNull();
   }).pipe(Effect.scoped, Effect.runSync);
 });
