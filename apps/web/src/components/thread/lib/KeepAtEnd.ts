@@ -13,6 +13,10 @@ const ECHO = 2000;
 /** For how long after a touch the timeline may still move by it, in milliseconds. */
 const FLICK = 1000;
 
+/** What changes the height of a fold or a note over a moment, and of the notes that are only a line by then. */
+const FOLDING = new Set(["height", "grid-template-rows"]);
+const LAST_NOTES = new Set(["min-height"]);
+
 /** The time and curve of `risingEntriesClass`. */
 const SLIDE = { duration: 350, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
 
@@ -91,11 +95,16 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
     sliding = column.animate([{ translate: `0px ${from}px` }, { translate: "0px 0px" }], SLIDE);
   };
 
-  /** Whether a fold in the column opens or closes, which moves by itself. */
-  const isFolding = () =>
+  const isMoving = (properties: ReadonlySet<string>) =>
     column
       .getAnimations({ subtree: true })
-      .some((animation) => animation instanceof CSSTransition && animation.transitionProperty === "height");
+      .some((animation) => animation instanceof CSSTransition && properties.has(animation.transitionProperty));
+
+  /**
+   * Whether a fold in the column opens or closes, or a note comes or goes (`RecentNotes`), which moves by itself. As the
+   * last notes are folded away the column only gets lower: what makes it higher then is the reply that has come.
+   */
+  const isFolding = () => isMoving(FOLDING) || (column.offsetHeight < columnHeight && isMoving(LAST_NOTES));
 
   const goToEnd = () => {
     column.style.marginTop = "";

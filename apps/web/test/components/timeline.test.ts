@@ -64,7 +64,7 @@ test("TimelineList has a button back to its end while that is out of view", () =
 });
 
 test("TimelineList lets entries rise only once they arrive in a conversation that is open", () => {
-  const rising = Locator.className("*:starting:opacity-0");
+  const rising = Locator.className("*:not-data-in-place:starting:opacity-0");
   const [first, second, third] = [userMessage("First"), userMessage("Second"), userMessage("Third")];
   Effect.gen(function* () {
     const opened = yield* HtmlScene.make(TimelineList, { ...list, items: [first, second] });
@@ -110,6 +110,28 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
       files: [],
       shown: true,
     });
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("ThreadTimeline takes a subagent that is done to be at work no more, though the turn goes on", () => {
+  const call = (status: "running" | "completed") =>
+    toolCall("Agent", { description: "Look", prompt: "Look" }, { toolUseId: "agent", status, output: null });
+  const said = assistantMessage("Found it.", { parentToolUseId: "agent" });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ThreadTimeline, {
+      threadId: "t1",
+      provider: "claude",
+      mentionable: [],
+      cwd: "/repo",
+      activeTurnId: "turn-1",
+      subagent: "agent",
+      shown: true,
+    });
+    const turns = () => ["own", "subagent:agent"].map((key) => childProps(s, TimelineList, key).activeTurnId);
+    s.loaded("items", [userMessage("go"), call("running"), said]);
+    expect(turns()).toEqual(["turn-1", "turn-1"]);
+    s.loaded("items", [userMessage("go"), call("completed"), said]);
+    expect(turns()).toEqual(["turn-1", null]);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

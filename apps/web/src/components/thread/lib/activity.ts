@@ -19,7 +19,10 @@ import { durationLabel } from "../../kit/lib/durationLabel";
 /** What the agent does on its way to an answer: its thoughts, and its tool calls but for those of subagents. */
 export type ActivityItem = ThinkingItem | ToolCallItem;
 
-/** What the timeline shows as one: an item, or the run of activity between two of them. */
+/** What an agent does and says on its way, one of which is the step it is on. */
+export type StepItem = ActivityItem | AssistantMessageItem;
+
+/** What the timeline shows as one: an item, or the run of activity between two of them, with the notes in it. */
 export type TimelineEntry =
   | {
       readonly _tag: "Single";
@@ -31,7 +34,7 @@ export type TimelineEntry =
   | {
       readonly _tag: "Activity";
       readonly id: string;
-      readonly items: ReadonlyArray<ActivityItem>;
+      readonly items: ReadonlyArray<StepItem>;
       /** When the message before it was sent or finished, or the subagent or delegate before it started; null without one in its turn. */
       readonly startedAt: string | null;
     };
@@ -43,11 +46,72 @@ export const isSubagentCall = (item: TimelineItem): item is ToolCallItem =>
 export const isActivity = (item: TimelineItem): item is ActivityItem =>
   item._tag === "Thinking" || (item._tag === "ToolCall" && !isSubagentCall(item));
 
-/** A thought that is over and whose text the provider kept to itself: there is nothing of it to show. */
-export const isWithheldThought = (item: TimelineItem): boolean =>
-  item._tag === "Thinking" && !item.streaming && item.text.trim() === "";
+/** What is over with nothing to show: a thought that the provider kept to itself, or a message of empty lines. */
+export const isBlank = (item: TimelineItem): boolean =>
+  (item._tag === "Thinking" || item._tag === "AssistantMessage") && !item.streaming && item.text.trim() === "";
 
-const startOf = (before: TimelineItem | undefined, first: ActivityItem): string | null => {
+const hasWords = ({ text }: AssistantMessageItem): boolean => text.trim() !== "";
+
+/** What the agent says on its way, as a part of its activity. One that has only begun has nothing to show yet. */
+export const isNote = (item: StepItem): item is AssistantMessageItem =>
+  item._tag === "AssistantMessage" && hasWords(item);
+
+/** The longest that a note is. What agents say between two steps is mostly a sentence or two. */
+const LONGEST_NOTE = 160;
+
+/** Whether the message is as short as what an agent says of its next step: a line, and not one that shows a page. */
+export const isBrief = ({ text }: AssistantMessageItem): boolean => {
+  const said = text.trim();
+  return said.length <= LONGEST_NOTE && !said.includes("\n") && !said.startsWith("::");
+};
+
+/**
+ * The messages that are replies, however short: the last one of each turn that is over, and the first one after a
+ * message that the user sent while the turn ran, which it mostly answers.
+ */
+const repliesAnyway = (
+  items: ReadonlyArray<TimelineItem>,
+  activeTurnId: string | null,
+): ReadonlySet<AssistantMessageItem> => {
+  const last = new Map<string, AssistantMessageItem>();
+  const replies = new Set<AssistantMessageItem>();
+  /** The turn that such a message was sent to, until it is answered. */
+  let asked: string | null = null;
+  for (const item of items) {
+    if (item._tag === "UserMessage") asked = item.steered === true ? item.turnId : null;
+    if (item._tag !== "AssistantMessage" || !hasWords(item)) continue;
+    if (item.turnId === asked) replies.add(item);
+    asked = null;
+    if (item.turnId !== activeTurnId) last.set(item.turnId, item);
+  }
+  return new Set([...replies, ...last.values()]);
+};
+
+/**
+ * Where the run ends that begins at `start`, which is `start` itself if there is none. A note is in it only with a tool
+ * call after it. At the end of what the running turn has done so far that may still come, so there any brief message is
+ * a note, until it gets too long for one or the turn is over.
+ */
+const endOfRun = (
+  items: ReadonlyArray<TimelineItem>,
+  start: number,
+  replies: ReadonlySet<TimelineItem>,
+  activeTurnId: string | null,
+): number => {
+  const mayBeNote = (item: TimelineItem) => item._tag === "AssistantMessage" && !replies.has(item) && isBrief(item);
+  let end = start;
+  /** The first note since the last tool call. */
+  let note: number | null = null;
+  for (let item = items[end]; item !== undefined && (isActivity(item) || mayBeNote(item)); item = items[++end]) {
+    if (item._tag === "ToolCall") note = null;
+    else if (item._tag === "AssistantMessage" && !isBlank(item)) note ??= end;
+  }
+  const last = items[end - 1];
+  const goesOn = end === items.length && last !== undefined && "turnId" in last && last.turnId === activeTurnId;
+  return goesOn ? end : (note ?? end);
+};
+
+const startOf = (before: TimelineItem | undefined, first: StepItem): string | null => {
   switch (before?._tag) {
     case "UserMessage":
     case "DelegateReport":
@@ -67,11 +131,17 @@ const startOf = (before: TimelineItem | undefined, first: ActivityItem): string 
 };
 
 /**
- * Gathers each run of activity into one entry, named after its first item, so it stays the same as it grows. The
- * summary of a turn that completed goes with the turn's last reply, and is an entry by itself only without one.
+ * Gathers each run of activity into one entry, named after its first item, so it stays the same as it grows. What the
+ * agent says in a line on its way, a note, is a part of it and does not end it. The summary of a turn that completed
+ * goes with the turn's last reply, and is an entry by itself only without one.
  */
-export const timelineEntries = (items: ReadonlyArray<TimelineItem>): ReadonlyArray<TimelineEntry> => {
+export const timelineEntries = (
+  items: ReadonlyArray<TimelineItem>,
+  /** The turn that runs, if one does. */
+  activeTurnId: string | null,
+): ReadonlyArray<TimelineEntry> => {
   const entries: Array<TimelineEntry> = [];
+  const anyway = repliesAnyway(items, activeTurnId);
   /** Where the last reply of each turn is in `entries`. */
   const replies = new Map<string, number>();
   let i = 0;
@@ -86,22 +156,21 @@ export const timelineEntries = (items: ReadonlyArray<TimelineItem>): ReadonlyArr
         continue;
       }
     }
-    if (!isActivity(first)) {
-      if (first._tag === "AssistantMessage" && first.text !== "") replies.set(first.turnId, entries.length);
+    const end = endOfRun(items, i, anyway, activeTurnId);
+    if (end === i) {
+      if (first._tag === "AssistantMessage" && hasWords(first)) replies.set(first.turnId, entries.length);
       entries.push({ _tag: "Single", id: first.id, item: first });
       i++;
       continue;
     }
-    const run: Array<ActivityItem> = [];
-    const startedAt = startOf(items[i - 1], first);
-    for (let item = items[i]; item !== undefined && isActivity(item); item = items[++i]) run.push(item);
-    if (!run.every(isWithheldThought)) entries.push({ _tag: "Activity", id: first.id, items: run, startedAt });
+    const run = items.slice(i, end) as ReadonlyArray<StepItem>;
+    if (!run.every(isBlank)) {
+      entries.push({ _tag: "Activity", id: first.id, items: run, startedAt: startOf(items[i - 1], run[0]!) });
+    }
+    i = end;
   }
   return entries;
 };
-
-/** What a subagent does and says, one of which is the step it is on. */
-export type StepItem = ActivityItem | AssistantMessageItem;
 
 const isUnderWay = (item: StepItem): boolean => (item._tag === "ToolCall" ? item.status === "running" : item.streaming);
 
@@ -272,7 +341,7 @@ export const stepLine = (
 
 /** What was done in all, and how many calls failed. */
 export const summarizeActivity = (
-  items: ReadonlyArray<ActivityItem>,
+  items: ReadonlyArray<StepItem>,
   language: Language = currentLanguage(),
 ): { readonly text: string; readonly failed: number } => {
   const tr = t(language);
@@ -332,7 +401,9 @@ export const summarizeActivity = (
     pages > 0 && tr("activity.summaryPages", { count: pages }),
     others > 0 && tr("activity.summaryOthers", { count: others }),
   ].filter((part) => part !== false);
-  return { text: parts.length > 0 ? parts.join(tr("activity.summarySeparator")) : tr("activity.thinkingDone"), failed };
+  if (parts.length > 0) return { text: parts.join(tr("activity.summarySeparator")), failed };
+  const thought = items.some((item) => item._tag === "Thinking");
+  return { text: thought ? tr("activity.thinkingDone") : tr("activity.respondingDone"), failed };
 };
 
 /** The whole seconds from one time to another. */
@@ -342,7 +413,7 @@ export const secondsBetween = (from: string, to: string): number =>
 const epochMillis = (at: string): number => DateTime.toEpochMillis(DateTime.makeUnsafe(at));
 
 /** How long a run of activity took, such as `3m 52s`; null if its start is not known or it took under a second. */
-export const activityDuration = (items: ReadonlyArray<ActivityItem>, startedAt: string | null): string | null => {
+export const activityDuration = (items: ReadonlyArray<StepItem>, startedAt: string | null): string | null => {
   if (startedAt === null) return null;
   // Calls that ran side by side don't end in the order they are listed.
   const endedAt = items.reduce((latest, { at }) => Math.max(latest, epochMillis(at)), 0);

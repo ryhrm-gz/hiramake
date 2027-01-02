@@ -1,6 +1,6 @@
 import { Case } from "effect/ui/testing";
 import { threadCommandsLayer } from "../../fixtures/commands";
-import { at, FIXTURE_CWD, thinking, toolCall } from "../../fixtures/workspace";
+import { assistantMessage, at, FIXTURE_CWD, thinking, toolCall } from "../../fixtures/workspace";
 import { ActivityGroup, ActivityGroupMessage } from "./ActivityGroup";
 
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`;
@@ -85,12 +85,33 @@ const steps = [
 ];
 const running = [...steps, toolCall("Bash", { command: "bun run typecheck" }, { status: "running", at: at(71) })];
 
-const props = { startedAt: at(3), active: false, provider: "claude", cwd: FIXTURE_CWD } as const;
+/** What the agent says on its way: the oldest is out of view, and one is longer than a line. */
+const withNotes = [
+  assistantMessage("まず `App.ts` のラベルを確認します。", { at: at(7) }),
+  ...steps.slice(0, 2),
+  assistantMessage("省略表示のスタイルがありません。ほかに同じラベルを描いている所がないかを調べます。", {
+    at: at(10),
+  }),
+  ...steps.slice(2, 3),
+  assistantMessage(
+    "ここだけでした。今のテストを先に動かして、スタイルを足す前から落ちているものがないかを確かめておきます。落ちていれば、それは分けて伝えます。",
+    { at: at(12) },
+  ),
+  ...steps.slice(3),
+  assistantMessage("スタイルを足したので、最後に型を確かめます。", { at: at(71) }),
+];
+
+const props = { startedAt: at(3), active: false, provider: "claude", cwd: FIXTURE_CWD, files: [] } as const;
 
 export const ActivityGroupCases = Case.make(ActivityGroup, {
   closed: { props: { ...props, items: steps }, layer: threadCommandsLayer },
   open: { props: { ...props, items: steps }, messages: opened, layer: threadCommandsLayer },
   running: { props: { ...props, items: running, active: true }, layer: threadCommandsLayer },
+  notes: {
+    props: { ...props, items: [...withNotes, running.at(-1)!], active: true },
+    layer: threadCommandsLayer,
+  },
+  notesOpen: { props: { ...props, items: withNotes }, messages: opened, layer: threadCommandsLayer },
   finishing: {
     props: { ...props, items: steps },
     messages: [ActivityGroupMessage.FinishedActivity({ step: "編集中 src/App.ts" })],

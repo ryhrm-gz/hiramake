@@ -17,11 +17,11 @@ import { CenterState, LoadingState } from "../kit/CenterState";
 import { floatingIconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { ActivityGroup } from "./ActivityGroup";
-import { isActiveEntry, type TimelineEntry, timelineEntries } from "./lib/activity";
+import { isActiveEntry, isNote, type TimelineEntry, timelineEntries } from "./lib/activity";
 import { anyMayNameFiles, filesNamedInReply } from "./lib/fileNames";
 import { ForwardedReply } from "./lib/forwarding";
 import { KeepAtEnd } from "./lib/KeepAtEnd";
-import { ownItems, subagentItems, subagentSteps } from "./lib/subagents";
+import { isSubagentAtWork, ownItems, subagentItems, subagentSteps } from "./lib/subagents";
 import { arrivingCardClass, risingEntriesClass, threadColumnClass, TIMELINE_ID } from "./lib/styles";
 import { threadsNamedIn } from "./lib/threadNames";
 import { terminalsNamedIn } from "../terminal/lib/terminalNames";
@@ -82,7 +82,7 @@ const countSent = (items: ReadonlyArray<TimelineItem>): number =>
 /**
  * The thread's items, opened at the last one and kept there as more come (`KeepAtEnd`), unless the user reads something
  * further up. They stand on the composer: few of them leave the room above them empty, and a new one rises from below
- * and pushes the others up. What the agent does between two messages is one entry, which grows in place.
+ * and pushes the others up. What the agent does and says on its way to a reply is one entry, which grows in place.
  *
  * ```
  * div
@@ -134,11 +134,11 @@ export const TimelineList = Html.component({
   reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   // A thread is first shown once its first message is sent, so that one has only just arrived.
-  init: ($) => ({ rising: timelineEntries($.props.items).length <= 1, atEnd: true, returns: 0 }),
+  init: ($) => ({ rising: timelineEntries($.props.items, $.props.activeTurnId).length <= 1, atEnd: true, returns: 0 }),
   onPropsChange: (props, prev) =>
     prev.shown && !props.shown
       ? TimelineListMessage.HidTimeline()
-      : timelineEntries(props.items).length > timelineEntries(prev.items).length
+      : timelineEntries(props.items, props.activeTurnId).length > timelineEntries(prev.items, prev.activeTurnId).length
         ? TimelineListMessage.AppendedTimeline({ sent: countSent(props.items) > countSent(prev.items) })
         : undefined,
   update: {
@@ -176,7 +176,7 @@ export const TimelineList = Html.component({
                   ? // A project's threads begin by themselves, so there is nothing for the user to do.
                     h.props.project === undefined &&
                       h.div.class("px-2 py-6 text-sm text-tx-2").children(t(lang)("thread.emptyHint"))
-                  : timelineEntries(h.props.items).map((entry, index, entries) =>
+                  : timelineEntries(h.props.items, h.props.activeTurnId).map((entry, index, entries) =>
                       TimelineEntryView(h, entry, {
                         steps: h.props.steps,
                         provider: h.props.provider,
@@ -340,7 +340,13 @@ export const ThreadTimeline = Html.component({
             inSubagent !== null &&
               TimelineList(h, {
                 key: `subagent:${subagent}`,
-                props: { ...shared, items: inSubagent, shown },
+                props: {
+                  ...shared,
+                  items: inSubagent,
+                  // It may be done long before the turn is, and what it said last is its reply then.
+                  activeTurnId: isSubagentAtWork(items, subagent!) ? activeTurnId : null,
+                  shown,
+                },
                 onEmit: passOn,
               }),
           );
@@ -417,5 +423,13 @@ const TimelineEntryView = (
       })
     : ActivityGroup(h, {
         key: entry.id,
-        props: { items: entry.items, startedAt: entry.startedAt, active, provider, cwd },
+        props: {
+          items: entry.items,
+          startedAt: entry.startedAt,
+          active,
+          provider,
+          cwd,
+          files: entry.items.filter(isNote).flatMap((note) => filesNamedInReply(note, cwd, files)),
+        },
+        onEmit: { OpenedFile: ({ reference }) => TimelineListMessage.ClickedFile({ reference }) },
       });

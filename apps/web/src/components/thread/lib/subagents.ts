@@ -32,6 +32,9 @@ export const subagentOf = (item: ToolCallItem, language: Language = currentLangu
 const findCall = (items: ReadonlyArray<TimelineItem>, toolUseId: string): ToolCallItem | undefined =>
   items.filter(isSubagentCall).find((item) => item.toolUseId === toolUseId);
 
+export const isSubagentAtWork = (items: ReadonlyArray<TimelineItem>, toolUseId: string): boolean =>
+  findCall(items, toolUseId)?.status === "running";
+
 const isStepOf = (item: TimelineItem, toolUseId: string): item is StepItem =>
   "parentToolUseId" in item && item.parentToolUseId === toolUseId;
 
