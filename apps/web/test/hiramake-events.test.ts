@@ -22,7 +22,7 @@ import { ClientId } from "../src/services/ShownWorktree";
 import { EventFeed } from "../src/services/EventFeed";
 import { LiveThread } from "../src/state/LiveThread";
 import { gitChangeOf, LiveWorkspace, type RunningTools } from "../src/state/LiveWorkspace";
-import { WorktreeFileContent, WorktreeFileList } from "../src/services/FileQueries";
+import { WorktreeFileContent, WorktreeFileList, WorktreeFolder } from "../src/services/FileQueries";
 import { WorktreeGitStatus } from "../src/services/GitQueries";
 import { LivePullRequest } from "../src/services/PullRequestQueries";
 import { WorktreeTerminals } from "../src/services/TerminalQueries";
@@ -521,8 +521,9 @@ test("LiveWorkspace reads the files again that a tool may have written", async (
     live(toolStarted(3, "tu-edit", "Edit")),
     live(toolCompleted(4, "tu-edit")),
   ]);
-  const files = Layer.merge(
-    WorktreeFileList.toLayer(() => Effect.sync(() => (read.push("list"), ["a.ts"]))),
+  const files = Layer.mergeAll(
+    WorktreeFileList.toLayer(() => Effect.sync(() => (read.push("list"), { files: ["a.ts"], outside: ["dist/"] }))),
+    WorktreeFolder.toLayer(() => Effect.sync(() => (read.push("folder"), []))),
     WorktreeFileContent.toLayer(({ path, file }) =>
       Effect.sync(
         () => (read.push("content"), { path, file, content: "", binary: false, truncated: false, image: null }),
@@ -532,14 +533,16 @@ test("LiveWorkspace reads the files again that a tool may have written", async (
 
   await Effect.gen(function* () {
     yield* WorktreeFileList.changes({ path }).pipe(Stream.runDrain, Effect.forkChild);
+    yield* WorktreeFolder.changes({ path, folder: "dist" }).pipe(Stream.runDrain, Effect.forkChild);
     yield* WorktreeFileContent.changes({ path, file: "a.ts" }).pipe(Stream.runDrain, Effect.forkChild);
     yield* WorktreeFileList.get({ path });
+    yield* WorktreeFolder.get({ path, folder: "dist" });
     yield* WorktreeFileContent.get({ path, file: "a.ts" });
-    expect([...read].sort()).toEqual(["content", "list"]);
+    expect([...read].sort()).toEqual(["content", "folder", "list"]);
 
     const workspace = yield* LiveWorkspace;
     yield* workspace({}).pipe(Stream.runDrain, Effect.forkChild);
     yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 8 });
-    expect([...read].sort()).toEqual(["content", "content", "list", "list"]);
+    expect([...read].sort()).toEqual(["content", "content", "folder", "folder", "list", "list"]);
   }).pipe(Effect.scoped, Effect.provide(Layer.merge(workspaceLayer(layer), files)), Effect.runPromise);
 });

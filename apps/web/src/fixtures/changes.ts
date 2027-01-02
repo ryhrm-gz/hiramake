@@ -1,10 +1,20 @@
 /**
  * Fixtures of what changed in a worktree, turn by turn and commit by commit, and a fake Layer that answers from them.
  */
-import type { GitBranchFile, GitComparedFile, GitReview, GitSpan, GitTurn } from "@hiramake/protocol";
+import type {
+  GitBranchFile,
+  GitComparedFile,
+  GitFileToPutBack,
+  GitLineChange,
+  GitReview,
+  GitSpan,
+  GitTurn,
+} from "@hiramake/protocol";
 import { DateTime, Duration, Effect, Layer } from "effect";
-import type { CommandError } from "../services/Commands";
+import { parseUnifiedDiff } from "../parsers/DiffParser";
+import { type CommandError, ConfirmDiscardChanges } from "../services/Commands";
 import {
+  PutBackFiles,
   RetryComparisons,
   ReviewFile,
   WorktreeGitChanges,
@@ -20,6 +30,9 @@ const oid = (name: string): string =>
     .join("")
     .padEnd(40, "0")
     .slice(0, 40);
+
+/** What all changes, and those that are not committed, are since. */
+export const changedFrom = { all: oid("all<"), uncommitted: oid("uncommitted<") };
 
 /** A patch of one hunk far down in the file, below lines that are left out. */
 const samplePatch = (file: string): string =>
@@ -123,7 +136,60 @@ const totalsOf = (span: GitSpan, files: Files) => ({
 
 const ago = (minutes: number): string => DateTime.formatIso(DateTime.subtract(DateTime.nowUnsafe(), { minutes }));
 
-/** Queries of the changes that answer from the fixture, and keep what is reviewed while they are there. */
+/** The file without one of its changes, or undefined where that was the only one. */
+const withoutChange = (file: GitComparedFile, { from, to }: GitLineChange): GitComparedFile | undefined => {
+  const { headers, hunks } = parseUnifiedDiff(file.patch ?? "");
+  const isIn = (line: number | null, { start, count }: GitLineChange["from"]) =>
+    line !== null && line >= start && line < start + count;
+  let additions = 0;
+  let deletions = 0;
+  /** How many more lines there are now in the hunks before. */
+  let shift = 0;
+  const patch = hunks.flatMap(({ header, oldStart, lines }) => {
+    const left = lines.flatMap(({ kind, text, oldLine, newLine }) => {
+      if (kind === "add") return isIn(newLine, to) ? [] : [`+${text}`];
+      return [`${kind === "delete" && !isIn(oldLine, from) ? "-" : " "}${text}`];
+    });
+    const added = left.filter((line) => line.startsWith("+")).length;
+    const deleted = left.filter((line) => line.startsWith("-")).length;
+    if (added + deleted === 0) return [];
+    additions += added;
+    deletions += deleted;
+    const begin = (oldStart ?? 1) + shift;
+    shift += added - deleted;
+    const place = header.replace(/^@@ .*? @@/, "");
+    return [`@@ -${oldStart},${left.length - added} +${begin},${left.length - deleted} @@${place}`, ...left];
+  });
+  return patch.length === 0
+    ? undefined
+    : { ...file, additions, deletions, patch: [...headers, ...patch, ""].join("\n") };
+};
+
+/** What can be put back: the files that differ, and what of them is reviewed. */
+interface Folder {
+  readonly files: Files;
+  readonly uncommitted: Files;
+  readonly sinceReview: Files;
+  readonly reviews: ReadonlyArray<GitReview>;
+}
+
+/** `now` with those of the files at `paths` as they were in `before` that `after` has not, in the order of `all`. */
+const withFilesOf = (
+  now: Files,
+  { before, after }: { readonly before: Files; readonly after: Files },
+  paths: ReadonlyMap<string, unknown> | null,
+  all: Files,
+): Files =>
+  all.flatMap(({ path }) => {
+    const fileIn = (files: Files) => files.find((file) => file.path === path);
+    const isBack = (paths === null || paths.has(path)) && fileIn(before) !== fileIn(after);
+    return fileIn(isBack ? before : now) ?? [];
+  });
+
+/**
+ * Queries of the changes that answer from the fixture, and keep what is reviewed, thrown away and taken back while they
+ * are there.
+ */
 export const changesLayer = (fixture: ChangesFixture = {}) => {
   const delay = fixture.latency ?? Duration.zero;
   const { baseBranch = "main" } = fixture;
@@ -133,9 +199,77 @@ export const changesLayer = (fixture: ChangesFixture = {}) => {
     compared.set(`${between.from}..${between.to}`, files);
     return between;
   };
-  const all = span("all", fixture.files ?? []);
+  const first: Folder = {
+    files: fixture.files ?? [],
+    uncommitted: fixture.uncommitted ?? [],
+    sinceReview: fixture.sinceReview ?? [],
+    reviews: fixture.reviews ?? [],
+  };
+  let folder = first;
   const reviewed = oid("reviewed");
-  compared.set(`${reviewed}..${all.to}`, fixture.sinceReview ?? []);
+  let all = span("all", []);
+  let uncommitted = totalsOf(span("uncommitted", []), []);
+  let moment = 0;
+  /** As a tree of git goes by what is in it, the folder is at the same moment again once it is what it was. */
+  const moments = new Map<string, string>();
+  /** From now on the folder is this one. */
+  const become = (next: Folder): string => {
+    folder = next;
+    const content = JSON.stringify([next.files, next.uncommitted, next.sinceReview]);
+    const to = moments.get(content) ?? oid(`now${moments.size}`);
+    moments.set(content, to);
+    all = { from: all.from, to };
+    uncommitted = totalsOf({ from: uncommitted.from, to }, next.uncommitted);
+    compared.set(`${all.from}..${to}`, next.files);
+    compared.set(`${uncommitted.from}..${to}`, next.uncommitted);
+    compared.set(`${reviewed}..${to}`, next.sinceReview);
+    return to;
+  };
+  become(first);
+  /** What the folder was before something was put back, by the moments that the server gave. */
+  const undos = new Map<string, { readonly before: Folder; readonly after: Folder }>();
+  const putBack = ({
+    from,
+    to,
+    files,
+  }: GitSpan & { readonly files: ReadonlyArray<GitFileToPutBack> | null }): GitSpan => {
+    const before = folder;
+    const asked = files === null ? null : new Map(files.map((file) => [file.path, file] as const));
+    const undo = undos.get(`${from}..${to}`);
+    const again = (name: "files" | "uncommitted" | "sinceReview"): Files =>
+      undo === undefined
+        ? []
+        : withFilesOf(before[name], { before: undo.before[name], after: undo.after[name] }, asked, first[name]);
+    const isReview = from === reviewed;
+    const without = (now: Files): Files =>
+      now.flatMap((file) => {
+        const request = asked === null ? { lines: null } : asked.get(file.path);
+        if (request === undefined) return file;
+        if (request.lines !== null) return withoutChange(file, request.lines) ?? [];
+        return [];
+      });
+    const newer = without(before.sinceReview);
+    const at = oid(`before${moment++}`);
+    const now = become(
+      undo !== undefined
+        ? {
+            files: again("files"),
+            uncommitted: again("uncommitted"),
+            sinceReview: again("sinceReview"),
+            reviews: undo.before.reviews,
+          }
+        : {
+            files: isReview ? before.files : without(before.files),
+            uncommitted: isReview ? before.uncommitted : without(before.uncommitted),
+            sinceReview: newer,
+            reviews: before.reviews.map((review) =>
+              isReview && !newer.some(({ path }) => path === review.path) ? { ...review, changed: false } : review,
+            ),
+          },
+    );
+    undos.set(`${at}..${now}`, { before, after: folder });
+    return { from: at, to: now };
+  };
   const turns = (fixture.turns ?? []).map((turn, index) => {
     const totals = totalsOf(span(`t${index}`, turn.files), turn.files);
     return "between" in turn
@@ -151,25 +285,24 @@ export const changesLayer = (fixture: ChangesFixture = {}) => {
           gitAction: turn.gitAction ?? null,
         };
   });
-  const uncommitted = fixture.uncommitted ?? [];
-  const commits = {
+  const made = (fixture.commits ?? []).map(({ subject, agoMinutes, files }, index) => {
+    const between = span(`c${index}`, files);
+    return { ...totalsOf(between, files), oid: between.to, subject, at: ago(agoMinutes) };
+  });
+  const commits = () => ({
     baseBranch,
     remote: baseBranch === null ? "origin" : null,
-    uncommitted: totalsOf(span("uncommitted", uncommitted), uncommitted),
-    commits: (fixture.commits ?? []).map(({ subject, agoMinutes, files }, index) => {
-      const between = span(`c${index}`, files);
-      return { ...totalsOf(between, files), oid: between.to, subject, at: ago(agoMinutes) };
-    }),
+    uncommitted,
+    commits: made,
     truncated: false,
-  };
-  let reviews = fixture.reviews ?? [];
+  });
   return Layer.mergeAll(
     RetryComparisons.layer,
     WorktreeGitChanges.toLayer(() =>
-      Effect.sync(() => ({ ...all, baseBranch, reviews, reviewed })).pipe(Effect.delay(delay)),
+      Effect.sync(() => ({ ...all, baseBranch, reviews: folder.reviews, reviewed })).pipe(Effect.delay(delay)),
     ),
     WorktreeGitTurns.toLayer(() => Effect.succeed({ turns, truncated: false }).pipe(Effect.delay(delay))),
-    WorktreeGitCommits.toLayer(() => Effect.succeed(commits).pipe(Effect.delay(delay))),
+    WorktreeGitCommits.toLayer(() => Effect.sync(commits).pipe(Effect.delay(delay))),
     WorktreeGitComparison.toLayer(({ from, to, files: asked }) => {
       const files = compared.get(`${from}..${to}`) ?? [];
       const found =
@@ -190,10 +323,12 @@ export const changesLayer = (fixture: ChangesFixture = {}) => {
     ),
     ReviewFile.toLayer(({ file, reviewed }) =>
       Effect.sync(() => {
-        const others = reviews.filter(({ path }) => path !== file);
-        reviews = reviewed ? [...others, { path: file, changed: false }] : others;
+        const others = folder.reviews.filter(({ path }) => path !== file);
+        folder = { ...folder, reviews: reviewed ? [...others, { path: file, changed: false }] : others };
       }),
     ),
+    PutBackFiles.toLayer((args) => Effect.sync(() => putBack(args)).pipe(Effect.delay(delay))),
+    ConfirmDiscardChanges.toLayer(() => Effect.succeed(true)),
   );
 };
 
@@ -207,4 +342,6 @@ export const changesAnswerLayer = (answer: Effect.Effect<never, CommandError>) =
     WorktreeGitComparison.toLayer(() => answer),
     WorktreePastFile.toLayer(() => answer),
     ReviewFile.toLayer(() => answer),
+    PutBackFiles.toLayer(() => answer),
+    ConfirmDiscardChanges.toLayer(() => Effect.succeed(false)),
   );

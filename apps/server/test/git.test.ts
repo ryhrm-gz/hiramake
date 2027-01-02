@@ -521,7 +521,7 @@ test("GET /git/files finds tracked and untracked files and their folders, withou
   }
 });
 
-test("the env files that git ignores are listed and found, but not those in ignored folders", async () => {
+test("the env files that git ignores are among the files and found, and all else that it ignores is outside", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-git-env-"));
   const repo = makeRepo(join(dir, "repo"));
   writeFileSync(join(repo, ".gitignore"), "node_modules\n.env*\n.dev.vars*\n*.log\n");
@@ -536,13 +536,73 @@ test("the env files that git ignores are listed and found, but not those in igno
       const client = yield* HttpApiClient.make(Api);
       yield* client.addRepository({ payload: { cwd: repo } });
 
-      const { files } = yield* client.listFiles({ query: { path: repo } });
+      const { files, outside } = yield* client.listFiles({ query: { path: repo } });
       expect([...files].sort()).toEqual(
         [...envFiles, ".gitignore", "delete-me.txt", "rename-src.txt", "tracked.txt"].sort(),
       );
+      expect(outside).toEqual(expect.arrayContaining([".envoy", "apps/venv/.env/", "debug.log", "node_modules/"]));
+      // What is in an ignored folder is not gone through
+      expect(outside.filter((path) => path.startsWith("node_modules/"))).toEqual(["node_modules/"]);
+      // A folder is not outside for having only ignored files in it, if an env file is among them
+      expect(outside.filter((path) => [...envFiles, "apps/", "apps/api/", "apps/web/"].includes(path))).toEqual([]);
       const { entries } = yield* client.searchFiles({ query: { path: repo, query: ".dev.vars" } });
       expect(entries.map((entry) => entry.path)).toEqual([".dev.vars", "apps/api/.dev.vars.staging"]);
       expect((yield* client.readFile({ query: { path: repo, file: "apps/web/.env" } })).content).toBe("A=1\n");
+    }).pipe(Effect.scoped, Effect.provide(testServer({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("GET /git/folder lists what is right in a folder that git ignores, and nothing outside the worktree", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-git-folder-"));
+  const repo = makeRepo(join(dir, "repo"));
+  writeFileSync(join(repo, ".gitignore"), "node_modules\n");
+  mkdirSync(join(repo, "node_modules/effect/src"), { recursive: true });
+  mkdirSync(join(repo, "node_modules/empty"));
+  writeFileSync(join(repo, "node_modules/effect/package.json"), "{}\n");
+  symlinkSync(join(repo, "node_modules/effect"), join(repo, "node_modules/linked"));
+  symlinkSync(join(repo, "gone"), join(repo, "node_modules/broken"));
+  symlinkSync(dir, join(repo, "node_modules/escape"));
+  symlinkSync(repo, join(repo, "node_modules/root"));
+  makeRepo(join(repo, "nested"));
+
+  try {
+    await Effect.gen(function* () {
+      const client = yield* HttpApiClient.make(Api);
+      const list = (folder: string) =>
+        client
+          .listFolder({ query: { path: repo, folder } })
+          .pipe(Effect.map(({ entries }) => entries.map(({ kind, path }) => `${kind} ${path}`).sort()));
+      const refused = (folder: string) => Effect.map(Effect.flip(list(folder)), (err) => err._tag);
+      expect(yield* refused("node_modules")).toBe("WorktreeNotFound");
+
+      yield* client.addRepository({ payload: { cwd: repo } });
+      expect(yield* list("node_modules")).toEqual([
+        "directory node_modules/effect",
+        "directory node_modules/empty",
+        "directory node_modules/escape",
+        "directory node_modules/linked",
+        "directory node_modules/root",
+        "file node_modules/broken",
+      ]);
+      // A linked folder keeps the path that the user took to it
+      expect(yield* list("node_modules/linked/")).toEqual([
+        "directory node_modules/linked/src",
+        "file node_modules/linked/package.json",
+      ]);
+      expect(yield* list("node_modules/empty")).toEqual([]);
+      expect(yield* list("nested")).toEqual([
+        "file nested/delete-me.txt",
+        "file nested/rename-src.txt",
+        "file nested/tracked.txt",
+      ]);
+
+      expect(yield* refused("node_modules/gone")).toBe("FileNotFound");
+      expect(yield* refused("node_modules/effect/package.json")).toBe("FileReadFailed");
+      for (const folder of [".", "..", dir, "node_modules/escape", "node_modules/root", "node_modules/../.."]) {
+        expect(yield* refused(folder)).toBe("InvalidGitFilePath");
+      }
     }).pipe(Effect.scoped, Effect.provide(testServer({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -573,7 +633,9 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
       expect((yield* Effect.flip(read("tracked.txt")))._tag).toBe("WorktreeNotFound");
 
       yield* client.addRepository({ payload: { cwd: repo } });
-      const { files } = yield* client.listFiles({ query: { path: repo } });
+      const { files, outside } = yield* client.listFiles({ query: { path: repo } });
+      // The other repository is no file of this one
+      expect([...outside].sort()).toEqual(["ignored.txt", "nested/"]);
       expect([...files].sort()).toEqual([
         ".gitignore",
         "big.txt",
@@ -794,6 +856,13 @@ test("diff takes a file's name as it is, and fails for a repository inside the r
     }),
   ));
 
+/** Goes back to the checkpoint, and gives that of before. */
+const restored = Effect.fnUntraced(function* (git: Git["Service"], repo: string, commit: string) {
+  let before = "";
+  yield* git.restoreCheckpoint(repo, commit, (kept) => Effect.sync(() => void (before = kept)));
+  return before;
+});
+
 test("a checkpoint has the untracked files too, changes nothing, and can be gone back to", () =>
   withGit((git, repo) =>
     Effect.gen(function* () {
@@ -836,7 +905,7 @@ test("a checkpoint has the untracked files too, changes nothing, and can be gone
 
       const head = runGit(repo, "rev-parse", "HEAD");
       const staged = runGit(repo, "diff", "--cached", "--name-only");
-      const undone = yield* git.restoreCheckpoint(repo, before);
+      const undone = yield* restored(git, repo, before);
       expect(yield* git.changesBetween(repo, after, undone)).toEqual([]);
       expect(readFileSync(join(repo, "tracked.txt"), "utf8")).toBe("line1\nmine\n");
       expect(readFileSync(join(repo, "notes.txt"), "utf8")).toBe("old\n");
@@ -847,6 +916,38 @@ test("a checkpoint has the untracked files too, changes nothing, and can be gone
       expect(runGit(repo, "rev-parse", "HEAD")).toBe(head);
       expect(runGit(repo, "diff", "--cached", "--name-only")).toBe(staged);
       expect(yield* git.changesBetween(repo, before, yield* git.checkpoint(repo))).toEqual([]);
+    }),
+  ));
+
+test("what git has come to ignore is in the checkpoint of before where going back takes its place", () =>
+  withGit((git, repo) =>
+    Effect.gen(function* () {
+      const write = (file: string, text: string) => writeFileSync(join(repo, file), text);
+      const read = (file: string) => readFileSync(join(repo, file), "utf8");
+      write("[mine].local", "old\n");
+      write("plain", "old\n");
+      mkdirSync(join(repo, "folder"));
+      write("folder/a.txt", "old\n");
+      write("same.local", "same\n");
+      const start = yield* git.checkpoint(repo);
+
+      write(".gitignore", "*.local\n*.log\n/folder\n");
+      write("[mine].local", "new\n");
+      // A folder with an ignored file in it, and an ignored file, each where the other was.
+      rmSync(join(repo, "plain"));
+      mkdirSync(join(repo, "plain"));
+      write("plain/mine.log", "new\n");
+      rmSync(join(repo, "folder"), { recursive: true });
+      write("folder", "new\n");
+      write("other.log", "new\n");
+      const before = yield* restored(git, repo, start);
+      expect([read("[mine].local"), read("plain"), read("folder/a.txt")]).toEqual(["old\n", "old\n", "old\n"]);
+      for (const file of ["[mine].local", "plain/mine.log", "folder"]) {
+        expect([file, yield* git.fileAt(repo, before, file)]).toEqual([file, "new\n"]);
+      }
+      // What is in nobody's way stays where it is, and is nobody else's to keep.
+      expect(read("other.log")).toBe("new\n");
+      expect(yield* git.fileAt(repo, before, "other.log")).toBeUndefined();
     }),
   ));
 

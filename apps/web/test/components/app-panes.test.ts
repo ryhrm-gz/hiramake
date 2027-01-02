@@ -98,6 +98,7 @@ test("App opens what is picked from a pane's menu among its tabs, and only what 
       connected: true,
       active: true,
       composer: auto,
+      atWork: false,
       target: null,
     });
     expect(hasChild(s, FilesPanelNoDeps)).toBe(false);

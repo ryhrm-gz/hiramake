@@ -4,11 +4,12 @@ import { Command, Component, Subscription } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Tabs, VirtualListScrollTarget, type VirtualListScrollTo } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
-import type { FileContent } from "@hiramake/protocol";
+import type { FileContent, GitFileToPutBack, GitSpan } from "@hiramake/protocol";
 import { AppLocale, t } from "../../services/AppLanguage";
 import { highlightUpdates } from "../../services/CodeHighlight";
-import { type CommandError, CopyText, failureMessage, ShowToast } from "../../services/Commands";
+import { type CommandError, ConfirmDiscardChanges, CopyText, failureMessage, ShowToast } from "../../services/Commands";
 import {
+  PutBackFiles,
   RefreshWorktreeGit,
   RetryComparisons,
   ReviewFile,
@@ -33,10 +34,12 @@ import {
   sectionRowKey,
   stickyTop,
 } from "./lib/changeRows";
+import { filePutBack, isOver, undoRequests } from "./lib/discards";
 import {
   type ChangesPlace,
   ChangesTarget,
   ChangesView,
+  type Discard,
   GitDiffPanelEvents,
   GitDiffPanelMessage,
   GitDiffPanelModel,
@@ -44,6 +47,7 @@ import {
 import { lineTotals } from "./lib/lineTotals";
 import {
   aloneComparisons,
+  type ChangesSection,
   type ChangesSource,
   comparisonOf,
   failedComparisons,
@@ -59,9 +63,11 @@ import {
   otherComparisons,
   patchedFile,
   reviewComparison,
+  type SectionFiles,
   sectionsOf,
   type ShownFile,
   turnKey,
+  wholeSectionAction,
 } from "./lib/shownChanges";
 
 type H = Html.H<GitDiffPanelMessage>;
@@ -103,6 +109,8 @@ const GitDiffPanelDef = Html.component({
     active: Schema.Boolean,
     /** The tab whose composer gets the comments; null without one. */
     composer: Schema.NullOr(Schema.String),
+    /** Whether a turn runs in the worktree, whose files are the agent's as long. */
+    atWork: Schema.Boolean,
     /** The turn that the user wants to see the changes of, or those of one file in it. */
     target: Schema.NullOr(ChangesTarget),
   }),
@@ -146,6 +154,7 @@ const GitDiffPanelDef = Html.component({
     sinceReview: {
       query: WorktreeGitComparison,
       args: (state) => reviewComparison(sourceOf(state)),
+      onChange: () => GitDiffPanelMessage.ReceivedComparison(),
     },
     alone: {
       queryMany: WorktreeGitComparison,
@@ -170,13 +179,18 @@ const GitDiffPanelDef = Html.component({
 
 const unread: AsyncResult.AsyncResult<FileContent, CommandError> = AsyncResult.initial(true);
 
-/** The files of the first section, once they were compared. */
-const firstFiles = (source: FilesSource): ReadonlyArray<ShownFile> => {
-  const section = sectionsOf(source.model.view, source.queries)?.[0];
-  if (section === undefined) return [];
-  const comparison = comparisonOf(section, source);
-  return AsyncResult.isSuccess(comparison) ? filesOf(section, comparison.value, source) : [];
+/** The first section with its files, once they were compared: the only one whose changes can be thrown away. */
+const firstSection = (
+  source: FilesSource,
+): (SectionFiles & { readonly section: ChangesSection; readonly span: GitSpan }) | undefined => {
+  const section = sectionsOf(source)?.[0];
+  const comparison = section === undefined ? undefined : comparisonOf(section, source);
+  if (section === undefined || comparison === undefined || !AsyncResult.isSuccess(comparison)) return undefined;
+  const { from, to } = comparison.value;
+  return { section, span: { from, to }, ...filesOf(section, comparison.value, source) };
 };
+
+const firstFiles = (source: FilesSource): ReadonlyArray<ShownFile> => firstSection(source)?.files ?? [];
 
 const endOf = (source: FilesSource): ChangesEnd | null => {
   const { changes, turns, commits } = source.queries;
@@ -201,7 +215,7 @@ const endOf = (source: FilesSource): ChangesEnd | null => {
 
 const rowsOf = (state: PanelState): ChangesRows => {
   const source = sourceOf(state);
-  return changesRows(sectionsOf(state.model.view, state.queries) ?? [], {
+  return changesRows(sectionsOf(source) ?? [], {
     isOpen: (section) => isSectionOpen(section, source),
     comparisonOf: (section) => comparisonOf(section, source),
     filesOf: (section, comparison) => filesOf(section, comparison, source),
@@ -250,12 +264,14 @@ const backToPlace = ({ scrollTo, places }: GitDiffPanelModel, view: ChangesView)
   return place === null ? null : scrollToPlace(scrollTo, place);
 };
 
-const atFirst: GitDiffPanelModel = {
+export const atFirst: GitDiffPanelModel = {
   view: "all",
   sections: {},
   files: {},
   gaps: [],
   whole: [],
+  discards: [],
+  lastDiscard: 0,
   places: { all: null, turns: null, commits: null },
   scrollTo: null,
   target: null,
@@ -300,10 +316,95 @@ const atTarget = (state: PanelState): GitDiffPanelModel => {
   const reached = goTo(target.file === null ? sectionRowKey(key) : fileRowKey(fileKey({ key }, target.file)));
   if (reached !== null) return reached;
   if (!AsyncResult.isSuccess(queries.turns) || queries.turns.waiting) return model;
-  const section = sectionsOf("turns", queries)?.find((section) => section.key === key);
+  const section = sectionsOf(state)?.find((section) => section.key === key);
   if (section !== undefined && !isCompared(section, sourceOf(state))) return model;
   return goTo(sectionRowKey(key)) ?? { ...model, target: null };
 };
+
+type NewDiscard = Pick<Discard, "section" | "from" | "path" | "origPath" | "lines" | "onlyNew" | "withAll" | "seen">;
+
+/** The Model with these too, and their ids. */
+const withDiscards = (model: GitDiffPanelModel, added: ReadonlyArray<NewDiscard>) => {
+  const discards = added.map((discard, index) => ({
+    ...discard,
+    id: model.lastDiscard + index + 1,
+    state: "discarding" as const,
+    undo: null,
+  }));
+  return {
+    ids: discards.map(({ id }) => id),
+    model: {
+      ...model,
+      discards: [...model.discards, ...discards],
+      lastDiscard: model.lastDiscard + discards.length,
+    },
+  };
+};
+
+const withChanged = (
+  discards: ReadonlyArray<Discard>,
+  ids: ReadonlyArray<number>,
+  change: (discard: Discard) => Discard,
+): ReadonlyArray<Discard> => discards.map((discard) => (ids.includes(discard.id) ? change(discard) : discard));
+
+/**
+ * The same, now that the server has done its part and the folder is what it was at `to`. What is shown is from before
+ * that, as it is only read again.
+ */
+const withDone = (
+  state: PanelState,
+  ids: ReadonlyArray<number>,
+  to: string,
+  change: Pick<Discard, "state"> & Partial<Pick<Discard, "undo">>,
+): ReadonlyArray<Discard> => {
+  const first = firstSection(sourceOf(state));
+  return withChanged(state.model.discards, ids, (discard) => {
+    const shown =
+      first?.section.key !== discard.section
+        ? undefined
+        : (first.files.find(({ path }) => path === discard.path)?.span.to ?? first.span.to);
+    // In another view nothing is shown of it. What was thrown away and is there again is then from before `to` as it was
+    // in between, and not as it was at first, which is what the folder is again.
+    const seen = [shown, discard.undo?.to].find((moment) => moment !== undefined && moment !== to);
+    return { ...discard, ...change, seen: seen ?? discard.seen };
+  });
+};
+
+/** Without those of which there is nothing to tell any more, as far as what is shown says so. */
+const withoutOver = (state: PanelState): ReadonlyArray<Discard> => {
+  const { discards } = state.model;
+  if (discards.length === 0) return discards;
+  const source = sourceOf(state);
+  const section = sectionsOf(source)?.[0];
+  const comparison = section === undefined ? undefined : comparisonOf(section, source);
+  if (section === undefined || comparison === undefined || !AsyncResult.isSuccess(comparison)) return discards;
+  const { files } = filesOf(section, comparison.value, { ...source, model: { ...state.model, discards: [] } });
+  const fileAt = (path: string) => files.find((file) => file.path === path);
+  return discards.filter(
+    (discard) => discard.section !== section.key || !isOver(discard, fileAt(discard.path), comparison.value.to),
+  );
+};
+
+/** Has the server throw away what differs, and then says so of the discards with these ids. */
+const discarding = (
+  ids: ReadonlyArray<number>,
+  args: GitSpan & { readonly path: string; readonly files: ReadonlyArray<GitFileToPutBack> | null },
+) =>
+  PutBackFiles.make(args).pipe(
+    Command.match({
+      onSuccess: (undo) => GitDiffPanelMessage.SucceededDiscard({ ids, undo }),
+      onFailure: ({ message }) => GitDiffPanelMessage.FailedDiscard({ ids, message }),
+    }),
+  );
+
+/** Has the server put back what was thrown away. */
+const undoing = (path: string, { ids, span, files }: ReturnType<typeof undoRequests>[number]) =>
+  PutBackFiles.make({ path, ...span, files }).pipe(
+    Command.match({
+      onSuccess: ({ to }) => GitDiffPanelMessage.SucceededUndoDiscard({ ids, to }),
+      onFailure: ({ message }) => GitDiffPanelMessage.FailedUndoDiscard({ ids, message }),
+    }),
+  );
 
 /**
  * What changed in the worktree: everything, or turn by turn, or commit by commit, with the diffs in one list.
@@ -317,11 +418,12 @@ const atTarget = (state: PanelState): GitDiffPanelModel => {
  */
 export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
   init: ($) => ($.props.target === null ? atFirst : towards(atFirst, $.props.target)),
-  onPropsChange: ({ active, target }, previous) => {
+  onPropsChange: ({ active, target, atWork }, previous) => {
     if (target !== null && target.count !== previous.target?.count) {
       return GitDiffPanelMessage.ReceivedTarget({ target });
     }
-    return previous.active && !active ? GitDiffPanelMessage.LeftScreen() : undefined;
+    if (previous.active && !active) return GitDiffPanelMessage.LeftScreen();
+    return atWork && !previous.atWork ? GitDiffPanelMessage.AgentStarted() : undefined;
   },
   subscriptions: ({ props: { active }, model: { view } }) => [
     active &&
@@ -364,13 +466,12 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
     },
     ReceivedComparison: ($) => {
       const opened = filesOpenedAtFirst(sourceOf($));
-      const { model } = $;
-      const files = Object.keys(opened).length === 0 ? model.files : { ...model.files, ...opened };
-      return $.set(atTarget(withModel($, files === model.files ? model : { ...model, files })));
+      const files = Object.keys(opened).length === 0 ? $.model.files : { ...$.model.files, ...opened };
+      return $.set(atTarget(withModel($, { ...$.model, files, discards: withoutOver($) })));
     },
     ToggledSection: ($, { key }) => {
       const source = sourceOf($);
-      const section = sectionsOf($.model.view, $.queries)?.find((section) => section.key === key);
+      const section = sectionsOf($)?.find((section) => section.key === key);
       if (section === undefined) return $.model;
       const next = { ...$.model, sections: { ...$.model.sections, [key]: !isSectionOpen(section, source) } };
       return $.set({
@@ -381,7 +482,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
       });
     },
     ToggledAllSections: ($, { open }) => {
-      const sections = sectionsOf($.model.view, $.queries) ?? [];
+      const sections = sectionsOf($) ?? [];
       return $.evolve({
         sections: { ...$.model.sections, ...Object.fromEntries(sections.map(({ key }) => [key, open])) },
         target: null,
@@ -430,9 +531,120 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
       $.evolve({
         whole: (whole) => (whole.includes(file) ? whole.filter((path) => path !== file) : [...whole, file]),
       }),
+    ClickedDiscard: ($, { key, lines }) => {
+      const first = firstSection(sourceOf($));
+      const file = first?.files.find((file) => file.key === key);
+      if ($.props.atWork || first === undefined || file === undefined || file.discardsTo === null) return $.model;
+      const { changes, onlyNew, span } = file;
+      // What is a copy of another file leaves that one alone.
+      const origPath = changes.kind === "renamed" ? changes.origPath : null;
+      const { section } = first;
+      const { ids, model } = withDiscards($.model, [
+        {
+          section: section.key,
+          from: section.span.from,
+          path: file.path,
+          origPath: lines === null ? origPath : null,
+          lines,
+          onlyNew,
+          withAll: false,
+          seen: span.to,
+        },
+      ]);
+      const request = { path: changes.path, origPath: lines === null ? origPath : changes.origPath, lines };
+      return $.set(
+        lines !== null
+          ? model
+          : {
+              ...model,
+              // Once only what was reviewed is left of it, it is closed as any other such file.
+              files: onlyNew ? without(model.files, key) : model.files,
+              target: null,
+              scrollTo: scrollAfterFold($, fileRowKey(key)),
+            },
+      ).run(discarding(ids, { path: $.props.path, ...span, files: [request] }));
+    },
+    ClickedDiscardAll: ($) => {
+      const first = firstSection(sourceOf($));
+      if ($.props.atWork || first === undefined || wholeSectionAction(first.section, first) !== "discard") {
+        return $.model;
+      }
+      return $.run(
+        Command.map(
+          ConfirmDiscardChanges.make({ files: first.section.heading?.files ?? first.files.length }),
+          (confirmed) => GitDiffPanelMessage.ConfirmedDiscardAll({ confirmed }),
+        ),
+      );
+    },
+    ConfirmedDiscardAll: ($, { confirmed }) => {
+      const first = confirmed ? firstSection(sourceOf($)) : undefined;
+      if ($.props.atWork || first === undefined || wholeSectionAction(first.section, first) !== "discard") {
+        return $.model;
+      }
+      const { section, span, files } = first;
+      const { ids, model } = withDiscards(
+        $.model,
+        files.map(({ path, changes }) => ({
+          section: section.key,
+          from: section.span.from,
+          path,
+          origPath: changes.kind === "renamed" ? changes.origPath : null,
+          lines: null,
+          onlyNew: false,
+          withAll: true,
+          seen: span.to,
+        })),
+      );
+      return $.set({ ...model, target: null, scrollTo: scrollAfterFold($, sectionRowKey(section.key)) }).run(
+        discarding(ids, { path: $.props.path, ...span, files: null }),
+      );
+    },
+    SucceededDiscard: ($, { ids, undo }) =>
+      $.evolve({ discards: withDone($, ids, undo.to, { state: "discarded", undo }) }),
+    FailedDiscard: ($, { ids, message }) =>
+      $.evolve({ discards: (discards) => discards.filter(({ id }) => !ids.includes(id)) }).run(
+        ShowToast.make({ id: "discard", title: t()("diff.discardFailed"), description: message }),
+        // What is shown may be from before the files changed.
+        RefreshWorktreeGit.make({ path: $.props.path }),
+      ),
+    ClickedUndoDiscard: ($, { id }) => {
+      const discard = $.model.discards.find((discard) => discard.id === id);
+      if ($.props.atWork || discard?.state !== "discarded" || discard.undo === null) return $.model;
+      const ids = [id];
+      return $.evolve({
+        discards: (discards) => withChanged(discards, ids, (discard) => ({ ...discard, state: "returning" })),
+      }).run(undoing($.props.path, { ids, span: discard.undo, files: [filePutBack(discard)] }));
+    },
+    ClickedUndoDiscardAll: ($) => {
+      const first = firstSection(sourceOf($));
+      if ($.props.atWork || first === undefined || wholeSectionAction(first.section, first) !== "undo") return $.model;
+      const requests = undoRequests(first.discarded.map(({ discard }) => discard));
+      const ids = requests.flatMap(({ ids }) => ids);
+      return $.evolve({
+        discards: (discards) => withChanged(discards, ids, (discard) => ({ ...discard, state: "returning" })),
+      }).run(...requests.map((request) => undoing($.props.path, request)));
+    },
+    SucceededUndoDiscard: ($, { ids, to }) => {
+      const first = firstSection(sourceOf($));
+      return $.evolve({
+        discards:
+          // It is there again already.
+          first?.span.to === to
+            ? $.model.discards.filter(({ id }) => !ids.includes(id))
+            : withDone($, ids, to, { state: "returned" }),
+      });
+    },
+    FailedUndoDiscard: ($, { ids, message }) =>
+      $.evolve({
+        discards: (discards) => withChanged(discards, ids, (discard) => ({ ...discard, state: "discarded" })),
+      }).run(
+        ShowToast.make({ id: "discard", title: t()("diff.undoDiscardFailed"), description: message }),
+        RefreshWorktreeGit.make({ path: $.props.path }),
+      ),
+    AgentStarted: ($) => $.evolve({ discards: [] }),
     OpenedGap: ($, { key }) => $.evolve({ gaps: (gaps) => [...gaps, key] }),
     Scrolled: ($, { place }) => $.evolve({ places: { ...$.model.places, [$.model.view]: place } }),
-    LeftScreen: ($) => $.evolve({ scrollTo: backToPlace($.model, $.model.view), target: null }),
+    LeftScreen: ($) => $.evolve({ scrollTo: backToPlace($.model, $.model.view), target: null, discards: [] }),
     ClickedRefresh: ($) =>
       $.run(
         RefreshWorktreeGit.make({ path: $.props.path }),
@@ -517,7 +729,7 @@ const summaryOf = (state: PanelState): ChangesSummary | null => {
   if (state.model.view === "all") {
     const files = firstFiles(source);
     if (files.length === 0) return null;
-    const [section] = sectionsOf("all", state.queries) ?? [];
+    const [section] = sectionsOf(source) ?? [];
     const comparison = section === undefined ? undefined : comparisonOf(section, source);
     const compared = comparison !== undefined && AsyncResult.isSuccess(comparison) ? comparison.value.files : [];
     return {
@@ -527,7 +739,7 @@ const summaryOf = (state: PanelState): ChangesSummary | null => {
       ...lineTotals(compared),
     };
   }
-  const sections = sectionsOf(state.model.view, state.queries) ?? [];
+  const sections = sectionsOf(source) ?? [];
   return sections.length === 0
     ? null
     : { _tag: "Sections", allOpen: sections.every((section) => isSectionOpen(section, source)) };
@@ -538,7 +750,7 @@ const shownView = GitDiffPanelDef.fragment((h, model: GitDiffPanelModel) => {
   const lang = h.reads.lang;
   const { connected } = h.props;
   const state = { props: h.props, model, queries: h.queries };
-  const sections = sectionsOf(model.view, h.queries);
+  const sections = sectionsOf(state);
   const listed = listOf(state);
   // All changes have no heading to stand there meanwhile.
   const all = model.view === "all" && sections?.[0] !== undefined ? comparisonOf(sections[0], sourceOf(state)) : null;
@@ -557,13 +769,16 @@ const shownView = GitDiffPanelDef.fragment((h, model: GitDiffPanelModel) => {
       ? LoadingState(h, t(lang)("diff.loading"))
       : CenterState(h, { text: t(lang)("common.waitingForServer") });
   }
-  const isEmpty = all !== null ? firstFiles(sourceOf(state)).length === 0 : sections.length === 0;
+  const first = all === null ? undefined : firstSection(sourceOf(state));
+  const isEmpty =
+    first === undefined ? sections.length === 0 : first.files.length === 0 && first.discarded.length === 0;
   if (isEmpty) return NothingChanged(h, model.view, baseBranchOf(state), lang);
   return ChangesList(h, {
     view: model.view,
     list: rowsOf(state),
     scrollTo: model.scrollTo,
     now: model.now,
+    atWork: h.props.atWork,
     language: lang,
   });
 });

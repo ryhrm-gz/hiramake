@@ -18,6 +18,8 @@ export const FilesPanelCases = Case.make(FilesPanelNoDeps, {
   /** Out of a folder, the user is at it again. */
   cameBack: { props: inFolder("", "apps/server"), layer: filesLayer() },
   deepFolder: { props: inFolder("apps/desktop/src/renderer/components/app"), layer: filesLayer() },
+  /** Git leaves the folder out, so it is read by itself. */
+  outsideFolder: { props: inFolder("node_modules"), layer: filesLayer() },
   searched: { props, messages: [searched("gts")], layer: filesLayer() },
   nothingFound: { props, messages: [searched("zzz")], layer: filesLayer() },
   manyFiles: { props: inFolder("packages", "packages/group-150/src"), layer: filesLayer({ contents: manyFiles }) },

@@ -21,6 +21,14 @@ test("withDirectories lists each folder once, before what it holds", () => {
   ]);
 });
 
+test("withDirectories has a path with a slash at its end, such as another repository's, once and as a folder", () => {
+  expect(withDirectories(["lib/nested/", "a.ts"])).toEqual([
+    { path: "lib", kind: "directory" },
+    { path: "lib/nested", kind: "directory" },
+    { path: "a.ts", kind: "file" },
+  ]);
+});
+
 test("searchEntries ranks by name, then path, then letters in order", () => {
   expect(search("git")).toEqual([
     "apps/server/src/Git.ts",

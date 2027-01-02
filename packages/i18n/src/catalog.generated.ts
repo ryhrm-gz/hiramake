@@ -296,6 +296,7 @@ export interface WebParams {
   readonly "apiError.copyFailed": never;
   readonly "apiError.fileNotFound": { readonly file: string | number };
   readonly "apiError.fileReadFailed": { readonly message: string | number };
+  readonly "apiError.filesChangedSince": { readonly files: string | number };
   readonly "apiError.gitActionUnavailable": never;
   readonly "apiError.gitHubFailed": { readonly message: string | number };
   readonly "apiError.invalidGitFilePath": { readonly file: string | number };
@@ -414,6 +415,8 @@ export interface WebParams {
   readonly "confirm.deleteThreadDetail": never;
   readonly "confirm.deleteThreadRunningDetail": never;
   readonly "confirm.deleteThreadTitle": { readonly title: string | number };
+  readonly "confirm.discardChangesDetail": { readonly count: number };
+  readonly "confirm.discardChangesTitle": never;
   readonly "confirm.mergePrDetail": { readonly baseBranch: string | number; readonly method: string | number; readonly title: string | number };
   readonly "confirm.mergePrTitle": { readonly number: string | number };
   readonly "confirm.removeRepositoryDetail": never;
@@ -445,6 +448,16 @@ export interface WebParams {
   readonly "diff.changedSinceReview": never;
   readonly "diff.closeAll": never;
   readonly "diff.cut": never;
+  readonly "diff.discardAll": never;
+  readonly "diff.discardAtWork": never;
+  readonly "diff.discardFailed": never;
+  readonly "diff.discardLines": never;
+  readonly "diff.discardLinesLabel": never;
+  readonly "diff.discardNew": never;
+  readonly "diff.discardToBase": { readonly baseBranch: string | number };
+  readonly "diff.discardToCommit": never;
+  readonly "diff.discarded": never;
+  readonly "diff.discardedLines": never;
   readonly "diff.fileCount": { readonly count: number };
   readonly "diff.filesLeftOut": { readonly shown: string | number; readonly total: string | number };
   readonly "diff.gapFailed": never;
@@ -475,6 +488,9 @@ export interface WebParams {
   readonly "diff.turnWithoutMessage": never;
   readonly "diff.unchangedLines": { readonly count: number };
   readonly "diff.uncommitted": never;
+  readonly "diff.undoDiscard": never;
+  readonly "diff.undoDiscardAll": never;
+  readonly "diff.undoDiscardFailed": never;
   readonly "diff.viewAll": never;
   readonly "diff.viewCommits": never;
   readonly "diff.viewTurns": never;
@@ -993,6 +1009,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "apiError.copyFailed": "Could not copy text",
     "apiError.fileNotFound": "File not found: {file}",
     "apiError.fileReadFailed": "Could not read file: {message}",
+    "apiError.filesChangedSince": "The same lines have changed since, so no file was touched ({files})",
     "apiError.gitActionUnavailable": "This Git action is not available in the current worktree state",
     "apiError.gitHubFailed": "GitHub operation failed: {message}",
     "apiError.invalidGitFilePath": "Invalid Git file path: {file}",
@@ -1111,6 +1128,11 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "confirm.deleteThreadDetail": "History and attachments will be permanently deleted.",
     "confirm.deleteThreadRunningDetail": "The running turn will be interrupted. History and attachments will be permanently deleted.",
     "confirm.deleteThreadTitle": "Delete thread \"{title}\"?",
+    "confirm.discardChangesDetail": {
+      "one": "{count} file will go back to the last commit. A newly created file will be deleted. You can undo this from the list of changes right afterwards.",
+      "other": "{count} files will go back to the last commit. Newly created files will be deleted. You can undo this from the list of changes right afterwards."
+    },
+    "confirm.discardChangesTitle": "Discard all uncommitted changes?",
     "confirm.mergePrDetail": "{title}\nMerges into {baseBranch} ({method}).",
     "confirm.mergePrTitle": "Merge PR #{number}?",
     "confirm.removeRepositoryDetail": "Its open terminals will be closed. Your folder, worktrees, and threads remain on disk and will be restored if you add it again.",
@@ -1151,6 +1173,16 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "diff.changedSinceReview": "Changed since review",
     "diff.closeAll": "Collapse all",
     "diff.cut": "Diff is too large; showing only the beginning",
+    "diff.discardAll": "Discard all",
+    "diff.discardAtWork": "Changes can't be discarded while the agent is working",
+    "diff.discardFailed": "Could not discard the changes",
+    "diff.discardLines": "Discard",
+    "diff.discardLinesLabel": "Discard this change",
+    "diff.discardNew": "Discard changes since review",
+    "diff.discardToBase": "Discard changes (back to where it branched from {baseBranch})",
+    "diff.discardToCommit": "Discard changes (back to the last commit)",
+    "diff.discarded": "Discarded",
+    "diff.discardedLines": "This change was discarded",
     "diff.fileCount": {
       "one": "{count} file",
       "other": "{count} files"
@@ -1193,6 +1225,9 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
       "other": "{count} unchanged lines"
     },
     "diff.uncommitted": "Uncommitted",
+    "diff.undoDiscard": "Undo",
+    "diff.undoDiscardAll": "Undo all",
+    "diff.undoDiscardFailed": "Could not undo",
     "diff.viewAll": "All",
     "diff.viewCommits": "Commits",
     "diff.viewTurns": "Turns",
@@ -1766,6 +1801,7 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "apiError.copyFailed": "テキストをコピーできませんでした",
     "apiError.fileNotFound": "ファイルが見つかりません: {file}",
     "apiError.fileReadFailed": "ファイルを読み込めませんでした: {message}",
+    "apiError.filesChangedSince": "同じ箇所がその後に変更されているため、ファイルには触れていません（{files}）",
     "apiError.gitActionUnavailable": "現在の Worktree の状態では、この Git 操作を実行できません",
     "apiError.gitHubFailed": "GitHub の操作に失敗しました: {message}",
     "apiError.invalidGitFilePath": "無効な Git ファイルパスです: {file}",
@@ -1884,6 +1920,10 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "confirm.deleteThreadDetail": "履歴と添付ファイルが削除され、元に戻せません。",
     "confirm.deleteThreadRunningDetail": "実行中の処理は中断されます。履歴と添付ファイルが削除され、元に戻せません。",
     "confirm.deleteThreadTitle": "スレッド「{title}」を削除しますか？",
+    "confirm.discardChangesDetail": {
+      "other": "{count} ファイルが最後のコミットの内容に戻ります。新しく作ったファイルは削除されます。破棄した直後なら、変更の一覧から元に戻せます。"
+    },
+    "confirm.discardChangesTitle": "未コミットの変更をすべて破棄しますか？",
     "confirm.mergePrDetail": "{title}\n{baseBranch} にマージします（{method}）。",
     "confirm.mergePrTitle": "PR #{number} をマージしますか？",
     "confirm.removeRepositoryDetail": "開いているターミナルは終了します。フォルダ、Worktree、スレッドは残るため、もう一度追加すると元に戻ります。",
@@ -1921,6 +1961,16 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "diff.changedSinceReview": "確認後に変更",
     "diff.closeAll": "すべて閉じる",
     "diff.cut": "差分が大きいため、先頭だけを表示しています",
+    "diff.discardAll": "すべて破棄",
+    "diff.discardAtWork": "エージェントの作業中は破棄できません",
+    "diff.discardFailed": "変更を破棄できませんでした",
+    "diff.discardLines": "破棄",
+    "diff.discardLinesLabel": "この部分の変更を破棄",
+    "diff.discardNew": "確認後の変更を破棄",
+    "diff.discardToBase": "変更を破棄（{baseBranch} から分岐した時点に戻す）",
+    "diff.discardToCommit": "変更を破棄（最後のコミットに戻す）",
+    "diff.discarded": "破棄しました",
+    "diff.discardedLines": "この部分の変更を破棄しました",
     "diff.fileCount": {
       "other": "{count} ファイル"
     },
@@ -1959,6 +2009,9 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
       "other": "変更のない {count} 行"
     },
     "diff.uncommitted": "未コミット",
+    "diff.undoDiscard": "元に戻す",
+    "diff.undoDiscardAll": "すべて元に戻す",
+    "diff.undoDiscardFailed": "元に戻せませんでした",
     "diff.viewAll": "すべて",
     "diff.viewCommits": "コミット",
     "diff.viewTurns": "ターン",
@@ -2526,6 +2579,9 @@ export interface ServerParams {
   readonly "externalApp.pathMustBeAbsolute": { readonly targetPath: string | number };
   readonly "externalApp.unknownCode": never;
   readonly "git.fetchTimeout": never;
+  readonly "git.fileConflicted": { readonly file: string | number };
+  readonly "git.fileInTheWay": { readonly file: string | number };
+  readonly "git.innerRepository": { readonly file: string | number };
   readonly "git.mergeFailed": { readonly cwd: string | number; readonly message: string | number };
   readonly "git.notRegularFile": never;
   readonly "git.pushTimeout": never;
@@ -2720,6 +2776,9 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "externalApp.pathMustBeAbsolute": "Path must be absolute: {targetPath}",
     "externalApp.unknownCode": "unknown",
     "git.fetchTimeout": "Fetch timed out",
+    "git.fileConflicted": "\"{file}\" has conflicts. Resolve them first",
+    "git.fileInTheWay": "\"{file}\" is in the way",
+    "git.innerRepository": "\"{file}\" is a Git repository of its own, whose changes can't be discarded here",
     "git.mergeFailed": "Could not merge in {cwd}: {message}",
     "git.notRegularFile": "Not a regular file",
     "git.pushTimeout": "Push timed out",
@@ -2922,6 +2981,9 @@ export const SERVER_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "externalApp.pathMustBeAbsolute": "パスは絶対パスで指定してください: {targetPath}",
     "externalApp.unknownCode": "不明",
     "git.fetchTimeout": "フェッチがタイムアウトしました",
+    "git.fileConflicted": "「{file}」は競合しています。先に競合を解決してください",
+    "git.fileInTheWay": "同じ場所に「{file}」があるため、先にそれを移すか消してください",
+    "git.innerRepository": "「{file}」は別の Git リポジトリなので、ここでは破棄できません",
     "git.mergeFailed": "{cwd} でマージできませんでした: {message}",
     "git.notRegularFile": "通常のファイルではありません",
     "git.pushTimeout": "プッシュがタイムアウトしました",

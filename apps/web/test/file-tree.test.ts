@@ -21,6 +21,13 @@ test("treeRows joins folders that hold nothing but one folder, under the innermo
   expect(rowsIn(files, "apps/desktop/src")).toEqual(["lib/", "App.ts"]);
 });
 
+test("buildTree takes a path with a slash at its end for a folder, also where others are in it", () => {
+  const paths = ["src/a.ts", "dist/", "logs/", "logs/today.log"];
+  expect(rowsIn(paths)).toEqual(["dist/", "logs/", "src/"]);
+  expect(rowsIn(paths, "dist")).toEqual([]);
+  expect(rowsIn(paths, "logs")).toEqual(["today.log"]);
+});
+
 test("splitPath parts a path", () => {
   expect(splitPath("a/b/c.ts")).toEqual({ name: "c.ts", directory: "a/b" });
   expect(splitPath("c.ts")).toEqual({ name: "c.ts", directory: "" });

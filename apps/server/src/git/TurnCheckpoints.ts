@@ -53,8 +53,9 @@ export class TurnCheckpoints extends Context.Service<
     /** What `restore` would do to the thread's folder. */
     outlook(turn: TurnOfThread): Effect.Effect<RewindOutlook, ThreadNotFound | GitCommandFailed>;
     /**
-     * Puts the thread's folder back to what it was when the turn began, whoever changed it since. Ignored files, the
-     * index and every branch stay as they are. False where nothing was kept of the folder then, which is left alone.
+     * Puts the thread's folder back to what it was when the turn began, whoever changed it since, and keeps what it was
+     * right before. The index and every branch stay as they are, and so do ignored files, but for those in the place of
+     * a file that comes back. False where nothing was kept of the folder then, which is left alone.
      */
     restore(turn: TurnOfThread): Effect.Effect<boolean, ThreadNotFound | GitCommandFailed>;
     /** Drops the checkpoints of the thread's turns but those of `turnIds`. */
@@ -189,10 +190,10 @@ export class TurnCheckpoints extends Context.Service<
         Effect.gen(function* () {
           const { cwd, start } = yield* startOf(turn);
           if (start === undefined) return false;
-          yield* Effect.gen(function* () {
-            const before = yield* git.restoreCheckpoint(cwd, start);
-            yield* git.setRef(cwd, `${REWOUND_REFS}/${turn.threadId}`, before);
-          }).pipe(Effect.mapError(failedIn(cwd)));
+          const ref = `${REWOUND_REFS}/${turn.threadId}`;
+          yield* git
+            .restoreCheckpoint(cwd, start, (before) => git.setRef(cwd, ref, before))
+            .pipe(Effect.mapError(failedIn(cwd)));
           return true;
         }).pipe(withThreadLock(turn.threadId), Effect.withSpan("TurnCheckpoints.restore"));
 

@@ -1,4 +1,4 @@
-import { Mount } from "effect/ui";
+import { Mount, type View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import plusSvg from "@hiramake/design/icons/plus.svg" with { type: "text" };
 import { type CodeLine, columnsOf } from "../../parsers/CodeHighlighter";
@@ -146,7 +146,8 @@ const measure = (rows: ReadonlyArray<CodeRow>): CodeWidths => {
  * ```
  * div row
  * ├─ span gutter  mark, LineNumber, sign (each only where some line has one)
- * └─ code
+ * ├─ code
+ * └─ end (what the line has after its code)
  * ```
  */
 export const CodeRowView = <M>(
@@ -157,7 +158,12 @@ export const CodeRowView = <M>(
   {
     picking,
     spacing = PANE_SPACING,
-  }: { readonly picking?: LinePicking<M> | undefined; readonly spacing?: CodeSpacing | undefined } = {},
+    end,
+  }: {
+    readonly picking?: LinePicking<M> | undefined;
+    readonly spacing?: CodeSpacing | undefined;
+    readonly end?: View.Content<M, never> | undefined;
+  } = {},
 ) =>
   h.div
     .key(key)
@@ -182,6 +188,7 @@ export const CodeRowView = <M>(
               .children(row.sign ?? ""),
         ),
       CodeText(h, row, spacing.codeClass, picking?.onPressCode),
+      end,
     );
 
 /** On what rows of code are in. */

@@ -35,6 +35,7 @@ import {
 import { CliAccess } from "../cli/CliAccess";
 import { limitMode, type ProviderMode } from "../cli/permissionModes";
 import { Git, type WorkingTreeSnapshot } from "../git/Git";
+import { DiscardedChanges } from "../git/DiscardedChanges";
 import { TurnCheckpoints } from "../git/TurnCheckpoints";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
@@ -256,6 +257,7 @@ export class ProviderService extends Context.Service<
       const cli = yield* CliAccess;
       const git = yield* Git;
       const checkpoints = yield* TurnCheckpoints;
+      const discards = yield* DiscardedChanges;
       const idleTimeout = yield* ThreadIdleTimeout;
       const scope = yield* Effect.scope;
       const adapters: Record<ProviderKind, ProviderAdapter> = {
@@ -362,12 +364,15 @@ export class ProviderService extends Context.Service<
         const thread = threads.get(threadId);
         if (thread === undefined) return turn;
         const by = message.fromThread === undefined ? undefined : threads.get(message.fromThread);
+        const project = yield* newsOfProject(thread, turn);
+        const discarded = yield* discards.newsFor(thread);
         return {
           ...turn,
           delegated:
             by !== undefined && by.threadId === thread.delegatedBy ? { ownWorktree: by.cwd !== thread.cwd } : undefined,
           stopped: yield* stoppedDelegates(thread),
-          ...(yield* newsOfProject(thread, turn)),
+          ...project,
+          notes: [...(project.notes ?? []), ...(discarded === undefined ? [] : [discarded])],
         } satisfies TurnInput;
       });
 
@@ -378,7 +383,7 @@ export class ProviderService extends Context.Service<
       ) {
         const workspace = yield* store.workspace;
         const project = projectOf(workspace, thread);
-        if (project === undefined || thread.project === null) return {};
+        if (project === undefined || thread.project === null) return {} satisfies Partial<TurnInput>;
         const isLead = thread.project.role === "lead";
         const outdated = thread.project.brief !== project.briefVersion;
         return {

@@ -2,8 +2,9 @@
  * A worktree's files and their content, and fake query Layers that answer from them.
  */
 import { Duration, Effect, Layer } from "effect";
+import type { FileEntry } from "@hiramake/protocol";
 import { CommandError } from "../services/Commands";
-import { WorktreeFileContent, WorktreeFileImageUrl, WorktreeFileList } from "../services/FileQueries";
+import { WorktreeFileContent, WorktreeFileImageUrl, WorktreeFileList, WorktreeFolder } from "../services/FileQueries";
 import { gitFailureLayer, gitLayer, gitLoadingLayer, makeGitStatus, modifiedFile, untrackedFile } from "./git";
 import { FIXTURE_CWD } from "./workspace";
 
@@ -135,6 +136,20 @@ const sampleFileContents: Readonly<Record<string, string>> = {
   "packages/protocol/src/empty.ts": "",
 };
 
+/** What git leaves out of the sample files, and what is in the folders among it. */
+const sampleOutside: Readonly<Record<string, ReadonlyArray<FileEntry>>> = {
+  "apps/server/dist/": [
+    { path: "apps/server/dist/chunks", kind: "directory" },
+    { path: "apps/server/dist/main.js", kind: "file" },
+  ],
+  "debug.log": [],
+  "node_modules/": [
+    { path: "node_modules/effect", kind: "directory" },
+    { path: "node_modules/typescript", kind: "directory" },
+    { path: "node_modules/.package-lock.json", kind: "file" },
+  ],
+};
+
 /** A circle and a square on a transparent ground. */
 const pngPixels =
   "iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAAAzUlEQVR42u3bsQ3CUBBEQTfhZtwsEhnduCM7QiJxQHT77+ZJbmAng3/bJkmSJEnq2fF5Xf9+VisYHUbY8CBChn+CON/7lfy1HP8XAUDR+N9vPEDl+CsgtB8/HWHE+MkIY8ZPRRg1fiICgE4AK4yfhgCgC8BK4ychAAAAYOT4KQgAAAAAAAAAAAAAAAAAAAAAAAAAAPg1FAAAAP4T9p8wAO+CvAsC4G2ot6FeR7sPcB/gQsaNmBsxV5KrAlTdCcul/AwIaxZgWE2SJElSx27CEzTjIvUfJgAAAABJRU5ErkJggg==";
@@ -142,6 +157,8 @@ const pngPixels =
 interface FilesFixture {
   /** Content by path; the paths are the files of every worktree. */
   readonly contents?: Readonly<Record<string, string>>;
+  /** What git leaves out, a folder with a slash at its end and with what is in it. */
+  readonly outside?: Readonly<Record<string, ReadonlyArray<FileEntry>>>;
   readonly truncated?: ReadonlyArray<string>;
   /** Delay before each answer, to see loading states briefly. */
   readonly latency?: Duration.Input;
@@ -150,9 +167,13 @@ interface FilesFixture {
 /** File queries that answer from `fixture`. */
 export const fileQueriesLayer = (fixture: FilesFixture = {}) => {
   const contents = fixture.contents ?? sampleFileContents;
+  const outside = fixture.outside ?? (fixture.contents === undefined ? sampleOutside : {});
   const delay = fixture.latency ?? Duration.zero;
   return Layer.mergeAll(
-    WorktreeFileList.toLayer(() => Effect.succeed(Object.keys(contents)).pipe(Effect.delay(delay))),
+    WorktreeFileList.toLayer(() =>
+      Effect.succeed({ files: Object.keys(contents), outside: Object.keys(outside) }).pipe(Effect.delay(delay)),
+    ),
+    WorktreeFolder.toLayer(({ folder }) => Effect.succeed(outside[`${folder}/`] ?? []).pipe(Effect.delay(delay))),
     WorktreeFileImageUrl.toLayer(() => Effect.succeed("")),
     WorktreeFileContent.toLayer(({ file }) => {
       const content = contents[file];
@@ -187,6 +208,7 @@ export const filesLayer = (fixture: FilesFixture = {}) =>
 /** File queries that never answer. */
 export const filesLoadingLayer = Layer.mergeAll(
   WorktreeFileList.toLayer(() => Effect.never),
+  WorktreeFolder.toLayer(() => Effect.never),
   WorktreeFileContent.toLayer(() => Effect.never),
   WorktreeFileImageUrl.toLayer(() => Effect.never),
   gitLoadingLayer,
@@ -196,6 +218,7 @@ export const filesLoadingLayer = Layer.mergeAll(
 export const filesFailureLayer = (message: string) =>
   Layer.mergeAll(
     WorktreeFileList.toLayer(() => Effect.fail(new CommandError({ message }))),
+    WorktreeFolder.toLayer(() => Effect.fail(new CommandError({ message }))),
     WorktreeFileContent.toLayer(() => Effect.fail(new CommandError({ message }))),
     WorktreeFileImageUrl.toLayer(() => Effect.succeed("")),
     gitFailureLayer(message),

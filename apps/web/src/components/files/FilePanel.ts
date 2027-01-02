@@ -403,7 +403,7 @@ const drawnFile = FilePanelDef.fragment((h, model: FilePanelModel, preview: File
           root: path,
           file,
           text: preview.text,
-          files: AsyncResult.isSuccess(h.queries.files) ? h.queries.files.value : [],
+          files: AsyncResult.isSuccess(h.queries.files) ? h.queries.files.value.files : [],
         },
         onEmit: { OpenedFile: ({ file, lines }) => FilePanelMessage.ClickedReference({ file, lines }) },
       }),

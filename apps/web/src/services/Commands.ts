@@ -43,6 +43,8 @@ export const formatApiError = (err: ApiError, language: Language = currentLangua
       return tr("apiError.threadNotFound", { threadId: err.threadId });
     case "TurnInProgress":
       return tr("apiError.turnInProgress");
+    case "FilesChangedSince":
+      return tr("apiError.filesChangedSince", { files: err.files.join(", ") });
     case "QueuedMessageNotFound":
       return tr("apiError.queuedMessageNotFound");
     case "ApprovalNotFound":
@@ -555,6 +557,28 @@ export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()(
           detail: running ? tr("confirm.deleteThreadRunningDetail") : tr("confirm.deleteThreadDetail"),
         });
       };
+    }),
+  );
+}
+
+/** Asks whether to throw away all that is not committed, in so many files. */
+export class ConfirmDiscardChanges extends Command.Service<ConfirmDiscardChanges>()(
+  "hiramake/web/ConfirmDiscardChanges",
+  {
+    args: {
+      files: Schema.Int,
+    },
+    success: Schema.Boolean,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const dialog = yield* ConfirmDialog;
+      return ({ files }) =>
+        dialog.ask({
+          message: t()("confirm.discardChangesTitle"),
+          detail: t()("confirm.discardChangesDetail", { count: files }),
+        });
     }),
   );
 }

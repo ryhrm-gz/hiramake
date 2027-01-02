@@ -379,7 +379,7 @@ export const ThreadTimeline = Html.component({
         const { threadId, provider, cwd, activeTurnId, subagent, shown, rewindable, archived, project } = h.props;
         const { mentionable, threads, terminals } = h.props;
         const steps = subagentSteps(items, cwd, lang);
-        const files = AsyncResult.isSuccess(h.queries.files) ? h.queries.files.value : noFiles;
+        const files = AsyncResult.isSuccess(h.queries.files) ? h.queries.files.value.files : noFiles;
         const shared = { threadId, steps, provider, cwd, activeTurnId, mentionable, threads, terminals, files };
         const inSubagent = subagent === null ? null : subagentItems(items, subagent, lang);
         // By a key, or it would be the element of the loading state, which is still about to fade in.
