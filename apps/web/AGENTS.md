@@ -276,6 +276,7 @@ The views in `src` and `workbench` are styled with Tailwind CSS v4 utilities in 
 - Never put two utilities for one property on one element: the stylesheet's order picks the winner, not the order in `class(...)`. Choose between them (`isActive ? "border-ui bg-bg-2" : "border-transparent"`) rather than adding an override. The same goes for variants that can hold at once: make them exclusive (`group-not-data-expanded/toasts:data-behind:opacity-0`).
 - Use the functions in `components/kit/lib/styles.ts` for buttons, icon buttons, inputs, select triggers and code blocks (`buttonClass("primary", "xs")`, `iconButtonClass()`); add a variant there when a caller needs a different look. Hoist a string used several times in one file to a `const xxxClass` in it, and one used by several files of a feature to its `lib/styles.ts`.
 - Feature-wide strings already exist for the recurring shapes, as in `thread/lib/styles.ts` (the centered column, the alert).
+- Never put a mask on what scrolls or fills a pane: WebKit then keeps up to three pictures of all of it, of some 30 MB each on a large screen. Let it fade with a strip of the ground's color over its edge (`EdgeFade` in `thread/Timeline.ts`).
 - Use an arbitrary value (`max-h-[55vh]`) or property for a one-off, and an `@utility` in `global.css` only for what utilities cannot say clearly.
 - Use `h.<tag>.style({ ... })` only for values known at run time (remembering explicit CSS units such as `px`).
 

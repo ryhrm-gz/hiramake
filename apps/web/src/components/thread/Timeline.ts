@@ -111,6 +111,7 @@ const countSent = (items: ReadonlyArray<TimelineItem>): number =>
  * │  └─ div
  * │     └─ div column
  * │        └─ TimelineItemView | ActivityGroup (one per entry) | div timeline-empty (not in a project)
+ * ├─ EdgeFade (top, bottom)
  * ├─ LatestButton (while the end is out of view)
  * └─ CodeCopyTip (while it is on screen)
  * ```
@@ -215,7 +216,7 @@ export const TimelineList = Html.component({
     return h.div.class("relative flex-1 min-h-0 flex flex-col").children(
       h.div
         .attrs({ id: h.props.shown && h.props.threadId !== undefined ? timelineId(h.props.threadId) : undefined })
-        .class("relative flex-1 min-h-0 flex flex-col overflow-y-auto mask-y-from-[calc(100%-20px)]")
+        .class("relative flex-1 min-h-0 flex flex-col overflow-y-auto")
         .onMount(
           KeepAtEnd({ returns }).pipe(
             Mount.map((atEnd) => (atEnd ? TimelineListMessage.ReachedEnd() : TimelineListMessage.LeftEnd())),
@@ -261,11 +262,23 @@ export const TimelineList = Html.component({
               ),
           ),
         ),
+      EdgeFade(h, "top"),
+      EdgeFade(h, "bottom"),
       !atEnd && LatestButton(h, lang),
       h.props.shown && CodeCopyTip(h, { key: "code-copy" }),
     );
   },
 });
+
+/**
+ * `div`: what goes out of view at an edge of the timeline fades into the pane's ground. It lies over the timeline, as with
+ * a mask on that WebKit would keep up to three pictures of all of it, of some 30 MB each on a large screen.
+ */
+const EdgeFade = (h: Html.H<TimelineListMessage>, edge: "top" | "bottom") =>
+  h.div.class(
+    "absolute inset-x-0 h-5 from-bg to-transparent pointer-events-none",
+    edge === "top" ? "top-0 bg-linear-to-b" : "bottom-0 bg-linear-to-t",
+  );
 
 /** `div`: the button over the timeline's end that goes back there. */
 const LatestButton = (h: Html.H<TimelineListMessage>, language?: Language) => {
