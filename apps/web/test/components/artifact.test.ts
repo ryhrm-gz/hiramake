@@ -4,8 +4,9 @@ import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { artifactDirective, SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
-import { ArtifactFrame } from "../../src/components/thread/ArtifactFrame";
+import { ArtifactFrame, ArtifactFrameMessage } from "../../src/components/thread/ArtifactFrame";
 import { FollowArtifactHeight } from "../../src/components/thread/lib/FollowArtifactHeight";
+import { ObserveNearViewport } from "../../src/components/thread/lib/ObserveNearViewport";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { threadCommandsLayer } from "../../src/fixtures/commands";
 import { artifactsLayer } from "../../src/fixtures/artifacts";
@@ -69,6 +70,29 @@ test("the frame gets as high as its page says, within limits", () =>
       }
     }),
   ));
+
+test("an artifact unmounts its iframe after staying off-screen while preserving its height", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ArtifactFrame, { id: "a-offscreen" });
+    s.loaded("url", "https://example.invalid/artifact")
+      .expect(frame)
+      .toExist()
+      .mounted(FollowArtifactHeight, 320)
+      .mounted(ObserveNearViewport, false);
+    // Still mounted during the grace period so quick scrolls preserve interactive state.
+    s.expect(frame).toExist();
+    s.subscription("unmount-offscreen", ArtifactFrameMessage.UnmountedOffscreen())
+      .expect(frame)
+      .toBeAbsent()
+      .expect(Locator.attr("style"))
+      .toHaveAttribute("style", /height: ?320px/);
+    s.mounted(ObserveNearViewport, true)
+      .expect(frame)
+      .toExist()
+      .expectMount(ObserveNearViewport({ rootMargin: "300px 0px" }))
+      .expectMount(FollowArtifactHeight());
+  }).pipe(Effect.scoped, Effect.runSync);
+});
 
 test("the call that makes a page is named by its title", () => {
   Effect.gen(function* () {

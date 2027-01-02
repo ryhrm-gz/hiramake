@@ -67,6 +67,30 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
   let columnHeight = 0;
   let paneWidth = 0;
   let paneHeight = 0;
+  /** First visible entry in the viewport and its offsetTop, to anchor scroll when content above grows or prepends. */
+  let anchor: HTMLElement | null = null;
+  let anchorTop = 0;
+
+  const visibleAnchor = (): HTMLElement | null => {
+    const viewTop = scroller.scrollTop;
+    let fallback: HTMLElement | null = null;
+    for (const child of column.children) {
+      if (!(child instanceof HTMLElement) || child.hasAttribute("data-earlier-sentinel")) continue;
+      fallback ??= child;
+      if (child.offsetTop + child.offsetHeight > viewTop) return child;
+    }
+    return fallback;
+  };
+
+  /** Compensates scrollTop before reading scroll state if entries or artifacts above the viewport changed height. */
+  const compensateAnchor = () => {
+    if (following || anchor === null || !anchor.isConnected || !column.contains(anchor)) return;
+    const shifted = anchor.offsetTop - anchorTop;
+    if (Math.abs(shifted) < 1) return;
+    scroller.scrollTop += shifted;
+    scrollTop = scroller.scrollTop;
+    anchorTop = anchor.offsetTop;
+  };
 
   /** When the timeline last had another size, and when a finger was last on it. */
   let resizedAt = 0;
@@ -80,6 +104,8 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
     columnHeight = column.offsetHeight;
     paneWidth = scroller.clientWidth;
     paneHeight = scroller.clientHeight;
+    anchor = visibleAnchor();
+    anchorTop = anchor?.offsetTop ?? 0;
     const atEnd = following || distance() <= NEAR_END;
     if (atEnd !== reported) report((reported = atEnd));
   };
@@ -147,11 +173,15 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
       const reflowed = scroller.clientWidth !== paneWidth;
       if (grew && !returning && !reflowed && !isFolding())
         slide(top - (column.offsetTop - scroller.scrollTop) + resized);
+    } else {
+      compensateAnchor();
     }
     remember();
   };
 
   const onScroll = () => {
+    // If DOM prepended or grew above before ResizeObserver fired, keep scrollTop anchored before classifying the scroll.
+    compensateAnchor();
     const left = distance();
     if (left < 1) {
       following = true;

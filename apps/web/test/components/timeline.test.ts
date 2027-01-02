@@ -3,9 +3,15 @@ import { Effect } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Collapsible } from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
-import { ThreadTimeline, TimelineEvents, TimelineList } from "../../src/components/thread/Timeline";
+import {
+  INITIAL_VISIBLE_ENTRIES,
+  ThreadTimeline,
+  TimelineEvents,
+  TimelineList,
+} from "../../src/components/thread/Timeline";
 import { TimelineItemEvents, TimelineItemMessage, TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
+import { ObserveNearViewport } from "../../src/components/thread/lib/ObserveNearViewport";
 import { assistantMessage, thinking, toolCall, userMessage } from "../../src/fixtures/workspace";
 import { childProps, hasChild, nth, pressedFold } from "./lib/scene";
 
@@ -82,6 +88,43 @@ test("TimelineList lets entries rise only once they arrive in a conversation tha
       .expectMount(KeepAtEnd({ returns: 0 }))
       .expect(rising)
       .toExist();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("TimelineList windows long threads by start id, keeps reading anchor on append and hide, and resets on latest", () => {
+  const total = INITIAL_VISIBLE_ENTRIES + 25;
+  const items = Array.from({ length: total }, (_, i) => userMessage(`Msg ${i + 1}`, { id: `m-${i + 1}` }));
+  const firstVisible = `m-${25 + 1}`;
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TimelineList, { ...list, items });
+    s.expectMount(KeepAtEnd({ returns: 0 })).expectMount(ObserveNearViewport({ rootMargin: "400px 0px" }));
+    expect(hasChild(s, TimelineItemView, "m-1")).toBe(false);
+    expect(hasChild(s, TimelineItemView, firstVisible)).toBe(true);
+    expect(hasChild(s, TimelineItemView, `m-${total}`)).toBe(true);
+    s.expect(Locator.attr("data-earlier-sentinel")).toExist();
+
+    // Appending new agent replies never drops the entry at the top of the current window.
+    const appended = [...items, assistantMessage("Extra", { id: "m-extra" })];
+    s.props({ ...list, items: appended });
+    expect(hasChild(s, TimelineItemView, firstVisible)).toBe(true);
+    expect(hasChild(s, TimelineItemView, "m-extra")).toBe(true);
+
+    // Reaching the top sentinel loads earlier entries.
+    s.mounted(ObserveNearViewport, true);
+    expect(hasChild(s, TimelineItemView, "m-1")).toBe(true);
+    s.expect(Locator.attr("data-earlier-sentinel")).toBeAbsent();
+
+    // Hiding for a subagent or delegate keeps the loaded reading window intact.
+    s.props({ ...list, items: appended, shown: false }).props({ ...list, items: appended, shown: true });
+    expect(hasChild(s, TimelineItemView, "m-1")).toBe(true);
+
+    // Returning to latest trims back to the initial trailing window.
+    s.mounted(KeepAtEnd, false)
+      .click(latest)
+      .expectMount(KeepAtEnd({ returns: 1 }))
+      .expectMount(ObserveNearViewport({ rootMargin: "400px 0px" }));
+    expect(hasChild(s, TimelineItemView, "m-1")).toBe(false);
+    expect(hasChild(s, TimelineItemView, "m-extra")).toBe(true);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
