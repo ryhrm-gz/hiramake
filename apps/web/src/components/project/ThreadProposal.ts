@@ -10,7 +10,8 @@ import chevronRightSvg from "@hiramake/design/icons/chevron-right.svg" with { ty
 import { defineIcon } from "../icon/Icon";
 import { askActionsClass, askCardClass, AskHeader, askInsetClass, askNoteClass } from "../kit/AskCard";
 import { buttonClass, focusRingClass } from "../kit/lib/styles";
-import { FOLD, foldPanelClass } from "../thread/lib/styles";
+import { FoldPanel } from "../thread/FoldPanel";
+import { FOLD } from "../thread/lib/styles";
 import { renderMarkdown } from "../thread/MarkdownView";
 import { projectStatusLabel } from "./lib/projectStatus";
 import { type NamedProjectThread, TimelineProject } from "./lib/threadProject";
@@ -181,7 +182,7 @@ const ProposedRow = (h: H, thread: ProposedThread, row: RowState) =>
               row.state !== undefined && RowEnd(h, row.state, row),
             ),
           fold
-            .panel(h.div.class(foldPanelClass))
+            .panel(FoldPanel(h))
             ?.children(
               h.div
                 .class("flex flex-col gap-2 pb-2 text-sm", askInsetClass)

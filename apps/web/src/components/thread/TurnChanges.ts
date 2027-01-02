@@ -12,7 +12,8 @@ import { ChangeMark, LineStats } from "../git/ChangeMark";
 import { defineIcon } from "../icon/Icon";
 import { iconButtonClass, insetFocusRingClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
-import { arrivingCardClass, FOLD, foldChevronMotionClass, foldLineClass, foldPanelClass } from "./lib/styles";
+import { arrivingCardClass, FOLD, foldChevronMotionClass, foldLineClass } from "./lib/styles";
+import { FoldPanel } from "./FoldPanel";
 import chevronRightSvg from "@hiramake/design/icons/chevron-right.svg" with { type: "text" };
 import fileSvg from "@hiramake/design/icons/file.svg" with { type: "text" };
 
@@ -122,7 +123,7 @@ export const TurnChanges = Html.component({
                   LineStats(h, changes),
                   h.span.attr("aria-hidden", "true").class(chevronClass).children(ChevronIcon(h)),
                 ),
-              fold.panel(h.div.class(foldPanelClass))?.children(
+              fold.panel(FoldPanel(h))?.children(
                 h.div.class("flex flex-col mt-1 ml-2 pl-1 border-l border-ui").children(
                   shown.map((file, index) =>
                     ChangedFile(h, file, { archived, next: all && index === FIRST_FILES, language: lang }),

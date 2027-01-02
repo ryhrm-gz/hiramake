@@ -126,9 +126,11 @@ export const FOLD = "data-fold";
  */
 export const foldLineClass = `flex items-center gap-2 w-full min-h-5 rounded-lg text-start text-sm text-tx-2 cursor-pointer hover:text-tx ${focusRingClass}`;
 
-/** What it opens, the `Collapsible`'s panel, whose height moves what is below it, with the margins in it (`flow-root`). */
-export const foldPanelClass =
-  "flow-root h-(--collapsible-panel-height) overflow-y-clip transition-[height,opacity] duration-300 ease-smooth-out motion-reduce:transition-none data-starting-style:h-0 data-starting-style:opacity-0 data-ending-style:h-0 data-ending-style:opacity-0";
+/**
+ * Marks what moves its own height in the timeline, as a fold's panel does (`FoldPanel`), by which `KeepAtEnd` finds out
+ * that it does.
+ */
+export const MOVES_HEIGHT = "data-moves-height";
 
 /** The chevron at the end of a fold's line; the fold's own group shows and turns it. */
 export const foldChevronMotionClass =

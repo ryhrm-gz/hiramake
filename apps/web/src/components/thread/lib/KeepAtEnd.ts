@@ -2,7 +2,7 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import { onPhone } from "../../../services/device";
 import { CARDS_CHANGED } from "./MoveCards";
-import { FOLD } from "./styles";
+import { FOLD, MOVES_HEIGHT } from "./styles";
 
 /** How near its end a timeline that is scrolled down has to come for it to stay there again. */
 const NEAR_END = 32;
@@ -121,10 +121,16 @@ const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
     sliding = column.animate([{ translate: `0px ${from}px` }, { translate: "0px 0px" }], SLIDE);
   };
 
+  /**
+   * Asks only what moves its height. To ask all of the column would hand out the transition of each word that comes in
+   * too, and WebKit keeps what was handed out, some 10 KB for a word, until it next clears all of the page's memory.
+   */
   const isMoving = (properties: ReadonlySet<string>) =>
-    column
-      .getAnimations({ subtree: true })
-      .some((animation) => animation instanceof CSSTransition && properties.has(animation.transitionProperty));
+    Array.from(column.querySelectorAll(`[${MOVES_HEIGHT}]`)).some((element) =>
+      element
+        .getAnimations()
+        .some((animation) => animation instanceof CSSTransition && properties.has(animation.transitionProperty)),
+    );
 
   /**
    * Whether a fold in the column opens or closes, or a note comes or goes (`RecentNotes`), which moves by itself. As the

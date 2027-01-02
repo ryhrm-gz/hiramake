@@ -13,7 +13,8 @@ import { activityDuration, isNote, isBlank, type StepItem, stepLine, summarizeAc
 import { MarkShown } from "../kit/lib/MarkShown";
 import { focusRingClass } from "../kit/lib/styles";
 import { afterReveal, LeavingText, slitPlaceClass } from "../kit/SlitText";
-import { FOLD, foldChevronMotionClass, foldLineClass, foldPanelClass } from "./lib/styles";
+import { FOLD, foldChevronMotionClass, foldLineClass, MOVES_HEIGHT } from "./lib/styles";
+import { FoldPanel } from "./FoldPanel";
 import { StepText } from "./StepText";
 import { TimelineItemView } from "./TimelineItem";
 import chevronRightSvg from "@hiramake/design/icons/chevron-right.svg" with { type: "text" };
@@ -120,7 +121,7 @@ export const ActivityGroup = Html.component({
                 }),
             h.span.attr("aria-hidden", "true").class(chevronClass).children(ChevronIcon(h)),
           ),
-          fold.panel(h.div.class(foldPanelClass))?.children(
+          fold.panel(FoldPanel(h))?.children(
             h.div.class("flex flex-col gap-2 mt-2 ml-2 pl-1 border-l border-ui").children(
               items.filter((item) => !isBlank(item)).map((item) => ActivityStep(h, item, context)),
               CollapseButton(h, lang),
@@ -185,7 +186,7 @@ const RecentNote = (
   const gone = !shown || age >= RECENT_NOTES;
   return h.div
     .key(`recent:${note.id}`)
-    .attr("inert", gone ? "" : undefined)
+    .attrs({ inert: gone ? "" : undefined, [MOVES_HEIGHT]: "" })
     .class(
       "grid transition-[grid-template-rows,padding,opacity]",
       noteMotionClass,
@@ -195,6 +196,7 @@ const RecentNote = (
     )
     .children(
       h.div
+        .attr(MOVES_HEIGHT, "")
         .class(
           "min-w-0 overflow-clip transition-[min-height,color]",
           noteMotionClass,

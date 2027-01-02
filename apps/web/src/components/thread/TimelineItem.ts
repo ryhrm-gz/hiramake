@@ -35,6 +35,7 @@ import { FileReference } from "../files/lib/fileReferences";
 import { AttachmentView } from "./AttachmentView";
 import { CopyMessageButton } from "./CopyMessageButton";
 import { DelegateLine, DelegateReportLine } from "./DelegateLine";
+import { FoldPanel } from "./FoldPanel";
 import { GitActionMessage } from "./GitActionMessage";
 import { renderMarkdown, renderReply } from "./MarkdownView";
 import { MessageFooter } from "./MessageFooter";
@@ -69,7 +70,6 @@ import {
   FOLD,
   foldChevronMotionClass,
   foldLineClass,
-  foldPanelClass,
   IN_PLACE,
   messageFooterClass,
   quoteClass,
@@ -688,7 +688,7 @@ const ToolCallFold = (
         .root(h.div.attrs({ "data-testid": "tool-call", [FOLD]: "" }).class("group/fold px-2"))
         .children(
           fold.trigger(h.button.class(foldLineClass)).children(ToolCallSummary(h, item, parsed, cwd, language)),
-          fold.panel(h.div.class(foldPanelClass))?.children(ToolCallBody(h, item, parsed, cwd, language)),
+          fold.panel(FoldPanel(h))?.children(ToolCallBody(h, item, parsed, cwd, language)),
         ),
   });
 };
