@@ -823,7 +823,6 @@ export interface WebParams {
   readonly "thread.closeEnlarged": never;
   readonly "thread.compacted": never;
   readonly "thread.copied": never;
-  readonly "thread.copiedMessage": never;
   readonly "thread.copyCode": never;
   readonly "thread.copyMessage": never;
   readonly "thread.delegateCompleted": never;
@@ -1593,7 +1592,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.closeEnlarged": "Close enlarged image",
     "thread.compacted": "Conversation compacted",
     "thread.copied": "Copied",
-    "thread.copiedMessage": "Copied message",
     "thread.copyCode": "Copy code",
     "thread.copyMessage": "Copy message",
     "thread.delegateCompleted": "completed",
@@ -2366,7 +2364,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.closeEnlarged": "拡大表示を閉じる",
     "thread.compacted": "会話を圧縮しました",
     "thread.copied": "コピーしました",
-    "thread.copiedMessage": "メッセージをコピーしました",
     "thread.copyCode": "コードをコピー",
     "thread.copyMessage": "メッセージをコピー",
     "thread.delegateCompleted": "完了",

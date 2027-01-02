@@ -599,7 +599,6 @@
   "thread.enlargeImage": "Enlarge {name}",
   "thread.closeEnlarged": "Close enlarged image",
   "thread.copied": "Copied",
-  "thread.copiedMessage": "Copied message",
   "thread.copyCode": "Copy code",
   "thread.copyMessage": "Copy message",
   "thread.delegateCompleted": "completed",
