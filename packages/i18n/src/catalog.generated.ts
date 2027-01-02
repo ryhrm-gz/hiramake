@@ -842,7 +842,6 @@ export interface WebParams {
   readonly "thread.showSystemPrompt": never;
   readonly "thread.streamingOutput": never;
   readonly "thread.subagent": never;
-  readonly "thread.subagentReadOnly": never;
   readonly "thread.thoughtProcess": never;
   readonly "thread.turnCompleted": never;
   readonly "thread.turnError": never;
@@ -1604,7 +1603,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.showSystemPrompt": "Show system prompt",
     "thread.streamingOutput": "Responding",
     "thread.subagent": "Subagent",
-    "thread.subagentReadOnly": "You cannot reply to a subagent.",
     "thread.thoughtProcess": "Thinking process",
     "thread.turnCompleted": "Completed",
     "thread.turnError": "Error",
@@ -2354,7 +2352,6 @@ export const WEB_CATALOG: Record<Language, Record<string, CatalogEntry>> = {
     "thread.showSystemPrompt": "システムプロンプトを表示",
     "thread.streamingOutput": "出力中",
     "thread.subagent": "サブエージェント",
-    "thread.subagentReadOnly": "サブエージェントには返信できません。",
     "thread.thoughtProcess": "思考プロセス",
     "thread.turnCompleted": "完了",
     "thread.turnError": "エラー",

@@ -58,7 +58,7 @@ test("a delegate's line says what it does right now, and it and its report open 
     yield* p.expect(composer).toBeAbsent();
     yield* p
       .expect(HtmlLocator.role("note"))
-      .toHaveText(/UI の文体を確認して修正Gemini 4 NeonStopBack to Original Thread/);
+      .toHaveText(/^Back to Original ThreadescUI の文体を確認して修正Gemini 4 NeonStop$/);
 
     yield* p.click(HtmlLocator.role("button", { name: "Back to Original Thread" }));
     yield* p.expect(request).toBeAbsent();
@@ -117,6 +117,28 @@ test("a delegate asks in the thread it works for, and a comment on what it said 
     s.childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.Commented());
     s.expectMount(SlideThreads({ path: [] })).expectMount(MoveCards());
     expect(hasChild(s, ThreadTimeline, "delegate:d1")).toBe(false);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("a subagent of a delegate that is gone is gone too, and the thread's own can still be opened", () => {
+  Effect.gen(function* () {
+    const s = yield* threadPanelScene(waiting);
+    const moved = (path: ReadonlyArray<string>) =>
+      s.expectMount(SlideThreads({ path: [...path] })).expectMount(MoveCards());
+    s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedDelegate({ threadId: "d1" }));
+    moved(["d1"]);
+    s.childEmit(ThreadTimeline, "delegate:d1", TimelineEvents.OpenedSubagent({ toolUseId: "agent-1" }));
+    moved(["d1", "agent-1"]);
+
+    s.props({ ...waiting, thread: { ...waiting.thread, delegates: [] }, delegates: [] });
+    moved([]);
+    expect(childProps(s, ThreadTimeline, "own")).toMatchObject({ shown: true, subagent: null });
+    expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(true);
+    s.expect(HtmlLocator.role("note")).toBeAbsent();
+
+    s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedSubagent({ toolUseId: "agent-2" }));
+    moved(["agent-2"]);
+    expect(childProps(s, ThreadTimeline, "own").subagent).toBe("agent-2");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

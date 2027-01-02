@@ -456,6 +456,7 @@ test("App lists threads kept from deleted worktrees in the repository folder's h
               branchNaming: false,
               homeDir: null,
               connected: true,
+              focused: true,
               archived: true,
               agentSettings: defaultSettings.agents.claude,
               providerCatalog: sampleProviderCatalog[0]!,

@@ -56,6 +56,7 @@ const antigravityProps = {
 const runningProps = {
   thread: makeThread({ status: "running", activeTurnId: "turn-1" }),
   connected: true,
+  focused: true,
   ...claudeProps,
 };
 
@@ -328,6 +329,7 @@ const delegateThreads = delegateTurn().threads;
 const delegatesProps = {
   ...claudeProps,
   connected: true,
+  focused: true,
   thread: makeThread({ model: "opus", delegates: ["d1", "d2"] }),
   delegates: delegateThreads,
 };
