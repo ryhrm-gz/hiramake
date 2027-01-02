@@ -89,7 +89,7 @@ final class ComposerModel {
   var usageWidth = 0.0 {
     didSet { if usageWidth != oldValue { composers.onUsageWidth(id, usageWidth) } }
   }
-  /// Files are dragged over the card.
+  /// Files that it takes are dragged over its pane.
   var isDropTarget = false
   /// The key of the file whose image is shown over the thread's pane.
   var enlarged: String?
@@ -97,6 +97,11 @@ final class ComposerModel {
   @ObservationIgnored var cardRect = CGRect.zero
   @ObservationIgnored var menuRect = CGRect.zero
   @ObservationIgnored var enlargedRect = CGRect.zero
+  /// Where files can be dropped. Empty while the page covers the card, and behind another tab: a text box that goes
+  /// while files are over it isn't told that they left.
+  @ObservationIgnored var paneRect = CGRect.zero {
+    didSet { if paneRect.isEmpty { isDropTarget = false } }
+  }
   var usageRect: CGRect {
     CGRect(x: cardRect.maxX - usageWidth, y: cardRect.maxY, width: usageWidth, height: UsageLine.height)
   }

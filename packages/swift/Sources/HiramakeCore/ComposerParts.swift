@@ -143,7 +143,7 @@ public struct ComposerPlace: Decodable, Equatable, Sendable {
   public let height: Double
   /// The page shows something over all of it, such as an enlarged image.
   public let covered: Bool
-  /// The thread's pane that the room is in, which an image of the message covers once it is enlarged.
+  /// The thread's pane that the room is in: an enlarged image of the message covers it, and files are dropped on it.
   public let pane: PagePlace
 
   /// Where a composer that is `height` high goes. While the page still has to make room for it, it already is where it

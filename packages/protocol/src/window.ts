@@ -471,7 +471,7 @@ export const ComposerPlace = Schema.Struct({
   ...PagePlace.fields,
   /** The page shows something over all of it, such as an enlarged image. */
   covered: Schema.Boolean,
-  /** The thread's pane that the room is in, which an image of the message covers once it is enlarged. */
+  /** The thread's pane that the room is in: an enlarged image of the message covers it, and files are dropped on it. */
   pane: PagePlace,
 });
 export type ComposerPlace = typeof ComposerPlace.Type;
