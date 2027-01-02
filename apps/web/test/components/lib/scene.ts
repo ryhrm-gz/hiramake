@@ -97,7 +97,7 @@ export const pressedFold = (open: boolean) => CollapsibleEvents.Toggled({ open, 
 /** A thread's panel, whose own timeline is shown, with what runs in it all along. */
 export const threadPanelScene = (props: Component.Props<typeof ThreadPanelNoDeps>) =>
   Effect.map(HtmlScene.make(ThreadPanelNoDeps, props), (s) =>
-    s.expectMount(SlideThreads({ thread: "own:", depth: 0 })).expectMount(MoveCards()),
+    s.expectMount(SlideThreads({ path: [] })).expectMount(MoveCards()),
   );
 
 type SceneOfSelects = Parameters<typeof childProps>[0];

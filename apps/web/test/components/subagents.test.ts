@@ -8,6 +8,7 @@ import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components
 import { Elapsed } from "../../src/components/thread/Elapsed";
 import { MoveCards } from "../../src/components/thread/lib/MoveCards";
 import { SlideThreads } from "../../src/components/thread/lib/SlideThreads";
+import { SubagentName } from "../../src/components/thread/SubagentName";
 import { ThreadPanelNoDeps } from "../../src/components/thread/ThreadPanel";
 import { ThreadTimeline, TimelineEvents } from "../../src/components/thread/Timeline";
 import { threadCommandsLayer } from "../../src/fixtures/commands";
@@ -46,7 +47,7 @@ test("a subagent's line says what it does right now, and opens its thread, which
     yield* p.click(line(0));
     yield* p.expect(request).toExist();
     yield* p.expect(composer).toBeAbsent();
-    yield* p.expect(notice).toExist();
+    yield* p.expect(notice).toHaveText("Back to Original Threadescブランチ名の描画箇所を調査Explore");
 
     yield* p.click(HtmlLocator.role("button", { name: "Back to Original Thread" }));
     yield* p.expect(request).toBeAbsent();
@@ -61,12 +62,42 @@ test("ThreadPanel goes back to the thread for a comment, which only a composer o
     const s = yield* threadPanelScene({ thread, connected: true, ...claudeProps });
     const shown = () => childProps(s, ThreadTimeline, "own").subagent;
     s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedSubagent({ toolUseId: "agent-draws" }));
-    s.expectMount(SlideThreads({ thread: "own:agent-draws", depth: 1 })).expectMount(MoveCards());
+    s.expectMount(SlideThreads({ path: ["agent-draws"] })).expectMount(MoveCards());
     expect(shown()).toBe("agent-draws");
     expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(false);
     s.childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.Commented());
-    s.expectMount(SlideThreads({ thread: "own:", depth: 0 })).expectMount(MoveCards());
+    s.expectMount(SlideThreads({ path: [] })).expectMount(MoveCards());
     expect(shown()).toBeNull();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("Escape goes back a step at a time, and only in the pane that the user is in", () => {
+  Effect.gen(function* () {
+    const delegate = makeThread({ threadId: "d1", delegatedBy: "t1" });
+    const props = { thread, delegates: [delegate], connected: true, focused: true, ...claudeProps };
+    const s = yield* threadPanelScene(props);
+    const moved = (path: ReadonlyArray<string>) =>
+      s.expectMount(SlideThreads({ path: [...path] })).expectMount(MoveCards());
+    s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedDelegate({ threadId: "d1" }));
+    moved(["d1"]);
+    s.childEmit(ThreadTimeline, "delegate:d1", TimelineEvents.OpenedSubagent({ toolUseId: "agent-draws" }));
+    moved(["d1", "agent-draws"]);
+    expect(childProps(s, SubagentName, "name:d1:agent-draws")).toEqual({ threadId: "d1", toolUseId: "agent-draws" });
+
+    // Not while the user types in a field, or looks at an enlarged image, which closes with it.
+    s.fireDocument("keydown", { key: "Escape", editable: true }).expectIgnored();
+    s.fireDocument("keydown", { key: "Escape", composing: true }).expectIgnored();
+    s.fireDocument("keydown", { key: "Escape", modal: true }).expectIgnored();
+    s.fireDocument("keydown", { key: "Escape" }).expectDefaultPrevented();
+    moved(["d1"]);
+    s.props({ ...props, focused: false });
+    expect(() => s.fireDocument("keydown", { key: "Escape" })).toThrow();
+    s.props(props);
+    s.fireDocument("keydown", { key: "Escape" });
+    moved([]);
+    expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(true);
+    // Nothing to go back from.
+    expect(() => s.fireDocument("keydown", { key: "Escape" })).toThrow();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

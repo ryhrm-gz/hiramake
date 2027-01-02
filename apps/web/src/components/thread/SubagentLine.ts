@@ -9,7 +9,7 @@ import { durationLabel } from "../kit/lib/durationLabel";
 import { subagentBadgeClass } from "../kit/lib/styles";
 import { Elapsed } from "./Elapsed";
 import { secondsBetween } from "./lib/activity";
-import { agentLineClass } from "./lib/styles";
+import { AGENT_LINE, agentLineClass } from "./lib/styles";
 import { subagentOf } from "./lib/subagents";
 import { StepText } from "./StepText";
 import chevronRightSvg from "@hiramake/design/icons/chevron-right.svg" with { type: "text" };
@@ -38,7 +38,7 @@ export const SubagentLine = <M>(
 ) => {
   const { name, type } = subagentOf(item, language);
   return Button(h, { onPress })
-    .attr("data-testid", "subagent")
+    .attrs({ "data-testid": "subagent", [AGENT_LINE]: item.toolUseId })
     .class(agentLineClass)
     .children(
       item.status === "running"

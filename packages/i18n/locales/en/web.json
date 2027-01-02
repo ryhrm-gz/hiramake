@@ -602,7 +602,6 @@
   "thread.forwardedFromNamed": "Forwarded from \"{title}\"",
   "thread.subagent": "Subagent",
   "thread.backToOriginal": "Back to Original Thread",
-  "thread.subagentReadOnly": "You cannot reply to a subagent.",
   "thread.archivedReadOnly": "This thread's worktree was deleted. History is read-only.",
   "thread.unknownModel": "Unknown model",
   "thread.planLabel": "Plan",

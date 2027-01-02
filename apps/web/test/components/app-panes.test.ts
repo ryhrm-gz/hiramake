@@ -133,6 +133,7 @@ test("App gives a tab that is dropped at a pane's side a pane of its own, and mo
     s.resolve(SaveOpenTabs, Component.noop);
     expect(paneState(s, path)).toMatchObject({ activeKey: "t1", focused: false, top: true, alone: false });
     expect(paneState(s, path, "pane-1")).toMatchObject({ activeKey: "changes", focused: true, top: true });
+    expect(childProps(s, ThreadPanel, "t1").focused).toBe(false);
     expect(childProps(s, PaneEdgeNoDeps, "edge::0")).toEqual({
       direction: "row",
       from: 0,
@@ -148,10 +149,13 @@ test("App gives a tab that is dropped at a pane's side a pane of its own, and mo
     expect(paneState(s, path, "pane-2")).toMatchObject({ activeKey: "t2", focused: true, top: false });
     expect(childProps(s, PaneEdgeNoDeps, "edge:1:0")).toMatchObject({ direction: "column", start: 0.5, length: 0.5 });
 
-    // Both threads are before the user, and the diff's comments go to the one they are in
+    // Both threads are before the user, and the diff's comments and the keys go to the one they are in
+    const focused = () => ["t1", "t2"].filter((id) => childProps(s, ThreadPanel, id).focused);
     expect(childProps(s, GitDiffPanelNoDeps, path)).toMatchObject({ composer: "t2" });
+    expect(focused()).toEqual(["t2"]);
     inPane(PaneAction.Focused());
     expect(childProps(s, GitDiffPanelNoDeps, path)).toMatchObject({ composer: "t1" });
+    expect(focused()).toEqual(["t1"]);
     act(PaneAction.Focused()).expectNone();
 
     // Where it is already, nothing changes

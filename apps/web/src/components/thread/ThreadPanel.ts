@@ -1,6 +1,6 @@
-import { Layer, Schema } from "effect";
+import { Layer, Predicate, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Html, HtmlSubscription } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { type Language } from "@hiramake/i18n";
 import {
@@ -47,6 +47,7 @@ import { AddPassageComment } from "../../services/PassageComments";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { buttonClass, subagentBadgeClass } from "../kit/lib/styles";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
+import { BackBar } from "./BackBar";
 import { ThreadComposerNoDeps } from "./Composer";
 import { DelegateWait } from "./DelegateWait";
 import { ErrorAlert } from "./ErrorAlert";
@@ -57,6 +58,7 @@ import { FileReference } from "../files/lib/fileReferences";
 import { TurnPlace } from "../git/lib/GitDiffPanelModel";
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel";
 import { QueuedMessagesNoDeps } from "./QueuedMessages";
+import { SubagentName } from "./SubagentName";
 import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
 import { ThreadPlan } from "./ThreadPlan";
 import { ThreadTimeline } from "./Timeline";
@@ -90,6 +92,21 @@ const shownDelegate = (
   { delegate }: Pick<ThreadPanelModel, "delegate">,
 ): ThreadState | undefined => delegates?.find(({ threadId }) => threadId === delegate);
 
+/** The subagent whose thread is shown. That of a delegate which is gone, as after a rewind elsewhere, is gone with it. */
+const shownSubagent = (
+  props: { readonly delegates?: ReadonlyArray<ThreadState> | undefined },
+  model: ThreadPanelModel,
+): string | null => (model.delegate !== null && shownDelegate(props, model) === undefined ? null : model.subagent);
+
+/** The way back from what is shown in place of the thread's own timeline, one step at a time; undefined while that is shown. */
+const wayBack = (
+  props: { readonly delegates?: ReadonlyArray<ThreadState> | undefined },
+  model: ThreadPanelModel,
+): ThreadPanelMessage | undefined => {
+  if (shownSubagent(props, model) !== null) return ThreadPanelMessage.ClosedSubagent();
+  return shownDelegate(props, model) === undefined ? undefined : ThreadPanelMessage.ReturnedToThread();
+};
+
 const ThreadPanelDef = Html.component({
   name: "ThreadPanel",
   props: Schema.Struct({
@@ -101,6 +118,8 @@ const ThreadPanelDef = Html.component({
     /** The user's home folder, shown as `~`. */
     homeDir: Schema.optional(Schema.NullOr(Schema.String)),
     connected: Schema.Boolean,
+    /** Whether the user is in its pane, so that the keys without a place of their own are for it. */
+    focused: Schema.optional(Schema.Boolean),
     /** Its worktree was deleted: the history stays readable, but it takes no more messages. */
     archived: Schema.optional(Schema.Boolean),
     agentSettings: AgentSettings,
@@ -237,16 +256,21 @@ const stopDelegate = (threadId: string) =>
  * └─ ThreadFooter | ArchivedFooter
  * ```
  *
- * While the thread of a subagent or a delegate is shown, `SubagentNotice` or `DelegateNotice` is there in place of the
- * queue, the plan, the composer and the footer, which are all for the thread itself.
+ * While the thread of a subagent or a delegate is shown, a `BackBar` is there in place of the queue, the plan, the
+ * composer and the footer, which are all for the thread itself. Escape goes back too.
  */
 export const ThreadPanelNoDeps = ThreadPanelDef.make({
   init: () => ({ error: null, planOpen: true, delegate: null, subagent: null }),
+  subscriptions: ({ props, model }) => {
+    const back = props.focused === true ? wayBack(props, model) : undefined;
+    return [back !== undefined && HtmlSubscription.shortcuts([{ key: "Escape", message: back }])];
+  },
   update: {
     FailedAction: ($, { message }) => $.evolve({ error: message }),
     DismissedError: ($) => ($.model.error === null ? $.model : $.evolve({ error: null })),
     ToggledPlan: ($, { open }) => $.evolve({ planOpen: open }),
-    OpenedSubagent: ($, { toolUseId }) => $.evolve({ subagent: toolUseId }),
+    OpenedSubagent: ($, { toolUseId }) =>
+      $.evolve({ delegate: shownDelegate($.props, $.model)?.threadId ?? null, subagent: toolUseId }),
     ClosedSubagent: ($) => $.evolve({ subagent: null }),
     OpenedDelegate: ($, { threadId }) => $.evolve({ delegate: threadId, subagent: null }),
     ReturnedToThread: ($) =>
@@ -301,14 +325,14 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     const lang = h.reads.lang;
     const tr = t(lang);
     const { thread, mentionable, threads, terminals, project = null } = h.props;
-    const { subagent } = model;
+    const subagent = shownSubagent(h.props, model);
     const delegate = shownDelegate(h.props, model);
-    const own = delegate === undefined && subagent === null;
+    const back = wayBack(h.props, model);
+    const own = back === undefined;
     const approvals = pendingApprovals(h.props);
     const atWork = delegatesAtWork(h.props);
     const stopping = h.isRunning(InterruptThread);
-    const shownThread = `${delegate?.threadId ?? "own"}:${subagent ?? ""}`;
-    const depth = (delegate === undefined ? 0 : 1) + (subagent === null ? 0 : 1);
+    const path = [delegate?.threadId, subagent].filter(Predicate.isNotNullish);
     const paneClass = "flex-1 min-h-0 flex flex-col overflow-x-clip bg-bg";
     return h.section
       .attr(THREAD_PANE, "")
@@ -317,7 +341,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
         h.div
           .key("threads")
           .class("flex-1 min-h-0 flex flex-col")
-          .onMount(SlideThreads({ thread: shownThread, depth }))
+          .onMount(SlideThreads({ path }))
           .children(
             h.div
               .key("own")
@@ -360,7 +384,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
           ),
         // Another thread brings its own cards at once, so each has a stack of its own.
         h.div
-          .key(`cards:${shownThread}`)
+          .key(`cards:${path.join(":")}`)
           .class("shrink-0 flex flex-col")
           .onMount(MoveCards())
           .children(
@@ -445,15 +469,22 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
               (project.paused !== null || thread.status === "idle") &&
               ProjectCardNoDeps(h, { key: "project", props: project, onEmit: showErrors }),
           ),
-        subagent !== null
-          ? SubagentNotice(h, lang)
-          : delegate !== undefined &&
-              DelegateNotice(h, delegate, {
-                model: mentionedName(mentionable, delegate),
-                atWork: atWork.includes(delegate),
-                disabled: stopping || !h.props.connected,
-                language: lang,
-              }),
+        back !== undefined &&
+          BackBar(h, {
+            onBack: back,
+            agent:
+              subagent !== null
+                ? SubagentName(h, {
+                    key: `name:${path.join(":")}`,
+                    props: { threadId: (delegate ?? thread).threadId, toolUseId: subagent },
+                  })
+                : delegate !== undefined && DelegateName(h, delegate, mentionedName(mentionable, delegate), lang),
+            end:
+              subagent === null && delegate !== undefined && atWork.includes(delegate)
+                ? StopDelegate(h, delegate, { disabled: stopping || !h.props.connected, language: lang })
+                : undefined,
+            language: lang,
+          }),
         own && (h.props.archived === true ? ArchivedNotice(h, lang) : h.children.composer()),
         own &&
           h.div.class("shrink-0", threadColumnClass).children(
@@ -516,71 +547,27 @@ const MemberAsks = (h: H, member: MemberApprovalView, language?: Language) => {
   );
 };
 
-/** Takes the composer's place while the thread of a delegate is shown, which only the agent writes to. */
-const DelegateNotice = (
-  h: H,
-  delegate: ThreadState,
-  {
-    model,
-    atWork,
-    disabled,
-    language,
-  }: {
-    readonly model: string;
-    readonly atWork: boolean;
-    readonly disabled: boolean;
-    readonly language?: Language | undefined;
-  },
-) => {
-  const tr = t(language);
+/** `span`: what a delegate does, and the model that it is. */
+const DelegateName = (h: H, delegate: ThreadState, model: string, language?: Language) => {
   const title = threadTitle(delegate, language);
-  return h.div
-    .key("delegate-notice")
-    .class("shrink-0 pb-4", threadColumnClass)
+  return h.span
+    .class("min-w-0 flex items-center gap-2")
     .children(
-      h.div
-        .attr("role", "note")
-        .class("flex items-center gap-2 py-2.5 pl-4 pr-3", noticeCardClass)
-        .children(
-          ProviderLogo(h, delegate.provider, { size: "14px", label: providerLabel(delegate.provider) }),
-          h.span.attr("title", title).class("min-w-0 truncate text-tx").children(title),
-          h.span.class("shrink-0", subagentBadgeClass).children(model),
-          h.span.class("ml-auto shrink-0 inline-flex gap-2").children(
-            atWork &&
-              Button(h, {
-                props: { disabled },
-                onPress: ThreadPanelMessage.ClickedStopDelegate({ threadId: delegate.threadId }),
-              })
-                .key("stop")
-                .class(buttonClass("secondary", "xs"))
-                .children(tr("common.stop")),
-            Button(h, { onPress: ThreadPanelMessage.ReturnedToThread() })
-              .key("return")
-              .class(buttonClass("secondary", "xs"))
-              .children(tr("thread.backToOriginal")),
-          ),
-        ),
+      ProviderLogo(h, delegate.provider, { size: "14px", label: providerLabel(delegate.provider) }),
+      h.span.attr("title", title).class("min-w-0 truncate").children(title),
+      h.span.class("shrink-0 @max-md:hidden", subagentBadgeClass).children(model),
     );
 };
 
-/** Takes the composer's place while the thread of a subagent is shown, which only the agent writes to. */
-const SubagentNotice = (h: H, language?: Language) => {
-  const tr = t(language);
-  return h.div
-    .key("subagent-notice")
-    .class("shrink-0 pb-4", threadColumnClass)
-    .children(
-      h.div
-        .attr("role", "note")
-        .class("flex items-center gap-3 py-2.5 pl-4 pr-3", noticeCardClass)
-        .children(
-          h.span.class("min-w-0").children(tr("thread.subagentReadOnly")),
-          Button(h, { onPress: ThreadPanelMessage.ClosedSubagent() })
-            .class("ml-auto", buttonClass("secondary", "xs"))
-            .children(tr("thread.backToOriginal")),
-        ),
-    );
-};
+/** `button`: stops the delegate whose thread is shown. */
+const StopDelegate = (
+  h: H,
+  { threadId }: ThreadState,
+  { disabled, language }: { readonly disabled: boolean; readonly language?: Language | undefined },
+) =>
+  Button(h, { props: { disabled }, onPress: ThreadPanelMessage.ClickedStopDelegate({ threadId }) })
+    .class(buttonClass("secondary", "xs"))
+    .children(t(language)("common.stop"));
 
 /** Takes the composer's place once the thread's worktree is deleted. */
 const ArchivedNotice = (h: H, language?: Language) =>
