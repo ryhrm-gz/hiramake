@@ -17,11 +17,19 @@ import { AsyncResult } from "effect/reactivity";
 import type { Component, Query } from "effect/ui";
 import type { CommandError } from "../../../services/Commands";
 import type { WorktreeGitComparison } from "../../../services/GitQueries";
-import type { ChangesView, GitDiffPanelModel } from "./GitDiffPanelModel";
+import {
+  type DiscardedFile,
+  discardsOf,
+  type DiscardsTo,
+  type FileDiscards,
+  nothingDiscarded,
+  seenDiscards,
+} from "./discards";
+import type { GitDiffPanelModel } from "./GitDiffPanelModel";
 
 type Read<A> = AsyncResult.AsyncResult<A, CommandError>;
 
-type Model = Pick<GitDiffPanelModel, "view" | "sections" | "files" | "whole">;
+type Model = Pick<GitDiffPanelModel, "view" | "sections" | "files" | "whole" | "discards">;
 
 /** What tells which sections there are, and which are open. */
 export interface SectionsSource {
@@ -78,10 +86,10 @@ export const turnKey = ({ threadId, turnId }: Pick<GitTurn, "threadId" | "turnId
   `turn:${threadId}:${turnId}`;
 
 /** What the view has, the newest first, or null while that is not read. */
-export const sectionsOf = (
-  view: ChangesView,
-  { changes, turns, commits }: SectionsSource["queries"],
-): ReadonlyArray<ChangesSection> | null => {
+export const sectionsOf = ({
+  model: { view, discards },
+  queries: { changes, turns, commits },
+}: Pick<SectionsSource, "model" | "queries">): ReadonlyArray<ChangesSection> | null => {
   switch (view) {
     case "all":
       return AsyncResult.isSuccess(changes) ? [{ key: "all", span: spanOf(changes.value), heading: null }] : null;
@@ -97,16 +105,14 @@ export const sectionsOf = (
     case "commits": {
       if (!AsyncResult.isSuccess(commits)) return null;
       const { uncommitted, commits: made } = commits.value;
+      const section: ChangesSection = {
+        key: "uncommitted",
+        span: spanOf(uncommitted),
+        heading: { ...uncommitted, _tag: "Uncommitted" },
+      };
       return [
-        ...(uncommitted.files === 0
-          ? []
-          : [
-              {
-                key: "uncommitted",
-                span: spanOf(uncommitted),
-                heading: { ...uncommitted, _tag: "Uncommitted" as const },
-              },
-            ]),
+        // It is also there for what the user threw away of it, to have that again.
+        ...(uncommitted.files === 0 && discardsOf(section, discards).length === 0 ? [] : [section]),
         ...made.map((commit) => ({
           key: `commit:${commit.oid}`,
           span: spanOf(commit),
@@ -131,10 +137,10 @@ export const isSectionOpen = (section: ChangesSection, { model, queries }: Secti
   model.sections[section.key] ?? isOpenAtFirst(section, queries.turns);
 
 const openSections = (source: SectionsSource) =>
-  (sectionsOf(source.model.view, source.queries) ?? []).filter((section) => isSectionOpen(section, source));
+  (sectionsOf(source) ?? []).filter((section) => isSectionOpen(section, source));
 
 const isFirst = (section: ChangesSection, source: SectionsSource): boolean =>
-  sectionsOf(source.model.view, source.queries)?.[0]?.key === section.key;
+  sectionsOf(source)?.[0]?.key === section.key;
 
 /** What to compare for the first section, if it is open. */
 export const firstComparison = (source: SectionsSource): ComparisonArgs | undefined => {
@@ -209,6 +215,16 @@ export interface ShownFile {
   /** The changes that are shown, and between which moments they are. */
   readonly changes: GitComparedFile;
   readonly span: GitSpan;
+  /** Null where the changes can't be thrown away: those of a turn or a commit, and conflicts. */
+  readonly discardsTo: DiscardsTo | null;
+  readonly discarded: FileDiscards;
+}
+
+/** What is listed under a section. */
+export interface SectionFiles {
+  readonly files: ReadonlyArray<ShownFile>;
+  /** Those whose changes the user threw away a moment ago, in no order. */
+  readonly discarded: ReadonlyArray<DiscardedFile>;
 }
 
 const conflictsIn = (status: Read<GitStatus>): ReadonlySet<string> =>
@@ -224,8 +240,15 @@ const isFileOpen = (key: string, file: GitComparedFile, review: ReviewState | nu
 
 export const fileKey = (section: Pick<ChangesSection, "key">, path: string): string => `${section.key}|${path}`;
 
-/** The files of a section as they are shown, once they were compared. */
-export const filesOf = (
+const discardsToOf = ({ heading }: ChangesSection, onlyNew: boolean, changes: Read<GitChanges>): DiscardsTo | null => {
+  if (heading !== null) return heading._tag === "Uncommitted" ? { _tag: "LastCommit" } : null;
+  if (onlyNew) return { _tag: "Review" };
+  const baseBranch = AsyncResult.isSuccess(changes) ? changes.value.baseBranch : null;
+  return baseBranch === null ? { _tag: "LastCommit" } : { _tag: "Base", baseBranch };
+};
+
+/** The files with changes, whatever the user has thrown away of them. */
+const changedFiles = (
   section: ChangesSection,
   comparison: GitComparison,
   { model, queries: { status, changes, sinceReview } }: FilesSource,
@@ -256,8 +279,46 @@ export const filesOf = (
       open: isFileOpen(key, file, review, model),
       changes: since ?? file,
       span: spanOf(since !== undefined && AsyncResult.isSuccess(sinceReview) ? sinceReview.value : comparison),
+      // Until the status is read, nobody knows which files have conflicts.
+      discardsTo:
+        conflicts.has(path) || !AsyncResult.isSuccess(status)
+          ? null
+          : discardsToOf(section, since !== undefined, changes),
+      discarded: nothingDiscarded,
     };
   });
+};
+
+/** What is listed under a section, once its files were compared. */
+export const filesOf = (section: ChangesSection, comparison: GitComparison, source: FilesSource): SectionFiles => {
+  const changed = changedFiles(section, comparison, source);
+  const discards = discardsOf(section, source.model.discards);
+  if (discards.length === 0) return { files: changed, discarded: [] };
+  const files: Array<ShownFile> = [];
+  const discarded: Array<DiscardedFile> = [];
+  const gone = new Set(discards.map(({ path }) => path));
+  const seenIn = (path: string, file: ShownFile | undefined) => {
+    const ofFile = discards.filter((discard) => discard.path === path);
+    const { file: discard, ...seen } = seenDiscards(ofFile, file, comparison.to);
+    if (discard !== null) discarded.push({ key: fileKey(section, path), path, origPath: discard.origPath, discard });
+    else if (file !== undefined) files.push({ ...file, discarded: seen });
+  };
+  for (const file of changed) {
+    if (gone.delete(file.path)) seenIn(file.path, file);
+    else files.push(file);
+  }
+  for (const path of gone) seenIn(path, undefined);
+  return { files, discarded };
+};
+
+/** What can be done with all files of a section at once: what is not committed can be thrown away, and be had again. */
+export const wholeSectionAction = (
+  { heading }: ChangesSection,
+  { files, discarded }: SectionFiles,
+): "discard" | "undo" | null => {
+  if (heading?._tag !== "Uncommitted") return null;
+  if (files.length > 0) return files.every(({ discardsTo }) => discardsTo !== null) ? "discard" : null;
+  return discarded.length > 1 && discarded.every(({ discard }) => discard.state === "discarded") ? "undo" : null;
 };
 
 /** The files of all open sections, as far as those were compared. */
@@ -265,7 +326,7 @@ export const openFiles = (source: FilesSource): ReadonlyArray<ShownFile> =>
   openSections(source).flatMap((section) => {
     const comparison = comparisonOf(section, source);
     return AsyncResult.isSuccess(comparison)
-      ? filesOf(section, comparison.value, source).filter(({ open }) => open)
+      ? filesOf(section, comparison.value, source).files.filter(({ open }) => open)
       : [];
   });
 
@@ -296,7 +357,8 @@ export const filesOpenedAtFirst = (source: FilesSource): Readonly<Record<string,
   const { model, queries } = source;
   const opened: Record<string, boolean> = {};
   for (const section of openSections(source)) {
-    if (section.heading === null) continue;
+    // Nor does another one open in the place of a file whose changes the user threw away.
+    if (section.heading === null || discardsOf(section, model.discards).length > 0) continue;
     const comparison = comparisonOf(section, source);
     if (!AsyncResult.isSuccess(comparison)) continue;
     const { files } = comparison.value;

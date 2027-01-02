@@ -8,6 +8,7 @@ import {
   GitComparison,
   GitDiffScope,
   GitFileDiff,
+  GitFileToPutBack,
   GitMerge,
   GitPush,
   GitSpan,
@@ -228,6 +229,31 @@ export class ReviewFile extends Command.Service<ReviewFile>()("hiramake/web/Revi
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
       return (payload) => client.reviewFile({ payload }).pipe(orCommandError);
+    }),
+  );
+}
+
+/**
+ * Takes what differs between two moments out of a worktree again, which throws changes away. What it gives are the
+ * moments before and after: with these it takes that back.
+ */
+export class PutBackFiles extends Command.Service<PutBackFiles>()("hiramake/web/PutBackFiles", {
+  args: {
+    path: Schema.String,
+    ...GitSpan.fields,
+    /** Null for all files. */
+    files: Schema.NullOr(Schema.Array(GitFileToPutBack)),
+  },
+  mode: "queue",
+  success: GitSpan,
+  error: CommandError,
+  invalidates: ({ path }) => worktreeReads(path),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ files, ...span }) =>
+        client.putBackFiles({ payload: { ...span, ...(files === null ? {} : { files }) } }).pipe(orCommandError);
     }),
   );
 }

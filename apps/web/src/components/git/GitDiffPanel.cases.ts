@@ -1,5 +1,6 @@
+import type { GitLineChange } from "@hiramake/protocol";
 import { Case } from "effect/ui/testing";
-import { type ChangesFixture, comparedFile, longPatch } from "../../fixtures/changes";
+import { changedFrom, type ChangesFixture, comparedFile, longPatch } from "../../fixtures/changes";
 import {
   branchFile,
   conflictedFile,
@@ -10,10 +11,10 @@ import {
   modifiedFile,
 } from "../../fixtures/git";
 import { FIXTURE_CWD } from "../../fixtures/workspace";
-import { GitDiffPanelNoDeps } from "./GitDiffPanel";
-import { type ChangesView, GitDiffPanelMessage } from "./lib/GitDiffPanelModel";
+import { atFirst, GitDiffPanelNoDeps } from "./GitDiffPanel";
+import { type ChangesView, type Discard, GitDiffPanelMessage, type GitDiffPanelModel } from "./lib/GitDiffPanelModel";
 
-const props = { path: FIXTURE_CWD, connected: true, active: true, composer: "t1", target: null };
+const props = { path: FIXTURE_CWD, connected: true, active: true, composer: "t1", atWork: false, target: null };
 
 const list = comparedFile(branchFile("apps/web/src/components/git/DiffFileList.ts", "modified", 6, 2));
 const sidebar = comparedFile(branchFile("apps/web/src/components/app/Sidebar.ts", "modified", 6, 2));
@@ -49,6 +50,35 @@ const changes: ChangesFixture = {
 const status = makeGitStatus(FIXTURE_CWD, { branch: "feat/file-list", baseBranch: "main" });
 const layer = (overrides: ChangesFixture = {}) => gitLayer({ status, changes: { ...changes, ...overrides } });
 const on = (view: ChangesView) => [GitDiffPanelMessage.PickedView({ view })];
+
+/** By their paths, as the server has them. */
+const byPath = [icon, terminal, sidebar, list, moved, oldApi, script].toSorted((a, b) => (a.path < b.path ? -1 : 1));
+
+/** The panel after the user threw these away, which are not among the files of the layer any more. */
+const discarded = (
+  view: "all" | "commits",
+  ...files: ReadonlyArray<Pick<Discard, "path" | "origPath"> & { readonly lines?: GitLineChange }>
+): GitDiffPanelModel => {
+  const section = view === "all" ? "all" : "uncommitted";
+  return {
+    ...atFirst,
+    view,
+    lastDiscard: files.length,
+    discards: files.map(({ path, origPath, lines = null }, index) => ({
+      id: index + 1,
+      section,
+      from: changedFrom[section],
+      path,
+      origPath,
+      lines,
+      onlyNew: false,
+      withAll: false,
+      state: "discarded",
+      seen: "before",
+      undo: { from: "before", to: "after" },
+    })),
+  };
+};
 
 const longFile = comparedFile(branchFile("src/generated/values.ts", "added", 3000, 0), {
   patch: longPatch("src/generated/values.ts", 3000),
@@ -89,6 +119,26 @@ export const GitDiffPanelCases = Case.make(GitDiffPanelNoDeps, {
       reviews: [sidebar, list].map(({ path }) => ({ path, changed: false })),
     }),
   },
+  byPath: { props, layer: layer({ files: byPath }) },
+  discarded: {
+    props,
+    layer: layer({ files: byPath.filter((file) => file !== terminal && file !== moved && file !== sidebar) }),
+    model: discarded("all", terminal, moved, sidebar),
+  },
+  discardedLines: {
+    props,
+    layer: layer({ files: [sidebar, list] }),
+    model: discarded("all", {
+      ...sidebar,
+      lines: { from: { start: 30, count: 0 }, to: { start: 33, count: 2 } },
+    }),
+  },
+  discardedUncommitted: {
+    props,
+    layer: layer({ uncommitted: [] }),
+    model: discarded("commits", ...byPath),
+  },
+  atWork: { props: { ...props, atWork: true }, layer: layer({ files: byPath }) },
   turns: { props, messages: on("turns"), layer: layer() },
   turnRunning: {
     props,

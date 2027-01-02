@@ -2,19 +2,23 @@ import { Cache, Context, Duration, Effect, Exit, Layer, Semaphore, Stream } from
 import {
   type FileContent,
   FileNotFound,
+  type FilesChangedSince,
   type GitBranchFile,
   type GitChanges,
   GitCommandFailed,
   type GitCommits,
   type GitComparison,
+  type GitFileToPutBack,
   type GitReview,
   type GitSpan,
   type GitSpanTotals,
   type GitTurns,
   normalizeCwd,
   placeAt,
+  type TurnInProgress,
 } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
+import { DISCARDED_REFS, DiscardedChanges } from "./DiscardedChanges";
 import { decodeTruncated, Git } from "./Git";
 import { GitService, type GitStatusError } from "./GitService";
 import { readRecord, recordOf, stillReviewed, withReview } from "./reviewRecord";
@@ -57,6 +61,10 @@ export class WorktreeChanges extends Context.Service<
     review(
       input: GitSpan & { readonly path: string; readonly file: string; readonly reviewed: boolean },
     ): Effect.Effect<void, GitStatusError>;
+    /** Takes changes out of the folder again (`DiscardedChanges.putBack`). */
+    putBack(
+      input: GitSpan & { readonly path: string; readonly files?: ReadonlyArray<GitFileToPutBack> | undefined },
+    ): Effect.Effect<GitSpan, GitStatusError | TurnInProgress | FilesChangedSince>;
   }
 >()("hiramake/server/WorktreeChanges") {
   static readonly layer = Layer.effect(
@@ -66,6 +74,7 @@ export class WorktreeChanges extends Context.Service<
       const git = yield* Git;
       const service = yield* GitService;
       const checkpoints = yield* TurnCheckpoints;
+      const discarded = yield* DiscardedChanges;
       const reads = yield* Semaphore.make(4);
       const reviewLock = yield* Semaphore.make(1);
 
@@ -238,18 +247,24 @@ export class WorktreeChanges extends Context.Service<
         }).pipe(failedIn(cwd));
       }, reviewLock.withPermits(1));
 
-      /** Forgets what was looked through in worktrees and repositories that are gone. */
+      const putBack = Effect.fn("WorktreeChanges.putBack")(function* ({
+        path,
+        ...input
+      }: GitSpan & { readonly path: string; readonly files?: ReadonlyArray<GitFileToPutBack> | undefined }) {
+        return yield* discarded.putBack(yield* service.folderOf(path), input);
+      });
+
+      /** Forgets what was looked through and thrown away in worktrees and repositories that are gone. */
       const prune = Effect.gen(function* () {
         const { repositories, worktrees } = yield* store.workspace;
         const isThere = (id: string) => repositories.get(id)?.removed === false || worktrees.get(id)?.removed === false;
         for (const { cwd } of repositories.values()) {
-          yield* git.listRefs(cwd, `${REVIEW_REFS}/`).pipe(
-            Effect.flatMap((refs) =>
-              git.deleteRefs(
-                cwd,
-                refs.filter((ref) => !isThere(ref.slice(REVIEW_REFS.length + 1).split("/", 1)[0]!)),
-              ),
+          yield* Effect.forEach([REVIEW_REFS, DISCARDED_REFS], (prefix) =>
+            Effect.map(git.listRefs(cwd, `${prefix}/`), (refs) =>
+              refs.filter((ref) => !isThere(ref.slice(prefix.length + 1).split("/", 1)[0]!)),
             ),
+          ).pipe(
+            Effect.flatMap((gone) => git.deleteRefs(cwd, gone.flat())),
             Effect.ignore,
           );
         }
@@ -262,7 +277,7 @@ export class WorktreeChanges extends Context.Service<
       );
       yield* Effect.forkScoped(prune);
 
-      return WorktreeChanges.of({ changes, turns, commits, compare, pastFile, review });
+      return WorktreeChanges.of({ changes, turns, commits, compare, pastFile, review, putBack });
     }),
   );
 }

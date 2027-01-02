@@ -1,4 +1,18 @@
-import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Path, Schema, Semaphore, Stream } from "effect";
+import {
+  Array as Arr,
+  Cache,
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { serverMessages } from "../host/ServerLanguage";
 import type {
@@ -10,7 +24,7 @@ import type {
   GitPushTarget,
   GitStatus,
 } from "@hiramake/protocol";
-import { collectOutput, type CommandOutput } from "../host/collectOutput";
+import { collectBytes, collectOutput, type CommandOutput } from "../host/collectOutput";
 import { withDirectories } from "./fileSearch";
 
 const MAX_DIFF_BYTES = 256 * 1024;
@@ -421,10 +435,41 @@ export class Git extends Context.Service<
     checkpoint(cwd: string): Effect.Effect<string, GitError>;
     /**
      * Makes `cwd`'s working tree what it was at the checkpoint `commit`: files changed since are as they were, and those
-     * that were not there are gone. Ignored files, the index and every branch stay as they are. Gives a checkpoint of
-     * what was there before.
+     * that were not there are gone. The index and every branch stay as they are, and so do ignored files, but for those
+     * in the place of a file that comes back. `keep` gets a checkpoint of what was there before, with these in it, right
+     * before anything is touched.
      */
-    restoreCheckpoint(cwd: string, commit: string): Effect.Effect<string, GitError>;
+    restoreCheckpoint(
+      cwd: string,
+      commit: string,
+      keep: (before: string) => Effect.Effect<void, GitError>,
+    ): Effect.Effect<void, GitError>;
+    /**
+     * Changes files of `cwd`'s working tree. `change` gets the tree of all that is there now, and gives each file that is
+     * to be another, or undefined for one that is to be gone. Nothing of these files is staged any more then. `keep` gets
+     * a checkpoint of what was there before, right before anything is touched. Fails, with nothing touched, where
+     * another file would have to go for one of them, ignored ones too. Gives that checkpoint, and the tree of what is
+     * there now.
+     */
+    changeFiles<E>(
+      cwd: string,
+      options: {
+        readonly change: (tree: string) => Effect.Effect<ReadonlyMap<string, TreeEntry | undefined>, E>;
+        readonly keep: (before: string) => Effect.Effect<void, GitError>;
+      },
+    ): Effect.Effect<{ readonly before: string; readonly after: string }, GitError | E>;
+    /** The files of `cwd` with conflicts that are not resolved. */
+    conflictedFiles(cwd: string): Effect.Effect<ReadonlySet<string>, GitError>;
+    /** The content of the blob `oid`. */
+    readBlob(cwd: string, oid: string): Effect.Effect<Uint8Array, GitError>;
+    /** Keeps the content as a blob, and gives its name. */
+    writeBlob(cwd: string, content: Uint8Array): Effect.Effect<string, GitError>;
+    /** `ours` with what `theirs` changed in `base`, or undefined where both changed the same lines. */
+    mergeContents(input: {
+      readonly ours: Uint8Array;
+      readonly base: Uint8Array;
+      readonly theirs: Uint8Array;
+    }): Effect.Effect<Uint8Array | undefined, GitError>;
     /** Has `ref` name `commit`, which git then keeps. */
     setRef(cwd: string, ref: string, commit: string): Effect.Effect<void, GitError>;
     /** The commit that `ref` names, or undefined without such a ref. */
@@ -549,6 +594,19 @@ export class Git extends Context.Service<
           Effect.catchReason("PlatformError", "NotFound", () => start("git")),
           Effect.mapError((cause) => new GitError({ message: `git ${args.join(" ")}: ${String(cause)}` })),
         );
+      });
+
+      /** What git writes, as it is. Any exit but 0 is a failure. */
+      const contentFrom = Effect.fnUntraced(function* (
+        args: ReadonlyArray<string>,
+        options: ChildProcess.CommandOptions,
+      ) {
+        const command = ChildProcess.make(yield* executable, [...args], { ...options, extendEnv: true });
+        const { exitCode, stdout, stderr } = yield* collectBytes(spawner, command).pipe(
+          Effect.mapError((cause) => new GitError({ message: `git ${args.join(" ")}: ${String(cause)}` })),
+        );
+        if (exitCode === 0) return stdout;
+        return yield* new GitError({ message: stderr.trim() || `git ${args.join(" ")}: exit code ${exitCode}` });
       });
 
       const run = Effect.fn("Git.run")((cwd: string, args: ReadonlyArray<string>, options?: GitRunOptions) =>
@@ -775,6 +833,7 @@ export class Git extends Context.Service<
             "-z",
             "--no-ext-diff",
             "-M",
+            "--end-of-options",
             ...commits,
             "--",
             ...paths,
@@ -1034,6 +1093,7 @@ export class Git extends Context.Service<
                 "core.quotepath=false",
                 "diff",
                 ...patchFlags,
+                "--end-of-options",
                 from,
                 to,
                 "--",
@@ -1161,8 +1221,9 @@ export class Git extends Context.Service<
           ...(folders ? ["-t"] : []),
           "-z",
           "--full-tree",
+          // After this a path is not taken for an option either, and "--" would be taken for a path.
+          "--end-of-options",
           tree,
-          "--",
           ...(paths ?? []),
         ]);
         return new Map(
@@ -1319,8 +1380,15 @@ export class Git extends Context.Service<
         const index = path.join(directory, "index");
         const own = yield* ownIndexOf(cwd);
         // A repository without a commit or anything staged has none yet.
-        if (yield* fs.exists(own).pipe(Effect.orElseSucceed(() => false))) {
+        const ownStat = yield* Effect.option(fs.stat(own));
+        if (Option.isSome(ownStat)) {
           yield* fs.copyFile(own, index).pipe(Effect.mapError(failed));
+          // Git reads a file again whose last change is from when the index was written, as it may have missed one. With
+          // the time of the copy it would take such a file for unchanged.
+          const { mtime } = ownStat.value;
+          if (Option.isSome(mtime)) {
+            yield* fs.utimes(index, mtime.value, mtime.value).pipe(Effect.mapError(failed));
+          }
         }
         // A file that can't be read is left out, with an exit code that says so.
         const added = yield* run(cwd, ["add", "--all", "--ignore-errors"], { index });
@@ -1356,19 +1424,192 @@ export class Git extends Context.Service<
         return yield* withWorkingTreeIndex(cwd, (_, tree) => Effect.succeed(tree));
       });
 
-      const restoreCheckpoint = Effect.fn("Git.restoreCheckpoint")(function* (cwd: string, commit: string) {
-        return yield* withWorkingTreeIndex(
+      const conflictedFiles = Effect.fn("Git.conflictedFiles")((cwd: string) =>
+        // `<mode> <object> <stage>\t<path>`, once per side.
+        Effect.map(lsFiles(cwd, ["--unmerged"]), (lines) => new Set(lines.map((l) => l.slice(l.indexOf("\t") + 1)))),
+      );
+
+      /** What is at `file` on the disk, and not where a link there leads. */
+      const kindOnDisk = (file: string) =>
+        fs.readLink(file).pipe(
+          Effect.as("file" as const),
+          Effect.catch(() =>
+            Effect.map(fs.stat(file), ({ type }) => (type === "Directory" ? ("folder" as const) : ("file" as const))),
+          ),
+          Effect.orElseSucceed(() => undefined),
+        );
+
+      /** The files that differ between the trees, each with the letter that git has for how. */
+      const changedPaths = (cwd: string, from: string, to: string) =>
+        // `<status>\0<path>\0`
+        Effect.map(readChecked(cwd, ["diff-tree", "-r", "-z", "--no-renames", "--name-status", from, to]), (stdout) => {
+          const parts = stdout.split("\0");
+          return Array.from(
+            { length: Math.floor(parts.length / 2) },
+            (_, at) => [parts[2 * at]!, parts[2 * at + 1]!] as const,
+          );
+        });
+
+      /**
+       * The ignored files of `cwd` that would go as these files change: one that is there already, one where a file needs
+       * a folder, and those in a folder where a file is to be. Git takes what it ignores for nothing that matters, so it
+       * would say nothing. `index` has the working tree.
+       */
+      const ignoredInTheWay = Effect.fnUntraced(function* (
+        cwd: string,
+        index: string,
+        changed: ReadonlyArray<readonly [status: string, file: string]>,
+      ) {
+        const kinds = (files: Iterable<string>) =>
+          Effect.forEach(
+            files,
+            (file) => Effect.map(kindOnDisk(path.join(cwd, file)), (kind) => [file, kind] as const),
+            {
+              concurrency: 16,
+            },
+          );
+        const filesOf = (status: string) => changed.flatMap(([as, file]) => (as === status ? [file] : []));
+        const added = filesOf("A");
+        const folders = new Set<string>();
+        for (const file of added) {
+          for (let at = path.dirname(file); at !== "." && !folders.has(at); at = path.dirname(at)) folders.add(at);
+        }
+        const gone = new Set(filesOf("D"));
+        const found = (yield* kinds(folders)).flatMap(([folder, kind]) =>
+          kind === "file" && !gone.has(folder) ? [folder] : [],
+        );
+        // Something is there as well where only the case of its name is another, or a folder that is about to go.
+        const taken = (yield* kinds(added)).flatMap(([file, kind]) => (kind === undefined ? [] : [file]));
+        for (const some of Arr.chunksOf(taken, 200)) {
+          const args = ["--literal-pathspecs", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--"];
+          const ignored = yield* run(cwd, [...args, ...some], { index, readOnly: true });
+          yield* check(args)(ignored);
+          for (const file of ignored.stdout.split("\0")) if (file !== "") found.push(file);
+        }
+        return found;
+      });
+
+      /** Gives git the lines, each ended with a NUL. */
+      const runWithInput = Effect.fnUntraced(function* (
+        cwd: string,
+        args: ReadonlyArray<string>,
+        lines: ReadonlyArray<string>,
+        env: Record<string, string> = {},
+      ) {
+        const stdin = Stream.make(new TextEncoder().encode(lines.map((line) => `${line}\0`).join("")));
+        yield* Effect.tap(runGit(args, { cwd, env, stdin }), check(args));
+      });
+
+      const restoreCheckpoint = Effect.fn("Git.restoreCheckpoint")(function* (
+        cwd: string,
+        commit: string,
+        keep: (before: string) => Effect.Effect<void, GitError>,
+      ) {
+        yield* withWorkingTreeIndex(
           cwd,
           Effect.fnUntraced(function* (index, tree) {
-            const before = yield* commitTree(cwd, tree);
+            const ignored = yield* ignoredInTheWay(cwd, index, yield* changedPaths(cwd, tree, commit));
+            let now = tree;
+            if (ignored.length > 0) {
+              const args = ["--literal-pathspecs", "add", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"];
+              yield* runWithInput(cwd, args, ignored, { GIT_INDEX_FILE: index });
+              now = (yield* Effect.tap(run(cwd, ["write-tree"], { index }), check(["write-tree"]))).stdout.trim();
+            }
+            yield* keep(yield* commitTree(cwd, now));
             // The index is the working tree to the file, so git takes every file from one tree to the other, and leaves
             // alone what both have alike.
-            const args = ["read-tree", "-m", "-u", tree, `${commit}^{tree}`];
+            const args = ["read-tree", "-m", "-u", now, `${commit}^{tree}`];
             yield* Effect.tap(run(cwd, args, { index }), check(args));
-            return before;
           }),
         );
       });
+
+      const changeFiles = Effect.fn("Git.changeFiles")(function* <E>(
+        cwd: string,
+        {
+          change,
+          keep,
+        }: {
+          readonly change: (tree: string) => Effect.Effect<ReadonlyMap<string, TreeEntry | undefined>, E>;
+          readonly keep: (before: string) => Effect.Effect<void, GitError>;
+        },
+      ) {
+        return yield* withWorkingTreeIndex(
+          cwd,
+          Effect.fnUntraced(function* (index, tree) {
+            const files = yield* change(tree);
+            const before = yield* commitTree(cwd, tree);
+            if (files.size === 0) return { before, after: tree };
+            const next = `${index}-next`;
+            yield* fs.copyFile(index, next).pipe(Effect.mapError((err) => new GitError({ message: err.message })));
+            // What goes comes first, as a file can be in the place of a folder. A mode of 0 takes one out.
+            const gone = Array.from(files).filter(([, entry]) => entry === undefined);
+            const there = Array.from(files).filter(([, entry]) => entry !== undefined);
+            yield* runWithInput(
+              cwd,
+              ["update-index", "--add", "-z", "--index-info"],
+              [
+                ...gone.map(([file]) => `0 ${"0".repeat(tree.length)}\t${file}`),
+                ...there.map(([file, entry]) => `${entry}\t${file}`),
+              ],
+              { GIT_INDEX_FILE: next },
+            );
+            const written = yield* run(cwd, ["write-tree"], { index: next });
+            yield* check(["write-tree"])(written);
+            const after = written.stdout.trim();
+            const changed = yield* changedPaths(cwd, tree, after);
+            // Git also takes a file away for another one that needs its place.
+            const inTheWay =
+              changed.find(([, file]) => !files.has(file))?.[1] ?? (yield* ignoredInTheWay(cwd, index, changed))[0];
+            if (inTheWay !== undefined) {
+              return yield* new GitError({ message: serverMessages()("git.fileInTheWay", { file: inTheWay }) });
+            }
+            const move = (...flags: ReadonlyArray<string>) => {
+              const args = ["read-tree", ...flags, "-m", "-u", tree, after];
+              return Effect.tap(run(cwd, args, { index }), check(args));
+            };
+            // It fails for a file that has changed by now, when nothing is off the stage yet.
+            yield* move("--dry-run");
+            yield* keep(before);
+            // Or the next commit would have what is no longer in the files.
+            yield* runWithInput(
+              cwd,
+              ["--literal-pathspecs", "reset", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul"],
+              [...files.keys()],
+            );
+            yield* move();
+            return { before, after };
+          }),
+        );
+      });
+
+      const readBlob = Effect.fn("Git.readBlob")(function* (cwd: string, oid: string) {
+        const args = ["cat-file", "blob", oid];
+        return yield* contentFrom(args, { cwd, env: { GIT_OPTIONAL_LOCKS: "0" } });
+      });
+
+      const writeBlob = Effect.fn("Git.writeBlob")(function* (cwd: string, content: Uint8Array) {
+        const args = ["hash-object", "-w", "--stdin"];
+        const result = yield* runGit(args, { cwd, stdin: Stream.make(content) });
+        yield* check(args)(result);
+        return result.stdout.trim();
+      });
+
+      const mergeContents = Effect.fn("Git.mergeContents")(function* (input: {
+        readonly ours: Uint8Array;
+        readonly base: Uint8Array;
+        readonly theirs: Uint8Array;
+      }) {
+        const failed = (err: { readonly message: string }) => new GitError({ message: err.message });
+        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "hiramake-merge-" }).pipe(Effect.mapError(failed));
+        for (const side of ["ours", "base", "theirs"] as const) {
+          yield* fs.writeFile(path.join(cwd, side), input[side]).pipe(Effect.mapError(failed));
+        }
+        // It exits with the number of conflicts, and so it does, with 255, for what is no text.
+        return yield* contentFrom(["merge-file", "-p", "--quiet", "ours", "base", "theirs"], { cwd }).pipe(
+          Effect.orElseSucceed(() => undefined),
+        );
+      }, Effect.scoped);
 
       const setRef = (cwd: string, ref: string, commit: string) => runChecked(cwd, ["update-ref", ref, commit]);
 
@@ -1571,6 +1812,11 @@ export class Git extends Context.Service<
         changesSinceSnapshot,
         checkpoint,
         restoreCheckpoint,
+        changeFiles,
+        conflictedFiles,
+        readBlob,
+        writeBlob,
+        mergeContents,
         setRef,
         resolveRef,
         listRefs,

@@ -16,6 +16,7 @@ import { Git } from "../src/git/Git";
 import { GitActionService } from "../src/git/GitActionService";
 import { GitHub, GitHubCommand } from "../src/git/GitHub";
 import { GitService } from "../src/git/GitService";
+import { DiscardedChanges } from "../src/git/DiscardedChanges";
 import { TurnCheckpoints } from "../src/git/TurnCheckpoints";
 import { WorktreeChanges } from "../src/git/WorktreeChanges";
 import { MainWorktreeSync } from "../src/git/MainWorktreeSync";
@@ -135,7 +136,7 @@ export const testServices = (options: TestServices = {}) =>
         ),
       ),
     ),
-    Layer.provideMerge(TurnCheckpoints.layer),
+    Layer.provideMerge(Layer.mergeAll(TurnCheckpoints.layer, DiscardedChanges.layer)),
     Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer)),
     Layer.provideMerge(ClaudeAdapter.layerWith(options.query ?? unusedQuery, options.sessionExists, options.claudeCli)),
     Layer.provideMerge(

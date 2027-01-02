@@ -1,4 +1,4 @@
-import type { FileContent, GitComparedFile, GitComparison } from "@hiramake/protocol";
+import type { FileContent, GitComparedFile, GitComparison, GitFileChangeKind, GitLineChange } from "@hiramake/protocol";
 import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import {
@@ -11,14 +11,16 @@ import {
 import { type DiffHunk, type DiffLineKind, parseUnifiedDiff, signOf } from "../../../parsers/DiffParser";
 import type { CommandError } from "../../../services/Commands";
 import { CODE_ROW_HEIGHT, TAB_SIZE } from "../../code/CodeRows";
-import { contextOf, type DiffRow, type HiddenLines, hiddenBefore, highlightSides } from "./diffRows";
-import type { ChangesPlace } from "./GitDiffPanelModel";
-import type { ChangesSection, ShownFile } from "./shownChanges";
+import { contextOf, type DiffRow, firstLine, type HiddenLines, hiddenBefore, highlightSides } from "./diffRows";
+import { type DiscardedFile, lastLineBefore } from "./discards";
+import type { ChangesPlace, Discard } from "./GitDiffPanelModel";
+import { type ChangesSection, type SectionFiles, type ShownFile, wholeSectionAction } from "./shownChanges";
 
 const SECTION_HEIGHT = 48;
 const FILE_HEIGHT = 36;
 const GAP_HEIGHT = 24;
 const NOTE_HEIGHT = 32;
+const DISCARDED_LINES_HEIGHT = 28;
 const END_HEIGHT = 64;
 
 /** Lines of one file that follow each other, and are highlighted together. */
@@ -32,6 +34,10 @@ interface CodeBlock {
     readonly sign: string | undefined;
     /** Tells the line from the others of the file, also after more of them have changed. */
     readonly id: string;
+    /** In the old file. Null for an added line. */
+    readonly oldLine: number | null;
+    /** The same for all lines that follow each other and were added or deleted. Null for any other. */
+    readonly change: GitLineChange | null;
   }>;
 }
 
@@ -59,12 +65,25 @@ export type ChangesRow = { readonly key: string; readonly height: number } & (
       readonly _tag: "Section";
       readonly section: ChangesSection;
       readonly open: boolean;
+      /** What can be done with all files in it at once. */
+      readonly action: "discard" | "undo" | null;
       /** How far down the list it is. */
       readonly top: number;
       readonly reach: number;
     }
   | { readonly _tag: "File"; readonly file: ShownFile; readonly reach: number }
-  | { readonly _tag: "Line"; readonly path: string; readonly block: CodeBlock; readonly index: number }
+  | { readonly _tag: "DiscardedFile"; readonly file: DiscardedFile }
+  | {
+      readonly _tag: "Line";
+      readonly file: ShownFile;
+      readonly block: CodeBlock;
+      readonly index: number;
+      /** The change that the line is in, where that can be thrown away alone, and whether it is just about to go. */
+      readonly change: GitLineChange | null;
+      readonly underway: boolean;
+    }
+  /** In the place of a change that the user threw away. */
+  | { readonly _tag: "DiscardedLines"; readonly discard: Discard }
   | {
       readonly _tag: "Gap";
       readonly lines: number;
@@ -90,16 +109,54 @@ interface PatchBody {
   readonly lastNumber: number;
 }
 
-const blockOf = (hunk: DiffHunk, language: HighlightLanguage | null): CodeBlock => ({
-  language,
-  lines: hunk.lines.map((line, index) => ({
-    kind: line.kind,
-    text: line.text,
-    number: line.newLine ?? line.oldLine,
-    sign: signOf(hunk, line),
-    id: line.kind === "meta" ? `meta${index}` : `${line.oldLine ?? ""}+${line.newLine ?? ""}`,
-  })),
-});
+/** The change that each line of the hunk is in. One that the patch was `cut` in is none, as its end is not known. */
+const changesIn = (hunk: DiffHunk, cut: boolean): ReadonlyArray<GitLineChange | null> => {
+  const out: Array<GitLineChange | null> = hunk.lines.map(() => null);
+  if (hunk.combined) return out;
+  let oldLine = firstLine(hunk.oldStart, hunk.oldCount);
+  let newLine = firstLine(hunk.newStart, hunk.newCount);
+  for (let begin = 0; begin < hunk.lines.length; begin++) {
+    const { kind } = hunk.lines[begin]!;
+    if (kind === "add" || kind === "delete") {
+      let end = begin;
+      const counts = { add: 0, delete: 0 };
+      for (; end < hunk.lines.length; end++) {
+        const next = hunk.lines[end]!.kind;
+        if (next === "context") break;
+        // What says that there is no newline belongs to the line before it.
+        if (next !== "meta") counts[next]++;
+      }
+      const change = {
+        from: { start: oldLine, count: counts.delete },
+        to: { start: newLine, count: counts.add },
+      };
+      if (!cut || end < hunk.lines.length) out.fill(change, begin, end);
+      oldLine += counts.delete;
+      newLine += counts.add;
+      begin = end - 1;
+    } else if (kind === "context") {
+      oldLine++;
+      newLine++;
+    }
+  }
+  return out;
+};
+
+const blockOf = (hunk: DiffHunk, language: HighlightLanguage | null, cut: boolean): CodeBlock => {
+  const changes = changesIn(hunk, cut);
+  return {
+    language,
+    lines: hunk.lines.map((line, index) => ({
+      kind: line.kind,
+      text: line.text,
+      number: line.newLine ?? line.oldLine,
+      sign: signOf(hunk, line),
+      id: line.kind === "meta" ? `meta${index}` : `${line.oldLine ?? ""}+${line.newLine ?? ""}`,
+      oldLine: line.oldLine,
+      change: changes[index]!,
+    })),
+  };
+};
 
 /** What a patch without lines says. */
 const noteWithoutLines = (headers: ReadonlyArray<string>): ChangesNote => {
@@ -109,7 +166,7 @@ const noteWithoutLines = (headers: ReadonlyArray<string>): ChangesNote => {
   return from === undefined || to === undefined ? { _tag: "NoLines" } : { _tag: "Mode", from, to };
 };
 
-const readPatch = ({ path, patch, binary }: GitComparedFile): PatchBody => {
+const readPatch = ({ path, patch, binary, truncated }: GitComparedFile): PatchBody => {
   const { hunks, headers, isBinary } = parseUnifiedDiff(patch ?? "");
   const language = languageOf(path);
   const parts: Array<Part> = [];
@@ -118,7 +175,7 @@ const readPatch = ({ path, patch, binary }: GitComparedFile): PatchBody => {
   hunks.forEach((hunk, index) => {
     const hidden = hiddenBefore(hunks[index - 1], hunk);
     if (hidden.to >= hidden.from) parts.push({ _tag: "Hidden", hidden, context: contextOf(hunk) });
-    const block = blockOf(hunk, language);
+    const block = blockOf(hunk, language, truncated && index === hunks.length - 1);
     parts.push({ _tag: "Block", block });
     for (const { text, number } of block.lines) {
       columns = Math.max(columns, columnsOf(text, TAB_SIZE));
@@ -158,7 +215,15 @@ const hiddenBlock = (hidden: HiddenLines, content: FileContent, path: string): C
           lines: texts.map((text, index) => {
             const oldLine = hidden.from + index;
             const number = oldLine + hidden.shift;
-            return { kind: "context" as const, text, number, sign: " ", id: `${oldLine}+${number}` };
+            return {
+              kind: "context" as const,
+              text,
+              number,
+              sign: " ",
+              id: `${oldLine}+${number}`,
+              oldLine,
+              change: null,
+            };
           }),
         };
   pastBlocks.set(hidden, { content, block });
@@ -184,7 +249,7 @@ type Read<A> = AsyncResult.AsyncResult<A, CommandError>;
 export interface RowParts {
   readonly isOpen: (section: ChangesSection) => boolean;
   readonly comparisonOf: (section: ChangesSection) => Read<GitComparison>;
-  readonly filesOf: (section: ChangesSection, comparison: GitComparison) => ReadonlyArray<ShownFile>;
+  readonly filesOf: (section: ChangesSection, comparison: GitComparison) => SectionFiles;
   readonly patched: (file: ShownFile) => Read<GitComparedFile>;
   readonly gaps: ReadonlyArray<string>;
   /** The file before the changes, for the gaps in it that are open. */
@@ -206,6 +271,24 @@ const gapKey = ({ key, onlyNew }: ShownFile, { from }: HiddenLines): string =>
 export const hasOpenGap = (file: ShownFile, patched: GitComparedFile, gaps: ReadonlyArray<string>): boolean =>
   bodyOf(patched).parts.some((part) => part._tag === "Hidden" && gaps.includes(gapKey(file, part.hidden)));
 
+/** Of files of these kinds there was one before, so that one change in them can go back alone. */
+const CHANGED_IN_PARTS: ReadonlySet<GitFileChangeKind> = new Set(["modified", "renamed", "copied"]);
+
+/** Where it begins now does not count: that moves as another change above it goes. */
+const isSameChange = (one: GitLineChange, other: GitLineChange): boolean =>
+  one.from.start === other.from.start && one.from.count === other.from.count && one.to.count === other.to.count;
+
+/** The files, with those between them that the user threw the changes of away, by their paths. */
+const withDiscarded = ({ files, discarded }: SectionFiles): ReadonlyArray<ShownFile | DiscardedFile> => {
+  const left = discarded.toSorted((a, b) => (a.path < b.path ? -1 : 1));
+  const out: Array<ShownFile | DiscardedFile> = [];
+  for (const file of files) {
+    while (left[0] !== undefined && left[0].path < file.path) out.push(left.shift()!);
+    out.push(file);
+  }
+  return [...out, ...left];
+};
+
 export const fileRowKey = (key: string): string => `file|${key}`;
 export const sectionRowKey = (key: string): string => `section|${key}`;
 
@@ -217,23 +300,56 @@ export const changesRows = (sections: ReadonlyArray<ChangesSection>, parts: RowP
   const addNote = (note: ChangesNote, key: string, file: ShownFile | null) =>
     rows.push({ _tag: "Note", key: `note|${note._tag}|${key}`, height: NOTE_HEIGHT, note, file });
 
-  const addBlock = (block: CodeBlock, file: ShownFile) => {
-    const prefix = `line|${file.key}|`;
-    block.lines.forEach(({ id }, index) =>
-      rows.push({ _tag: "Line", key: prefix + id, height: CODE_ROW_HEIGHT, path: file.path, block, index }),
+  /** Tells of the changes that are gone from the file, each after the last line that was before it or in it. */
+  const discardedLines = ({ discarded }: ShownFile) => {
+    const left = discarded.lines.flatMap((discard) =>
+      discard.lines === null ? [] : [{ discard, after: lastLineBefore(discard.lines) }],
     );
+    left.sort((a, b) => a.after - b.after);
+    return (line: number) => {
+      while (left[0] !== undefined && left[0].after <= line) {
+        const { discard } = left.shift()!;
+        const key = `discarded|${discard.id}`;
+        rows.push({ _tag: "DiscardedLines", key, height: DISCARDED_LINES_HEIGHT, discard });
+      }
+    };
   };
 
-  const addHidden = ({ hidden, context }: Extract<Part, { readonly _tag: "Hidden" }>, file: ShownFile) => {
+  const addBlock = (block: CodeBlock, file: ShownFile, passed: (line: number) => void) => {
+    const prefix = `line|${file.key}|`;
+    const { underway } = file.discarded;
+    const inParts = file.discardsTo !== null && CHANGED_IN_PARTS.has(file.changes.kind);
+    block.lines.forEach((line, index) => {
+      const change = inParts ? line.change : null;
+      rows.push({
+        _tag: "Line",
+        key: prefix + line.id,
+        height: CODE_ROW_HEIGHT,
+        file,
+        block,
+        index,
+        change,
+        underway: change !== null && underway.some((other) => isSameChange(change, other)),
+      });
+      if (line.oldLine !== null) passed(line.oldLine);
+    });
+  };
+
+  const addHidden = (
+    { hidden, context }: Extract<Part, { readonly _tag: "Hidden" }>,
+    file: ShownFile,
+    passed: (line: number) => void,
+  ) => {
     const key = gapKey(file, hidden);
     const past = parts.gaps.includes(key) ? parts.pastFile(file) : null;
     const block = past !== null && AsyncResult.isSuccess(past) ? hiddenBlock(hidden, past.value, file.path) : null;
     if (block !== null) {
       for (const { text } of block.lines) columns = Math.max(columns, columnsOf(text, TAB_SIZE));
-      return addBlock(block, file);
+      return addBlock(block, file, passed);
     }
     const state = past === null ? "closed" : AsyncResult.isInitial(past) ? "loading" : "failed";
     rows.push({ _tag: "Gap", key, height: GAP_HEIGHT, lines: hidden.to - hidden.from + 1, context, state });
+    passed(hidden.to);
   };
 
   const addFile = (file: ShownFile) => {
@@ -245,10 +361,13 @@ export const changesRows = (sections: ReadonlyArray<ChangesSection>, parts: RowP
     if (AsyncResult.isFailure(patched)) return addNote({ _tag: "Failed", cause: patched.cause }, file.key, file);
     const body = bodyOf(patched.value);
     if (body.note !== null) addNote(body.note, file.key, file);
+    const passed = discardedLines(file);
+    passed(0);
     for (const part of body.parts) {
-      if (part._tag === "Hidden") addHidden(part, file);
-      else addBlock(part.block, file);
+      if (part._tag === "Hidden") addHidden(part, file, passed);
+      else addBlock(part.block, file, passed);
     }
+    passed(Infinity);
     if (patched.value.truncated) addNote({ _tag: "Cut" }, file.key, file);
     columns = Math.max(columns, body.columns);
     lastNumber = Math.max(lastNumber, body.lastNumber);
@@ -257,18 +376,24 @@ export const changesRows = (sections: ReadonlyArray<ChangesSection>, parts: RowP
 
   for (const section of sections) {
     const open = parts.isOpen(section);
+    const comparison = parts.comparisonOf(section);
+    const listed = open && AsyncResult.isSuccess(comparison) ? parts.filesOf(section, comparison.value) : null;
     if (section.heading !== null) {
-      rows.push({ _tag: "Section", key: sectionRowKey(section.key), height: SECTION_HEIGHT, section, open });
+      const action = listed === null ? null : wholeSectionAction(section, listed);
+      rows.push({ _tag: "Section", key: sectionRowKey(section.key), height: SECTION_HEIGHT, section, open, action });
     }
     if (!open) continue;
-    const comparison = parts.comparisonOf(section);
     if (AsyncResult.isInitial(comparison)) addNote({ _tag: "Loading" }, section.key, null);
     else if (AsyncResult.isFailure(comparison)) {
       addNote({ _tag: "Failed", cause: comparison.cause }, section.key, null);
     } else {
       const { files, totalFiles, filesTruncated } = comparison.value;
       if (filesTruncated) addNote({ _tag: "FilesLeftOut", shown: files.length, total: totalFiles }, section.key, null);
-      parts.filesOf(section, comparison.value).forEach(addFile);
+      for (const file of listed === null ? [] : withDiscarded(listed)) {
+        if ("discard" in file) {
+          rows.push({ _tag: "DiscardedFile", key: fileRowKey(file.key), height: FILE_HEIGHT, file });
+        } else addFile(file);
+      }
     }
   }
   if (parts.end !== null) rows.push({ _tag: "End", key: "end", height: END_HEIGHT, end: parts.end });
@@ -278,6 +403,9 @@ export const changesRows = (sections: ReadonlyArray<ChangesSection>, parts: RowP
 type Heading = Extract<ChangesRow, { readonly _tag: "Section" | "File" }>;
 type WithoutPlace<Row> = Row extends Heading ? Omit<Row, "top" | "reach"> : Row;
 type UnplacedRow = WithoutPlace<ChangesRow>;
+
+/** What is under the heading of a file. */
+const IN_FILE: ReadonlySet<ChangesRow["_tag"]> = new Set(["Line", "DiscardedLines", "Gap", "Note", "Room"]);
 
 /** The rows, with where their headings are and how far those reach. */
 const placed = (rows: ReadonlyArray<UnplacedRow>): ReadonlyArray<ChangesRow> => {
@@ -293,7 +421,7 @@ const placed = (rows: ReadonlyArray<UnplacedRow>): ReadonlyArray<ChangesRow> => 
     else if (row._tag === "File") out.push({ ...row, reach: fileEnd - top });
     else out.push(row);
     if (row._tag === "Section" || row._tag === "End") sectionEnd = top;
-    if (row._tag !== "Line" && row._tag !== "Gap" && row._tag !== "Note" && row._tag !== "Room") fileEnd = top;
+    if (!IN_FILE.has(row._tag)) fileEnd = top;
   }
   return out.reverse();
 };

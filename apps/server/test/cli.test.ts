@@ -17,6 +17,7 @@ import { APP_HEADER, CLI_ENV, CliApi } from "@hiramake/protocol/cli";
 import { CliAccess } from "../src/cli/CliAccess";
 import { limitMode } from "../src/cli/permissionModes";
 import { TerminalService, TerminalShellConfig } from "../src/host/TerminalService";
+import { WorktreeChanges } from "../src/git/WorktreeChanges";
 import { RepositoryService } from "../src/repositories/RepositoryService";
 import type { AcpTransportFactory } from "../src/providers/AcpClient";
 import { type ClaudeCli, makeClaudeCli } from "../src/providers/ClaudeCli";
@@ -724,6 +725,40 @@ test("an agent stops only what it handed over, and hears with its next message o
       yield* providers.steerTurn(threadId, { text: "and on" });
       yield* until(Effect.sync(() => agents()[0]!.messages.length === 3));
       expect(agents()[0]!.messages[2]).toBe("and on");
+    }),
+  ));
+
+test("an agent hears with its next message which changes the user threw away, and which of them are back", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const providers = yield* ProviderService;
+      const changes = yield* WorktreeChanges;
+      const repo = yield* setup();
+      const { threadId } = yield* userThread(repo, "write a.txt b.txt");
+      yield* until(isIdle(threadId));
+      const messages = sessions.find(isAgent)!.messages;
+      const told = Effect.fnUntraced(function* (text: string) {
+        const count = messages.length;
+        yield* providers.steerTurn(threadId, { text });
+        yield* until(Effect.sync(() => messages.length === count + 1));
+        yield* until(isIdle(threadId));
+        return messages.at(-1)!;
+      });
+      const discard = Effect.fnUntraced(function* (file: string) {
+        const { from, to } = yield* changes.changes(repo);
+        const files = [{ path: file, origPath: null, lines: null }];
+        return { path: repo, files, ...(yield* changes.putBack({ path: repo, from, to, files })) };
+      });
+
+      const a = yield* discard("a.txt");
+      // What came back before the agent could hear of it is none of its business.
+      yield* changes.putBack(yield* discard("b.txt"));
+      const first = yield* told("go on");
+      expect(first).toStartWith("go on\n\n<discarded_changes>\ndiscarded: a.txt\n</discarded_changes>\n\n");
+      expect(first).toContain("Don't make those changes again");
+      expect(yield* told("and on")).toBe("and on");
+      yield* changes.putBack(a);
+      expect(yield* told("once more")).toContain("<discarded_changes>\ntaken back: a.txt\n</discarded_changes>");
     }),
   ));
 
