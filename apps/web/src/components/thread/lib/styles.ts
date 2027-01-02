@@ -15,8 +15,11 @@ export const THREAD_PANE = "data-thread-pane";
 /** Covers the thread pane it is drawn in, from the top layer, where the pane cannot clip it; without one, the window. */
 export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset:anchor(inside,0px)]";
 
-/** The id of the element a thread's timeline scrolls in. Popups in it keep inside it, as the app's composer is below. */
-export const TIMELINE_ID = "timeline";
+/**
+ * The id of the element a thread's timeline scrolls in. Popups in it keep inside it, as the app's composer is below. Each
+ * thread has its own, as two can be on screen side by side.
+ */
+export const timelineId = (threadId: string): string => `timeline-${threadId}`;
 
 /** A passage that a message quotes. */
 export const quoteClass = "border-l-2 border-ui-3 pl-2.5 text-tx-2";
