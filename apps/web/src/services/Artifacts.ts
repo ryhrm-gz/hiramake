@@ -8,6 +8,7 @@ export class ArtifactUrl extends Query.Service<ArtifactUrl>()("hiramake/web/Arti
   args: { id: Schema.String },
   success: Schema.String,
   staleTime: "12 hours",
+  idleTimeToLive: "12 hours",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

@@ -13,6 +13,7 @@ import { applyToTimeline, TimelineItem } from "./Timeline";
 export class LiveThread extends Query.StreamService<LiveThread>()("hiramake/web/LiveThread", {
   args: { threadId: Schema.String },
   success: Schema.Array(TimelineItem),
+  idleTimeToLive: "1 minute",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

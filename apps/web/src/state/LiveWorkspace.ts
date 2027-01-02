@@ -52,6 +52,13 @@ const untilVisible = Effect.gen(function* () {
 /** The tools that run now, by thread and tool use id, with their names. */
 export type RunningTools = Map<string, string>;
 
+const clearThreadTools = (running: RunningTools, threadId: string): void => {
+  const prefix = `${threadId}:`;
+  for (const key of running.keys()) {
+    if (key.startsWith(prefix)) running.delete(key);
+  }
+};
+
 /**
  * Where an event may have changed git, if it may have. Keeps `running` up to date: a ToolCompleted has no name of its
  * own, and only one of a tool that does more than read changes anything.
@@ -64,7 +71,11 @@ export const gitChangeOf = (
   switch (event._tag) {
     // What the agent did may have reached other worktrees, as a push does.
     case "TurnCompleted":
+      clearThreadTools(running, event.threadId);
       return "anywhere";
+    case "ThreadStopped":
+      clearThreadTools(running, event.threadId);
+      return null;
     // Nothing has changed yet, but the thread's last turn is another one now. A rewound thread's folder was put back.
     case "TurnStarted":
     case "ThreadRewound": {
@@ -145,7 +156,7 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("hiramak
             let hasConnected = false;
             let hadErrorBeforeConnect = false;
             const running: RunningTools = new Map();
-            const gitChanges = yield* Queue.unbounded<GitChange>();
+            const gitChanges = yield* Queue.sliding<GitChange>(128);
 
             const receive = (item: EventStreamItem): Effect.Effect<void, never, Query.Cache> => {
               if (item._tag === "Event") {
