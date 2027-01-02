@@ -23,10 +23,11 @@ interface RowOptions<M> {
   readonly language?: Language | undefined;
 }
 
-const RowButton = <M>(h: Html.H<M>, { current, onPress }: RowOptions<M>) =>
+/** What git leaves out is fainter. */
+const RowButton = <M>(h: Html.H<M>, { outside }: FilesRow, { current, onPress }: RowOptions<M>) =>
   Button(h, { onPress })
     .attr("aria-current", current ? "true" : undefined)
-    .class(fileRowClass, "pl-2", current ? "bg-ui text-tx" : "text-tx hover:bg-bg-2");
+    .class(fileRowClass, "pl-2", outside ? "text-tx-2" : "text-tx", current ? "bg-ui" : "hover:bg-bg-2");
 
 /** `div`: a folder to go into, with a dot where a file in it has changed. */
 export const FolderItem = <M>(
@@ -38,7 +39,7 @@ export const FolderItem = <M>(
     .key(`folder:${row.path}`)
     .class("flex")
     .children(
-      RowButton(h, options).children(
+      RowButton(h, row, options).children(
         h.span.class("shrink-0 inline-flex text-tx-2").children(FolderIcon(h)),
         h.span.class("flex-1 min-w-0 truncate").children(row.label),
         options.changed &&
@@ -63,7 +64,7 @@ export const FileItem = <M>(
     h.span.class("shrink-0 inline-flex").children(ChangeMark(h, change.kind, language)),
   ];
   const icon = h.span.class("shrink-0 inline-flex text-tx-2").children(FileIcon(h, name));
-  const button = RowButton(h, options);
+  const button = RowButton(h, row, options);
   return h.div
     .key(`file:${path}`)
     .class("flex")

@@ -4,7 +4,7 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import { AsyncResult } from "effect/reactivity";
 import { Query } from "effect/ui";
 import { workbenchConnection } from "../src/fixtures/connection";
-import { WorktreeFileContent, WorktreeFileList } from "../src/services/FileQueries";
+import { WorktreeFileContent, WorktreeFileList, WorktreeFolder } from "../src/services/FileQueries";
 import { HiramakeClient } from "../src/services/HiramakeClient";
 
 const makeLayer = (respond: (url: URL) => Response) => {
@@ -17,7 +17,7 @@ const makeLayer = (respond: (url: URL) => Response) => {
       ),
     ]),
   );
-  return Layer.mergeAll(WorktreeFileList.layer, WorktreeFileContent.layer).pipe(
+  return Layer.mergeAll(WorktreeFileList.layer, WorktreeFolder.layer, WorktreeFileContent.layer).pipe(
     Layer.provide(client),
     Layer.merge(Query.layer()),
   );
@@ -79,7 +79,7 @@ test("WorktreeFileList clears cached success when the worktree no longer exists"
     let mode: "ok" | "notFound" | "failed" = "ok";
     const layer = makeLayer((url) => {
       const path = url.searchParams.get("path") ?? "/wt";
-      if (mode === "ok") return Response.json({ files: ["a.ts"] });
+      if (mode === "ok") return Response.json({ files: ["a.ts"], outside: ["dist/"] });
       if (mode === "notFound") return Response.json({ _tag: "WorktreeNotFound", path }, { status: 404 });
       return Response.json({ _tag: "GitCommandFailed", path, message: "lock" }, { status: 500 });
     });
@@ -89,7 +89,7 @@ test("WorktreeFileList clears cached success when the worktree no longer exists"
       yield* WorktreeFileList.changes(args).pipe(Stream.runDrain, Effect.forkScoped);
       yield* settled;
       const first = yield* WorktreeFileList.peek(args);
-      expect(AsyncResult.isSuccess(first) && first.value).toEqual(["a.ts"]);
+      expect(AsyncResult.isSuccess(first) && first.value).toEqual({ files: ["a.ts"], outside: ["dist/"] });
 
       mode = "failed";
       yield* WorktreeFileList.invalidate(args);
@@ -107,6 +107,39 @@ test("WorktreeFileList clears cached success when the worktree no longer exists"
       expect(AsyncResult.isFailure(missing)).toBe(true);
       if (AsyncResult.isFailure(missing)) {
         expect(Option.isNone(missing.previousSuccess)).toBe(true);
+      }
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  }).pipe(Effect.runPromise));
+
+test("WorktreeFolder keeps what was in the folder when a read fails, but not once the folder is gone", () =>
+  Effect.gen(function* () {
+    const entries = [{ path: "dist/main.js", kind: "file" as const }];
+    let mode: "ok" | "notFound" | "failed" = "ok";
+    const layer = makeLayer((url) => {
+      const path = url.searchParams.get("path") ?? "";
+      const file = url.searchParams.get("folder") ?? "";
+      if (mode === "ok") return Response.json({ entries });
+      if (mode === "notFound") return Response.json({ _tag: "FileNotFound", path, file }, { status: 404 });
+      return Response.json({ _tag: "FileReadFailed", path, file, message: "EACCES" }, { status: 500 });
+    });
+
+    const args = { path: "/wt", folder: "dist" };
+    yield* Effect.gen(function* () {
+      yield* WorktreeFolder.changes(args).pipe(Stream.runDrain, Effect.forkScoped);
+      yield* settled;
+      const first = yield* WorktreeFolder.peek(args);
+      expect(AsyncResult.isSuccess(first) && first.value).toEqual(entries);
+
+      for (const [next, isKept] of [
+        ["failed", true],
+        ["notFound", false],
+      ] as const) {
+        mode = next;
+        yield* WorktreeFolder.invalidate(args);
+        yield* settled;
+        const result = yield* WorktreeFolder.peek(args);
+        expect(AsyncResult.isFailure(result) && Option.isSome(result.previousSuccess)).toBe(isKept);
+        expect(AsyncResult.isFailure(result)).toBe(true);
       }
     }).pipe(Effect.scoped, Effect.provide(layer));
   }).pipe(Effect.runPromise));

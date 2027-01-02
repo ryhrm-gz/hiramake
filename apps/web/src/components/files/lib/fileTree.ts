@@ -32,7 +32,7 @@ interface MutableFolder<A> {
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const byName = (a: { readonly name: string }, b: { readonly name: string }) => collator.compare(a.name, b.name);
 
-/** The folders and files `items` are in, each level sorted by name. */
+/** The folders and files `items` are in, each level sorted by name. A path with a slash at its end is a folder's. */
 export const buildTree = <A>(items: ReadonlyArray<A>, pathOf: (item: A) => string): TreeFolder<A> => {
   const root: MutableFolder<A> = { path: "", name: "", folders: new Map(), files: [] };
   for (const item of items) {
@@ -49,7 +49,7 @@ export const buildTree = <A>(items: ReadonlyArray<A>, pathOf: (item: A) => strin
       folder = next;
       start = slash + 1;
     }
-    folder.files.push({ path, name: path.slice(start), item });
+    if (start < path.length) folder.files.push({ path, name: path.slice(start), item });
   }
   const finish = (folder: MutableFolder<A>): TreeFolder<A> => ({
     path: folder.path,
