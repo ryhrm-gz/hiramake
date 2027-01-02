@@ -416,6 +416,16 @@ final class PromptTextView: NSTextView {
     super.draggingExited(sender)
   }
 
+  override func draggingEnded(_ sender: any NSDraggingInfo) {
+    model?.isDropTarget = false
+    super.draggingEnded(sender)
+  }
+
+  /// A text view itself turns down what it can't read as text.
+  override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+    PasteboardFiles.has(sender.draggingPasteboard) || super.prepareForDragOperation(sender)
+  }
+
   override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
     PasteboardFiles.has(sender.draggingPasteboard)
       ? model?.drop(sender.draggingPasteboard) ?? false : super.performDragOperation(sender)
