@@ -4,6 +4,7 @@ import {
   BaseBranchNotFound,
   type FileContent,
   type FileEntry,
+  type FileList,
   FileNotFound,
   FileReadFailed,
   type GitBranchChanges,
@@ -106,8 +107,9 @@ export class GitService extends Context.Service<
     mergeFromBase(path: string): Effect.Effect<GitMerge, MergeError>;
     /** Files and folders that match `query`, best first. */
     searchFiles(path: string, query: string): Effect.Effect<ReadonlyArray<FileEntry>, GitStatusError>;
-    /** Every file, tracked or not, except ignored ones other than `.env` and `.dev.vars`. */
-    listFiles(path: string): Effect.Effect<ReadonlyArray<string>, GitStatusError>;
+    listFiles(path: string): Effect.Effect<FileList, GitStatusError>;
+    /** What is right in `folder`, whether git knows of it or not, but for git's own `.git`. */
+    listFolder(path: string, folder: string): Effect.Effect<ReadonlyArray<FileEntry>, ReadFileError>;
     readFile(path: string, file: string): Effect.Effect<FileContent, ReadFileError>;
     /** Raw image bytes of a worktree file, for `GET /git/file-raw` without base64 JSON inflation. */
     readImage(
@@ -382,10 +384,13 @@ export class GitService extends Context.Service<
       });
 
       // One listing answers the searches sent as a name is typed.
-      const fileListings = yield* Cache.makeWith((cwd: string) => Effect.map(git.listFiles(cwd), withDirectories), {
-        capacity: 8,
-        timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.seconds(5) : Duration.zero),
-      });
+      const fileListings = yield* Cache.makeWith(
+        (cwd: string) => Effect.map(git.listFiles(cwd), ({ files }) => withDirectories(files)),
+        {
+          capacity: 8,
+          timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.seconds(5) : Duration.zero),
+        },
+      );
 
       const searchFiles = Effect.fn("GitService.searchFiles")(function* (rawPath: string, query: string) {
         const target = yield* resolveTarget(rawPath);
@@ -395,9 +400,42 @@ export class GitService extends Context.Service<
 
       const listFiles = Effect.fn("GitService.listFiles")(function* (rawPath: string) {
         const target = yield* resolveTarget(rawPath);
-        const files = yield* git.listFiles(target.cwd).pipe(Effect.mapError(commandFailed(target.cwd)));
+        const { files, ignored } = yield* git.listFiles(target.cwd).pipe(Effect.mapError(commandFailed(target.cwd)));
         // An untracked repository inside this one is listed as a folder, `nested/`.
-        return files.filter((file) => !file.endsWith("/"));
+        const isRepository = (file: string) => file.endsWith("/");
+        return {
+          files: files.filter((file) => !isRepository(file)),
+          outside: [...ignored, ...files.filter(isRepository)],
+        } satisfies FileList;
+      });
+
+      const listFolder = Effect.fn("GitService.listFolder")(function* (rawPath: string, folder: string) {
+        const { cwd } = yield* resolveTarget(rawPath);
+        const resolved = yield* resolveFile(cwd, folder);
+        const exists = yield* fs.exists(resolved).pipe(Effect.orElseSucceed(() => false));
+        if (!exists) return yield* new FileNotFound({ path: cwd, file: folder });
+        const realFolder = yield* realPathInside(cwd, folder, resolved);
+        const found = yield* fs
+          .readDirectoryEntries(realFolder)
+          .pipe(Effect.mapError(({ message }) => new FileReadFailed({ path: cwd, file: folder, message })));
+        return yield* Effect.forEach(
+          found.filter(({ name }) => name !== ".git"),
+          Effect.fnUntraced(function* ({ name, type }) {
+            // A link, such as a package in `node_modules`, goes by what it leads to.
+            const isDirectory =
+              type === "SymbolicLink"
+                ? yield* fs.stat(path.join(realFolder, name)).pipe(
+                    Effect.map((info) => info.type === "Directory"),
+                    Effect.orElseSucceed(() => false),
+                  )
+                : type === "Directory";
+            return {
+              path: path.join(path.relative(cwd, resolved), name),
+              kind: isDirectory ? "directory" : "file",
+            } satisfies FileEntry;
+          }),
+          { concurrency: 16 },
+        );
       });
 
       const readFile = Effect.fn("GitService.readFile")(function* (rawPath: string, file: string) {
@@ -484,6 +522,7 @@ export class GitService extends Context.Service<
         mergeFromBase,
         searchFiles,
         listFiles,
+        listFolder,
         readFile,
         readImage,
       });
