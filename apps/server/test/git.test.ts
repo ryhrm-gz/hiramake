@@ -794,6 +794,13 @@ test("diff takes a file's name as it is, and fails for a repository inside the r
     }),
   ));
 
+/** Goes back to the checkpoint, and gives that of before. */
+const restored = Effect.fnUntraced(function* (git: Git["Service"], repo: string, commit: string) {
+  let before = "";
+  yield* git.restoreCheckpoint(repo, commit, (kept) => Effect.sync(() => void (before = kept)));
+  return before;
+});
+
 test("a checkpoint has the untracked files too, changes nothing, and can be gone back to", () =>
   withGit((git, repo) =>
     Effect.gen(function* () {
@@ -836,7 +843,7 @@ test("a checkpoint has the untracked files too, changes nothing, and can be gone
 
       const head = runGit(repo, "rev-parse", "HEAD");
       const staged = runGit(repo, "diff", "--cached", "--name-only");
-      const undone = yield* git.restoreCheckpoint(repo, before);
+      const undone = yield* restored(git, repo, before);
       expect(yield* git.changesBetween(repo, after, undone)).toEqual([]);
       expect(readFileSync(join(repo, "tracked.txt"), "utf8")).toBe("line1\nmine\n");
       expect(readFileSync(join(repo, "notes.txt"), "utf8")).toBe("old\n");
@@ -847,6 +854,38 @@ test("a checkpoint has the untracked files too, changes nothing, and can be gone
       expect(runGit(repo, "rev-parse", "HEAD")).toBe(head);
       expect(runGit(repo, "diff", "--cached", "--name-only")).toBe(staged);
       expect(yield* git.changesBetween(repo, before, yield* git.checkpoint(repo))).toEqual([]);
+    }),
+  ));
+
+test("what git has come to ignore is in the checkpoint of before where going back takes its place", () =>
+  withGit((git, repo) =>
+    Effect.gen(function* () {
+      const write = (file: string, text: string) => writeFileSync(join(repo, file), text);
+      const read = (file: string) => readFileSync(join(repo, file), "utf8");
+      write("[mine].local", "old\n");
+      write("plain", "old\n");
+      mkdirSync(join(repo, "folder"));
+      write("folder/a.txt", "old\n");
+      write("same.local", "same\n");
+      const start = yield* git.checkpoint(repo);
+
+      write(".gitignore", "*.local\n*.log\n/folder\n");
+      write("[mine].local", "new\n");
+      // A folder with an ignored file in it, and an ignored file, each where the other was.
+      rmSync(join(repo, "plain"));
+      mkdirSync(join(repo, "plain"));
+      write("plain/mine.log", "new\n");
+      rmSync(join(repo, "folder"), { recursive: true });
+      write("folder", "new\n");
+      write("other.log", "new\n");
+      const before = yield* restored(git, repo, start);
+      expect([read("[mine].local"), read("plain"), read("folder/a.txt")]).toEqual(["old\n", "old\n", "old\n"]);
+      for (const file of ["[mine].local", "plain/mine.log", "folder"]) {
+        expect([file, yield* git.fileAt(repo, before, file)]).toEqual([file, "new\n"]);
+      }
+      // What is in nobody's way stays where it is, and is nobody else's to keep.
+      expect(read("other.log")).toBe("new\n");
+      expect(yield* git.fileAt(repo, before, "other.log")).toBeUndefined();
     }),
   ));
 

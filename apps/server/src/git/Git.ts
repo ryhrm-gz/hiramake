@@ -1,4 +1,5 @@
 import {
+  Array as Arr,
   Cache,
   Context,
   Duration,
@@ -433,10 +434,15 @@ export class Git extends Context.Service<
     checkpoint(cwd: string): Effect.Effect<string, GitError>;
     /**
      * Makes `cwd`'s working tree what it was at the checkpoint `commit`: files changed since are as they were, and those
-     * that were not there are gone. Ignored files, the index and every branch stay as they are. Gives a checkpoint of
-     * what was there before.
+     * that were not there are gone. The index and every branch stay as they are, and so do ignored files, but for those
+     * in the place of a file that comes back. `keep` gets a checkpoint of what was there before, with these in it, right
+     * before anything is touched.
      */
-    restoreCheckpoint(cwd: string, commit: string): Effect.Effect<string, GitError>;
+    restoreCheckpoint(
+      cwd: string,
+      commit: string,
+      keep: (before: string) => Effect.Effect<void, GitError>,
+    ): Effect.Effect<void, GitError>;
     /** Has `ref` name `commit`, which git then keeps. */
     setRef(cwd: string, ref: string, commit: string): Effect.Effect<void, GitError>;
     /** The commit that `ref` names, or undefined without such a ref. */
@@ -1373,16 +1379,97 @@ export class Git extends Context.Service<
         return yield* withWorkingTreeIndex(cwd, (_, tree) => Effect.succeed(tree));
       });
 
-      const restoreCheckpoint = Effect.fn("Git.restoreCheckpoint")(function* (cwd: string, commit: string) {
-        return yield* withWorkingTreeIndex(
+      /** What is at `file` on the disk, and not where a link there leads. */
+      const kindOnDisk = (file: string) =>
+        fs.readLink(file).pipe(
+          Effect.as("file" as const),
+          Effect.catch(() =>
+            Effect.map(fs.stat(file), ({ type }) => (type === "Directory" ? ("folder" as const) : ("file" as const))),
+          ),
+          Effect.orElseSucceed(() => undefined),
+        );
+
+      /** The files that differ between the trees, each with the letter that git has for how. */
+      const changedPaths = (cwd: string, from: string, to: string) =>
+        // `<status>\0<path>\0`
+        Effect.map(readChecked(cwd, ["diff-tree", "-r", "-z", "--no-renames", "--name-status", from, to]), (stdout) => {
+          const parts = stdout.split("\0");
+          return Array.from(
+            { length: Math.floor(parts.length / 2) },
+            (_, at) => [parts[2 * at]!, parts[2 * at + 1]!] as const,
+          );
+        });
+
+      /**
+       * The ignored files of `cwd` that would go as these files change: one that is there already, one where a file needs
+       * a folder, and those in a folder where a file is to be. Git takes what it ignores for nothing that matters, so it
+       * would say nothing. `index` has the working tree.
+       */
+      const ignoredInTheWay = Effect.fnUntraced(function* (
+        cwd: string,
+        index: string,
+        changed: ReadonlyArray<readonly [status: string, file: string]>,
+      ) {
+        const kinds = (files: Iterable<string>) =>
+          Effect.forEach(
+            files,
+            (file) => Effect.map(kindOnDisk(path.join(cwd, file)), (kind) => [file, kind] as const),
+            {
+              concurrency: 16,
+            },
+          );
+        const filesOf = (status: string) => changed.flatMap(([as, file]) => (as === status ? [file] : []));
+        const added = filesOf("A");
+        const folders = new Set<string>();
+        for (const file of added) {
+          for (let at = path.dirname(file); at !== "." && !folders.has(at); at = path.dirname(at)) folders.add(at);
+        }
+        const gone = new Set(filesOf("D"));
+        const found = (yield* kinds(folders)).flatMap(([folder, kind]) =>
+          kind === "file" && !gone.has(folder) ? [folder] : [],
+        );
+        // Something is there as well where only the case of its name is another, or a folder that is about to go.
+        const taken = (yield* kinds(added)).flatMap(([file, kind]) => (kind === undefined ? [] : [file]));
+        for (const some of Arr.chunksOf(taken, 200)) {
+          const args = ["--literal-pathspecs", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--"];
+          const ignored = yield* run(cwd, [...args, ...some], { index, readOnly: true });
+          yield* check(args)(ignored);
+          for (const file of ignored.stdout.split("\0")) if (file !== "") found.push(file);
+        }
+        return found;
+      });
+
+      /** Gives git the lines, each ended with a NUL. */
+      const runWithInput = Effect.fnUntraced(function* (
+        cwd: string,
+        args: ReadonlyArray<string>,
+        lines: ReadonlyArray<string>,
+        env: Record<string, string> = {},
+      ) {
+        const stdin = Stream.make(new TextEncoder().encode(lines.map((line) => `${line}\0`).join("")));
+        yield* Effect.tap(runGit(args, { cwd, env, stdin }), check(args));
+      });
+
+      const restoreCheckpoint = Effect.fn("Git.restoreCheckpoint")(function* (
+        cwd: string,
+        commit: string,
+        keep: (before: string) => Effect.Effect<void, GitError>,
+      ) {
+        yield* withWorkingTreeIndex(
           cwd,
           Effect.fnUntraced(function* (index, tree) {
-            const before = yield* commitTree(cwd, tree);
+            const ignored = yield* ignoredInTheWay(cwd, index, yield* changedPaths(cwd, tree, commit));
+            let now = tree;
+            if (ignored.length > 0) {
+              const args = ["--literal-pathspecs", "add", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"];
+              yield* runWithInput(cwd, args, ignored, { GIT_INDEX_FILE: index });
+              now = (yield* Effect.tap(run(cwd, ["write-tree"], { index }), check(["write-tree"]))).stdout.trim();
+            }
+            yield* keep(yield* commitTree(cwd, now));
             // The index is the working tree to the file, so git takes every file from one tree to the other, and leaves
             // alone what both have alike.
-            const args = ["read-tree", "-m", "-u", tree, `${commit}^{tree}`];
+            const args = ["read-tree", "-m", "-u", now, `${commit}^{tree}`];
             yield* Effect.tap(run(cwd, args, { index }), check(args));
-            return before;
           }),
         );
       });
