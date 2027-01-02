@@ -377,7 +377,16 @@ const loadedFile = FilePanelDef.fragment((h, model: FilePanelModel, content: Fil
 const drawnFile = FilePanelDef.fragment((h, model: FilePanelModel, preview: FilePreview) => {
   const { path, file } = h.props;
   if (preview._tag === "Image") {
-    return FileImage(h, { key: "image", props: { file, url: preview.url, size: preview.size } });
+    return FileImage(h, {
+      key: "image",
+      props: {
+        ...(preview.url === null ? { path } : {}),
+        ...(preview.version === undefined ? {} : { version: preview.version }),
+        file,
+        url: preview.url,
+        size: preview.size,
+      },
+    });
   }
   return h.div
     .key("markdown")

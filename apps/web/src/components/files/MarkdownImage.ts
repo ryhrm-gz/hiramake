@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
-import { WorktreeFileContent } from "../../services/FileQueries";
+import { WorktreeFileContent, WorktreeFileImageUrl } from "../../services/FileQueries";
 import { previewOf } from "./lib/filePreview";
 
 const ImageAlign = Schema.Literals(["left", "right", "top", "middle", "bottom"]);
@@ -20,8 +20,8 @@ const sizeStyle = (width: string | null, height: string | null): Readonly<Record
 });
 
 /**
- * An image file of the worktree rendered inline inside a Markdown preview. Reads the file through `WorktreeFileContent`
- * so PNG/JPEG/GIF/WebP/SVG images work under the page's strict CSP and in the workbench.
+ * An image file of the worktree rendered inline inside a Markdown preview. Reads metadata through `WorktreeFileContent`
+ * and loads larger raster images via signed `/git/file-raw` so multi-MB base64 strings never sit in JS heap.
  */
 export const MarkdownImage = Html.component({
   name: "MarkdownImage",
@@ -43,6 +43,21 @@ export const MarkdownImage = Html.component({
       query: WorktreeFileContent,
       args: ({ props }) => ({ path: props.path, file: props.file }),
     },
+    rawUrl: {
+      query: WorktreeFileImageUrl,
+      args: ({ props, queries }) =>
+        AsyncResult.isSuccess(queries.content) &&
+        queries.content.value.image === null &&
+        queries.content.value.imageSize !== undefined
+          ? {
+              path: props.path,
+              file: props.file,
+              ...(queries.content.value.imageVersion === undefined
+                ? {}
+                : { version: queries.content.value.imageVersion }),
+            }
+          : undefined,
+    },
   },
 }).make({
   init: () => null,
@@ -56,16 +71,19 @@ export const MarkdownImage = Html.component({
         .attr("title", title ?? file)
         .class("text-tx-2")
         .children(alt === "" ? file : alt);
+    const placeholder = () =>
+      width !== null || height !== null
+        ? h.span.attr("aria-hidden", "true").class("inline-block max-w-full rounded-sm bg-ui", placement).style(style)
+        : fallback();
 
     return AsyncResult.match(h.queries.content, {
-      onInitial: () =>
-        width !== null || height !== null
-          ? h.span.attr("aria-hidden", "true").class("inline-block max-w-full rounded-sm bg-ui", placement).style(style)
-          : fallback(),
+      onInitial: placeholder,
       onFailure: fallback,
       onSuccess: ({ value }) => {
         const preview = previewOf(value);
         if (preview?._tag !== "Image") return fallback();
+        const src = preview.url ?? AsyncResult.getOrElse(h.queries.rawUrl, () => undefined);
+        if (src === undefined) return placeholder();
         const sizing =
           width !== null && height !== null
             ? "object-contain"
@@ -75,7 +93,7 @@ export const MarkdownImage = Html.component({
                 ? "w-auto"
                 : "h-auto";
         return h.img
-          .attrs({ src: preview.url, alt, title: title ?? undefined })
+          .attrs({ src, alt, title: title ?? undefined, loading: "lazy", decoding: "async" })
           .class("inline-block max-w-full", placement, sizing)
           .style(style);
       },

@@ -33,7 +33,9 @@ export const AttachedImage = Html.component({
   message: AttachedImageMessage,
   reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
-    url: { query: AttachmentUrl, args: ({ props }) => ({ id: props.attachment.id }) },
+    thumbnailUrl: { query: AttachmentUrl, args: ({ props }) => ({ id: props.attachment.id, thumbnail: true }) },
+    /** Full-resolution image is loaded only while the user opens the enlarged dialog. */
+    url: { query: AttachmentUrl, args: ({ props, model }) => (model.open ? { id: props.attachment.id } : undefined) },
   },
 }).make({
   init: () => ({ open: false }),
@@ -44,7 +46,8 @@ export const AttachedImage = Html.component({
   view: (h, { open }) => {
     const tr = t(h.reads.lang);
     const { name } = h.props.attachment;
-    const url = AsyncResult.getOrElse(h.queries.url, () => undefined);
+    const thumbnailUrl = AsyncResult.getOrElse(h.queries.thumbnailUrl, () => undefined);
+    const fullUrl = AsyncResult.getOrElse(h.queries.url, () => undefined);
     return Dialog(h, {
       props: { open },
       onEmit: {
@@ -60,7 +63,7 @@ export const AttachedImage = Html.component({
             .class("block max-w-full rounded-lg cursor-zoom-in", focusRingClass)
             .children(
               h.img
-                .attrs({ src: url, alt: name, title: name })
+                .attrs({ src: thumbnailUrl, alt: name, title: name, loading: "lazy", decoding: "async" })
                 .class("block h-28 max-w-60 object-cover rounded-lg border border-ui-2 bg-ui"),
             ),
           dialog.portal(h.div)?.children(
@@ -78,7 +81,7 @@ export const AttachedImage = Html.component({
                     .close(h.button)
                     .attrs({ type: "button", "aria-label": tr("thread.closeEnlarged") })
                     .class("block rounded-xl cursor-zoom-out", focusRingClass)
-                    .children(EnlargedImage(h, name, url)),
+                    .children(EnlargedImage(h, name, fullUrl)),
                 ),
               ),
           ),
@@ -90,5 +93,5 @@ export const AttachedImage = Html.component({
 /** `img`: the image at its own size, or as large as the pane lets it be. */
 const EnlargedImage = <M>(h: Html.H<M>, name: string, url: string | undefined) =>
   h.img
-    .attrs({ src: url, alt: name })
+    .attrs({ src: url, alt: name, decoding: "async" })
     .class("block max-w-[calc(100cqw-48px)] max-h-[calc(100cqh-48px)] rounded-xl shadow-menu");

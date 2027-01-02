@@ -1463,8 +1463,12 @@ export const FileContent = Schema.Struct({
   content: Schema.String,
   binary: Schema.Boolean,
   truncated: Schema.Boolean,
-  /** The file as a data URL, if it is an image that a page can show and is not too large for that. */
+  /** The file as a data URL for tiny/inline images; larger images are served from `/git/file-raw` with `imageSize`. */
   image: Schema.NullOr(Schema.String),
+  /** Byte size of a raster image served via `/git/file-raw` rather than inlined as a base64 data URL. */
+  imageSize: Schema.optional(Schema.Int),
+  /** Cache-busting version token (size + mtime) so modified worktree images reload cleanly. */
+  imageVersion: Schema.optional(Schema.String),
 });
 export type FileContent = typeof FileContent.Type;
 

@@ -191,11 +191,22 @@ test("a signed path opens that path alone, and only to read", () =>
     expect((await send(`${base}${signed}`, "GET", {})).status).toBe(200);
     expect(calls()).toBe(1);
 
+    // Paths that already carry query parameters append `&expires=` instead of a second `?`.
+    const withQuery = await Effect.runPromise(signPath(TOKEN, "/files/a?thumbnail=1", "1 minute"));
+    expect(withQuery).toContain("?thumbnail=1&expires=");
+    expect((await send(`${base}${withQuery}`, "GET", {})).status).toBe(200);
+    expect(calls()).toBe(2);
+
     const write = await Effect.runPromise(signPath(TOKEN, "/threads", "1 minute"));
-    const others = [signed.replace("/files/a", "/files/b"), signed.replace("expires=", "expires=9"), `${signed}00`];
+    const others = [
+      signed.replace("/files/a", "/files/b"),
+      signed.replace("expires=", "expires=9"),
+      `${signed}00`,
+      withQuery.replace("thumbnail=1", "thumbnail=0"),
+    ];
     for (const url of others) expect((await send(`${base}${url}`, "GET", {})).status).toBe(401);
     expect((await send(`${base}${write}`, "POST", {}, "{}")).status).toBe(401);
-    expect(calls()).toBe(1);
+    expect(calls()).toBe(2);
   }));
 
 test("a signature expires, and is worth nothing with another token", () =>

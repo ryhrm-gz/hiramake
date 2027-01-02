@@ -2204,6 +2204,10 @@ test("files sent with a message reach Claude, show in the log, and go away with 
     const served = yield* Effect.promise(() => fetch(`${base}/attachments/${image.id}`));
     expect(served.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(yield* Effect.promise(() => served.arrayBuffer()))).toEqual(png);
+    const servedThumb = yield* Effect.promise(() => fetch(`${base}/attachments/${image.id}?thumbnail=1`));
+    expect(servedThumb.status).toBe(200);
+    expect(servedThumb.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(yield* Effect.promise(() => servedThumb.arrayBuffer()))).toEqual(png);
     // Nothing but an image is served as what its uploader called it.
     const servedPage = yield* Effect.promise(() => fetch(`${base}/attachments/${page.id}`));
     expect(servedPage.headers.get("content-type")).toBe("application/octet-stream");
