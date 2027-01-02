@@ -77,6 +77,10 @@ export const chipNameClass = "self-baseline min-w-0 truncate leading-4.5";
 export const shownOnEntryHoverClass =
   "pointer-fine:opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/entry:opacity-100 has-focus-visible:opacity-100 has-aria-expanded:opacity-100";
 
+/** The same for what is on a block of code (`group/code`). */
+export const shownOnCodeHoverClass =
+  "pointer-fine:opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/code:opacity-100 has-focus-visible:opacity-100";
+
 /** The line below a message with what can be done with it. Its room is always kept, so that nothing moves. */
 export const messageFooterClass = `flex items-center gap-2.5 -mb-2 text-xs text-tx-2 tabular-nums select-none ${shownOnEntryHoverClass}`;
 

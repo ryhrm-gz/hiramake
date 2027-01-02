@@ -69,6 +69,9 @@ const CLOSE_TONES = {
 export const closeButtonClass = (tone: keyof typeof CLOSE_TONES = "quiet"): string =>
   `${iconButtonBase} shrink-0 size-6 -my-0.5 ${CLOSE_TONES[tone]}`;
 
+/** A small one on what is no higher than a line of text, such as the head of a block of code. */
+export const smallIconButtonClass = `${iconButtonBase} shrink-0 size-6 text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx`;
+
 const roundIconButtonBase = `inline-flex items-center justify-center rounded-full border border-ui-2 bg-bg-2 text-tx-2 cursor-pointer enabled:hover:bg-ui enabled:hover:text-tx ${focusRingClass} ${quietIconPress}`;
 
 /** A round button holding one icon, over what scrolls below it. */
@@ -84,6 +87,10 @@ export const floatingButtonClass = `inline-flex items-center justify-center gap-
 export const subagentBadgeClass =
   "rounded-full px-1.75 py-0.5 text-2xs font-medium whitespace-nowrap bg-pu-bg-2 text-pu-tx";
 
+/** The box of a tip, which lets the pointer through. */
+export const tipClass =
+  "py-1 px-2 border border-ui-2 rounded-lg bg-bg-2 text-tx text-xs leading-[1.4] pointer-events-none";
+
 /** A text input. */
 export const inputClass =
   "w-full rounded-lg border border-ui-2 bg-bg text-tx px-2.5 py-1.75 text-sm focus:outline-2 focus:outline-offset-1 focus:outline-cy";
@@ -96,16 +103,18 @@ export const smallInputClass =
 export const selectTriggerClass = `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 h-7 min-w-0 max-w-65 gap-1.25 rounded-lg px-2 text-sm font-medium text-tx enabled:hover:bg-ui aria-expanded:bg-ui ${focusRingClass}`;
 
 const CODE_BLOCKS = {
-  card: "max-h-65 rounded-xl border border-ui",
-  preview: "max-h-40 rounded-xl border border-ui",
-  error: "max-h-65 rounded-xl border border-re-ui text-re-tx",
+  card: "max-h-65 pr-2.5 rounded-xl border border-ui",
+  preview: "max-h-40 pr-2.5 rounded-xl border border-ui",
+  error: "max-h-65 pr-2.5 rounded-xl border border-re-ui text-re-tx",
   /** Inside a frame that draws its own border. */
-  embedded: "max-h-65",
+  embedded: "max-h-65 pr-2.5",
+  /** In such a frame, with room at its right for a button. */
+  embeddedWithButton: "max-h-65 pr-9",
 } as const;
 
 /** A `<pre>` of wrapped, scrolling code or output. */
 export const codeBlockClass = (variant: keyof typeof CODE_BLOCKS = "card"): string =>
-  `overflow-y-auto bg-bg px-2.5 py-2 font-mono text-xs leading-[1.4] whitespace-pre-wrap wrap-anywhere ${CODE_BLOCKS[variant]}`;
+  `overflow-y-auto bg-bg pl-2.5 py-2 font-mono text-xs leading-[1.4] whitespace-pre-wrap wrap-anywhere ${CODE_BLOCKS[variant]}`;
 
 /** Fades a kit dialog in and out. */
 export const fadeClass =

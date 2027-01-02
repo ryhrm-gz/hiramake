@@ -17,6 +17,7 @@ import { CenterState, LoadingState } from "../kit/CenterState";
 import { floatingIconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { ActivityGroup } from "./ActivityGroup";
+import { CodeCopyTip } from "./CodeCopyTip";
 import { isActiveEntry, isNote, type TimelineEntry, timelineEntries } from "./lib/activity";
 import { anyMayNameFiles, filesNamedInReply } from "./lib/fileNames";
 import { ForwardedReply } from "./lib/forwarding";
@@ -110,7 +111,8 @@ const countSent = (items: ReadonlyArray<TimelineItem>): number =>
  * │  └─ div
  * │     └─ div column
  * │        └─ TimelineItemView | ActivityGroup (one per entry) | div timeline-empty (not in a project)
- * └─ LatestButton (while the end is out of view)
+ * ├─ LatestButton (while the end is out of view)
+ * └─ CodeCopyTip (while it is on screen)
  * ```
  */
 export const TimelineList = Html.component({
@@ -260,6 +262,7 @@ export const TimelineList = Html.component({
           ),
         ),
       !atEnd && LatestButton(h, lang),
+      h.props.shown && CodeCopyTip(h, { key: "code-copy" }),
     );
   },
 });

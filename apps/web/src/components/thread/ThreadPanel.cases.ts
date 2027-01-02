@@ -187,6 +187,30 @@ const longMarkdown = [
   "詳しくは [StyleX のドキュメント](https://stylexjs.com) を参照してください。",
 ].join("\n");
 
+const codeMarkdown = [
+  "`bun` を入れてから、次のコマンドで起動します。",
+  "",
+  "```bash",
+  "# 依存を入れて、開発用のアプリを起動",
+  "bun install",
+  "bun run dev",
+  "```",
+  "",
+  "起動すると、こう表示されます。",
+  "",
+  "```",
+  "hiramake listening on http://localhost:4101",
+  "```",
+  "",
+  "テストは `bun run test` で走らせます。1 つだけなら `bun test apps/web/test/components/timeline.test.ts apps/web/test/components/thread-panel.test.ts` です。[`bun test` の説明](https://bun.com/docs/cli/test) も参照してください。",
+  "",
+  "1. 一覧を書き出します。",
+  "",
+  "   ```",
+  ...Array.from({ length: 24 }, (_, i) => `   src/rows/Row${i + 1}.ts ${"x".repeat((i * 37) % 120)}`),
+  "   ```",
+].join("\n");
+
 const gitPrompt = [
   "# コミットしてプッシュ",
   "## 目的\n現在の作業内容を、意味のある単位でコミットし、プッシュする。",
@@ -416,6 +440,11 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       assistantMessage("影響はありません。こちらでは描画の順番だけを変えています。"),
       userMessage(formatQuote(formatForwardedReply("t-deleted", longMarkdown))),
     ]),
+  },
+  /** Commands and code to copy: with a language or none, longer than a block is high, in a list, and in a line. */
+  code: {
+    props: { thread: makeThread(), connected: true, ...claudeProps },
+    layer: withItems([userMessage("起動とテストのしかたを教えて"), assistantMessage(codeMarkdown)]),
   },
   /** Comments on passages of the reply. */
   commented: {
