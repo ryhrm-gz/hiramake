@@ -237,6 +237,51 @@ const replyFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
   ];
 };
 
+/** A turn in which the agent says in a line what it does next, over and over, and then answers. */
+const noteFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
+  const frames: Array<ReadonlyArray<TimelineItem>> = [];
+  const items: Array<TimelineItem> = [userMessage("テストが落ちている原因を調べて直して", { id: "notes-ask" })];
+  const hold = (count: number) => frames.push(...Array.from({ length: count }, () => [...items]));
+  const now = () => new Date(Date.parse(at(5)) + frames.length * REPLY_PACE).toISOString();
+  const say = (id: string, text: string) => {
+    const index = items.length;
+    for (let length = 6; length < text.length + 6; length += 6) {
+      items[index] = assistantMessage(text.slice(0, length), { id, streaming: length < text.length, at: now() });
+      hold(1);
+    }
+  };
+  const run = (id: string, name: string, input: object) => {
+    const index = items.length;
+    const startedAt = now();
+    items[index] = toolCall(name, input, { id, status: "running", startedAt, at: startedAt });
+    hold(8);
+    items[index] = toolCall(name, input, { id, output: "…", startedAt, at: now() });
+    hold(3);
+  };
+  hold(4);
+  say("notes-1", "まず失敗しているテストを動かして、内容を確認します。");
+  run("notes-1a", "Bash", { command: "bun test timeline.test.ts" });
+  say(
+    "notes-2",
+    "1 秒のずれで落ちています。`at()` がどこで時刻を作っているかを調べてから、`Timeline.ts` の側で丸めているかも確かめます。",
+  );
+  run("notes-2a", "Grep", { pattern: "Date.now", path: file("src") });
+  run("notes-2b", "Read", { file_path: file("src/fixtures/workspace.ts") });
+  say("notes-3", "原因はフィクスチャの時計でした。固定の時刻に変えます。");
+  run("notes-3a", "Edit", { file_path: file("src/fixtures/workspace.ts"), old_string: "Date.now()", new_string: "0" });
+  say("notes-4", "同じ書き方がほかに 2 か所あったので、そちらも直します。");
+  run("notes-4a", "Edit", { file_path: file("src/fixtures/git.ts"), old_string: "Date.now()", new_string: "0" });
+  say("notes-5", "最後に、全体のテストで確かめます。");
+  run("notes-5a", "Bash", { command: "bun run test" });
+  say(
+    "notes-reply",
+    "落ちていたのは、フィクスチャの時刻が実行のたびに変わっていたためです。\n\n- `workspace.ts` と `git.ts` の 3 か所を、固定の時刻に変えました。\n- 全体のテストが通ることを確かめました。",
+  );
+  items.push(turnSummary({ id: "notes-summary", durationMs: 24_000 }));
+  hold(1);
+  return frames;
+};
+
 /** The agent makes its plan, a step at a time, goes through it, and then answers. */
 const planFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
   const steps = ["文言を集める", "用語を揃える", "画面ごとに直す", "テストを直す"];
@@ -395,6 +440,11 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   replying: {
     props: runningProps,
     layer: Layer.mergeAll(threadCommandsLayer, git, liveThreadsReplayLayer(replyFrames(), REPLY_PACE)),
+  },
+  /** What the agent says between its steps goes by, and is folded away as it answers. */
+  notes: {
+    props: runningProps,
+    layer: Layer.mergeAll(threadCommandsLayer, git, liveThreadsReplayLayer(noteFrames(), REPLY_PACE)),
   },
   /** Between two messages, on its way through a run of steps. */
   working: {

@@ -92,11 +92,17 @@ export const arrivingCardClass =
   "transition-[opacity,translate] duration-250 ease-smooth-out motion-reduce:transition-none starting:opacity-0 starting:translate-y-1";
 
 /**
+ * Marks an entry of the timeline that is at its place as soon as it is added: a reply whose words come in by themselves,
+ * or were there already as a note of the running activity (`ActivityGroup`).
+ */
+export const IN_PLACE = "data-in-place";
+
+/**
  * On the timeline's column: an entry added to it rises from the composer's edge, while `KeepAtEnd` slides the column up
- * to make room for it.
+ * to make room for it, unless it is `IN_PLACE`.
  */
 export const risingEntriesClass =
-  "*:transition-[opacity,translate] *:duration-350 *:ease-smooth-out motion-reduce:*:transition-none *:starting:opacity-0 *:starting:translate-y-5";
+  "*:transition-[opacity,translate] *:duration-350 *:ease-smooth-out motion-reduce:*:transition-none *:not-data-in-place:starting:opacity-0 *:not-data-in-place:starting:translate-y-5";
 
 /**
  * Marks a fold in the timeline, the root of a `Collapsible`, by which `KeepAtEnd` finds it: as the user presses anything

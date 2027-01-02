@@ -145,6 +145,8 @@ const passagesOf = (selection: Selection, area: Element | null): ReadonlyArray<P
   const selected = Array.from(area.querySelectorAll(`[${COMMENTABLE}]`)).filter(
     (commentable) =>
       range.intersectsNode(commentable) &&
+      // Notes that are gone from sight, which are not copied either.
+      commentable.closest("[inert]") === null &&
       !(commentable.matches(`[${LINE_SIGN}]`) && isOnlyTouched(range, commentable)),
   );
   return joined(selected)

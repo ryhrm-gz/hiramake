@@ -7,7 +7,15 @@ import {
   summarizeActivity,
   timelineEntries,
 } from "../src/components/thread/lib/activity";
-import { assistantMessage, at, thinking, toolCall, turnSummary, userMessage } from "../src/fixtures/workspace";
+import {
+  assistantMessage,
+  at,
+  thinking,
+  toolCall,
+  turnSummary,
+  usageNote,
+  userMessage,
+} from "../src/fixtures/workspace";
 import { applyToTimeline } from "../src/state/Timeline";
 
 const read = (path: string) => toolCall("Read", { file_path: path });
@@ -20,7 +28,7 @@ test("what the agent does between two messages is one entry, and each subagent o
   const reply = assistantMessage("Halfway", { at: at(20) });
   const more = [read("/repo/a.ts")];
   const summary = turnSummary();
-  expect(timelineEntries([ask, ...steps, agent, ...meanwhile, reply, ...more, summary])).toEqual([
+  expect(timelineEntries([ask, ...steps, agent, ...meanwhile, reply, ...more, summary], null)).toEqual([
     { _tag: "Single", id: ask.id, item: ask },
     { _tag: "Activity", id: steps[0]!.id, items: steps, startedAt: at(3) },
     { _tag: "Single", id: agent.id, item: agent },
@@ -33,32 +41,125 @@ test("what the agent does between two messages is one entry, and each subagent o
 test("a turn's summary goes with its last reply, unless there is none or the turn did not complete", () => {
   const [first, last] = [assistantMessage("First"), assistantMessage("Last")];
   const summary = turnSummary();
-  expect(timelineEntries([first, last, summary])).toEqual([
+  expect(timelineEntries([first, last, summary], null)).toEqual([
     { _tag: "Single", id: first.id, item: first },
     { _tag: "Single", id: last.id, item: last, summary },
   ]);
   const interrupted = turnSummary({ status: "interrupted" });
-  expect(timelineEntries([last, interrupted])).toEqual([
+  expect(timelineEntries([last, interrupted], null)).toEqual([
     { _tag: "Single", id: last.id, item: last },
     { _tag: "Single", id: interrupted.id, item: interrupted },
   ]);
   const other = turnSummary({ turnId: "turn-2" });
-  expect(timelineEntries([last, other]).map(({ id }) => id)).toEqual([last.id, other.id]);
+  expect(timelineEntries([last, other], null).map(({ id }) => id)).toEqual([last.id, other.id]);
+});
+
+/** The ids of each entry's items: those of an activity in a list of their own. */
+const shape = (items: Parameters<typeof timelineEntries>[0], activeTurnId: string | null = null) =>
+  timelineEntries(items, activeTurnId).map((entry) =>
+    entry._tag === "Single" ? entry.item.id : entry.items.map(({ id }) => id),
+  );
+
+test("what the agent says in a line between its steps is a part of its activity", () => {
+  const ask = userMessage("go", { id: "ask" });
+  const [look, a, fix, b] = [
+    assistantMessage("Let me look.", { id: "look" }),
+    toolCall("Read", { file_path: "/repo/a.ts" }, { id: "a" }),
+    assistantMessage("Found it. Now the fix.", { id: "fix" }),
+    toolCall("Bash", { command: "bun test" }, { id: "b" }),
+  ];
+  const reply = assistantMessage("Done.", { id: "reply" });
+  const steps = ["look", "a", "fix", "b"];
+  expect(shape([ask, look, a, fix, b, reply, turnSummary()])).toEqual(["ask", steps, "reply"]);
+
+  // Whatever is brief may still have a step after it while the turn runs
+  expect(shape([ask, look], "turn-1")).toEqual(["ask", ["look"]]);
+  expect(shape([ask, look, a, fix, b, reply], "turn-1")).toEqual(["ask", [...steps, "reply"]]);
+  const other = assistantMessage("Done.", { id: "other", turnId: "turn-0" });
+  expect(shape([other, ask, look, a], "turn-1")).toEqual(["other", "ask", ["look", "a"]]);
+});
+
+test("a message that says more than a note is a reply, also on the way", () => {
+  const [before, after] = [read("/repo/a.ts"), read("/repo/b.ts")];
+  const around = (text: string) => shape([before, assistantMessage(text, { id: "said" }), after], "turn-1");
+  const apart = [[before.id], "said", [after.id]];
+  expect(around("a".repeat(160))).toEqual([[before.id, "said", after.id]]);
+  expect(around("a".repeat(161))).toEqual(apart);
+  expect(around("Two things:\n\n- one")).toEqual(apart);
+  expect(around('::artifact{id="a1"}')).toEqual(apart);
+  expect(around("One line.\n")).toEqual([[before.id, "said", after.id]]);
+});
+
+test("a note stays to be seen where no tool call comes after it", () => {
+  const [step, agent] = [read("/repo/a.ts"), toolCall("Task", { description: "Look" }, { id: "agent" })];
+  const plan = assistantMessage("Two agents will look at it.", { id: "plan" });
+  expect(shape([step, plan, agent], "turn-1")).toEqual([[step.id], "plan", "agent"]);
+  const thought = thinking("Hm", { id: "thought" });
+  expect(shape([plan, thought, agent], "turn-1")).toEqual(["plan", ["thought"], "agent"]);
+});
+
+test("the last words of a turn that is over are its reply, also with steps after them", () => {
+  const [first, a, last, b] = [
+    assistantMessage("First this.", { id: "first" }),
+    toolCall("Read", { file_path: "/repo/a.ts" }, { id: "a" }),
+    assistantMessage("Then that.", { id: "last" }),
+    toolCall("Bash", { command: "bun test" }, { id: "b" }),
+  ];
+  expect(shape([first, a, last, b], "turn-1")).toEqual([["first", "a", "last", "b"]]);
+  expect(shape([first, a, last, b])).toEqual([["first", "a"], "last", ["b"]]);
+});
+
+test("the first words after a message sent to the running turn answer it", () => {
+  const steered = userMessage("How far are you?", { id: "steered", steered: true });
+  const [a, answer, b, note, c] = [
+    toolCall("Read", { file_path: "/repo/a.ts" }, { id: "a" }),
+    assistantMessage("Half of it.", { id: "answer" }),
+    toolCall("Read", { file_path: "/repo/b.ts" }, { id: "b" }),
+    assistantMessage("Now the rest.", { id: "note" }),
+    toolCall("Read", { file_path: "/repo/c.ts" }, { id: "c" }),
+  ];
+  expect(shape([a, steered, answer, b, note, c], "turn-1")).toEqual([["a"], "steered", "answer", ["b", "note", "c"]]);
+
+  // Those of the next turn don't, if it was never answered
+  const report = { ...usageNote({ _tag: "Continued" }), id: "report", turnId: "turn-2" };
+  const later = [
+    { ...note, turnId: "turn-2" },
+    { ...c, turnId: "turn-2" },
+  ];
+  expect(shape([a, steered, report, ...later], "turn-2")).toEqual([["a"], "steered", "report", ["note", "c"]]);
+});
+
+test("a message of empty lines is not shown, and stands for no other", () => {
+  const blank = assistantMessage("\n\n", { id: "blank" });
+  const [ask, reply, a] = [
+    userMessage("go", { id: "ask", steered: true }),
+    assistantMessage("Done.", { id: "reply" }),
+    toolCall("Read", { file_path: "/repo/a.ts" }, { id: "a" }),
+  ];
+  expect(shape([ask, blank, reply, a], "turn-1")).toEqual(["ask", "reply", ["a"]]);
+  const summary = turnSummary();
+  expect(timelineEntries([reply, a, blank, summary], null)).toEqual([
+    { _tag: "Single", id: "reply", item: reply, summary },
+    { _tag: "Activity", id: "a", items: [a, blank], startedAt: reply.at },
+  ]);
+  expect(shape([reply, blank])).toEqual(["reply"]);
 });
 
 test("a run's start is known only from a message of its own turn", () => {
   const starts = (...before: Parameters<typeof timelineEntries>[0]) =>
-    timelineEntries([...before, thinking("Hm")]).map((entry) => (entry._tag === "Activity" ? entry.startedAt : "-"));
+    timelineEntries([...before, thinking("Hm")], null).map((entry) =>
+      entry._tag === "Activity" ? entry.startedAt : "-",
+    );
   expect(starts()).toEqual([null]);
   expect(starts(turnSummary())).toEqual(["-", null]);
   expect(starts(userMessage("go", { turnId: "turn-0" }))).toEqual(["-", null]);
 });
 
 test("thoughts without text are no entry by themselves once they are over", () => {
-  expect(timelineEntries([thinking("")])).toEqual([]);
-  expect(timelineEntries([thinking("", { streaming: true })])).toHaveLength(1);
+  expect(timelineEntries([thinking("")], null)).toEqual([]);
+  expect(timelineEntries([thinking("", { streaming: true })], "turn-1")).toHaveLength(1);
   const first = thinking("");
-  expect(timelineEntries([first, read("/repo/a.ts")]).map(({ id }) => id)).toEqual([first.id]);
+  expect(timelineEntries([first, read("/repo/a.ts")], null).map(({ id }) => id)).toEqual([first.id]);
 });
 
 test("the totals count files once and name every kind of work", () => {
@@ -82,6 +183,7 @@ test("the totals count files once and name every kind of work", () => {
     failed: 1,
   });
   expect(summarizeActivity([thinking("Hm")])).toEqual({ text: "Thought", failed: 0 });
+  expect(summarizeActivity([assistantMessage("All")])).toEqual({ text: "Responded", failed: 0 });
 });
 
 test("the current step is the last one that still runs, or else the last one", () => {
@@ -97,8 +199,8 @@ test("the current step is the last one that still runs, or else the last one", (
 });
 
 test("an entry is active while its turn runs and is at work in it", () => {
-  const [done] = timelineEntries([read("/repo/a.ts")]);
-  const [running] = timelineEntries([toolCall("Bash", { command: "ls" }, { status: "running" })]);
+  const [done] = timelineEntries([read("/repo/a.ts")], "turn-1");
+  const [running] = timelineEntries([toolCall("Bash", { command: "ls" }, { status: "running" })], "turn-1");
   expect(isActiveEntry(done!, true, "turn-1")).toBe(true);
   expect(isActiveEntry(done!, false, "turn-1")).toBe(false);
   expect(isActiveEntry(running!, false, "turn-1")).toBe(true);
@@ -133,7 +235,7 @@ test("a thought that was cut off lasted until its turn was over, if that was tol
     // A thought alone would be no entry, as there is nothing of it to show
     const ran = toolCall("Bash", { command: "ls" }, { startedAt: at(1), at: at(2) });
     const [ask, ...rest] = applyToTimeline([], events);
-    return timelineEntries([ask!, ran, ...rest]).flatMap((entry) =>
+    return timelineEntries([ask!, ran, ...rest], null).flatMap((entry) =>
       entry._tag === "Activity" ? [activityDuration(entry.items, entry.startedAt)] : [],
     );
   };

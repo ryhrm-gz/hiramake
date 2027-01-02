@@ -54,7 +54,7 @@ import { PatrolReport, ProjectNote } from "../project/ProjectNote";
 import { ThreadProposalNoDeps } from "../project/ThreadProposal";
 import { TimelineProject } from "../project/lib/threadProject";
 import { TerminalQuote } from "./TerminalQuote";
-import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
+import { isBrief, isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
 import { arrive, ARRIVED_AFTER, ArrivingText } from "./lib/arrivingText";
 import { ForwardedReply } from "./lib/forwarding";
 import { formatTokens } from "./lib/tokens";
@@ -70,6 +70,7 @@ import {
   foldChevronMotionClass,
   foldLineClass,
   foldPanelClass,
+  IN_PLACE,
   messageFooterClass,
   quoteClass,
   shownOnEntryHoverClass,
@@ -158,6 +159,8 @@ export const TimelineItemView = Html.component({
     step: Schema.optional(Schema.String),
     /** The summary of the completed turn whose last reply the item is. */
     summary: Schema.optional(TurnSummaryItem),
+    /** Whether the item is a note: what the agent says in a line on its way, as a part of its activity. */
+    note: Schema.optional(Schema.Boolean),
     /** The models that a message can name. */
     mentionable: Schema.Array(ComposerAgent),
     /** The threads that the item names. */
@@ -240,6 +243,7 @@ const TimelineEntry = (
     cwd,
     step,
     summary,
+    note = false,
     mentionable,
     threads = [],
     terminals = [],
@@ -255,6 +259,7 @@ const TimelineEntry = (
     readonly cwd: string;
     readonly step?: string | undefined;
     readonly summary?: TurnSummaryItem | undefined;
+    readonly note?: boolean | undefined;
     readonly mentionable: ReadonlyArray<ComposerAgent>;
     readonly threads?: ReadonlyArray<ThreadName> | undefined;
     readonly terminals?: ReadonlyArray<TerminalName> | undefined;
@@ -285,7 +290,9 @@ const TimelineEntry = (
     case "Thinking":
       return Thought(h, item, language);
     case "AssistantMessage":
-      return AssistantMessage(h, item, { provider, files, summary, archived, threadId, ofLead, arriving, language });
+      return note
+        ? Note(h, item, { files, arriving })
+        : AssistantMessage(h, item, { provider, files, summary, archived, threadId, ofLead, arriving, language });
     case "ToolCall":
       return isSubagentCall(item)
         ? SubagentLine(h, {
@@ -526,6 +533,31 @@ const Thought = <M>(h: Html.H<M>, item: ThinkingItem, language?: Language) => {
     );
 };
 
+/** `div`: a note as Markdown, at the place and in the size of a reply unless what it is in sets another. */
+const Note = (
+  h: Html.H<TimelineItemMessage>,
+  item: AssistantMessageItem,
+  { files, arriving }: { readonly files: ReadonlyArray<FileReference>; readonly arriving: ArrivingText | null },
+) =>
+  h.div
+    .attr("data-testid", "note")
+    .class("px-2")
+    .children(ReplyText(h, item, files, arriving));
+
+/** What the agent wrote, whose last words come in for a moment longer than it is written (`arriving`). */
+const ReplyText = (
+  h: Html.H<TimelineItemMessage>,
+  item: AssistantMessageItem,
+  files: ReadonlyArray<FileReference>,
+  arriving: ArrivingText | null,
+) =>
+  renderReply(
+    h,
+    item.text,
+    { files, onOpen: (reference) => TimelineItemMessage.ClickedFile({ reference }) },
+    arriving,
+  ).attr(COMMENTABLE, "");
+
 /** `article`: the agent's (or a subagent's) reply as Markdown, straight on the page, and its footer once it is written. */
 const AssistantMessage = (
   h: Html.H<TimelineItemMessage>,
@@ -552,36 +584,36 @@ const AssistantMessage = (
   },
 ) => {
   const tr = t(language);
-  return h.article.class("group/entry px-2 py-1").children(
-    h.span
-      .attr("data-testid", "msg-role")
-      .class("sr-only")
-      .children(item.parentToolUseId !== null ? tr("thread.subagent") : providerLabel(provider)),
-    item.text !== "" &&
-      renderReply(
-        h,
-        item.text,
-        { files, onOpen: (reference) => TimelineItemMessage.ClickedFile({ reference }) },
-        arriving,
-      ).attr(COMMENTABLE, ""),
-    (item.streaming || arriving !== null) &&
-      h.div
-        .key("writing")
-        .attr("aria-hidden", item.streaming ? undefined : "true")
-        .class(
-          "mt-1.5 flex transition-opacity duration-250 motion-reduce:transition-none",
-          // Over the footer, which has its place by then.
-          !item.streaming && "absolute opacity-0",
-        )
-        .children(RunningMark(h, tr("thread.streamingOutput"))),
-    !item.streaming && item.text !== "" && summary !== undefined && FilesOfTurn(h, summary, archived),
-    !item.streaming &&
-      item.text !== "" &&
-      MessageFooter(h, {
-        key: "footer",
-        props: { text: item.text, at: item.at, threadId, ofLead, summary },
-        onEmit: { Forwarded: (reply) => TimelineItemMessage.Forwarded(reply) },
-      }),
+  return (
+    h.article
+      // A brief one was a note until now.
+      .attr(IN_PLACE, item.streaming || isBrief(item) ? "" : undefined)
+      .class("group/entry px-2 py-1")
+      .children(
+        h.span
+          .attr("data-testid", "msg-role")
+          .class("sr-only")
+          .children(item.parentToolUseId !== null ? tr("thread.subagent") : providerLabel(provider)),
+        item.text !== "" && ReplyText(h, item, files, arriving),
+        (item.streaming || arriving !== null) &&
+          h.div
+            .key("writing")
+            .attr("aria-hidden", item.streaming ? undefined : "true")
+            .class(
+              "mt-1.5 flex transition-opacity duration-250 motion-reduce:transition-none",
+              // Over the footer, which has its place by then.
+              !item.streaming && "absolute opacity-0",
+            )
+            .children(RunningMark(h, tr("thread.streamingOutput"))),
+        !item.streaming && item.text !== "" && summary !== undefined && FilesOfTurn(h, summary, archived),
+        !item.streaming &&
+          item.text !== "" &&
+          MessageFooter(h, {
+            key: "footer",
+            props: { text: item.text, at: item.at, threadId, ofLead, summary },
+            onEmit: { Forwarded: (reply) => TimelineItemMessage.Forwarded(reply) },
+          }),
+      )
   );
 };
 

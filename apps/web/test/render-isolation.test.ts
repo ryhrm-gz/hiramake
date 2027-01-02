@@ -96,7 +96,7 @@ test("ThreadPanel: typing in ThreadComposer isolates ThreadPanel, ThreadTimeline
     const panelPath = mountedPath(initialLog, "ThreadPanel");
     const timelinePath = mountedPath(initialLog, "ThreadTimeline");
     const item1Path = mountedPath(initialLog, "TimelineItemView", "seq-1");
-    const item2Path = mountedPath(initialLog, "TimelineItemView", "seq-2");
+    const item2Path = mountedPath(initialLog, "TimelineItemView", "recent:seq-2");
     const composerPath = mountedPath(initialLog, "ThreadComposer", "composer");
     const approvalPath = mountedPath(initialLog, "ApprovalCard", "req-1");
     const since = initialLog.length;
@@ -134,7 +134,7 @@ test("ThreadPanel: a streamed MessageDelta updates only the target TimelineItemV
       const initialLog = play.root.log();
       const panelPath = mountedPath(initialLog, "ThreadPanel");
       const item1Path = mountedPath(initialLog, "TimelineItemView", "seq-1");
-      const item2Path = mountedPath(initialLog, "TimelineItemView", "seq-2");
+      const item2Path = mountedPath(initialLog, "TimelineItemView", "recent:seq-2");
       const composerPath = mountedPath(initialLog, "ThreadComposer", "composer");
       const approvalPath = mountedPath(initialLog, "ApprovalCard", "req-1");
       const since = initialLog.length;
@@ -245,7 +245,7 @@ test("App: live MessageDelta stream and ResizedPanes isolate unrelated panels an
       const threadPanelPath = mountedPath(settledLog, "ThreadPanel", "t1");
       const composerPath = mountedPath(settledLog, "ThreadComposer", "composer");
       const item1Path = mountedPath(settledLog, "TimelineItemView", "seq-1");
-      const item2Path = mountedPath(settledLog, "TimelineItemView", "seq-2");
+      const item2Path = mountedPath(settledLog, "TimelineItemView", "recent:seq-2");
 
       // Part A: push MessageDelta over the thread's stream
       const sinceDelta = settledLog.length;
