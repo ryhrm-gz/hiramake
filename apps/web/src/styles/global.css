@@ -103,36 +103,43 @@
 /* The text of what is under way (`SlitText`): a name that a model is making, or the step an agent is on. A slit along "/",
    as in our icons, goes through it, and what it has just passed is lit for a moment. Another slit takes the text away and
    leaves the next one, or what came of it. With reduced motion the one only takes the other's place. `NameText.swift` has
-   the same colors, and `Slit.swift` the same widths and times. */
-@property --slit {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 0px;
-}
+   the same colors, and `Slit.swift` the same widths and times.
 
+   The slit stands still in a picture that is wider than the text, a line of it, and moves with that: from `100%`, where
+   its right edge is at the text's top left corner, to `0%`, where it is past the bottom right one by `--slit-past`, along
+   the gradient. Half of that is how far the edge is from the picture's middle. Never move the stops of the gradient
+   instead: WebKit keeps what it works out for each frame until the page's process ends, some 250 MB in an hour. */
 @keyframes slit-through {
+  from {
+    background-position: 100% 0%;
+  }
   72%,
   100% {
-    --slit: calc(100% + 34px);
+    background-position: 0% 0%;
   }
 }
 
 @keyframes slit-reveal {
+  from {
+    mask-position: 100% 0%;
+  }
   to {
-    --slit: calc(100% + 4px);
+    mask-position: 0% 0%;
   }
 }
 
 @utility slit-moving {
   @media (prefers-reduced-motion: no-preference) {
+    --slit-past: 34px;
     color: transparent;
     background-image: linear-gradient(
       135deg,
-      var(--color-tx-2) calc(var(--slit) - 34px),
-      var(--color-tx) calc(var(--slit) - 4px),
-      transparent calc(var(--slit) - 4px) var(--slit),
-      var(--color-tx-2) var(--slit)
+      var(--color-tx-2) calc(50% - 17px),
+      var(--color-tx) calc(50% + 13px),
+      transparent calc(50% + 13px) calc(50% + 17px),
+      var(--color-tx-2) calc(50% + 17px)
     );
+    background-size: calc(200% + 1lh + var(--slit-past) * sqrt(2)) 100%;
     background-clip: text;
     animation: slit-through 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   }
@@ -140,14 +147,18 @@
 
 @utility slit-arriving {
   @media (prefers-reduced-motion: no-preference) {
-    mask-image: linear-gradient(135deg, #000 calc(var(--slit) - 4px), transparent calc(var(--slit) - 4px));
+    --slit-past: 4px;
+    mask-image: linear-gradient(135deg, #000 calc(50% - 2px), transparent calc(50% - 2px));
+    mask-size: calc(200% + 1lh + var(--slit-past) * sqrt(2)) 100%;
     animation: slit-reveal 750ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   }
 }
 
 @utility slit-leaving {
+  --slit-past: 4px;
   color: var(--color-tx-2);
-  mask-image: linear-gradient(135deg, transparent var(--slit), #000 var(--slit));
+  mask-image: linear-gradient(135deg, transparent calc(50% + 2px), #000 calc(50% + 2px));
+  mask-size: calc(200% + 1lh + var(--slit-past) * sqrt(2)) 100%;
   animation: slit-reveal 750ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 
   @media (prefers-reduced-motion: reduce) {
