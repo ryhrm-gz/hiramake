@@ -2,7 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { type Language } from "@hiramake/i18n";
 import { type HighlightLanguage, languageOf, splitLines } from "../../parsers/CodeHighlighter";
-import { parseUnifiedDiff } from "../../parsers/DiffParser";
+import { type ParsedDiff, parseUnifiedDiff } from "../../parsers/DiffParser";
 import { formatToolPath, type ParsedToolInput, summarizeToolInput } from "../../parsers/ToolCallParser";
 import { t } from "../../services/AppLanguage";
 import { CodeLines, type CodeSpacing } from "../code/CodeRows";
@@ -306,6 +306,16 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, look: InputLook,
     );
 };
 
+const parsedPatches = new WeakMap<Parsed<"Patch">, ParsedDiff>();
+const unifiedOf = (parsed: Parsed<"Patch">): ParsedDiff => {
+  let unified = parsedPatches.get(parsed);
+  if (unified === undefined) {
+    unified = parseUnifiedDiff(parsed.patch);
+    parsedPatches.set(parsed, unified);
+  }
+  return unified;
+};
+
 /** A unified patch as diff rows, or the raw patch when it has no hunks. */
 const PatchInput = <Msg>(
   h: Html.H<Msg>,
@@ -314,7 +324,7 @@ const PatchInput = <Msg>(
   cwd: string,
   language?: Language,
 ) => {
-  const unified = parseUnifiedDiff(parsed.patch);
+  const unified = unifiedOf(parsed);
 
   return h.div
     .attr("data-testid", "tool-patch-diff")

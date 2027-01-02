@@ -17,11 +17,13 @@ import { highlightLinesAsync } from "../src/parsers/shikiEngine";
 import {
   awaitHighlight,
   clearHighlightCache,
+  highlightKey,
   highlightUpdates,
   isHighlighted,
   lookupHighlightedLines,
   primeHighlightCache,
   setHighlightDispatcher,
+  trimHighlightCache,
 } from "../src/services/CodeHighlight";
 
 const textOf = (line: CodeLine) => line.map((token) => token.text).join("");
@@ -226,4 +228,47 @@ test("textDiffRows highlights an edit and marks what changed in a line, also wit
   expect(added).toMatchObject({ number: null, sign: "+" });
   expect(textOf(added.code)).toBe("const limit = 125;");
   expect(added.code[0]).toMatchObject({ text: "const", scope: "keyword" });
+});
+
+test("CodeHighlight uses compact hashed keys, enforces char budget LRU, and trims on demand", () => {
+  const blockA = ["a".repeat(260_000 - 10_000)];
+  const blockB = ["b".repeat(260_000 - 10_000)];
+  const blockC = ["c".repeat(260_000 - 10_000)];
+  const keyA = highlightKey(blockA, "typescript");
+  expect(keyA).not.toBeNull();
+  expect(keyA!.length).toBeLessThan(64);
+  expect(highlightKey(["ab", "c"], "typescript")).not.toBe(highlightKey(["a", "bc"], "typescript"));
+
+  primeHighlightCache(blockA, "typescript", [[{ text: blockA[0]!, scope: null }]]);
+  primeHighlightCache(blockB, "typescript", [[{ text: blockB[0]!, scope: null }]]);
+  expect(isHighlighted(blockA, "typescript")).toBe(true);
+  expect(isHighlighted(blockB, "typescript")).toBe(true);
+
+  // Exceeds the 500_000-char budget, so blockA is evicted while blockB and blockC stay cached.
+  primeHighlightCache(blockC, "typescript", [[{ text: blockC[0]!, scope: null }]]);
+  expect(isHighlighted(blockA, "typescript")).toBe(false);
+  expect(isHighlighted(blockB, "typescript")).toBe(true);
+  expect(isHighlighted(blockC, "typescript")).toBe(true);
+
+  trimHighlightCache();
+  expect(isHighlighted(blockC, "typescript")).toBe(false);
+});
+
+test("diffRows memoizes completed highlights on the parsed diff so LRU eviction never causes re-request loops", () => {
+  let dispatched = 0;
+  setHighlightDispatcher((lines, _language, deliver) => {
+    dispatched++;
+    deliver(lines.map((text) => [{ text, scope: "keyword" }]));
+  });
+  const parsed = parseUnifiedDiff(
+    ["diff --git a/a.ts b/a.ts", "--- a/a.ts", "+++ b/a.ts", "@@ -1 +1 @@", "-a", "+b", ""].join("\n"),
+  );
+  // First render dispatches highlights synchronously via the test dispatcher, second caches the completed diff rows.
+  diffRows(parsed, "typescript");
+  diffRows(parsed, "typescript");
+  const afterComplete = dispatched;
+  // Even after the central LRU cache is cleared, re-rendering the same parsed diff dispatches zero new requests.
+  trimHighlightCache();
+  diffRows(parsed, "typescript");
+  expect(dispatched).toBe(afterComplete);
 });
