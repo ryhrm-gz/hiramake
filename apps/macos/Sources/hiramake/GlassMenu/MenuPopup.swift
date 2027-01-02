@@ -177,6 +177,10 @@ private final class MenuPanel: NSPanel {
 
   override var canBecomeKey: Bool { true }
 
+  /// Stays where it is put. The system would move it down to have all of it below the menu bar, also what is only room
+  /// for a shadow, and so over its button.
+  override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
   func followFrames() {
     frames = displayLink(target: self, selector: #selector(showsFrame))
     frames?.add(to: .main, forMode: .common)

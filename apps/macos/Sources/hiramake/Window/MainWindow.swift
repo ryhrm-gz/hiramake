@@ -80,8 +80,10 @@ final class MainWindow: NSObject {
     webView.navigationDelegate = self
     webView.uiDelegate = self
     window.contentViewController = WindowSplit(
-      sidebar: SidebarView(frame: frame, onOpenSettings: onOpenSettings, onOpenResources: onOpenResources)
-        .environment(preferences),
+      sidebar: SidebarView(
+        frame: frame, usage: usage, settings: settings, onOpenSettings: onOpenSettings, onOpenResources: onOpenResources
+      )
+      .environment(preferences),
       page: webView,
       over: [
         PaneBarsHost(frame: frame, preferences: preferences, drag: drag), ComposerHost(composers: composers),
