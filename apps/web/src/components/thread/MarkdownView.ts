@@ -16,7 +16,10 @@ import type { FileReference } from "../files/lib/fileReferences";
 import { arrivalOf, type Arrival, type ArrivingText } from "./lib/arrivingText";
 import { quoteClass } from "./lib/styles";
 import type { ArtifactUrl } from "../../services/Artifacts";
+import type { CopyText, ShowToast } from "../../services/Commands";
 import { ArtifactFrame } from "./ArtifactFrame";
+import { CopyCodeButton } from "./CopyCodeButton";
+import { COPYABLE } from "./lib/FollowCode";
 
 const paragraphClass = "my-[0.5em] first:mt-0 last:mb-0";
 const headingBaseClass = "mt-[0.8em] mb-[0.35em] leading-[1.3] font-semibold first:mt-0 last:mb-0";
@@ -26,8 +29,15 @@ const blockquoteBaseClass = "my-[0.6em] py-0.5 first:mt-0 last:mb-0";
 const hrClass = "border-t border-ui my-[0.9em] first:mt-0 last:mb-0";
 const tableClass = "my-[0.6em] text-sm w-full first:mt-0 last:mb-0";
 const tableCellBaseClass = "border border-ui-2 py-1.5 px-2.5";
-const codeBlockFrameClass = "my-[0.6em] border border-ui rounded-xl overflow-hidden bg-bg first:mt-0 last:mb-0";
-const codeBlockHeaderClass = "py-1.5 px-2.5 font-mono text-2xs text-tx-2 bg-bg-2 border-b border-ui";
+const codeBlockFrameClass =
+  "group/code my-[0.6em] border border-ui rounded-xl overflow-hidden bg-bg first:mt-0 last:mb-0";
+const codeBlockHeaderClass =
+  "flex items-center justify-between gap-2 py-1.5 px-2.5 font-mono text-2xs text-tx-2 bg-bg-2 border-b border-ui";
+/**
+ * At the right of code without a header, in the room that is kept for it there, and left of a scrollbar. Its margins leave
+ * it no height, or it would make a block of one line higher.
+ */
+const codeBlockButtonClass = "sticky -top-1 float-right inline-flex -mt-1 -mb-5 -mr-8";
 
 const headingSizeClasses = {
   1: "text-[1.25em]",
@@ -63,6 +73,9 @@ const link = <Msg, R>(
     : h.span.attr("title", url).children(content);
 
 const inlineCodeClass = "font-mono text-[0.88em] bg-ui rounded-sm py-0.5 px-1.25";
+
+/** That of code which a press copies, unless it is in a link (`FollowCode`). */
+const copyableCodeClass = "not-[a_*]:cursor-pointer not-[a_*]:hover:bg-ui-3";
 
 /** The files that the text names, as code or in a link, and what a press on one does. */
 interface FileLinks<Msg> {
@@ -131,14 +144,22 @@ const positionAttrs = (position: Markdown.Position | undefined): Readonly<Record
     ? {}
     : { [SOURCE_LINE]: String(position.start.line), [SOURCE_LINE_END]: String(position.end.line) };
 
-/**
- * How each part of a text looks. The files that it names can be opened with `links`, and its end comes in by `arrival`
- * while it is being written.
- */
-const viewsOf = <Msg, R = never>(
-  links: FileLinks<Msg> | undefined,
-  arrival?: Arrival,
-): Partial<Markdown.Views<Msg, R>> => {
+interface ViewOptions<Msg, R> {
+  /** With them, the files that the text names can be opened. */
+  readonly links?: FileLinks<Msg> | undefined;
+  /** How its end comes in while it is being written. */
+  readonly arrival?: Arrival | undefined;
+  /** With it, the code can be copied: a block by this button, and code in a line by a press (`CodeCopyTip`). */
+  readonly copyButton?:
+    ((h: Html.H<Msg>, block: Markdown.CodeBlock, occurrence: number) => View.Content<Msg, R> | false) | undefined;
+}
+
+/** How each part of a text looks. */
+const viewsOf = <Msg, R = never>({
+  links,
+  arrival,
+  copyButton,
+}: ViewOptions<Msg, R>): Partial<Markdown.Views<Msg, R>> => {
   const references = new Map(links?.files.map((reference) => [reference.text, reference]));
   const fileLink = (h: Html.H<Msg>, name: string) => {
     const reference = references.get(name.trim());
@@ -202,7 +223,10 @@ const viewsOf = <Msg, R = never>(
         .class(inlineCodeClass, fade?.class)
         .style(fade?.style ?? {})
         .children(value);
-      return fileLink(h, value)?.children(code) ?? code;
+      return (
+        fileLink(h, value)?.children(code) ??
+        (copyButton === undefined ? code : code.attr(COPYABLE, "").class(copyableCodeClass))
+      );
     },
     Link: (h, { content: nodes, title, url }, content) =>
       fileLink(h, url)?.children(linkContent(h, nodes)) ??
@@ -212,18 +236,27 @@ const viewsOf = <Msg, R = never>(
       const label = alt === "" ? url : alt;
       return fileLink(h, url)?.children(label) ?? link(h, url, title, [label]);
     },
-    CodeBlock: (h, block) => {
+    CodeBlock: (h, block, occurrence) => {
       const lang = Option.getOrUndefined(block.language);
       const fade = fades(block);
+      const button = copyButton?.(h, block, occurrence);
       return h.div
         .attrs(positionAttrs(block.position))
         .class(codeBlockFrameClass, fade?.class)
         .style(fade?.style ?? {})
         .children(
-          lang !== undefined && h.div.attr("data-testid", "md-code-header").class(codeBlockHeaderClass).children(lang),
+          lang !== undefined &&
+            h.div
+              .attr("data-testid", "md-code-header")
+              .class(codeBlockHeaderClass)
+              // The button is higher than the line, which stays as it is.
+              .children(lang, button && h.span.class("inline-flex -my-1 -mr-1.5").children(button)),
           h.pre
-            .class(codeBlockClass("embedded"))
-            .children(h.code.children(arrival === undefined ? block.value : ArrivingWords(h, block, arrival))),
+            .class(codeBlockClass(lang === undefined && copyButton !== undefined ? "embeddedWithButton" : "embedded"))
+            .children(
+              lang === undefined && button && h.span.class(codeBlockButtonClass).children(button),
+              h.code.children(arrival === undefined ? block.value : ArrivingWords(h, block, arrival)),
+            ),
         );
     },
   };
@@ -485,7 +518,7 @@ export const renderRichDocument = <Msg, R = never>(
 
 /** Renders a parsed Markdown document, keeping any block source positions as attributes. */
 export const renderMarkdownDocument = <Msg>(h: Html.H<Msg>, document: Markdown.Document, links?: FileLinks<Msg>) =>
-  Markdown.view(h, document, { views: viewsOf(links) }).class(textClass);
+  Markdown.view(h, document, { views: viewsOf({ links }) }).class(textClass);
 
 /** Renders Markdown leniently, so partial or raw-HTML text never throws. Raw HTML stays literal text. */
 export const renderMarkdown = <Msg>(h: Html.H<Msg>, text: string, links?: FileLinks<Msg>) => {
@@ -493,19 +526,58 @@ export const renderMarkdown = <Msg>(h: Html.H<Msg>, text: string, links?: FileLi
   return renderMarkdownDocument(h, document, links);
 };
 
-/** `renderMarkdown` for what an agent wrote, with the artifacts it shows. Its end comes in by `arriving`. */
+/** What the artifacts and the buttons in a reply need. */
+type ReplyServices = ArtifactUrl | CopyText | ShowToast;
+
+interface ReplyOptions<Msg> {
+  /** Whether its code can be copied, as it can unless this is false. */
+  readonly copyable?: boolean | undefined;
+  readonly links?: FileLinks<Msg> | undefined;
+  /** Whether the agent is still writing it. */
+  readonly writing?: boolean | undefined;
+  /** How its end comes in, for a moment longer than that. */
+  readonly arriving?: ArrivingText | null | undefined;
+}
+
+/**
+ * `renderMarkdown` for what an agent wrote, with the artifacts it shows, and with code that can be copied. Only one in a
+ * component can be `copyable`, as the buttons go by where they are in the reply.
+ */
 export const renderReply = <Msg>(
   h: Html.H<Msg>,
   text: string,
-  links?: FileLinks<Msg>,
-  arriving: ArrivingText | null = null,
+  { copyable = true, links, writing = false, arriving = null }: ReplyOptions<Msg> = {},
 ) => {
   const { document } = MarkdownParser.parseMarkdownLenient(text, { islands: Islands, inlineIslands: {} });
-  return Markdown.view<Msg, ArtifactUrl>(h, document, {
+  // More of it may still come, and half a command is not to be run.
+  const unfinished = writing ? codeBlockAtEnd(document.blocks) : undefined;
+  return Markdown.view<Msg, ReplyServices>(h, document, {
     islands: Markdown.islandsFor(Islands, {
-      artifact: (h: Html.H<Msg>, { id }, _content, occurrence) =>
+      artifact: (h: Html.H<Msg>, { id }, _content, occurrence): View.Content<Msg, ReplyServices> =>
         ArtifactFrame(h, { key: `artifact-${occurrence}-${id}`, props: { id } }),
     }),
-    views: viewsOf(links, arriving === null ? undefined : arrivalOf(document, arriving)),
+    views: viewsOf<Msg, ReplyServices>({
+      links,
+      arrival: arriving === null ? undefined : arrivalOf(document, arriving),
+      copyButton: copyable
+        ? (h, block, occurrence) =>
+            block !== unfinished && CopyCodeButton(h, { key: `copy-code-${occurrence}`, props: { code: block.value } })
+        : undefined,
+    }),
   }).class(textClass);
+};
+
+/** The code that the text ends in, also as the last of a list or a quote. */
+const codeBlockAtEnd = (blocks: ReadonlyArray<Markdown.Block>): Markdown.CodeBlock | undefined => {
+  const last = blocks.at(-1);
+  switch (last?._tag) {
+    case "CodeBlock":
+      return last;
+    case "List":
+      return codeBlockAtEnd(last.items.at(-1)?.blocks ?? []);
+    case "Blockquote":
+      return codeBlockAtEnd(last.blocks);
+    default:
+      return undefined;
+  }
 };

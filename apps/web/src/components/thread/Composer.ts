@@ -51,7 +51,7 @@ import {
 } from "./lib/composerDraft";
 import { composerEffort, composerModels } from "./lib/modelMenu";
 import { threadsNamedIn } from "./lib/threadNames";
-import { threadColumnClass, TIMELINE_ID } from "./lib/styles";
+import { threadColumnClass, timelineId } from "./lib/styles";
 
 const ThreadComposerModel = Schema.Struct({ draft: ComposerDraft });
 
@@ -194,7 +194,7 @@ export const ThreadComposerNoDeps = Html.component({
     const { threadId, cwd, provider, turnStartedAt, context, usageLines, connected, mentionable } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
       SelectionComment(h, {
-        props: { source: { _tag: "Area", id: TIMELINE_ID }, composer: threadId },
+        props: { source: { _tag: "Area", id: timelineId(threadId) }, composer: threadId },
         onEmit: { Commented: (comment) => ThreadComposerMessage.Commented(comment) },
       }),
       ComposerRoom(h, threadId, {

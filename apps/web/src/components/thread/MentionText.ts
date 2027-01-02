@@ -123,7 +123,10 @@ export const ForwardedQuote = <M>(
     .class("flex flex-col items-start gap-1.5 text-sm")
     .children(
       ForwardSource(h, threadId, names),
-      h.blockquote.class("w-full max-h-60 overflow-y-auto wrap-anywhere", quoteClass).children(renderReply(h, reply)),
+      h.blockquote.class("w-full max-h-60 overflow-y-auto wrap-anywhere", quoteClass).children(
+        // A message may quote several, and has a button of its own that copies all of it.
+        renderReply(h, reply, { copyable: false }),
+      ),
     );
 
 /** `button`: which thread a reply is from, and opens it. A `span` once the thread is gone. */

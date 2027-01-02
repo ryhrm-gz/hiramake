@@ -17,13 +17,14 @@ import { CenterState, LoadingState } from "../kit/CenterState";
 import { floatingIconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { ActivityGroup } from "./ActivityGroup";
+import { CodeCopyTip } from "./CodeCopyTip";
 import { isActiveEntry, isNote, type TimelineEntry, timelineEntries } from "./lib/activity";
 import { anyMayNameFiles, filesNamedInReply } from "./lib/fileNames";
 import { ForwardedReply } from "./lib/forwarding";
 import { KeepAtEnd } from "./lib/KeepAtEnd";
 import { ObserveNearViewport } from "./lib/ObserveNearViewport";
 import { isSubagentAtWork, ownItems, subagentItems, subagentSteps } from "./lib/subagents";
-import { arrivingCardClass, risingEntriesClass, threadColumnClass, TIMELINE_ID } from "./lib/styles";
+import { arrivingCardClass, risingEntriesClass, threadColumnClass, timelineId } from "./lib/styles";
 import { threadsNamedIn } from "./lib/threadNames";
 import { terminalsNamedIn } from "../terminal/lib/terminalNames";
 import { projectPartOf, TimelineProject } from "../project/lib/threadProject";
@@ -110,7 +111,8 @@ const countSent = (items: ReadonlyArray<TimelineItem>): number =>
  * │  └─ div
  * │     └─ div column
  * │        └─ TimelineItemView | ActivityGroup (one per entry) | div timeline-empty (not in a project)
- * └─ LatestButton (while the end is out of view)
+ * ├─ LatestButton (while the end is out of view)
+ * └─ CodeCopyTip (while it is on screen)
  * ```
  */
 export const TimelineList = Html.component({
@@ -133,7 +135,7 @@ export const TimelineList = Html.component({
     terminals: Schema.optional(Schema.Array(TerminalName)),
     /** The files in `cwd`, which a reply can name. */
     files: Schema.optional(Schema.Array(Schema.String)),
-    /** Whether it is the one on screen, which alone has `TIMELINE_ID`. */
+    /** Whether it is the one on screen, which alone has the `timelineId` of its thread. */
     shown: Schema.Boolean,
     /** Whether the thread can go back to before one of its messages, while no turn runs. */
     rewindable: Schema.optional(Schema.Boolean),
@@ -212,7 +214,7 @@ export const TimelineList = Html.component({
     const visibleEntries = hiddenCount > 0 ? allEntries.slice(hiddenCount) : allEntries;
     return h.div.class("relative flex-1 min-h-0 flex flex-col").children(
       h.div
-        .attrs({ id: h.props.shown ? TIMELINE_ID : undefined })
+        .attrs({ id: h.props.shown && h.props.threadId !== undefined ? timelineId(h.props.threadId) : undefined })
         .class("relative flex-1 min-h-0 flex flex-col overflow-y-auto mask-y-from-[calc(100%-20px)]")
         .onMount(
           KeepAtEnd({ returns }).pipe(
@@ -260,6 +262,7 @@ export const TimelineList = Html.component({
           ),
         ),
       !atEnd && LatestButton(h, lang),
+      h.props.shown && CodeCopyTip(h, { key: "code-copy" }),
     );
   },
 });

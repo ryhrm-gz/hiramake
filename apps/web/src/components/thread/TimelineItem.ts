@@ -551,12 +551,11 @@ const ReplyText = (
   files: ReadonlyArray<FileReference>,
   arriving: ArrivingText | null,
 ) =>
-  renderReply(
-    h,
-    item.text,
-    { files, onOpen: (reference) => TimelineItemMessage.ClickedFile({ reference }) },
+  renderReply(h, item.text, {
+    links: { files, onOpen: (reference) => TimelineItemMessage.ClickedFile({ reference }) },
+    writing: item.streaming,
     arriving,
-  ).attr(COMMENTABLE, "");
+  }).attr(COMMENTABLE, "");
 
 /** `article`: the agent's (or a subagent's) reply as Markdown, straight on the page, and its footer once it is written. */
 const AssistantMessage = (

@@ -15,8 +15,11 @@ export const THREAD_PANE = "data-thread-pane";
 /** Covers the thread pane it is drawn in, from the top layer, where the pane cannot clip it; without one, the window. */
 export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset:anchor(inside,0px)]";
 
-/** The id of the element a thread's timeline scrolls in. Popups in it keep inside it, as the app's composer is below. */
-export const TIMELINE_ID = "timeline";
+/**
+ * The id of the element a thread's timeline scrolls in. Popups in it keep inside it, as the app's composer is below. Each
+ * thread has its own, as two can be on screen side by side.
+ */
+export const timelineId = (threadId: string): string => `timeline-${threadId}`;
 
 /** A passage that a message quotes. */
 export const quoteClass = "border-l-2 border-ui-3 pl-2.5 text-tx-2";
@@ -73,6 +76,10 @@ export const chipNameClass = "self-baseline min-w-0 truncate leading-4.5";
 /** What an entry of the timeline (`group/entry`) shows only while the pointer or the keyboard is on it, or a menu of it is open. A touch screen shows it always. */
 export const shownOnEntryHoverClass =
   "pointer-fine:opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/entry:opacity-100 has-focus-visible:opacity-100 has-aria-expanded:opacity-100";
+
+/** The same for what is on a block of code (`group/code`). */
+export const shownOnCodeHoverClass =
+  "pointer-fine:opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/code:opacity-100 has-focus-visible:opacity-100";
 
 /** The line below a message with what can be done with it. Its room is always kept, so that nothing moves. */
 export const messageFooterClass = `flex items-center gap-2.5 -mb-2 text-xs text-tx-2 tabular-nums select-none ${shownOnEntryHoverClass}`;

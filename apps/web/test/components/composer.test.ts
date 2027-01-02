@@ -4,6 +4,7 @@ import { ComposerAction } from "@hiramake/protocol/window";
 import { Effect, type Scope } from "effect";
 import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import {
   ThreadComposerEvents,
   ThreadComposerMessage,
@@ -16,8 +17,10 @@ import {
   emptyDraft,
   messageToSend,
 } from "../../src/components/thread/lib/composerDraft";
+import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
+import { TimelineList } from "../../src/components/thread/Timeline";
 import { SelectionComment, SelectionCommentEvents } from "../../src/components/comment/SelectionComment";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { sampleProviderCatalog, userMessage } from "../../src/fixtures/workspace";
 import {
   CommandError,
   InterruptThread,
@@ -27,6 +30,7 @@ import {
   SetModel,
 } from "../../src/services/Commands";
 import { shownComposer, typed } from "../composer";
+import { childProps } from "./lib/scene";
 
 const uploaded = (name: string): Attachment => ({ id: `id-${name}`, name, mimeType: "", size: 1 });
 const added = (key: string) => ComposerAction.AddedFile({ key, name: `${key}.log` });
@@ -307,5 +311,33 @@ test("ThreadComposer offers Antigravity's models and efforts", () =>
         "claude-opus-5-5",
       ]);
       expect(shown().effort?.options.map(({ value }) => value)).toEqual(["low", "medium", "high", "xhigh"]);
+    }),
+  ));
+
+test("ThreadComposer takes comments on its own thread's timeline, also with another thread beside it", () =>
+  run(
+    Effect.gen(function* () {
+      const commentedArea = Effect.fnUntraced(function* (threadId: string) {
+        const composer = yield* HtmlScene.make(ThreadComposerNoDeps, { ...props, threadId });
+        shownComposer(composer);
+        const { source } = childProps(composer, SelectionComment);
+        const timeline = yield* HtmlScene.make(TimelineList, {
+          threadId,
+          items: [userMessage("Hi")],
+          steps: {},
+          provider: "claude",
+          cwd: "/repo",
+          activeTurnId: null,
+          mentionable: [],
+          shown: true,
+        });
+        const id = source._tag === "Area" ? source.id : "";
+        timeline
+          .expectMount(KeepAtEnd({ returns: 0 }))
+          .expect(Locator.attr("id", id))
+          .toExist();
+        return id;
+      });
+      expect(yield* commentedArea("t1")).not.toBe(yield* commentedArea("t2"));
     }),
   ));
