@@ -2,7 +2,7 @@ import HiramakeCore
 import SwiftUI
 
 /// Where a message is written: its files, its text, and below them what the turn runs with. Files come in through the
-/// button, a drop anywhere on the card, or a paste. While a turn runs, a tab on it has the other way to send.
+/// button, a drop anywhere on the pane, or a paste. While a turn runs, a tab on it has the other way to send.
 struct ComposerCard: View {
   let model: ComposerModel
   let composer: WindowFrame.Composer
@@ -81,9 +81,7 @@ struct ComposerCard: View {
     }
   }
 
-  private var border: Color {
-    model.isDropTarget ? Flexoki.cy : isFocused ? Flexoki.ui3 : Flexoki.ui2
-  }
+  private var border: Color { isFocused ? Flexoki.ui3 : Flexoki.ui2 }
 }
 
 private struct AttachButton: View {

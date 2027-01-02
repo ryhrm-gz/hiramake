@@ -57,14 +57,22 @@ enum PasteboardFiles {
 }
 
 extension ComposerModel {
-  /// What is over the card, nil for nothing.
-  func dragged(_ pasteboard: NSPasteboard?) -> NSDragOperation {
-    isDropTarget = takesFiles && pasteboard.map(PasteboardFiles.has) == true
+  /// The text box gets drags also while the card is not to be seen.
+  private func takes(_ pasteboard: NSPasteboard) -> Bool {
+    takesFiles && !paneRect.isEmpty && PasteboardFiles.has(pasteboard)
+  }
+
+  /// What is over the pane.
+  func dragged(_ pasteboard: NSPasteboard) -> NSDragOperation {
+    isDropTarget = takes(pasteboard)
     return isDropTarget ? .copy : []
   }
 
   func drop(_ pasteboard: NSPasteboard) -> Bool {
     isDropTarget = false
+    guard takes(pasteboard) else { return false }
+    // It would cover the files that come in.
+    enlarged = nil
     PasteboardFiles.dropped(
       from: pasteboard, deliver: { [weak self] in self?.add($0) },
       onFailure: { [weak self] in

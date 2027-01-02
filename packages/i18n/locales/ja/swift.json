@@ -68,6 +68,7 @@
   "composer.messageLabel": "メッセージ",
   "composer.model": "モデル",
   "composer.attachFiles": "ファイルを添付",
+  "composer.dropToAttach": "ドロップして添付",
   "composer.interrupt": "中断",
   "composer.followUpHint": "で{action}",
   "composer.elapsed": "経過時間",

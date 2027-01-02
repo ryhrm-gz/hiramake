@@ -73,6 +73,7 @@
   "composer.messageLabel": "Message",
   "composer.model": "Model",
   "composer.attachFiles": "Attach files",
+  "composer.dropToAttach": "Drop to attach",
   "composer.interrupt": "Stop",
   "composer.followUpHint": "to {action}",
   "composer.elapsed": "Elapsed time",

@@ -719,6 +719,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public var dropToAttach: String {
+      switch _language {
+      case .en: "Drop to attach"
+      case .ja: "ドロップして添付"
+      }
+    }
+
     public var elapsed: String {
       switch _language {
       case .en: "Elapsed time"

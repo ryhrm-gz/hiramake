@@ -3,10 +3,10 @@ import HiramakeCore
 import SwiftUI
 
 /// Lies over the whole page, but is in the way only where the cards, their menus, the usage below them and an enlarged
-/// image are.
+/// image are. Files can be dropped anywhere on a composer's pane.
 final class ComposerHost: NSHostingView<ComposerLayer> {
   private let composers: Composers
-  /// The one that files are dragged over.
+  /// The one whose pane files are dragged over.
   private weak var target: ComposerModel?
 
   init(composers: Composers) {
@@ -31,7 +31,7 @@ final class ComposerHost: NSHostingView<ComposerLayer> {
 
   override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
     let place = convert(sender.draggingLocation, from: nil)
-    let over = composers.shown.first { $0.cardRect.contains(place) }
+    let over = composers.shown.first { $0.paneRect.contains(place) }
     if target !== over { target?.isDropTarget = false }
     target = over
     return over?.dragged(sender.draggingPasteboard) ?? []
@@ -78,8 +78,8 @@ struct ComposerLayer: View {
   }
 }
 
-/// One composer: its card, the usage below it, its menu and the image that is enlarged. Each is laid from the page's
-/// corner.
+/// One composer: its card, the usage below it, its menu, the image that is enlarged, and what shows that files can be
+/// dropped. Each is laid from the page's corner.
 private struct ShownComposer: View {
   let model: ComposerModel
   let composer: WindowFrame.Composer
@@ -103,7 +103,11 @@ private struct ShownComposer: View {
       .accessibilityHidden(place.covered)
       .offset(x: rect.minX, y: rect.minY)
       .onChange(of: place.covered ? .zero : rect, initial: true) { model.cardRect = $1 }
-      .onDisappear { model.cardRect = .zero }
+      .onChange(of: place.covered ? .zero : place.pane.frame, initial: true) { model.paneRect = $1 }
+      .onDisappear {
+        model.cardRect = .zero
+        model.paneRect = .zero
+      }
     let provider = composer.state.provider
     UsageLine(
       provider: provider, usage: model.usage.usage[provider], isLoading: model.usage.loading.contains(provider),
@@ -126,5 +130,11 @@ private struct ShownComposer: View {
       }
     }
     .animation(.timingCurve(0.22, 1, 0.36, 1, duration: enlarged == nil ? 0.15 : 0.25), value: enlarged?.key)
+    ZStack(alignment: .topLeading) {
+      if model.isDropTarget {
+        DropVeil(language: model.preferences.language, pane: place.pane.frame).transition(.opacity)
+      }
+    }
+    .animation(.easeOut(duration: 0.15), value: model.isDropTarget)
   }
 }
