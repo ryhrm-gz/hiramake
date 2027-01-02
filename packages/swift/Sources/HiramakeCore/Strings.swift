@@ -3474,8 +3474,8 @@ public struct Strings: Sendable {
 
     public var generalUsageDescription: String {
       switch _language {
-      case .en: "Show used or remaining percentage of your plan limits below the composer."
-      case .ja: "入力欄の下に、プランの上限に対する使用済みまたは残りの割合を表示します。"
+      case .en: "Show used or remaining percentage of your plan limits below the composer and under Usage in the sidebar."
+      case .ja: "入力欄の下とサイドバーの「使用量」に、プランの上限に対する使用済みまたは残りの割合を表示します。"
       }
     }
 
@@ -5227,6 +5227,13 @@ public struct Strings: Sendable {
       }
     }
 
+    public var nothingToShow: String {
+      switch _language {
+      case .en: "No provider has usage to show"
+      case .ja: "使用量を確認できるプロバイダーがありません"
+      }
+    }
+
     public func providerUsage(provider: String) -> String {
       switch _language {
       case .en: "\(provider) Usage"
@@ -5241,10 +5248,24 @@ public struct Strings: Sendable {
       }
     }
 
+    public func resetsInShort(duration: String) -> String {
+      switch _language {
+      case .en: "in \(duration)"
+      case .ja: "\(duration)後"
+      }
+    }
+
     public var resetsSoon: String {
       switch _language {
       case .en: "Resets soon"
       case .ja: "まもなくリセット"
+      }
+    }
+
+    public var resetsSoonShort: String {
+      switch _language {
+      case .en: "Soon"
+      case .ja: "まもなく"
       }
     }
 
@@ -5259,6 +5280,13 @@ public struct Strings: Sendable {
       switch _language {
       case .en: "Pause at \(percent)% left"
       case .ja: "残り \(percent)% で中断"
+      }
+    }
+
+    public var title: String {
+      switch _language {
+      case .en: "Usage"
+      case .ja: "使用量"
       }
     }
 

@@ -54,13 +54,14 @@ public struct UsageWindow: Decodable, Equatable, Sendable {
     }
   }
 
-  /// In how long it starts over, in its two largest units at most. Nil while that is not known.
-  public func resetText(now: Date = .now, in language: AppLanguage) -> String? {
+  /// In how long it starts over, in its two largest units at most. Nil while that is not known. `isShort` leaves out that
+  /// this is what it tells, where there is no room for it.
+  public func resetText(now: Date = .now, isShort: Bool = false, in language: AppLanguage) -> String? {
     let s = language.strings.usage
     guard let resetsAt else { return usedPercent == 0 ? s.unused : nil }
     // Rounded up, so that the last minute is still told as one.
     let minutes = Int((resetsAt.timeIntervalSince(now) / 60).rounded(.up))
-    guard minutes > 0 else { return s.resetsSoon }
+    guard minutes > 0 else { return isShort ? s.resetsSoonShort : s.resetsSoon }
     let (days, hours, remMinutes) = (minutes / (24 * 60), minutes / 60 % 24, minutes % 60)
     let duration: String
     if days > 0 {
@@ -71,7 +72,7 @@ public struct UsageWindow: Decodable, Equatable, Sendable {
     } else {
       duration = s.minutesOnly(minutes: "\(remMinutes)")
     }
-    return s.resetsIn(duration: duration)
+    return isShort ? s.resetsInShort(duration: duration) : s.resetsIn(duration: duration)
   }
 }
 
@@ -128,21 +129,26 @@ public protocol UsageSource: Sendable {
   func usage(of provider: ProviderKind) async throws -> ProviderUsage
 }
 
-/// What is used of the user's plans, for the line below the composer. The server decides when to ask the agents anew, so it can be asked
-/// whenever something may have changed.
+/// What is used of the user's plans, for the line below the composer and the list of all agents. The server decides when to
+/// ask the agents anew, so it can be asked whenever something may have changed.
 @MainActor
 @Observable
 public final class UsageStore {
   public private(set) var usage: [ProviderKind: ProviderUsage] = [:]
-  /// The agents of which nothing is known yet, while they are asked and that takes longer than a moment. They may turn out
-  /// to have no limits.
-  public private(set) var loading: Set<ProviderKind> = []
+  /// Whether there is a server to ask.
+  public private(set) var isConnected = false
+  /// The agents that are asked while that takes longer than a moment.
+  public private(set) var waiting: Set<ProviderKind> = []
+  /// Those of them of which nothing is known yet. They may turn out to have no limits.
+  public var loading: Set<ProviderKind> { waiting.filter { usage[$0] == nil } }
+  /// Whether any agent is asked now, also for only a moment.
+  public var isAsking: Bool { !reads.isEmpty }
 
   /// What the server already has comes sooner than this, and would only flicker.
   @ObservationIgnored private let moment: Duration
   @ObservationIgnored private var source: (any UsageSource)?
   @ObservationIgnored private var shown: Set<ProviderKind> = []
-  @ObservationIgnored private(set) var reads: [ProviderKind: Task<Void, Never>] = [:]
+  private(set) var reads: [ProviderKind: Task<Void, Never>] = [:]
 
   public init() { moment = .milliseconds(300) }
 
@@ -152,12 +158,14 @@ public final class UsageStore {
   public func connect(to source: (any UsageSource)?, refresh shouldRefresh: Bool = true) {
     for read in reads.values { read.cancel() }
     reads = [:]
-    loading = []
+    waiting = []
     self.source = source
+    isConnected = source != nil
     if source == nil { usage = [:] } else if shouldRefresh { refresh() }
   }
 
-  /// The agents whose usage the composers show now. Only those are asked, so unused agents never start a process.
+  /// The agents whose usage the composers show now. Only those are asked again and again, so that unused agents don't start
+  /// a process each time.
   public func show(_ providers: Set<ProviderKind>, refresh shouldRefresh: Bool = true) {
     guard providers != shown else { return }
     shown = providers
@@ -165,29 +173,31 @@ public final class UsageStore {
   }
 
   /// Asks for the shown agents' usage, unless a read for one is already on its way.
-  public func refresh() {
+  public func refresh() { ask(shown) }
+
+  /// Asks once for the usage of these agents, as when the user opens the list of all.
+  public func ask(_ providers: some Sequence<ProviderKind>) {
     guard let source else { return }
-    for provider in shown where reads[provider] == nil { read(provider, from: source) }
+    for provider in providers where reads[provider] == nil { read(provider, from: source) }
   }
 
   private func read(_ provider: ProviderKind, from source: any UsageSource) {
     reads[provider] = Task {
       // Ends with the read, also when that is cancelled.
-      async let _ = tellLoading(provider)
+      async let _ = tellWaiting(for: provider)
       let answer = try? await source.usage(of: provider)
       // Of a server that is gone.
       if Task.isCancelled { return }
       reads[provider] = nil
-      loading.remove(provider)
+      waiting.remove(provider)
       // What was last known stays while the server can't be asked, as while it starts anew in development.
       if let answer, usage[provider] != answer { usage[provider] = answer }
     }
   }
 
-  private func tellLoading(_ provider: ProviderKind) async {
-    guard usage[provider] == nil else { return }
+  private func tellWaiting(for provider: ProviderKind) async {
     try? await Task.sleep(for: moment)
-    if !Task.isCancelled { loading.insert(provider) }
+    if !Task.isCancelled { waiting.insert(provider) }
   }
 
   /// Until the reads on their way are done.

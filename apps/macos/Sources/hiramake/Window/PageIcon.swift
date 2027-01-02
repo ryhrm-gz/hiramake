@@ -26,6 +26,7 @@ enum PageIcon: String {
   case flag = "flag"
   case folder = "folder"
   case folderPlus = "folder-plus"
+  case gauge = "gauge"
   case gitBranch = "git-branch"
   case gitCommit = "git-commit"
   case gitMerge = "git-merge"

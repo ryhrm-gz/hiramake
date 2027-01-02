@@ -5,6 +5,8 @@ import SwiftUI
 /// in the colors and sizes of its theme, and not as the system's own lists.
 struct SidebarView: View {
   let frame: WindowFrame
+  let usage: UsageStore
+  let settings: SettingsStore
   let onOpenSettings: () -> Void
   let onOpenResources: () -> Void
   @Environment(Preferences.self) private var preferences
@@ -47,6 +49,8 @@ struct SidebarView: View {
       }
       .scrollBounceBehavior(.basedOnSize)
       SidebarFooter(
+        usage: usage,
+        settings: settings,
         repositories: state?.repositories ?? [],
         onOpenSettings: onOpenSettings,
         onOpenResources: onOpenResources
@@ -453,9 +457,11 @@ private struct SidebarHeading<AddButton: View>: View {
   }
 }
 
-/// Stays below the list while it scrolls: settings, resources, and the view/filter options menu.
+/// Stays below the list while it scrolls: settings, resources, the usage of all agents, and the view/filter options menu.
 private struct SidebarFooter: View {
   @Environment(Preferences.self) private var preferences
+  let usage: UsageStore
+  let settings: SettingsStore
   let repositories: [SidebarState.Repository]
   let onOpenSettings: () -> Void
   let onOpenResources: () -> Void
@@ -469,6 +475,7 @@ private struct SidebarFooter: View {
     HStack(spacing: 4) {
       SidebarIconButton(label: s.settings, icon: .settings, isRound: true, action: onOpenSettings).help(s.settings)
       SidebarIconButton(label: s.resources, icon: .pulse, isRound: true, action: onOpenResources).help(s.resources)
+      UsageOverviewButton(usage: usage, settings: settings)
       Spacer()
       SidebarIconButton(
         label: s.viewOptions,
@@ -501,6 +508,27 @@ private struct SidebarFooter: View {
 
   private func toggleMenu() { viewMenu.toggle(preferences: preferences, repositories: repositories) }
   private func updateMenu() { viewMenu.update(preferences: preferences, repositories: repositories) }
+}
+
+private struct UsageOverviewButton: View {
+  @Environment(Preferences.self) private var preferences
+  let usage: UsageStore
+  let settings: SettingsStore
+  @State private var overview = UsageOverviewPopup()
+  @State private var isHovered = false
+
+  var body: some View {
+    let label = preferences.language.strings.usage.title
+    SidebarIconButton(
+      label: label, icon: .gauge, isRound: true, isLit: isHovered || overview.popup.isOpen, action: toggle
+    )
+    .overlay { PopupAnchor(popup: overview.popup, onPress: toggle).accessibilityHidden(true) }
+    .onHover { isHovered = $0 }
+    .onDisappear { overview.popup.close() }
+    .help(label)
+  }
+
+  private func toggle() { overview.toggle(usage: usage, settings: settings, preferences: preferences) }
 }
 
 private struct NoRepositories: View {
